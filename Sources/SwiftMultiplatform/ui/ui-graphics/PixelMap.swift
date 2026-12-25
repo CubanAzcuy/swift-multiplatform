@@ -30,6 +30,21 @@ public struct PixelMap {
 }
 
 public extension ImageBitmap {
+    /// Compose's `readPixels` into a part of `buffer`: rows start `stride` apart from `bufferOffset` on. The buffer keeps
+    /// its size.
+    func readPixels(into buffer: inout [UInt32], startX: Int = 0, startY: Int = 0, width: Int? = nil, height: Int? = nil,
+                    bufferOffset: Int, stride: Int? = nil) {
+        let w = width ?? self.width, h = height ?? self.height, step = stride ?? w
+        precondition(startX >= 0 && startY >= 0 && w >= 0 && h >= 0 && startX + w <= self.width && startY + h <= self.height, "Out of the picture")
+        guard w > 0, h > 0 else { return }
+        precondition(abs(step) >= w && bufferOffset >= 0 && min(bufferOffset, bufferOffset + (h - 1) * step) >= 0
+                     && max(bufferOffset, bufferOffset + (h - 1) * step) + w <= buffer.count, "The buffer is too small")
+        var read: [UInt32] = []
+        readPixels(&read, startX: startX, startY: startY, width: w, height: h)
+        guard read.count >= w * h else { return }
+        for y in 0..<h { buffer.replaceSubrange(bufferOffset + y * step ..< bufferOffset + y * step + w, with: read[y * w ..< (y + 1) * w]) }
+    }
+
     func toPixelMap(startX: Int = 0, startY: Int = 0, width: Int? = nil, height: Int? = nil) -> PixelMap {
         let w = width ?? self.width, h = height ?? self.height
         var buffer: [UInt32] = []

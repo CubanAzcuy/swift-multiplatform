@@ -36,14 +36,8 @@ public struct MaterialShapes: Equatable {
     enum Token { case cornerNone, cornerExtraSmall, cornerExtraSmallTop, cornerSmall, cornerMedium, cornerLarge, cornerLargeTop, cornerLargeEnd, cornerLargeStart, cornerLargeIncreased, cornerExtraLarge, cornerExtraLargeTop, cornerExtraLargeIncreased, cornerExtraExtraLarge, cornerFull }
     /// `CornerBasedShape.top()`, `end()` and `start()`: the other side's corners are square.
     private func keeping(_ s: Shape, topStart: Bool, topEnd: Bool, bottomEnd: Bool, bottomStart: Bool) -> Shape {
-        func k(_ v: CGFloat, _ on: Bool) -> CGFloat { on ? v : 0 }
-        switch s.kind {
-        case let .rounded(ts, te, be, bs, percent, absolute):
-            return Shape(kind: .rounded(topStart: k(ts, topStart), topEnd: k(te, topEnd), bottomEnd: k(be, bottomEnd), bottomStart: k(bs, bottomStart), percent: percent, absolute: absolute))
-        case let .cut(ts, te, be, bs, percent, absolute):
-            return Shape(kind: .cut(topStart: k(ts, topStart), topEnd: k(te, topEnd), bottomEnd: k(be, bottomEnd), bottomStart: k(bs, bottomStart), percent: percent, absolute: absolute))
-        default: return s
-        }
+        if case .circle = s.kind { return s }
+        return s.copy(topStart: topStart ? nil : .Zero, topEnd: topEnd ? nil : .Zero, bottomEnd: bottomEnd ? nil : .Zero, bottomStart: bottomStart ? nil : .Zero)
     }
     private func top(_ s: Shape) -> Shape { keeping(s, topStart: true, topEnd: true, bottomEnd: false, bottomStart: false) }
     func fromToken(_ t: Token) -> Shape {

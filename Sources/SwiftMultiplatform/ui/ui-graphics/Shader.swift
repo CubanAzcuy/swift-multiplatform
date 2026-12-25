@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: a Shader is a Brush whose places are those of the drawing. CompositeShader and TransformShader are not there.
+// Modified for SwiftMultiplatform: translated to Swift: a Shader is a Brush whose places are those of the drawing. a transform is the brush's own `transform`.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -37,7 +37,7 @@ private func shaderStops(_ colors: [Color], _ colorStops: [Float]?) -> [ColorSto
 private func gradientShader(_ kind: Brush.Kind, _ stops: [ColorStop], _ from: CGPoint, _ to: SIMD2<Float>, _ tileMode: TileMode) -> Shader {
     var b = Brush(kind: kind, start: stops.first!.color, end: stops.last!.color, from: SIMD2(Float(from.x), Float(from.y)), to: to,
                   stops: stops, tileMode: tileMode)
-    b.absolute = true
+    b.absolute = true; b.open = true      // places of the drawing, so they move with its insets
     return b
 }
 
@@ -51,6 +51,19 @@ public func RadialGradientShader(center: CGPoint, radius: CGFloat, colors: [Colo
 public func SweepGradientShader(center: CGPoint, colors: [Color], colorStops: [Float]? = nil) -> Shader {
     gradientShader(.sweep, shaderStops(colors, colorStops), center, .zero, .clamp)
 }
+/// Compose's `CompositeShader(dst, src, blendMode)`.
+public func CompositeShader(_ dst: Shader, _ src: Shader, _ blendMode: BlendMode) -> Shader { Brush.composite(dst, src, blendMode) }
+
+/// Compose's ImageShader: `ShaderBrush(ImageShader(image, .repeated, .repeated))`. The picture starts at the top left of the
+/// drawing; a pixel of it covers 1 / `density` points.
+public func ImageShader(_ image: ImageBitmap, _ tileModeX: TileMode = .clamp, _ tileModeY: TileMode = .clamp) -> Shader {
+    var b = Brush(kind: .image, start: Color(1, 1, 1), end: Color(1, 1, 1), from: .zero, to: .zero, tileMode: tileModeX)
+    b.image = image
+    b.tileModeY = tileModeY
+    b.open = true
+    return b
+}
+
 /// Compose's `ShaderBrush(shader)`.
 public func ShaderBrush(_ shader: Shader) -> Brush { shader }
 #endif

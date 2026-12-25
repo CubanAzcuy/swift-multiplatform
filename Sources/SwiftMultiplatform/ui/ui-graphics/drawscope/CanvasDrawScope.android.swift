@@ -39,8 +39,11 @@ public final class CanvasDrawScope {
         // The canvas draws `canvas.density` pixels a dp; the caller wants `density.density`.
         let k = density.density / (PixelGrid.scale * canvas.baseScale)
         r.transform = CGAffineTransform(scaleX: k, y: k).concatenating(before)
+        let given = (r.givenDensity, r.givenDirection)
+        r.givenDensity = density.density; r.givenDirection = layoutDirection
         block(DrawScope(recorder: r, origin: .zero, size: size))
         r.transform = before
+        (r.givenDensity, r.givenDirection) = given
     }
 }
 #endif

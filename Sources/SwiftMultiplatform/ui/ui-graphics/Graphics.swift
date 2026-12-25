@@ -24,6 +24,8 @@ public struct Shape: Equatable {
         /// iOS continuous corners (`cornerCurve = .continuous`).
         case continuous(radius: CGFloat, percent: Bool)
         case generic(GenericOutline)
+        /// An app's own `CustomShape`.
+        case custom(CustomOutline)
         /// Continuous corners concentric with the container's (Concentric.swift). `radii` (tl, tr, br, bl; physical) are
         /// nil until the drawing node resolves them.
         case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
@@ -72,6 +74,7 @@ public struct Shape: Equatable {
         case .morphing(let m): return m.radii(for: size, layoutDirection)
         #endif
         case .rectangle, .generic: return .zero
+        case .custom(let c): return c.radii(c.outline(size, layoutDirection), size) ?? .zero
         case .circle: return SIMD4(repeating: half)
         case let .rounded(ts, te, be, bs, percent, absolute): return corners(ts, te, be, bs, percent, absolute)
         case let .cut(ts, te, be, bs, percent, absolute): return -corners(ts, te, be, bs, percent, absolute)
@@ -88,6 +91,14 @@ public struct Shape: Equatable {
         }
     }
 
+    /// May need a path: its outline is only known for a size.
+    var isFreeForm: Bool {
+        switch kind {
+        case .generic, .custom: return true
+        default: return false
+        }
+    }
+
     /// 1 for continuous corners (shader corner style), else 0.
     var cornerStyle: Float {
         switch kind {
@@ -98,6 +109,13 @@ public struct Shape: Equatable {
 
     /// Outline path for generic shapes (nil when the SDF draws the shape).
     func genericPath(size: CGSize, layoutDirection: LayoutDirection) -> CGPath? {
+        if case .custom(let c) = kind {
+            // A rectangle or circular corners that fill the bounds are drawn as the built-in shapes are.
+            let o = c.outline(size, layoutDirection)
+            if c.radii(o, size) != nil { return nil }
+            let p = Path(); p.addOutline(o)
+            return p.cgPath
+        }
         guard case .generic(let g) = kind else { return nil }
         let p = Path()
         g.builder(p, size, layoutDirection)
@@ -109,6 +127,7 @@ public struct Shape: Equatable {
     public func createOutline(size: CGSize, layoutDirection: LayoutDirection = .ltr) -> Outline {
         switch kind {
         case .rectangle: return .rectangle(CGRect(origin: .zero, size: size))
+        case .custom(let c): return c.outline(size, layoutDirection)
         case .generic:
             let p = Path(); if case .generic(let g) = kind { g.builder(p, size, layoutDirection) }
             if !p.cgPath.isEmpty { p.close() }
@@ -172,6 +191,41 @@ final class ShapeMorph: Equatable {
 }
 #endif
 
+/// Compose's `Shape` as an app implements it: `createOutline` for a size. Turn it into a `Shape` with `Shape(yours)` or
+/// `yours.shape`; drawing, clipping, borders and shadows then ask it. Shapes that are equal draw the same.
+/// Sizes are in points, so `density` is 1.
+public protocol CustomShape: Equatable {
+    func createOutline(size: CGSize, layoutDirection: LayoutDirection, density: Density) -> Outline
+}
+public extension CustomShape {
+    var shape: Shape { Shape(self) }
+}
+public extension Shape {
+    init(_ custom: some CustomShape) { self.init(kind: .custom(CustomOutline(custom))) }
+    /// The app's shape this was made of.
+    var custom: (any CustomShape)? { if case .custom(let c) = kind { return c.value } else { return nil } }
+}
+
+/// A `CustomShape` of any type, compared by its own `==`.
+final class CustomOutline: Equatable {
+    let value: any CustomShape
+    private let same: (any CustomShape) -> Bool
+    init<S: CustomShape>(_ value: S) { self.value = value; same = { ($0 as? S) == value } }
+    static func == (a: CustomOutline, b: CustomOutline) -> Bool { a === b || a.same(b.value) }
+    func outline(_ size: CGSize, _ layoutDirection: LayoutDirection) -> Outline {
+        value.createOutline(size: size, layoutDirection: layoutDirection, density: Density(density: 1))
+    }
+    /// The corners when `outline` is a rectangle, rounded or not, over the whole of `size`.
+    func radii(_ outline: Outline, _ size: CGSize) -> SIMD4<Float>? {
+        switch outline {
+        case .rectangle(let r) where r == CGRect(origin: .zero, size: size): return .zero
+        case let .rounded(r, tl, tr, br, bl) where r == CGRect(origin: .zero, size: size):
+            return SIMD4(Float(tl), Float(tr), Float(br), Float(bl))
+        default: return nil
+        }
+    }
+}
+
 /// Identity box for a GenericShape builder.
 final class GenericOutline: Equatable {
     let builder: (Path, CGSize, LayoutDirection) -> Void
@@ -184,6 +238,21 @@ public enum Outline {
     case rectangle(CGRect)
     case rounded(CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat)
     case generic(Path)
+
+    /// Compose's `Outline.Rounded(roundRect)`. Circular corners stay a rounded outline; oval ones become a path.
+    public static func Rounded(_ roundRect: RoundRect) -> Outline {
+        let c = [roundRect.topLeftCornerRadius, roundRect.topRightCornerRadius, roundRect.bottomRightCornerRadius, roundRect.bottomLeftCornerRadius]
+        if c.allSatisfy({ $0.x == $0.y }) {
+            return .rounded(roundRect.boundingRect, topLeft: c[0].x, topRight: c[1].x, bottomRight: c[2].x, bottomLeft: c[3].x)
+        }
+        let p = Path(); p.addRoundRect(roundRect)
+        return .generic(p)
+    }
+    /// The `roundRect` of a rounded outline.
+    public var roundRect: RoundRect? {
+        guard case let .rounded(r, tl, tr, br, bl) = self else { return nil }
+        return RoundRect(rect: r, topLeft: CornerRadius(tl, tl), topRight: CornerRadius(tr, tr), bottomRight: CornerRadius(br, br), bottomLeft: CornerRadius(bl, bl))
+    }
 
     #if os(Android) || os(Linux)
     /// The outline as a path (Compose's `Path.addOutline`).
@@ -279,9 +348,8 @@ public func ShaderBrush(_ shader: RuntimeShader) -> Brush { .shader(shader) }
 public struct Brush: Equatable {
     enum Kind: Equatable {
         case solid, linear, radial, sweep, shader
-        #if os(Android) || os(Linux)
-        case image
-        #endif
+        /// A picture (ImageShader), two brushes (Brush.composite), an app's own (CustomShaderBrush).
+        case image, composite, custom
     }
     let kind: Kind
     let start: Color
@@ -293,10 +361,10 @@ public struct Brush: Equatable {
     var tileMode: TileMode = .clamp
     /// ShaderBrush: a RuntimeShader colours the shape (output × coverage).
     var shader: RuntimeShader? = nil
-    #if os(Android) || os(Linux)
     var image: ImageBitmap? = nil
     var tileModeY: TileMode = .clamp
-    #endif
+    /// Transforms, composites and apps' own brushes (ShaderBrush.swift).
+    var extra: BrushExtra? = nil
     /// `from` and `to` are places in what is drawn, not fractions of the shape.
     var absolute = false
     /// They count from the corner of an area that isn't known yet, and may be infinite: `placed(in:)`.
@@ -304,6 +372,7 @@ public struct Brush: Equatable {
 
     /// Its places in `area`, which is what the gradient belongs to: the whole drawing, not the shape that is filled (ShaderBrush.applyTo).
     func placed(in area: CGRect) -> Brush {
+        if let extra, extra.transform != nil || (open && (extra.custom != nil || extra.composite != nil)) { return placedExtra(extra, in: area) }
         guard open else { return self }
         func x(_ v: Float) -> Float { v.isInfinite ? Float(area.maxX) : Float(area.minX) + v }
         func y(_ v: Float) -> Float { v.isInfinite ? Float(area.maxY) : Float(area.minY) + v }
@@ -332,12 +401,10 @@ public struct Brush: Equatable {
         return c
     }
     #endif
-    private func moved(_ from: SIMD2<Float>, _ to: SIMD2<Float>) -> Brush {
+    func moved(_ from: SIMD2<Float>, _ to: SIMD2<Float>) -> Brush {
         var b = Brush(kind: kind, start: start, end: end, from: from, to: to, stops: stops, tileMode: tileMode)
         b.shader = shader; b.absolute = absolute; b.open = open
-        #if os(Android) || os(Linux)
-        b.image = image; b.tileModeY = tileModeY
-        #endif
+        b.image = image; b.tileModeY = tileModeY; b.extra = extra
         return b
     }
 
@@ -422,16 +489,20 @@ public struct Brush: Equatable {
     /// Same brush with every color's alpha scaled.
     func multipliedAlpha(_ k: Float) -> Brush {
         guard k != 1 else { return self }
-        #if os(Android) || os(Linux)
-        if kind == .image {
-            var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end, from: from, to: to, tileMode: tileMode)
-            b.image = image; b.tileModeY = tileModeY
+        if kind == .composite || kind == .custom {
+            var b = self
+            b.changeExtra { $0.fade *= k }
             return b
         }
-        #endif
+        if kind == .image {
+            var b = self
+            b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end, from: from, to: to, tileMode: tileMode)
+            b.image = image; b.tileModeY = tileModeY; b.extra = extra; b.absolute = absolute; b.open = open
+            return b
+        }
         var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
                      stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
-        b.absolute = absolute; b.open = open
+        b.absolute = absolute; b.open = open; b.extra = extra
         return b
     }
 }
@@ -519,7 +590,7 @@ public struct GraphicsLayerScope: Equatable {
     public init() {}
 
     var needsOffscreen: Bool {
-        if clip, case .generic = shape.kind { return true }   // exact generic clip = mask at composite
+        if clip, shape.isFreeForm { return true }   // exact generic clip = mask at composite
         if blendMode != .srcOver || colorFilter != nil { return true }
         switch compositingStrategy {
         case .offscreen: return true

@@ -117,6 +117,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
     size_t i = 0;
     auto g = [&](size_t k) { return f(c[k]); };
     SkPaint paint; paint.setAntiAlias(true); paint.setDither(true);
+    SkMatrix shaderMatrix = SkMatrix::I();
     SkBlendMode blend = SkBlendMode::kSrcOver;
     auto coloured = [&](int32_t argb, float stroke) {
         paint.setColor((SkColor)argb);
@@ -194,11 +195,16 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             paint.setMaskFilter(r > 0 ? SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 0.57735f * r + 0.5f) : nullptr);
             i += 3; break;
         }
+        case 40: {      // the next gradient's local matrix (ShaderBrush.transform): a b c d tx ty
+            shaderMatrix = SkMatrix::MakeAll(g(i + 1), g(i + 3), g(i + 5), g(i + 2), g(i + 4), g(i + 6), 0, 0, 1);
+            i += 7; break;
+        }
         case 20: {
             int kind = c[i + 1], count = c[i + 3];
             if (kind == 3) {
                 if (auto img = sc::image(c[i + 4])) {
                     SkMatrix m = SkMatrix::MakeAll(g(i + 7), 0, g(i + 5), 0, g(i + 7), g(i + 6), 0, 0, 1);
+                    m.postConcat(shaderMatrix);
                     paint.setShader(img->makeShader((SkTileMode)(c[i + 2] & 255), (SkTileMode)(c[i + 2] >> 8), SkSamplingOptions(SkFilterMode::kLinear), &m));
                 }
             } else {
@@ -209,7 +215,9 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
                 if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), stops.data(), count, tile));
                 else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), stops.data(), count, tile));
                 else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), stops.data(), count));
+                if (!shaderMatrix.isIdentity() && paint.getShader()) paint.setShader(paint.getShader()->makeWithLocalMatrix(shaderMatrix));
             }
+            shaderMatrix = SkMatrix::I();
             i += 8 + 2 * count; break;
         }
         case 21: i += 8; break;                        // a ripple

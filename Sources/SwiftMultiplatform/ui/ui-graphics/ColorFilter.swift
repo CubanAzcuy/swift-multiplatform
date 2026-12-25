@@ -240,7 +240,34 @@ extension BlendMode {
                 : d + (2 * s - 1) * ((d <= 0.25 ? ((16 * d - 12) * d + 4) * d : d.squareRoot()) - d) }
         case .difference: return separable { abs($0 - $1) }
         case .exclusion: return separable { $0 + $1 - 2 * $0 * $1 }
+        // The modes that mix hue, saturation and brightness (W3C compositing, as Skia).
+        case .hue: return whole { s, d in lit(saturated(s, saturation(d)), brightness(d)) }
+        case .saturation: return whole { s, d in lit(saturated(d, saturation(s)), brightness(d)) }
+        case .color: return whole { s, d in lit(s, brightness(d)) }
+        case .luminosity: return whole { s, d in lit(d, brightness(s)) }
         default: return nil
+        }
+        func brightness(_ c: SIMD3<Float>) -> Float { 0.3 * c.x + 0.59 * c.y + 0.11 * c.z }
+        func saturation(_ c: SIMD3<Float>) -> Float { c.max() - c.min() }
+        func lit(_ c: SIMD3<Float>, _ l: Float) -> SIMD3<Float> {
+            var v = c + SIMD3(repeating: l - brightness(c))
+            let now = brightness(v), low = v.min(), high = v.max()
+            if low < 0 { v = SIMD3(repeating: now) + (v - SIMD3(repeating: now)) * (now / (now - low)) }
+            if high > 1 { v = SIMD3(repeating: now) + (v - SIMD3(repeating: now)) * ((1 - now) / (high - now)) }
+            return v
+        }
+        func saturated(_ c: SIMD3<Float>, _ s: Float) -> SIMD3<Float> {
+            let low = c.min(), high = c.max()
+            return high > low ? (c - SIMD3(repeating: low)) * (s / (high - low)) : .zero
+        }
+        func whole(_ b: (SIMD3<Float>, SIMD3<Float>) -> SIMD3<Float>) -> RGBA {
+            let a = sa + da * (1 - sa)
+            guard a > 0 else { return RGBA(0, 0, 0, 0) }
+            let s = SIMD3<Float>(src.r, src.g, src.b), d = SIMD3<Float>(dst.r, dst.g, dst.b)
+            var c = s * (sa * (1 - da)) + d * (da * (1 - sa))
+            c += b(s, d) * (sa * da)
+            c /= a
+            return RGBA(min(1, max(0, c.x)), min(1, max(0, c.y)), min(1, max(0, c.z)), a)
         }
     }
 

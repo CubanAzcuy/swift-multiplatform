@@ -67,7 +67,11 @@ public struct Shadow: Hashable {
     public init(color: Color = Color(0, 0, 0, 1), offset: CGPoint = .zero, blurRadius: CGFloat = 0) {
         self.color = color; self.offset = offset; self.blurRadius = blurRadius
     }
+    #if os(Android) || os(Linux)
+    public static let None = Shadow()      // Compose's: opaque black, at no offset and not blurred, and not drawn
+    #else
     public static let None = Shadow(color: .clear)
+    #endif
     public func hash(into h: inout Hasher) { h.combine(color); h.combine(offset.x); h.combine(offset.y); h.combine(blurRadius) }
     public func copy(color: Color? = nil, offset: CGPoint? = nil, blurRadius: CGFloat? = nil) -> Shadow {
         Shadow(color: color ?? self.color, offset: offset ?? self.offset, blurRadius: blurRadius ?? self.blurRadius)

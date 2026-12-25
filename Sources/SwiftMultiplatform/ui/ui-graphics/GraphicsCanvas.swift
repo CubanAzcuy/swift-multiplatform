@@ -23,7 +23,18 @@ public enum PaintingStyle: Equatable {
 /// Compose's `Paint`.
 public final class Paint {
     public var color: Color = Color(0, 0, 0)
+    #if os(Android) || os(Linux)
+    /// As Compose on Android: the colour's own alpha, so that setting `color` sets it and the other way round.
+    public var alpha: CGFloat {
+        get { CGFloat(color.a) }
+        set { color = color.copy(alpha: Float(newValue)) }
+    }
+    /// What a plain colour is still to be faded by.
+    var colorFade: CGFloat { 1 }
+    #else
     public var alpha: CGFloat = 1
+    var colorFade: CGFloat { alpha }
+    #endif
     public var style: PaintingStyle = .fill
     public var strokeWidth: CGFloat = 0
     public var strokeCap: StrokeCap = .butt
@@ -42,57 +53,68 @@ public final class Paint {
         style == .fill ? .fill : .styled(StrokeStyle(width: strokeWidth, miter: strokeMiterLimit, cap: strokeCap,
                                                      join: strokeJoin, pathEffect: pathEffect))
     }
-    var effectiveColor: Color { alpha >= 1 ? color : color.copy(alpha: color.a * Float(alpha)) }
+    var effectiveColor: Color { colorFade >= 1 ? color : color.copy(alpha: color.a * Float(colorFade)) }
 }
 
-/// Compose's `DrawContext` (`size`, `canvas`).
+/// Compose's `DrawContext` (`size`, `canvas`, `transform`).
 public struct DrawContext {
     public let size: CGSize
-    /// A new canvas each time: keep it in a `let` to pair `save` with `restore`.
+    /// Every canvas of one scope shares its saves, so `save` and `restore` pair across calls.
     public let canvas: GraphicsCanvas
     public var density: CGFloat { canvas.scope.density }
     public var layoutDirection: LayoutDirection { canvas.scope.layoutDirection }
+    /// `drawContext.transform.translate(…)`: applies to what is drawn from then on, until the canvas is restored.
+    /// `inset` here changes nothing (use the scope's `inset { }`).
+    public var transform: DrawTransform {
+        get { DrawTransform(recorder: canvas.scope.recorder, origin: canvas.scope.origin, size: size) }
+        nonmutating set { canvas.state.ends += newValue.ends }       // clips; the rest went to the recorder already
+    }
+}
+
+/// What `save` has put away; held by the scope, which the canvas holds (so it can't hold the canvas).
+final class CanvasState {
+    struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; var ends: [() -> Void] }
+    var stack: [Saved] = []
+    var ends: [() -> Void] = []
 }
 
 /// Compose's `androidx.compose.ui.graphics.Canvas`, drawing into a DrawScope with its own save stack.
 /// Transforms are in the scope's coordinates (rotate / scale about the canvas origin, as in Compose).
 public final class GraphicsCanvas {
     let scope: DrawScope
-    private struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; var ends: [() -> Void] }
-    private var stack: [Saved] = []
-    private var ends: [() -> Void] = []
+    let state: CanvasState
     #if os(Android) || os(Linux)
     /// The scale the canvas started with: not 1 over a bitmap whose density isn't the screen's.
     let baseScale: CGFloat
-    init(_ scope: DrawScope) { self.scope = scope; baseScale = scope.recorder.sink != nil ? scope.recorder.transform.a : 1 }
+    init(_ scope: DrawScope, _ state: CanvasState = CanvasState()) { self.scope = scope; self.state = state; baseScale = scope.recorder.sink != nil ? scope.recorder.transform.a : 1 }
     #else
-    init(_ scope: DrawScope) { self.scope = scope }
+    init(_ scope: DrawScope, _ state: CanvasState = CanvasState()) { self.scope = scope; self.state = state }
     #endif
 
     private var r: Recorder { scope.recorder }
 
     // MARK: Save / restore
 
-    public func save() { stack.append(Saved(transform: r.transform, clip: r.clip, ends: ends)); ends = [] }
+    public func save() { state.stack.append(CanvasState.Saved(transform: r.transform, clip: r.clip, ends: state.ends)); state.ends = [] }
 
     /// Compose's `saveLayer(bounds, paint)`: until `restore`, drawing is composited as one group with the
     /// paint's alpha, colour filter and blend mode.
     public func saveLayer(_ bounds: CGRect? = nil, _ paint: Paint) {
         save()
-        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter, blendMode: paint.blendMode) { ends.append(end) }
+        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter, blendMode: paint.blendMode) { state.ends.append(end) }
         if let bounds { clipRect(bounds) }
     }
 
     public func restore() {
-        for end in ends.reversed() { end() }
-        guard let s = stack.popLast() else { ends = []; return }
+        for end in state.ends.reversed() { end() }
+        guard let s = state.stack.popLast() else { state.ends = []; return }
         r.transform = s.transform
         r.clip = s.clip
-        ends = s.ends
+        state.ends = s.ends
     }
 
     /// Restores everything still saved (end of the draw block).
-    func finish() { while !stack.isEmpty { restore() }; for end in ends.reversed() { end() }; ends = [] }
+    func finish() { while !state.stack.isEmpty { restore() }; for end in state.ends.reversed() { end() }; state.ends = [] }
 
     // MARK: Transforms
 
@@ -138,7 +160,7 @@ public final class GraphicsCanvas {
         r.clip = newClip
     }
     public func clipPath(_ path: Path, clipOp: ClipOp = .intersect) {
-        if let end = scope.beginClipPath(path, clipOp: clipOp) { ends.append(end) }
+        if let end = scope.beginClipPath(path, clipOp: clipOp) { state.ends.append(end) }
         else { let b = path.getBounds(); clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY) }
     }
 
@@ -175,7 +197,7 @@ public final class GraphicsCanvas {
             if let brush = paint.shader {
                 scope.drawOval(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
-                scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, alpha: paint.colorFade, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
@@ -195,7 +217,7 @@ public final class GraphicsCanvas {
                               size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
                 scope.drawArc(paint.color, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
-                              size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+                              size: rect.size, alpha: paint.colorFade, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
@@ -212,7 +234,7 @@ public final class GraphicsCanvas {
                                pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
             } else {
                 scope.drawLine(paint.color, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
-                               pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+                               pathEffect: paint.pathEffect, alpha: paint.colorFade, blendMode: paint.blendMode)
             }
         }
     }
@@ -221,14 +243,14 @@ public final class GraphicsCanvas {
             if let brush = paint.shader {
                 scope.drawPath(path, brush: brush, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
-                scope.drawPath(path, color: paint.color, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawPath(path, color: paint.color, alpha: paint.colorFade, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
     public func drawPoints(_ pointMode: PointMode, _ points: [CGPoint], _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
             scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
-                             pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+                             pathEffect: paint.pathEffect, alpha: paint.colorFade, blendMode: paint.blendMode)
         }
     }
     /// Compose's `drawVertices`. As on Android, `blendMode` changes nothing: the colours of the corners are multiplied by the
@@ -236,7 +258,12 @@ public final class GraphicsCanvas {
     public func drawVertices(_ vertices: Vertices, _ blendMode: BlendMode, _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
             r.blendMode = paint.blendMode
-            r.addVertices(vertices, origin: scope.origin, shader: paint.shader, alpha: Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a))
+            #if os(Android) || os(Linux)
+            let fade = Float(paint.alpha)
+            #else
+            let fade = Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a)
+            #endif
+            r.addVertices(vertices, origin: scope.origin, shader: paint.shader, alpha: fade)
             r.blendMode = .srcOver
         }
     }
@@ -263,7 +290,11 @@ public final class GraphicsCanvas {
 public extension DrawScope {
     /// Compose's `drawContext` (its canvas lasts for this draw call; unbalanced saves are restored at the end
     /// of `drawIntoCanvas`).
-    var drawContext: DrawContext { DrawContext(size: size, canvas: GraphicsCanvas(self)) }
+    var drawContext: DrawContext {
+        let state = canvasState ?? CanvasState()
+        canvasState = state
+        return DrawContext(size: size, canvas: GraphicsCanvas(self, state))
+    }
 
     /// Compose's `drawIntoCanvas { canvas in }`.
     func drawIntoCanvas(_ block: (GraphicsCanvas) -> Void) {

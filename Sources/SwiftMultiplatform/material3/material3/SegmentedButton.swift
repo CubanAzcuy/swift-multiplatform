@@ -221,15 +221,7 @@ private let segmentedCheck = ImageVector.Builder(name: "Filled.Check", defaultWi
 private extension Shape {
     /// CornerBasedShape's `start()` / `end()`: the corners of the other side are squared off.
     func segmentEnd(start: Bool) -> Shape {
-        func side(_ ts: CGFloat, _ te: CGFloat, _ be: CGFloat, _ bs: CGFloat, _ percent: Bool, _ absolute: Bool) -> Shape {
-            Shape(kind: .rounded(topStart: start ? ts : 0, topEnd: start ? 0 : te, bottomEnd: start ? 0 : be,
-                                 bottomStart: start ? bs : 0, percent: percent, absolute: absolute))
-        }
-        switch kind {
-        case .circle: return side(50, 50, 50, 50, true, false)
-        case let .rounded(ts, te, be, bs, percent, absolute): return side(ts, te, be, bs, percent, absolute)
-        default: return self
-        }
+        start ? copy(topEnd: .Zero, bottomEnd: .Zero) : copy(topStart: .Zero, bottomStart: .Zero)
     }
 }
 

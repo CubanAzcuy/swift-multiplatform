@@ -177,6 +177,8 @@ final class Recorder {
     var transform = CGAffineTransform.identity
     let atlas: GlyphAtlas
     let scale: CGFloat
+    /// The density and layout direction a GraphicsLayer was recorded with, when not the window's.
+    var givenDensity: CGFloat?, givenDirection: LayoutDirection?
     /// The layer being recorded and its origin in root points (GraphicsLayer readback).
     weak var node: LayoutNode?
     var layerOrigin: CGPoint = .zero
@@ -389,7 +391,7 @@ final class Recorder {
     /// 16 × (ramp row + 1); row 0 means "interpolate color → color2".
     func gradientCode(_ brush: Brush) -> Float {
         let kind: Int
-        switch brush.kind { case .solid, .shader: return 0; case .linear: kind = 1; case .radial: kind = 2; case .sweep: kind = 3 }
+        switch brush.kind { case .solid, .shader, .image, .composite, .custom: return 0; case .linear: kind = 1; case .radial: kind = 2; case .sweep: kind = 3 }
         var row = 0
         if var stops = brush.stops {
             if colorFilter != nil || alphaMultiplier != 1 {

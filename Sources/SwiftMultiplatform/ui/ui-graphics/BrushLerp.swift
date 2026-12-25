@@ -29,7 +29,7 @@ extension Brush: Interpolatable {
         if kind == .solid {
             return target.kind == .solid ? Brush.solid(SwiftMultiplatform.lerp(start, target.start, t)) : nil
         }
-        guard kind == .linear || kind == .radial || kind == .sweep else { return nil }
+        guard kind == .linear || kind == .radial || kind == .sweep, extra == nil, (other as? Brush)?.extra == nil else { return nil }
         var other = target
         if target.kind == .solid {       // the same gradient, all of the one colour
             other = self
