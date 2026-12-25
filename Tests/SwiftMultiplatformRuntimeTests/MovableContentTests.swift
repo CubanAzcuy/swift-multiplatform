@@ -729,6 +729,30 @@ final class MovableContentTests: CompositionTestCase {
         let content = movableContentOf { (p1: Int) in Text("Value p1=\(p1), data=\(data.value)") }
         parameters({ content($0 + 1) }, ["Value p1=1", "Value p1=2"], data)
     }
+    func testStaticLocalChangeReachesMovedContentInASubcomposition() {
+        let local = staticCompositionLocalOf { 0 }
+        var provided = 1
+        var scope: RecomposeScope?
+        let content = movableContentOf { Text("Local = \(local.current)") }
+        compose {
+            scope = currentRecomposeScope
+            CompositionLocalProvider(local.provides(provided)) { self.Subcompose { content() } }
+        }
+        provided = 2
+        scope?.invalidate()
+        advance()
+        validate { v in v.view("SubcomposeHost") { $0.Text("Local = 2") } }
+    }
+
+    func testChangedSecondParameter() {
+        let second = mutableStateOf(0)
+        let content = movableContentOf { (a: Int, b: Int) in Text("\(a) \(b)") }
+        compose { content(1, second.value) }
+        second.value = 5
+        expectChanges()
+        validate { $0.Text("1 5") }
+    }
+
     func testMovableContentParameters_Two() {
         let data = mutableStateOf(0)
         let content = movableContentOf { (p1: Int, p2: Int) in Text("Value p1=\(p1), p2=\(p2), data=\(data.value)") }

@@ -75,6 +75,7 @@ final class StableKeyPartsTests: XCTestCase {
 
     func testEnumsAndStructsHaveAKeyFromTheirParts() {
         XCTAssertEqual(stableKeyString(Tab.home), "e:Tab:home")
+        XCTAssertEqual(stableKeyString(Tab.search("a")), "p:Tab:search:3:s:a,")
         XCTAssertNotNil(stableKeyString(Route(id: 1, tab: .pair(2, .two), note: nil)))
         XCTAssertNil(stableKeyString(Holder(thing: Thing())))
         let keys: [AnyHashable] = [Tab.home, Tab.search("a"), Tab.search("b"), Tab.pair(1, .one), Tab.pair(1, .two), Tab2.one,

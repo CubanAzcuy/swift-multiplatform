@@ -84,9 +84,12 @@ final class RecomposerFrameEndSchedulingTests: CompositionTestCase {
         compose {}
         XCTAssertFalse(recomposer.hasPendingWork, "Recomposer should be idle")
 
+        var requests = 0
+        recomposer.onFrameRequested = { requests += 1 }
         var didResume = false
         recomposer.scheduleFrameEndCallback { didResume = true }
 
+        XCTAssertEqual(1, requests, "a frame was asked for")
         XCTAssertTrue(recomposer.hasPendingWork, "Recomposer should have pending work after awaitNextFrameEnd() suspends")
         XCTAssertEqual(0, advanceCount(), "awaitNextFrameEnd() with no invalidations should do no work")
         XCTAssertTrue(didResume, "awaitNextFrameEnd() should have resumed after advancing")
@@ -98,6 +101,8 @@ final class RecomposerFrameEndSchedulingTests: CompositionTestCase {
         XCTAssertFalse(recomposer.hasPendingWork, "Recomposer should be idle")
 
         var resumed: [String] = []
+        var requests = 0
+        recomposer.onFrameRequested = { requests += 1 }
 
         let job1 = recomposer.scheduleFrameEndCallback { resumed.append("Job 1") }
 
@@ -107,6 +112,7 @@ final class RecomposerFrameEndSchedulingTests: CompositionTestCase {
 
         job1.cancel()
 
+        XCTAssertGreaterThanOrEqual(requests, 1, "a frame was asked for")
         XCTAssertTrue(recomposer.hasPendingWork, "Recomposer should have pending work after awaitNextFrameEnd() suspends")
         XCTAssertEqual(0, advanceCount(), "awaitNextFrameEnd() with no invalidations should do no work")
         XCTAssertEqual(["Job 2"], resumed, "Unexpected jobs resumed")

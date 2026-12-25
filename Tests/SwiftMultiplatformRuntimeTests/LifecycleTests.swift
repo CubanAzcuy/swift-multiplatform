@@ -34,6 +34,7 @@ final class LifecycleViewModelTests: XCTestCase {
         tick.value = 1
         Snapshot.sendApplyNotifications()
         recomposer.performRecompose()
+        XCTAssertEqual(seen.count, 2, "it recomposed")
         XCTAssertEqual(Set(seen).count, 1, "survives recomposition")
         let vm = owner.viewModelStore.get(owner.viewModelStore.keys.first!) as! CounterViewModel
         c.dispose()

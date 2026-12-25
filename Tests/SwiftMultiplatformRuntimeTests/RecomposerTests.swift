@@ -270,10 +270,29 @@ final class RecomposerTests: CompositionTestCase {
         defer { handle.dispose() }
         XCTAssertTrue(applications.isEmpty)
         // One frame: the write the effect made is told before the frame is over.
-        XCTAssertTrue(recomposer.performRecompose(maxPasses: 1))
-        Snapshot.sendApplyNotifications()
+        XCTAssertTrue(recomposer.performRecompose())
         XCTAssertEqual(2, recompositions)
         XCTAssertEqual([[ObjectIdentifier(countFromEffect)]], applications)
+    }
+
+    /// The one helper that counts frames forces a single pass: here the default is used. Apple runs up to 8 passes in a frame,
+    /// so what an effect writes is composed in the same frame; Android and Linux wait for the next one, as Compose does.
+    func testPassesOfOneDefaultFrame() {
+        let state = mutableStateOf(0)
+        var composed = 0
+        compose {
+            composed += 1
+            let v = state.value
+            if v > 0 && v < 5 { SideEffect { state.value = v + 1 } }
+        }
+        state.value = 1
+        Snapshot.sendApplyNotifications()
+        recomposer.performRecompose()
+        #if os(Android) || os(Linux)
+        XCTAssertEqual(2, composed)
+        #else
+        XCTAssertEqual(6, composed)
+        #endif
     }
 
     @MainActor

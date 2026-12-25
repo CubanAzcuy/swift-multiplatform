@@ -257,8 +257,12 @@ final class CompoundHashKeyTests: CompositionTestCase {
 
     // b/287537290
     func testRepeatedCallsProduceUniqueKeys() {
-        XCTExpectFailure("Google mixes a group's place among its siblings into the key hash (rGroupIndex); ours does not, and it stays: saved state on devices is filed by it")
-        expectHashCodes(duplicateCount: 0) { for _ in 0..<10 { A() } }
+        let (first, _) = traced { compose { for _ in 0..<10 { A() } } }
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(first, retrace().trace, "Unexpected hash codes")
+        XCTExpectFailure("Google mixes a group's place among its siblings into the key hash (rGroupIndex); ours does not, and it stays: saved state on devices is filed by it") {
+            XCTAssertEqual(first.count, Set(first).count)
+        }
     }
 
     func testUniqueKeysGenerateUniqueCompositeKeys() {

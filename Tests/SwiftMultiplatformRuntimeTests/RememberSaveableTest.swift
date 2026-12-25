@@ -157,9 +157,24 @@ final class RememberSaveableTest: SaveableCompositionTestCase {
             return 1
         }, restore: { _ in 1 })
 
-        emulateSavedInstanceStateRestore()
+        // Before anything composes again: composing afresh would save with the new saver whatever the holder had kept.
+        advance()
+        latest = false
+        _ = registry.performSave()
 
         XCTAssertTrue(latest)
+    }
+
+    /// Two calls of one expanded body have the same line and column: the call site tells their keys apart.
+    func testCodableCallsOfOneExpandedBodyHaveTheirOwnKeys() {
+        let saved = CodableSaveableStateRegistry()
+        compose {
+            CompositionLocalProvider(LocalCodableSaveableStateRegistry.provides(saved)) {
+                _ = withCallSite(1) { rememberSaveableCodable(file: "F", line: 1, column: 1) { 1 } }
+                _ = withCallSite(2) { rememberSaveableCodable(file: "F", line: 1, column: 1) { 2 } }
+            }
+        }
+        XCTAssertEqual(2, saved.performSave().count)
     }
 
     func testUnregistersWhenDisposed() {

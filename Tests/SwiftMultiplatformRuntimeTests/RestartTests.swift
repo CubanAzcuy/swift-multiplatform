@@ -48,6 +48,19 @@ private func RestartAndSkipTest_UseCount2(_ count: Int) {
 final class RestartTests: CompositionTestCase {
     private let president = Person("George Washington", 57)
 
+    func testRestart_changedClosureIsNotSkipped() {
+        let which = mutableStateOf(0)
+        func label(_ text: @escaping () -> String) { Composable([text]) { Text(text()) } }
+        compose {
+            let n = which.value
+            label { "\(n)" }
+        }
+        validate { $0.Text("0") }
+        which.value = 1
+        expectChanges()
+        validate { $0.Text("1") }
+    }
+
     private func presidentSixteen() {
         president.name = "Abraham Lincoln"
         president.age = 52

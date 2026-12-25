@@ -293,7 +293,7 @@ final class RuntimeParityTests: XCTestCase {
     func testSnapshotFlowEmitsDistinctValues() async {
         let state = mutableStateOf(1)
         var received: [Int] = []
-        let stream = snapshotFlow { state.value * 10 }
+        let stream = snapshotFlow { state.value / 10 }
         let task = Task { @MainActor in
             for await v in stream {
                 received.append(v)
@@ -301,11 +301,13 @@ final class RuntimeParityTests: XCTestCase {
             }
         }
         while received.isEmpty { await Task.yield() }     // cold: the block runs once it is collected
-        state.value = 1                        // equal: no emission
-        state.value = 2
+        state.value = 2                        // another value, the same result: no emission
+        Snapshot.sendApplyNotifications()
+        for _ in 0..<50 { await Task.yield() }
+        state.value = 20
         Snapshot.sendApplyNotifications()
         _ = await task.value
-        XCTAssertEqual(received, [10, 20])
+        XCTAssertEqual(received, [0, 2])
     }
 
     @MainActor

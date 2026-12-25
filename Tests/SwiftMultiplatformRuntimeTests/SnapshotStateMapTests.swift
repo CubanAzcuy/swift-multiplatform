@@ -221,6 +221,25 @@ final class SnapshotStateMapTests: XCTestCase {
         }
     }
 
+    func testTwoSnapshotsThatChangeAMapConflict() {
+        let map = mutableStateMapOf((1, 1))
+        let a = takeMutableSnapshot(), b = takeMutableSnapshot()
+        defer { a.dispose(); b.dispose() }
+        a.enter { map[2] = 2 }
+        b.enter { map[3] = 3 }
+        XCTAssertTrue(a.apply().succeeded)
+        XCTAssertFalse(b.apply().succeeded)
+        XCTAssertNil(map[3])
+    }
+
+    func testALoopSeesTheMapAsItWas() {
+        let map = mutableStateMapOf((1, 1), (2, 2))
+        var seen = 0
+        for (key, _) in map { map[key + 10] = 0; seen += 1 }
+        XCTAssertEqual(2, seen)
+        XCTAssertEqual(4, map.count)
+    }
+
     func testModificationAcrossSnapshots() throws {
         let map = SnapshotStateMap<Int, Int>()
         for i in 0..<100 { try Snapshot.withMutableSnapshot { map[i] = i } }

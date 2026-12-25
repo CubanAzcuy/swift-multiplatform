@@ -90,6 +90,18 @@ final class ScopeMapTest: XCTestCase {
         XCTAssertEqual(2, map.size)
     }
 
+    /// Far past the first table, so that it grows and writes over removed slots.
+    func testManyAddsAndRemovesMatchASet() {
+        let key = id(valueList[0]), many = (0..<200).map { Scope($0) }
+        var expected = Set<Int>()
+        for step in 0..<5_000 {
+            let i = (step &* 7919) % many.count
+            if step % 3 == 0 { map.remove(key, many[i]); expected.remove(i) } else { map.add(key, many[i]); expected.insert(i) }
+            if step % 97 == 0 { XCTAssertEqual(Set(scopes(of: valueList[0]).map(\.item)), expected) }
+        }
+        XCTAssertEqual(scopes(of: valueList[0]).count, expected.count)
+    }
+
     func testRemoveValueIf() {
         let valueC = Value("C")
         map.add(id(valueList[0]), scopeList[0])

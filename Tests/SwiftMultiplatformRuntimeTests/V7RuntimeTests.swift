@@ -24,12 +24,13 @@ func Card(_ title: String, file: StaticString = #fileID, line: UInt = #line, col
 }
 
 var clickerRuns = 0
+var clickerAction: (() -> Void)?
 /// An event callback param: never invoked during composition, so the callee keeps skipping.
 func Clicker(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onClick: @escaping () -> Void) {
     let c = Composer.current!
     let key = siteKey(file, line, column)
     let box = c.rememberLambda(key &+ 1, onClick)
-    restartable(key, [box.token]) { clickerRuns += 1; Leaf("button") }
+    restartable(key, [box.token]) { clickerRuns += 1; clickerAction = { box.fn() }; Leaf("button") }
 }
 
 final class V7RuntimeTests: XCTestCase {
@@ -429,6 +430,9 @@ final class V7RuntimeTests: XCTestCase {
         tick.value = 1
         settle()
         XCTAssertEqual(clickerRuns, 1, "callee skipped")
+        clickerAction?()
+        XCTAssertEqual(clicks, 1, "the skipped callee calls the newest closure")
+        clickerAction = nil
     }
 
     // MARK: Reports and tracing

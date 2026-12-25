@@ -206,6 +206,13 @@ final class CompareRuntimeTests: XCTestCase {
         XCTAssertEqual(mutableStateSetOf(2, 1).sorted(), [1, 2])
     }
 
+    func testRemovingByValueIsNotARead() {
+        let list = mutableStateListOf(1, 2, 3)
+        var reads = 0
+        Snapshot.observeReads({ _ in reads += 1 }) { _ = list.remove(2) }
+        XCTExpectFailure("058-23: remove(element) searches `values`, which records a read") { XCTAssertEqual(reads, 0) }
+    }
+
     // MARK: tooling
 
     func testASnapshotObserverHearsOfSnapshots() {

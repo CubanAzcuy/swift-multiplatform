@@ -76,6 +76,17 @@ final class Compose113Tests: XCTestCase {
         XCTAssertEqual(runs, 2)
     }
 
+    func testAStructWithAChangedClosureRunsAgain() {
+        let n = mutableStateOf(1), b = Obj(1)
+        var seen: [Int] = []
+        comp.setContent {
+            let value = self.item(b, tap: n.value)
+            Restartable(value) { seen.append(value.onTap!()) }
+        }
+        n.value = 2; settle()
+        XCTAssertEqual(seen, [1, 2])
+    }
+
     // MARK: SideEffect with keys
 
     func testSideEffectRunsForNewKeysOnly() {

@@ -656,13 +656,13 @@ final class CompositionAndComputedStateTests: CompositionTestCase {
         a.intValue += 10
         expectChanges()
         // Ours calculates once when the change is announced, for all readers together, then once for the scope and once for the body.
-        XCTExpectFailure("a computed state is compared when the change is announced, not only by the composition") { XCTAssertEqual(3, invocationCount) }
+        XCTAssertEqual(4, invocationCount)      // Google: 3
 
         b.intValue += 1
         expectNoChanges()
         // Calculation lambda still executes twice, once to compare the new value, and once to
         // re-register observers.
-        XCTExpectFailure("a computed state is compared when the change is announced, not only by the composition") { XCTAssertEqual(5, invocationCount) }
+        XCTAssertEqual(4, invocationCount)      // Google: 5. Nothing calculates it again here: the nested value did not change.
 
         revalidate()
     }

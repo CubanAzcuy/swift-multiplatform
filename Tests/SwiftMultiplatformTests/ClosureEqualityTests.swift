@@ -58,6 +58,24 @@ final class ClosureEqualityTests: XCTestCase {
         XCTAssertFalse(same({ 1 } as () -> Int, { 2 } as () -> Int))
     }
 
+    private final class Target { var n = 0; func run() -> Int { n }; func other() -> Int { n + 1 } }
+    private func mixed(_ k: Int) -> () -> Int { var n = 0; return { n += 1; return n + k } }
+    private func weakly(_ r: Ref) -> () -> Int { { [weak r] in r?.n ?? 0 } }
+
+    func testMethodsAndBoxes() {
+        let t = Target(), u = Target()
+        XCTAssertFalse(same(t.run, u.run), "another receiver")
+        XCTAssertFalse(same(t.run, t.other), "another method")
+        XCTAssertFalse(same(mixed(1), mixed(1)), "two boxes")
+    }
+
+    func testWeakCaptures() throws {
+        // XCTExpectFailure cannot hold a crash, so the check is skipped until the library reads weak storage as such.
+        throw XCTSkip("064-25: comparing two closures with a weak capture crashes (EXC_BAD_ACCESS in areEqual from ClosureLayout.sameOptional)")
+        let r = Ref(), o = Ref()
+        XCTAssertFalse(same(weakly(r), weakly(o)))
+    }
+
     // A captured `() -> Void`, as a button's onClick inside the content that shows the button.
     private func action(_ r: Ref, _ n: Int) -> () -> Void { { r.n += n } }
     private func wrapping(_ f: @escaping () -> Void) -> () -> Int { { f(); return 1 } }

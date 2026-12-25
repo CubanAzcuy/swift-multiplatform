@@ -283,6 +283,17 @@ final class SnapshotStateListTests: XCTestCase {
         XCTAssertEqual(2, list[1])
     }
 
+    func testTwoSnapshotsThatChangeAListConflict() {
+        let list = mutableStateListOf(1)
+        let a = takeMutableSnapshot(), b = takeMutableSnapshot()
+        defer { a.dispose(); b.dispose() }
+        a.enter { list.add(2) }
+        b.enter { list.add(3) }
+        XCTAssertTrue(a.apply().succeeded)
+        XCTAssertFalse(b.apply().succeeded)
+        XCTAssertEqual([1, 2], list.toList())
+    }
+
     func testCanRemoveAllFromAStateList() {
         let list = mutableStateListOf(0, 1, 2, 3, 4, 5)
         list.removeAll([2, 4])

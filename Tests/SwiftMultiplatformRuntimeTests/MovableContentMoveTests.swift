@@ -657,6 +657,27 @@ final class MovableContentMoveTests: XCTestCase {
 
 private let PlaceLocal = staticCompositionLocalOf { -1 }
 
+extension MovableContentMoveTests {
+    /// A screen taken down between the pass that let the content go and the layout that would receive it.
+    func testDisposingWhileContentIsOnItsWay() {
+        let otherRoot = TNode("other"), otherRecomposer = Recomposer()
+        let other = Composition(rootNode: otherRoot, applier: TApplier(otherRoot), recomposer: otherRecomposer)
+        let here = mutableStateOf(true)
+        other.setContent {
+            let content = remember { movableContentOf { _ = life(); Leaf("m") } }
+            if here.value { content() }
+        }
+        here.value = false
+        Snapshot.sendApplyNotifications()
+        otherRecomposer.performRecompose(deferMovableContent: true)
+        other.dispose()
+        _ = otherRecomposer.finishMovableContent()
+        XCTAssertEqual(Life.made.count, 1)
+        XCTAssertTrue(Life.made.allSatisfy(\.isGone))
+        XCTAssertFalse(otherRecomposer.movableStore.hasWork)
+    }
+}
+
 final class MovableContentPropertyTests: XCTestCase {
     /// Places 0–1 are in the parent composition, 2–3 in subcompositions that follow state, 4–6 in compositions made
     /// "during layout" (in a random order, some disposed and made anew, some deactivated and reused). Three contents

@@ -147,7 +147,8 @@ final class HeadlessLayoutTests: XCTestCase {
         }) { h in
             for i in [100, 500, 900] { state.scrollToItem(i); h.settle(); XCTAssertEqual(state.firstVisibleItemIndex, i); XCTAssertTrue(h.shows("Item \(i)")) }
             XCTAssertFalse(h.shows("Item 0"))
-            XCTAssertLessThan(most, 80)
+            XCTAssertLessThan(most, 30, "what scrolled away is disposed")
+            XCTAssertLessThan(live, 20, "only what shows, and what is kept for reuse")
         }
     }
     private func rows(_ state: LazyListState) {

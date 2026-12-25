@@ -300,14 +300,17 @@ final class ComposerTests: XCTestCase {
         // Two statements whose calls would collide without call-site salt.
         func content(_ variant: Bool) -> () -> Void {
             return {
-                if variant { withCallSite(11) { Leaf("only-in-a") } }
-                withCallSite(12) { Leaf("shared") }
+                // One source place for both: only the call site tells them apart.
+                if variant { withCallSite(11) { Leaf("only-in-a", line: 1, column: 1) } }
+                withCallSite(12) { Leaf("shared", line: 1, column: 1) }
             }
         }
         composition.setContent(content(true))
+        let shared = root.children[1]
         composition.deactivate()
         composition.setContentWithReuse(content(false))
         XCTAssertEqual(root.texts, ["shared"])
+        XCTAssertTrue(root.children[0] === shared, "the node of the same call is the one kept")
         composition.slotTable.validate()
     }
 

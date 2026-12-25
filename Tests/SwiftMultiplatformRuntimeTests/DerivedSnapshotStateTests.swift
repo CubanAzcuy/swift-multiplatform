@@ -47,11 +47,14 @@ final class DerivedSnapshotStateTests: XCTestCase {
         let c = derivedStateOf { a.value + b.value }
         let snapshot = takeMutableSnapshot()
         defer { snapshot.dispose() }
-        XCTAssertEqual(11, c.value)
-        a.value += 1
-        XCTAssertEqual(12, c.value)
-        b.value += 10
-        XCTAssertEqual(22, c.value)
+        snapshot.enter {
+            XCTAssertEqual(11, c.value)
+            a.value += 1
+            XCTAssertEqual(12, c.value)
+            b.value += 10
+            XCTAssertEqual(22, c.value)
+        }
+        XCTAssertEqual(11, c.value, "not applied")
     }
 
     func testSnapshotsAreIsolatedFromGlobalChanges() {

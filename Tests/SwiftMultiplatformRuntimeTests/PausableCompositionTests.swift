@@ -411,6 +411,20 @@ final class PausableCompositionTests: CompositionTestCase {
         block(composition)
     }
 
+    func testCancelRunsNoEffects() {
+        var log: [String] = []
+        pausable { composition in
+            let handle = composition.setPausableContent {
+                log.append("composed")
+                SideEffect { log.append("side") }
+                DisposableEffect(0) { log.append("start"); return { log.append("stop") } }
+            }
+            handle.resume { false }
+            handle.cancel()
+        }
+        XCTAssertEqual(log, ["composed"])
+    }
+
     /// Where Kotlin's content throws, a Swift composable reports the error.
     func testPausableComposition_throwInResume() {
         pausable { composition in

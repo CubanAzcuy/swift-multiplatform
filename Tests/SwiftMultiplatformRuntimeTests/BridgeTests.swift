@@ -151,8 +151,20 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(root.texts, ["b"])
         show.value = false
         frame()
-        model.title = "c"         // observation was invalidated on forget: nothing happens
+        model.title = "c"
         XCTAssertFalse(composition.hasInvalidations)
+    }
+
+    /// Nothing reads the state once it left, so the observer itself is asked.
+    func testKVOStateStopsObservingWhenForgotten() {
+        let model = KVOModel()
+        let kvo = KVOState(model, \.title)
+        kvo.onRemembered()
+        model.title = "b"
+        XCTAssertEqual(kvo.state.value, "b")
+        kvo.onForgotten()
+        model.title = "z"
+        XCTAssertEqual(kvo.state.value, "b")
     }
     #endif
 
@@ -176,10 +188,24 @@ final class BridgeTests: XCTestCase {
         drain()
         frame()
         XCTAssertEqual(root.texts, ["v5"])
+        let ended = expectation(description: "collector cancelled")
+        continuation.onTermination = { if case .cancelled = $0 { ended.fulfill() } }
         composition.dispose()
-        continuation.yield(6)     // collector task was cancelled
-        drain()
+        wait(for: [ended], timeout: 1)
     }
+
+    #if canImport(Combine)
+    func testObservedObjectRecomposesItsScope() {
+        final class Model: ObservableObject { @Published var n = 0 }
+        let model = Model()
+        composition.setContent { Leaf("v\(observedObject(model).n)") }
+        XCTAssertEqual(root.texts, ["v0"])
+        model.n = 1
+        drain()
+        frame()
+        XCTAssertEqual(root.texts, ["v1"])
+    }
+    #endif
 }
 
 /// Same call site in both compositions, as an item's content is when it comes back.
