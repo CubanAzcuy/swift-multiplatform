@@ -133,6 +133,15 @@ final class SaveableStateRegistryTest: XCTestCase {
         XCTAssertEqual(restoredRegistry.consumeRestored(1) as? Int64, 3)
     }
 
+    func testARefusedValueIsLeftOutAndKeepsItsPlace() {
+        let registry = createRegistry { $0 is String }
+        _ = registry.register(1) { 10 }
+        _ = registry.register(1) { "b" }
+        let restored = createRegistry(registry.performSave())
+        XCTAssertNil(restored.consumeRestored(1))
+        XCTAssertEqual(restored.consumeRestored(1) as? String, "b")
+    }
+
     private func createRegistry(_ restored: [Int: Any] = [:], canBeSaved: @escaping (Any) -> Bool = { _ in true }) -> SaveableStateRegistry {
         SaveableStateRegistry(restored: restored, canBeSaved: canBeSaved)
     }

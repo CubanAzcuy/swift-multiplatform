@@ -35,7 +35,7 @@ final class DialogMotionTests: XCTestCase {
     }
 
     /// What is left of an exit after `ms`.
-    private func gone(_ show: @escaping (MutableState<Bool>) -> Void, after ms: Int64) throws -> Bool {
+    private func gone(_ show: @escaping (MutableState<Bool>) -> Void, text: String? = nil, after ms: Int64) throws -> Bool {
         let open = mutableStateOf(true), there = Ref(false)
         try runComposeUiTest(size: CGSize(width: 393, height: 852)) { t in
             try t.setContent { show(open) }
@@ -43,9 +43,15 @@ final class DialogMotionTests: XCTestCase {
             t.mainClock.autoAdvance = false
             open.value = false
             t.mainClock.advanceTimeBy(ms)
-            there.value = (try? t.onNodeWithTag("in").fetchSemanticsNode()) != nil
+            there.value = (try? (text.map { t.onNodeWithText($0) } ?? t.onNodeWithTag("in")).fetchSemanticsNode()) != nil
         }
         return !there.value
+    }
+
+    func testAnAlertLeavesAfterItsFadeAndNotAtOnce() throws {
+        let alert: (MutableState<Bool>) -> Void = { open in Alert("T", isPresented: open, message: "gone soon", actions: [.cancel()]) }
+        XCTAssertFalse(try gone(alert, text: "gone soon", after: 60))
+        XCTAssertTrue(try gone(alert, text: "gone soon", after: 800))
     }
 
     func testACoverLeavesInHalfASecond() throws {

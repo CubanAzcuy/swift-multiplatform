@@ -538,3 +538,35 @@ final class AreEqualOptionalTests: XCTestCase {
         XCTAssertFalse(areEqual(Optional(3) as Any, Optional(4) as Any))
     }
 }
+
+/// Many threads apply to one state at once: nothing is lost, whether a conflict is retried or merged.
+final class ConcurrentApplyTests: XCTestCase {
+    func testConcurrentAppliesThatConflictAreNotLost() {
+        let state = mutableStateOf(0, policy: neverEqualPolicy())
+        DispatchQueue.concurrentPerform(iterations: 1000) { _ in
+            while true {
+                let s = Snapshot.takeMutableSnapshot()
+                s.enter { state.value += 1 }
+                let applied = s.apply().succeeded
+                s.dispose()
+                if applied { return }
+            }
+        }
+        XCTAssertEqual(state.value, 1000)
+    }
+
+    func testConcurrentAppliesMergeWithoutLosingAWrite() {
+        // Never equal, so that every apply that meets another's merges: an equal result is taken as the same write, as in Compose.
+        let adding = SnapshotMutationPolicy<Int>(equivalent: { _, _ in false }, merge: { previous, current, applied in current + applied - previous })
+        for _ in 0..<50 {
+            let state = mutableStateOf(0, policy: adding)
+            DispatchQueue.concurrentPerform(iterations: 100) { _ in
+                let s = Snapshot.takeMutableSnapshot()
+                s.enter { state.value += 1 }
+                XCTAssertTrue(s.apply().succeeded)
+                s.dispose()
+            }
+            XCTAssertEqual(100, state.value)
+        }
+    }
+}

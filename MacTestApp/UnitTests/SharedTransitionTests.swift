@@ -128,4 +128,24 @@ final class SharedTransitionTests: XCTestCase {
         return false
     }
 #endif
+
+    /// Turned back while it runs, it goes on from where it is and ends where it began.
+    func testATransitionTurnedBackMidway() throws {
+        let big = mutableStateOf(false)
+        var scope: SharedTransitionScope?
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent { self.Content(big, { scope = $0 }) }
+            t.mainClock.autoAdvance = false
+            big.value = true
+            t.mainClock.advanceTimeBy(96)
+            let mid = try rect(t, "to")
+            big.value = false
+            t.mainClock.advanceTimeBy(16)
+            XCTAssertEqual(try rect(t, "from").minX, mid.minX, accuracy: 15, "no jump")
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "from"), CGRect(x: 10, y: 10, width: 40, height: 40))
+            XCTAssertFalse(scope?.isTransitionActive ?? true)
+        }
+    }
 }

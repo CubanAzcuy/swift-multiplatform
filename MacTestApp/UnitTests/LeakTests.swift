@@ -56,5 +56,28 @@ final class LeakTests: XCTestCase {
         }
         XCTAssertEqual(leaked, [])
     }
+
+    /// What content remembers and what its effect holds is let go when the content leaves.
+    func testRememberedObjectAndEffectAreFreed() throws {
+        final class Probe {}
+        weak var probe: Probe?
+        let show = mutableStateOf(true)
+        try runComposeUiTest { t in
+            try t.setContent {
+                if show.value {
+                    let p = remember { Probe() }
+                    probe = p
+                    LaunchedEffect(0) { _ in _ = p; try? await Task.sleep(nanoseconds: 60_000_000_000) }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertNotNil(probe)
+            show.value = false
+            try t.waitForIdle()
+            let deadline = Date().addingTimeInterval(1.5)
+            while probe != nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            XCTAssertNil(probe)
+        }
+    }
 }
 #endif

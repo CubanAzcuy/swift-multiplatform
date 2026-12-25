@@ -394,6 +394,7 @@ final class PausableCompositionTests: CompositionTestCase {
         driver.apply()
         text.value = "Changed Value"
         advance()
+        validate { v in v.view("PausableContentHost") { $0.view("PausableContent") { $0.Text("Changed Value") } } }
     }
     func testPausableComposition_reuseDeactivateOrder_100() { reuseDeactivateOrder(times: 100) }
     func testPausableComposition_reuseDeactivateOrder() { reuseDeactivateOrder(times: 1) }
@@ -517,6 +518,7 @@ final class PausableCompositionTests: CompositionTestCase {
             driver.resumeTillComplete { false }
         }
         driver.apply()
+        validate { v in v.view("PausableContentHost") { $0.view("PausableContent") { $0.Text("Some composable") } } }
     }
 
     private func DefaultText(_ text: String, minLines: Int = 1, maxLines: Int = .max, color: Int) {
@@ -549,6 +551,7 @@ final class PausableCompositionTests: CompositionTestCase {
         driver.resumeOnce { true }
         driver.resumeTillComplete { false }
         driver.apply()
+        validate { v in v.view("PausableContentHost") { $0.view("PausableContent") { $0.Text("text") } } }
     }
 
     func testResumeOnBackgroundThread() {
@@ -577,6 +580,17 @@ final class PausableCompositionTests: CompositionTestCase {
         advance(ignorePendingWork: true)
         driver.resumeTillComplete { false }
         driver.apply()
+        // An invalidation made off the main thread waits in its queue (Google's test lets its dispatcher run here).
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        advance()
+        // What was written while the other threads composed has reached every text.
+        validate { v in
+            v.Linear { $0.Text("Some text 99") }
+            v.view("PausableContentHost") { $0.view("PausableContent") { $0.Linear { v in
+                for _ in 0..<count { v.Linear { $0.Text("Some text 99") } }
+            } } }
+            v.Linear { $0.Text("Some text 99") }
+        }
     }
 
     func testRememberObserverThrashing() {

@@ -22,13 +22,15 @@ final class ScrollHoldTests: XCTestCase {
     }
 #endif
     private func run(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    /// Frames arrive when the simulator has time for them: until `done`, at most 3 s.
+    private func run(until done: () -> Bool) { let end = Date().addingTimeInterval(3); while !done(), Date() < end { run(0.01) } }
     private let p = CGPoint(x: 100, y: 200)
 
 #if canImport(UIKit)
     func testTouchStopsAFling() throws {
         try page { view, state in
             view.performScrollDrag(at: p, delta: -100, releaseVelocity: -3000)
-            run(0.15)
+            run(until: { state.value > 150 })
             let moving = state.value
             XCTAssertGreaterThan(moving, 150)
             view.holdMovingScroll(at: p)
@@ -55,7 +57,7 @@ final class ScrollHoldTests: XCTestCase {
             XCTAssertEqual(state.overscrollDisplacement, at)
             view.heldScroll = nil
             held.letGo()
-            run(1)
+            run(until: { state.overscrollDisplacement == 0 && !state.isScrollInProgress })
             XCTAssertEqual(state.overscrollDisplacement, 0)
             XCTAssertFalse(state.isScrollInProgress)
         }

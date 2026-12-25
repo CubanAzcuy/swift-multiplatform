@@ -26,6 +26,42 @@ final class CompareDrawingTests: XCTestCase {
     }
     private let red = Color(1, 0, 0), green = Color(0, 1, 0), blue = Color(0, 0, 1), black = Color(0, 0, 0)
 
+#if canImport(UIKit)
+    func testAStateReadInDrawRedrawsWithoutRecomposing() throws {
+        let on = mutableStateOf(false)
+        var composed = 0
+        try run({ composed += 1; Box(Modifier.empty.size(100, 100).drawBehind { $0.drawRect(on.value ? Color(1, 0, 0) : Color(0, 0, 1)) }) {} }) { t in
+            close(try pixels(t)(50, 50), [0, 0, 255])
+            on.value = true
+            try t.waitForIdle()
+            close(try pixels(t)(50, 50), [255, 0, 0])
+            XCTAssertEqual(composed, 1)
+        }
+    }
+
+    func testARecomposedDrawLambdaDrawsItsNewValue() throws {
+        let color = mutableStateOf(Color(0, 0, 1))
+        try run({ let c = color.value; Box(Modifier.empty.size(100, 100).drawBehind { $0.drawRect(c) }) {} }) { t in
+            color.value = Color(1, 0, 0)
+            try t.waitForIdle()
+            close(try pixels(t)(50, 50), [255, 0, 0])
+        }
+    }
+
+    func testStartCornersAreOnTheRightRightToLeft() throws {
+        try run({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Box(Modifier.empty.size(100, 100).background(Color(1, 0, 0), in: RoundedCornerShape(topStart: 40))) {}
+            }
+        }) { t in
+            // The box itself is at the right in this direction.
+            let p = try pixels(t)
+            close(p(197, 3), [255, 255, 255], 6, "rounded: the top start corner")
+            close(p(103, 3), [255, 0, 0], 6, "square: the top end corner")
+        }
+    }
+#endif
+
     // GraphicsLayerTest: the layer's paint.
 #if canImport(UIKit)
     func testALayersBlendModeAndColourFilter() throws {

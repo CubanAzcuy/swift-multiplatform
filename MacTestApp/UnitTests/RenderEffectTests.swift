@@ -229,8 +229,9 @@ final class RenderEffectTests: XCTestCase {
             img = try t.onNodeWithTag("root").captureToImage()
             extended = t.view?.isExtendedRange ?? false
         }
-        try XCTSkipUnless(extended, "drawable is 8-bit sRGB here (simulator); P3 can't be told apart")
         let i = try XCTUnwrap(img)
+        XCTAssertGreaterThan(try XCTUnwrap(pixel(i, 150, 30)).r, 0.9, "the blurred box draws")
+        try XCTSkipUnless(extended, "drawable is 8-bit sRGB here (simulator); P3 can't be told apart")
         let offscreen = try XCTUnwrap(pixel(i, 30, 30)), direct = try XCTUnwrap(pixel(i, 90, 30))
         XCTAssertEqual(offscreen.g, direct.g, accuracy: 0.02, "P3 keeps its saturation through an offscreen layer")
         XCTAssertEqual(offscreen.b, direct.b, accuracy: 0.02)

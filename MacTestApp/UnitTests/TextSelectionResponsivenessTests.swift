@@ -192,6 +192,38 @@ final class TextSelectionResponsivenessTests: XCTestCase {
         }
     }
 
+    /// Right to left the first word is at the right; an emoji of several code points is selected whole.
+    func testDoubleTapSelectsRightToLeftWordsAndWholeEmoji() throws {
+        var manager: SelectionManager?
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
+            try t.setContent {
+                SelectionContainer(Modifier.testTag("sel")) {
+                    manager = LocalSelectionRegistrar.current
+                    CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { Text("مرحبا بالعالم", modifier: Modifier.testTag("a").fillMaxWidth(), size: 20) }
+                    Text(family + " ok", modifier: Modifier.testTag("e"), size: 20)
+                }
+            }
+            let a = try t.onNodeWithTag("a").fetchSemanticsNode().boundsInRoot, e = try t.onNodeWithTag("e").fetchSemanticsNode().boundsInRoot
+            let m = try XCTUnwrap(manager)
+            func doubleTap(_ p: CGPoint) throws {
+                try t.onNodeWithTag("sel").performTouchInput { s in
+                    for i in 0..<2 {
+                        if i > 0 { s.advanceEventTime(80) }
+                        s.down(p); s.advanceEventTime(30); s.up()
+                    }
+                }
+                try t.waitForIdle()
+            }
+            try doubleTap(CGPoint(x: a.maxX - 15, y: a.midY))
+            XCTAssertEqual(m.selectedText(), "مرحبا")
+            m.clearSelection()
+            t.mainClock.advanceTimeBy(600)
+            try doubleTap(CGPoint(x: e.minX + 8, y: e.midY))
+            XCTAssertEqual(m.selectedText().utf16.count % family.utf16.count, 0, m.selectedText())
+        }
+    }
+
 #if canImport(UIKit)
     /// The handles' 44 pt touch targets are bigger than a line of text: they must not make the text or the field taller.
     func testSelectingDoesNotChangeSize() throws {

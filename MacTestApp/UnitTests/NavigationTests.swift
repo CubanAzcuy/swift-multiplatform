@@ -95,6 +95,16 @@ final class NavigationTests: XCTestCase {
 
     // MARK: Back action
 
+    func testBackSwipeIsMirroredRightToLeft() throws {
+        let nav = NavigationController()
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { NavigationStack(controller: nav, root: self.page("Root")) } }
+            nav.push(self.page("A")); try self.settle(t)
+            try self.swipe(t, CGPoint(x: 390, y: 400), CGPoint(x: 80, y: 400))
+            XCTAssertEqual(nav.depth, 0)
+        }
+    }
+
     private func swipe(_ t: ComposeUiTest, _ a: CGPoint, _ b: CGPoint) throws {
         try t.onRoot().performTouchInput { s in s.swipe(start: a, end: b, durationMillis: 150) }
         try settle(t)

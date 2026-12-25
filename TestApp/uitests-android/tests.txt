@@ -131,3 +131,18 @@ AnimatedVisibilityTest
 LayoutTest
 AspectRatioTest
 BoxTest
+# Files that had not been listed and compile for Android
+AuditFindingsDrawingTests
+AuditFindingsRuntimeTests
+FieldAccessibilityTests
+GlassPassTests
+GoogleAndroidScrollTests
+GoogleAndroidWindowsTests
+GoogleLayoutDefaultsTests
+GoogleSelectionTests
+LargeTextTests
+ListExtrasTests
+MenuExtrasTests
+NativeLookTests
+RendererPoolTests
+SearchDockTests

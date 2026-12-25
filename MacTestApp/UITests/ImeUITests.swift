@@ -6,6 +6,7 @@ final class ImeUITests: XCTestCase {
     func testCompose() throws {
         let env = ProcessInfo.processInfo.environment
         guard let steps = env["MC_KEYS"]?.split(separator: " ").map(String.init), let dir = env["MC_SHOTS"] else { throw XCTSkip("needs MC_KEYS and MC_SHOTS") }
+        var typed: [String] = []
         for page in ["native-ime", "ours-ime"] {
             let app = XCUIApplication()
             app.launchEnvironment = ["MC_IPAD": page, "MC_NOPANEL": "1", "MC_LANG": env["MC_LANG"] ?? "ja", "MC_SIZE": env["MC_SIZE"] ?? "28"]
@@ -30,6 +31,9 @@ final class ImeUITests: XCTestCase {
                 let k = app.keyboards.keys.matching(name).firstMatch, b = app.keyboards.buttons.matching(name).firstMatch
                 if k.exists { k.tap() } else if b.exists { b.tap() } else { XCTFail("\(page): no key \(s)") }
             }
+            typed.append(app.descendants(matching: .any)["field"].firstMatch.value as? String ?? "")
         }
+        // The same keys leave the same text in ours as in Apple's text view.
+        XCTAssertEqual(typed.last, typed.first, "ours and Apple's text view hold different text")
     }
 }

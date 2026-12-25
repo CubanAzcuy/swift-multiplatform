@@ -46,7 +46,18 @@ final class LiveTextTests: XCTestCase {
             try t.onNodeWithTag("img").performClick()
             XCTAssertEqual(tapped, 1)
 
-            guard ImageAnalyzer.isSupported else { throw XCTSkip("ImageAnalyzer not supported here") }
+        }
+    }
+
+    func testAnalysisFindsText() throws {
+        guard #available(iOS 16.0, macCatalyst 17.0, *), ImageAnalyzer.isSupported else { throw XCTSkip("ImageAnalyzer not supported here") }
+        let bitmap = textImage()
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent { LiveTextImage(bitmap: bitmap, contentDescription: "sign", modifier: Modifier.size(300, 300)) }
+            t.mainClock.advanceTimeByFrame()
+            try t.waitForIdle()
+            let view = try XCTUnwrap(t.view)
+            let overlay = try XCTUnwrap(view.subviews.compactMap { $0 as? InteropContainerView }.first?.subviews.first as? LiveTextOverlayView)
             let deadline = Date().addingTimeInterval(15)
             while !overlay.hasAnalysis, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
             XCTAssertTrue(overlay.hasAnalysis, "analysis finished")

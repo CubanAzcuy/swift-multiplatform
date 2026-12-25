@@ -411,5 +411,16 @@ final class TextStyleBufferTests: XCTestCase {
         XCTAssertEqual(range(Buffer(buffer), atEnd), [5, 5])
     }
     #endif
+
+    /// A range one field's text gave is not removed through another's, although both number their styles alike.
+    func testTrackedRange_ofAnotherFieldIsNotRemoved() {
+        let a = TextFieldState(initialText: "Hello world"), b = TextFieldState(initialText: "Hello world")
+        var tracked: TrackedRange<SpanStyle>?
+        a.edit { tracked = $0.addStyle(SpanStyle(fontWeight: .bold), range: TextRange(0, 5), expandPolicy: .AtEnd) }
+        b.edit {
+            _ = $0.addStyle(SpanStyle(fontWeight: .bold), range: TextRange(0, 5), expandPolicy: .AtEnd)
+            XCTAssertFalse($0.removeStyle(tracked!))
+        }
+    }
 }
 #endif

@@ -145,9 +145,6 @@ final class CompareMetricsTests: XCTestCase {
     // MARK: - 3. PageControl: 108.33 × 25.67 bounds, 7.5 pt dots at a 17.67 pt pitch
 
     func testPageControlMatchesNativeDots() throws {
-        #if targetEnvironment(macCatalyst)
-        throw XCTSkip("UIKit draws the Mac's controls here")
-        #endif
         let page = mutableStateOf(2)
         var nativeImage = UIImage()
         try runComposeUiTest(size: CGSize(width: 200, height: 60)) { t in
@@ -171,6 +168,7 @@ final class CompareMetricsTests: XCTestCase {
             XCTAssertEqual(control.width, 108.33, accuracy: 0.5)
             XCTAssertEqual(control.height, 25.67, accuracy: 0.5)
 
+            #if !targetEnvironment(macCatalyst)     // UIKit draws the Mac's controls there
             let nativeDots = try dots(nativeImage)
             let ours = try dots(t.onNodeWithTag("host").captureToImage())
             XCTAssertEqual(ours.centers.count, nativeDots.centers.count, "dot count")
@@ -185,15 +183,13 @@ final class CompareMetricsTests: XCTestCase {
                 XCTAssertEqual(ours.diameters[i], nativeDots.diameters[i], accuracy: 1, "dot \(i) diameter")
                 XCTAssertLessThan(ours.diameters[i], 9.0, "dots must not be full-bleed 9.67 pt slots")
             }
+            #endif
         }
     }
 
     // MARK: - 4. TextField .roundedBorder: 34 pt like UITextField(roundedRect)
 
     func testRoundedBorderTextFieldHeight() throws {
-        #if targetEnvironment(macCatalyst)
-        throw XCTSkip("UIKit draws the Mac's controls here")
-        #endif
         let text = mutableStateOf("")
         try runComposeUiTest(size: CGSize(width: 300, height: 120)) { t in
             try t.setContent {

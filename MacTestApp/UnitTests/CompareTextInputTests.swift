@@ -28,7 +28,6 @@ final class CompareTextInputTests: XCTestCase {
         }
     }
 
-#if canImport(UIKit)
     private func checkInterceptor(passes: Bool, stateField: Bool) throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
             let gate = Gate(passes: passes)
@@ -43,23 +42,24 @@ final class CompareTextInputTests: XCTestCase {
             }
             try t.onNodeWithTag("field").performClick()
             try t.waitForIdle(); self.spin()
-            let view = try XCTUnwrap(t.view)
             XCTAssertEqual(gate.requests, 1)
+#if canImport(UIKit)
+            let view = try XCTUnwrap(t.view)
             XCTAssertEqual(self.client(view) != nil, passes, "the keyboard's client is there only when the request is passed on")
+#endif
             focus?.clearFocus()
             try t.waitForIdle(); self.spin()
+#if canImport(UIKit)
             XCTAssertNil(self.client(view))
+#endif
             XCTAssertEqual(gate.ended, 1, "losing the focus cancels the session")
         }
     }
-#endif
 
-#if canImport(UIKit)
     func testInterceptorPassesTheStateField() throws { try checkInterceptor(passes: true, stateField: true) }
     func testInterceptorBlocksTheStateField() throws { try checkInterceptor(passes: false, stateField: true) }
     func testInterceptorPassesTheValueField() throws { try checkInterceptor(passes: true, stateField: false) }
     func testInterceptorBlocksTheValueField() throws { try checkInterceptor(passes: false, stateField: false) }
-#endif
 
 #if canImport(UIKit)
     private final class KeyView: UIView, UIKeyInput {

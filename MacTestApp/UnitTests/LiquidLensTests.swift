@@ -31,6 +31,7 @@ final class LiquidLensTests: XCTestCase {
         XCTAssertEqual(c.overpull(for: -30), -c.overpull(for: 30), "toward the finger")
     }
 
+    /// 16 pt and 28 % are `InteractiveGlassConfig`'s own (`pressGrowth`): chosen there, not a recorded measurement of a native button.
     func testPressedButtonGrowsByPointsNotByAFixedRatio() {
         let g = InteractiveGlassConfig()
         XCTAssertEqual((g.pressScale(for: CGSize(width: 300, height: 50)) - 1) * 300, 16, accuracy: 0.01)
@@ -216,6 +217,25 @@ final class LiquidLensTests: XCTestCase {
             try t.onNodeWithTag("page").performTouchInput { $0.click(CGPoint(x: x(1), y: b.midY)) }
             try t.waitForIdle()
             XCTAssertEqual(sel.value, 1, "a tap still works")
+        }
+    }
+
+    func testHeldSegmentedControlFollowsTheFingerRightToLeft() throws {
+        let segment = mutableStateOf(0)
+        try runComposeUiTest(size: CGSize(width: 300, height: 100)) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Box(Modifier.width(300).testTag("seg")) { SegmentedControl(selection: segment, segments: ["A", "B", "C"]) }
+                }
+            }
+            try t.onNodeWithTag("seg").performTouchInput { s in
+                s.down(CGPoint(x: 250, y: s.centerY))
+                s.advanceEventTime(220)
+                for i in 1...8 { s.moveTo(CGPoint(x: 250 - 200 * CGFloat(i) / 8, y: s.centerY), delayMillis: 16) }
+                s.up()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(segment.value, 2, "the last one is at the left")
         }
     }
 }

@@ -72,6 +72,8 @@ final class TouchPersistenceTests: XCTestCase {
         h.markInteraction("test", now: t0 + 0.008)
         XCTAssertEqual(h.pendingLabel, "test")
         XCTAssertNotNil(h.touchBeganTime, "an interval in flight keeps its touch timestamp")
+        h.recordPresented(t0 + 0.016)
+        XCTAssertEqual(h.samples.map(\.label), ["test"])
         h.reset()
         XCTAssertTrue(h.samples.isEmpty)
         XCTAssertNil(h.touchBeganTime)

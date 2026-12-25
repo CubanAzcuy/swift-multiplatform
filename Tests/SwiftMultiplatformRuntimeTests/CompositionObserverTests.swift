@@ -143,6 +143,21 @@ final class CompositionObserverTests: CompositionTestCase {
         XCTAssertEqual(1, observer.disposedCount)
     }
 
+    func testObserveInvalidateByHandAndDeactivate() {
+        let observer = SingleScopeObserver()
+        var values: [Any?] = []
+        observer.invalidated = { [unowned observer] in if $0 === observer.target { values.append($1) } }
+        composeScoped(observer)
+        composition.setObserver(observer)
+        observer.target?.invalidate()
+        advance()
+        XCTAssertEqual(1, values.count)
+        XCTAssertNil(values.first ?? 0, "no state asked for it")
+        XCTAssertEqual(1, observer.startCount)
+        composition.deactivate()
+        XCTAssertEqual(1, observer.disposedCount)
+    }
+
     private func counting() -> (Observer, () -> (Int, Int, Int)) {
         let observer = Observer()
         var begins = 0, ends = 0

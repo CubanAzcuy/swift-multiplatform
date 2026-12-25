@@ -45,7 +45,7 @@ final class LineBreakTests: XCTestCase {
                 // Laid out in pieces: hundreds of texts in one column would be slow to compose.
                 Box {
                     for (i, c) in theirs.enumerated() {
-                        key(i) { Text(c.0, modifier: Modifier.width(CGFloat(c.1)), style: LocalTypography.current.body, onTextLayout: { ours[i] = $0 }) }
+                        key(i) { Text(c.0, modifier: Modifier.width(CGFloat(c.1)), style: TextStyle(size: 17), onTextLayout: { ours[i] = $0 }) }
                     }
                 }
             }

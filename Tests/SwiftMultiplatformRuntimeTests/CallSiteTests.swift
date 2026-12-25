@@ -34,6 +34,13 @@ private func Grid(_ kept: Kept) {
     for row in 0..<3 { for column in 0..<3 { Card("\(row),\(column)", kept) } }
 }
 
+/// Google's `testTwoStates_withExtraFunction_firstStateIsConditional`, with the macro's own salt inside the `if`.
+@Composable
+private func Conditional(_ needFirst: MutableState<Bool>, _ kept: Kept) {
+    if needFirst.value { Card("first", kept) }
+    Card("second", kept)
+}
+
 /// What a value belongs to: its place in the code and the turn of the loop, as the groups of Kotlin's compiler make it.
 final class CallSiteTests: SaveableCompositionTestCase {
     func testAnIfThatTurnsOnTakesNothingFromTheCallAfterIt() {
@@ -46,6 +53,16 @@ final class CallSiteTests: SaveableCompositionTestCase {
         XCTAssertTrue(kept.values["B"] === b)
         show.value = false; advance()
         XCTAssertTrue(kept.values["B"] === b)
+    }
+
+    func testAConditionalCallBeforeAStateRestores() {
+        let needFirst = mutableStateOf(true), kept = Kept()
+        setRestorableContent { Conditional(needFirst, kept) }
+        kept.values["second"]!.value = 7
+        advance()
+        needFirst.value = false
+        emulateSavedInstanceStateRestore()
+        XCTAssertEqual(kept.values["second"]?.value, 7)
     }
 
     func testTheBranchesOfAnIfShareNothing() {

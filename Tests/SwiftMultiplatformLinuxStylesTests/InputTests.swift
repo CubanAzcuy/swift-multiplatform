@@ -61,6 +61,18 @@ private let right: Int32 = 22, down: Int32 = 20, enter: Int32 = 66, pageDown: In
 
 @MainActor
 final class InputTests: XCTestCase {
+    /// `Windowed` sets keyboard mode on the process's manager: the tests after these get touch mode back.
+    override func tearDown() async throws { InputModeManager.shared.set(.touch) }
+
+    func testSliderRightToLeft() {
+        var picked = -1.0
+        let w = Windowed(.breeze) { CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { LinuxSlider(0.5, label: "volume") { picked = $0 } } }
+        guard let r = w.node("volume") else { return XCTFail("no slider") }
+        w.click(Float(r.minX + 10), Float(r.midY))
+        XCTAssertGreaterThan(picked, 0.9, "the left end is the upper bound")
+        w.host.close()
+    }
+
     func testMouseClicksASwitch() {
         var on = false
         let w = Windowed(.breeze) { LinuxSwitch(on) { on = $0 } }

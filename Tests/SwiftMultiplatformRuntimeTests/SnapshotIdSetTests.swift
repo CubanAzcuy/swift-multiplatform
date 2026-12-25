@@ -227,6 +227,10 @@ final class SnapshotIdSetTests: XCTestCase {
         XCTAssertTrue(SnapshotIdSet.empty.set(500).set(1).clear(500).clear(1).isEmpty)
         let setA = SnapshotIdSet.empty.set(200).set(201)
         XCTAssertTrue(setA.andNot(setA).isEmpty)
+        // Below the bound too: a set difference, where Kotlin's shortcut for two sets of one array would keep those ids.
+        let below = SnapshotIdSet.empty.set(1000).set(1)
+        XCTAssertTrue(below.andNot(below).isEmpty)
+        XCTAssertEqual(below.andNot(below.clear(1000)).ids, [1000])
         let setB = SnapshotIdSet.empty.set(202)
         XCTAssertEqual(setA.andNot(setB).ids, setA.ids)
         let subsetA = SnapshotIdSet.empty.set(200)

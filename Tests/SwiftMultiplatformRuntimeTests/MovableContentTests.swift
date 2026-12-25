@@ -848,6 +848,8 @@ final class MovableContentTests: CompositionTestCase {
         XCTAssertTrue(hashList1.allSatisfy { $0 == hashList1.first }, "\(hashList1)")
         XCTAssertTrue(hashList2.allSatisfy { $0 == hashList2.first }, "\(hashList2)")
         // Compose's compiler gives every composable lambda a key; a Swift closure has none a function can read.
+        // Compose's compiler gives every composable lambda a key; a Swift closure has none a function can read, so
+        // `rememberSaveable` in two movable contents shares a key and restores by the order of registration.
         XCTExpectFailure("content of two closures has one key") { XCTAssertNotEqual(hashList1.first, hashList2.first) }
     }
 

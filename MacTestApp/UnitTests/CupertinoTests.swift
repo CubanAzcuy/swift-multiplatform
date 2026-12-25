@@ -270,6 +270,57 @@ final class CupertinoTests: XCTestCase {
         }
     }
 
+    func testSwitchUsesTheNewestCallback() throws {
+        let second = mutableStateOf(false)
+        var a = 0, b = 0
+        try runComposeUiTest { t in
+            try t.setContent {
+                let change: (Bool) -> Void = second.value ? { _ in b += 1 } : { _ in a += 1 }
+                Switch(checked: false, onCheckedChange: change)
+            }
+            second.value = true
+            try t.waitForIdle()
+            try t.onNode(.isToggleable(), useUnmergedTree: true).performClick()
+            try t.waitForIdle()
+            XCTAssertEqual([a, b], [0, 1])
+        }
+    }
+
+    /// Off is at the right: dragged towards the left it turns on.
+    func testSwitchDragRightToLeft() throws {
+        let on = mutableStateOf(false)
+        try runComposeUiTest { t in
+            try t.setContent { CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { Switch(checked: on.value, onCheckedChange: { on.value = $0 }) } }
+            try t.onNode(.isToggleable(), useUnmergedTree: true).performTouchInput { s in
+                s.swipe(start: CGPoint(x: s.width - 10, y: s.centerY), end: CGPoint(x: -20, y: s.centerY), durationMillis: 150)
+            }
+            try t.waitForIdle()
+            XCTAssertTrue(on.value)
+        }
+    }
+
+    func testSliderAndSegmentsRightToLeft() throws {
+        let v = mutableStateOf(0.5), segment = mutableStateOf(0)
+        try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Column {
+                        Slider(value: v, modifier: Modifier.width(300).testTag("slider"))
+                        Box(Modifier.width(300).testTag("seg")) { SegmentedControl(selection: segment, segments: ["A", "B", "C"]) }
+                    }
+                }
+            }
+            try t.onNodeWithTag("slider").performTouchInput { s in
+                s.swipe(start: CGPoint(x: s.centerX, y: s.centerY), end: CGPoint(x: s.centerX - 60, y: s.centerY), durationMillis: 400)
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(v.value, 0.55, "towards the left is more")
+            try t.onNodeWithTag("seg").performTouchInput { s in s.click(CGPoint(x: 20, y: s.centerY)) }
+            try t.waitForIdle()
+            XCTAssertEqual(segment.value, 2, "the last one is at the left")
+        }
+    }
+
     func testSliderDragAndStep() throws {
         let v = mutableStateOf(0.0)
         try runComposeUiTest { t in

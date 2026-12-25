@@ -18,11 +18,8 @@ final class TextFieldGestureTests: XCTestCase {
             try body(t, try XCTUnwrap(state), node)
         }
     }
-#if canImport(UIKit)
-    private func text(_ s: TextFieldState) -> String { (s.text as NSString).substring(with: NSRange(location: s.selection.min, length: s.selection.length)) }
-#endif
+    private func text(_ s: TextFieldState) -> String { String(decoding: Array(s.text.utf16)[s.selection.min..<s.selection.max], as: UTF16.self) }
 
-#if canImport(UIKit)
     func testDoubleTapInAFocusedFieldSelectsTheWord() throws {
         for gap: Int64 in [40, 90, 200] {
             try field { t, s, node in
@@ -88,7 +85,6 @@ final class TextFieldGestureTests: XCTestCase {
             XCTAssertEqual(self.text(s), s.text)
         }
     }
-#endif
 
 #if canImport(UIKit)
     /// Prints how long UIKit's text views want a press.
@@ -109,4 +105,23 @@ final class TextFieldGestureTests: XCTestCase {
         XCTAssertTrue(!durations.isEmpty && durations.allSatisfy { $0 >= 0 && $0 < 2 }, "\(durations)")
     }
 #endif
+
+    /// A word of emoji is never cut inside one.
+    func testDoubleTapOnEmojiSelectsWholeOnes() throws {
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        var state: TextFieldState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
+            try t.setContent {
+                let s = rememberTextFieldState(family + family + " brave")
+                state = s
+                BasicTextField(state: s, modifier: Modifier.testTag("field").fillMaxWidth(), textStyle: TextStyle(size: 17), lineLimits: .singleLine)
+            }
+            try t.onNodeWithTag("field").performTouchInput { $0.doubleClick(CGPoint(x: 12, y: $0.centerY), delayMillis: 90) }
+            t.mainClock.advanceTimeBy(700)
+            let s = try XCTUnwrap(state)
+            XCTAssertFalse(s.selection.collapsed)
+            XCTAssertEqual(s.selection.min % family.utf16.count, 0)
+            XCTAssertEqual(s.selection.max % family.utf16.count, 0)
+        }
+    }
 }

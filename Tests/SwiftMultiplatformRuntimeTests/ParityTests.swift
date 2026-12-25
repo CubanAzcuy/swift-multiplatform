@@ -303,11 +303,11 @@ final class ConcurrentRecompositionTests: XCTestCase {
         let recomposer = Recomposer()
         let c = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
         let text = mutableStateOf("a")
-        let gate = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0), parked = DispatchSemaphore(value: 0)
         var blockOnce = false
         c.setContent {
             Restartable("t") {
-                if blockOnce { blockOnce = false; gate.wait() }
+                if blockOnce { blockOnce = false; parked.signal(); gate.wait() }
                 Leaf(text.value)
             }
         }
@@ -316,7 +316,7 @@ final class ConcurrentRecompositionTests: XCTestCase {
         blockOnce = true
         async let pass: Bool = c.recomposeConcurrently()
         // While the background pass is parked, a new write invalidates the scope again.
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        while parked.wait(timeout: .now()) == .timedOut { await Task.yield() }
         XCTAssertTrue(c.isComposingConcurrently)
         text.value = "c"
         Snapshot.sendApplyNotifications()
@@ -327,6 +327,34 @@ final class ConcurrentRecompositionTests: XCTestCase {
         recomposer.performRecompose()
         XCTAssertEqual(root.texts, ["c"])
         c.dispose()
+    }
+
+    func testDisposeDuringAConcurrentPass() async {
+        let root = TNode("root")
+        let recomposer = Recomposer()
+        let c = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+        let text = mutableStateOf("a")
+        let gate = DispatchSemaphore(value: 0), parked = DispatchSemaphore(value: 0)
+        var blockOnce = false
+        var forgotten = 0
+        c.setContent {
+            Restartable("t") {
+                DisposableEffect(0) { { forgotten += 1 } }
+                if blockOnce { blockOnce = false; parked.signal(); gate.wait() }
+                Leaf(text.value)
+            }
+        }
+        text.value = "b"
+        Snapshot.sendApplyNotifications()
+        blockOnce = true
+        async let pass: Bool = c.recomposeConcurrently()
+        while parked.wait(timeout: .now()) == .timedOut { await Task.yield() }
+        c.dispose()
+        gate.signal()
+        _ = await pass
+        XCTAssertTrue(c.isDisposed)
+        XCTAssertEqual(forgotten, 1, "the effect ended once")
+        XCTAssertTrue(root.children.isEmpty)
     }
 
     func testRecomposerRecomposesAllDirtyCompositionsConcurrently() async {
