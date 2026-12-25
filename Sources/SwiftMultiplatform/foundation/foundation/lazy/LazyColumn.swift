@@ -2411,7 +2411,9 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     let intervalContent = c.rememberImpl(key &+ 3, keys: []) { LazyListItemProviderState() }
     let provider = intervalContent.provider(content, localsUnchanged: localsUnchanged, scope: c.currentRecomposeScope)
     let capturing = LocalScrollCaptureInProgress.current
-    let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
+    // An effect with a node of its own draws on the list's element (Compose's scrollableArea adds Modifier.overscroll).
+    let drawn = overscrollEffect?.node != nil ? modifier.overscroll(overscrollEffect, orientation: config.vertical ? .vertical : .horizontal) : modifier
+    let fullModifier = drawn.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
         host.configure(vertical: config.vertical, reverse: config.reverse, cells: config.cells,

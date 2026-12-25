@@ -57,4 +57,21 @@ final class CompareHostTests: XCTestCase {
             XCTAssertEqual(style.fontFeatureSettings, "smcp")
         }
     }
+
+    func testLazyListsAndPagersDrawAnEffectWithANodeOfItsOwn() throws {
+        let effect = Taking()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { LazyColumn(overscrollEffect: effect) { $0.items(count: 3) { _ in Box(Modifier.size(50)) {} } } }
+            try t.waitForIdle()
+            XCTAssertTrue(effect.drawing.isAttached)
+        }
+        XCTAssertFalse(effect.drawing.isAttached)
+        let paged = Taking()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            let state = PagerState(pageCount: { 2 })
+            try t.setContent { HorizontalPager(state: state, overscrollEffect: paged) { _ in Box(Modifier.size(50)) {} } }
+            try t.waitForIdle()
+            XCTAssertTrue(paged.drawing.isAttached)
+        }
+    }
 }
