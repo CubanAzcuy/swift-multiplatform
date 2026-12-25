@@ -204,19 +204,49 @@ private struct ClosureLayout {
 
     /// A function value: the code's address, then what it captured.
     static func sameFunction(_ a: UnsafeRawPointer, _ b: UnsafeRawPointer, depth: Int) -> Bool {
-        guard a.load(as: UInt.self) == b.load(as: UInt.self) else { return false }
+        let f = a.load(as: UInt.self), g = b.load(as: UInt.self)
+        guard f == g || target(f) == target(g) else { return false }
         let x = a.load(fromByteOffset: 8, as: UInt.self), y = b.load(fromByteOffset: 8, as: UInt.self)
         if x == y { return true }
         guard depth < 8, let p = UnsafeRawPointer(bitPattern: x), let q = UnsafeRawPointer(bitPattern: y), x & 7 == 0, y & 7 == 0 else { return false }
         let meta = p.load(as: UnsafeRawPointer.self)
         // A method's closure holds the object itself: another object is another closure.
-        guard meta == q.load(as: UnsafeRawPointer.self), UInt(bitPattern: meta) & 7 == 0, let layout = layout(meta) else { return false }
+        let other = q.load(as: UnsafeRawPointer.self)
+        guard UInt(bitPattern: meta) & 7 == 0, UInt(bitPattern: other) & 7 == 0, let layout = layout(meta),
+              meta == other || alikeForwarders(layout, other) else { return false }
         for c in layout.captures {
             let u = p + c.offset, v = q + c.offset
             if memcmp(u, v, c.size) == 0 { continue }
             guard sameContent(c.kind, c.type, u, v, size: c.size, depth: depth) else { return false }
         }
         return true
+    }
+
+    /// The contexts of two merged forwarders are described apart and alike.
+    private static func alikeForwarders(_ a: ClosureLayout, _ meta: UnsafeRawPointer) -> Bool {
+        #if os(Android) || os(Linux)
+        guard let b = layout(meta), a.captures.count == 1, b.captures.count == 1 else { return false }
+        return a.captures[0].kind == .function && b.captures[0].kind == .function && a.captures[0].offset == b.captures[0].offset
+        #else
+        return false
+        #endif
+    }
+
+    /// Where the function at `f` really is. Of the forwarders the compiler makes for each place that wraps a closure, alike
+    /// ones are merged, leaving a single `b` to the one that stays. Apple's linker folds those, Android's and Linux's don't.
+    private static func target(_ f: UInt) -> UInt {
+        #if (os(Android) || os(Linux)) && arch(arm64)
+        var at = f
+        for _ in 0 ..< 4 {
+            guard let p = UnsafeRawPointer(bitPattern: at) else { break }
+            let i = p.load(as: UInt32.self)
+            guard i >> 26 == 0b000101 else { break }
+            at = UInt(bitPattern: Int(at) + Int(Int32(bitPattern: i << 6) >> 6) * 4)
+        }
+        return at
+        #else
+        return f
+        #endif
     }
 
     /// Two values whose bits differ.
@@ -283,7 +313,12 @@ private struct ClosureLayout {
 
     /// A captured function is described as the compiler lowers it: its types, then `Ieg` (escaping, context borrowed), letters, `_`.
     private static func loweredFunction(_ name: UnsafePointer<UInt8>, _ n: Int) -> Bool {
-        guard n > 4, name[n - 1] == UInt8(ascii: "_") else { return false }
+        #if os(Android) || os(Linux)
+        let shortest = 4                                   // `Ieg_`: a function of nothing that gives nothing back
+        #else
+        let shortest = 5
+        #endif
+        guard n >= shortest, name[n - 1] == UInt8(ascii: "_") else { return false }
         var i = n - 2
         while i > 0, name[i] >= UInt8(ascii: "A"), name[i] <= UInt8(ascii: "z"), name[i] != UInt8(ascii: "I") { i -= 1 }
         return name[i] == UInt8(ascii: "I") && name[i + 1] == UInt8(ascii: "e") && name[i + 2] == UInt8(ascii: "g")
