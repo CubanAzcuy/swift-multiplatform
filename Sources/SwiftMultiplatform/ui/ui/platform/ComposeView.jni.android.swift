@@ -67,7 +67,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private(set) var bridge: jclass!
-nonisolated(unsafe) private var warmTextID: jmethodID!, measuredPartID: jmethodID!
+nonisolated(unsafe) private var warmTextID: jmethodID!, measuredPartID: jmethodID!, paragraphRoomID: jmethodID!
 nonisolated(unsafe) private var edgeID: jmethodID!, watchFramesID: jmethodID!, frameRateID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 private var host: ComposeView! { ComposeView.current }
@@ -106,12 +106,19 @@ private func installMainQueue() {
     }, nil)
 }
 
-/// The spans and what Android alone reads, in the shared buffer; the number of spans.
+/// The spans and what Android alone reads, in the shared buffer, or in one of its own when they are more than that holds; the number of
+/// spans.
 private func writeParagraph(_ spans: [Int32], _ look: ParagraphLook) -> Int {
-    let count = min(spans.count / 9, 1300)
-    for i in 0..<count * 9 { textBuffer[i] = spans[i] }
-    textBuffer[count * 9] = Int32(look.extra.count)
-    for (i, v) in look.extra.enumerated() { textBuffer[count * 9 + 1 + i] = v }
+    let count = spans.count / 9, need = count * 9 + 1 + look.extra.count
+    var to = textBuffer!
+    if need > 16 * 1024 {
+        let room = jni.pointee.CallStaticObjectMethodA!(env, bridge, paragraphRoomID, [jvalue(i: Int32(need))])
+        to = jni.pointee.GetDirectBufferAddress!(env, room)!.assumingMemoryBound(to: Int32.self)      // Kotlin keeps the buffer until it has read it
+        jni.pointee.DeleteLocalRef!(env, room)
+    }
+    for i in 0..<count * 9 { to[i] = spans[i] }
+    to[count * 9] = Int32(look.extra.count)
+    for (i, v) in look.extra.enumerated() { to[count * 9 + 1 + i] = v }
     return count
 }
 
@@ -271,6 +278,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
             return swiftString(env, r)
         }
         measureText = measure
+        paragraphRoomID = jni.pointee.GetStaticMethodID!(e, cls, "paragraphRoom", "(I)Ljava/nio/ByteBuffer;")
         measuredPartID = jni.pointee.GetStaticMethodID!(e, cls, "measuredPart", "(I)V")
         warmTextID = jni.pointee.GetStaticMethodID!(e, cls, "measureTextInBackground", "(Ljava/util/concurrent/Executor;Ljava/lang/String;FIZIIFFIF)V")
         warmText = warm

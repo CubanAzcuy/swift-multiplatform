@@ -22,6 +22,31 @@ func memoLambda<F>(_ file: StaticString, _ line: UInt, _ column: UInt, _ fn: F) 
 
 // MARK: - Modifier.Node API (custom modifiers)
 
+/// What a node takes part in (Compose's `kindSet`): looked at before any cast, which would cost more than most nodes' whole share of a
+/// measure or placement.
+struct ModifierNodeKinds: OptionSet {
+    let rawValue: UInt16
+    static let layout = ModifierNodeKinds(rawValue: 1), approach = ModifierNodeKinds(rawValue: 2), layoutAware = ModifierNodeKinds(rawValue: 4)
+    static let globalPosition = ModifierNodeKinds(rawValue: 8), measuredSize = ModifierNodeKinds(rawValue: 16), draw = ModifierNodeKinds(rawValue: 32)
+    static let parentData = ModifierNodeKinds(rawValue: 64), locals = ModifierNodeKinds(rawValue: 128), unplaced = ModifierNodeKinds(rawValue: 256)
+    static let beyondBounds = ModifierNodeKinds(rawValue: 512)
+
+    init(rawValue: UInt16) { self.rawValue = rawValue }
+    /// Of `node` alone, without what it delegates to.
+    init(of node: ModifierNode) {
+        var k: ModifierNodeKinds = []
+        if node is LayoutModifierNode { k.insert(.layout); if node is ApproachLayoutModifierNode { k.insert(.approach) } }
+        if node is MeasuredSizeAwareModifierNode { k.insert(.measuredSize); if node is LayoutAwareModifierNode { k.insert(.layoutAware) } }
+        if node is GlobalPositionAwareModifierNode { k.insert(.globalPosition) }
+        if node is DrawModifierNode { k.insert(.draw) }
+        if node is ParentDataModifierNode { k.insert(.parentData) }
+        if node is CompositionLocalConsumerModifierNode { k.insert(.locals) }
+        if node is UnplacedAwareModifierNode { k.insert(.unplaced) }
+        if node is BeyondBoundsLayoutProviderModifierNode { k.insert(.beyondBounds) }
+        self = k
+    }
+}
+
 /// Base class for custom modifier nodes (Compose's `Modifier.Node`). Nodes persist across recompositions
 /// while their element type stays at the same chain position; `update` receives new parameters.
 /// Capabilities are protocols, as in Compose: LayoutModifierNode, DrawModifierNode,
@@ -35,6 +60,16 @@ open class ModifierNode {
     public private(set) var isAttached = false
     /// What a LayoutAwareModifierNode was told last.
     var remeasuredSize: CGSize?
+    private var knownKinds: ModifierNodeKinds?
+    /// What this node and everything it delegates to take part in.
+    final var kinds: ModifierNodeKinds {
+        if let knownKinds { return knownKinds }
+        var k = ModifierNodeKinds(of: self)
+        if let d = self as? DelegatingNode { for c in d.delegates { k.formUnion(c.kinds) } }
+        knownKinds = k
+        return k
+    }
+    fileprivate final func delegatesChanged() { knownKinds = nil; delegatingParent?.delegatesChanged() }
     public init() {}
     /// Whether an update of this node measures or draws again by itself, by what the node takes part in. A node that says no calls
     /// `invalidateMeasurement()`, `invalidateDraw()` and the like in its element's `update` for what really changed.
@@ -71,7 +106,7 @@ open class ModifierNode {
     }
     /// Whether an update of it asks for a new layout (Compose's autoInvalidateUpdatedNode).
     var updateMeasures: Bool {
-        guard shouldAutoInvalidate else { return false }
+        guard shouldAutoInvalidate, !kinds.isDisjoint(with: [.layout, .parentData, .measuredSize, .globalPosition, .unplaced, .beyondBounds]) else { return false }
         return flattened.contains { $0.shouldAutoInvalidate && ($0 is LayoutModifierNode || $0 is ParentDataModifierNode || $0 is MeasuredSizeAwareModifierNode
             || $0 is GlobalPositionAwareModifierNode || $0 is UnplacedAwareModifierNode || $0 is BeyondBoundsLayoutProviderModifierNode) }
     }
@@ -126,6 +161,8 @@ open class ModifierNode {
     /// First node of type `T` among this node and its delegates (depth first), without allocating
     /// (hot path: measure, placement and hit testing).
     @inline(__always)
+    func firstNode<T>(_ type: T.Type, _ kind: ModifierNodeKinds) -> T? { kinds.contains(kind) ? firstNode(type) : nil }
+    @inline(__always)
     func firstNode<T>(_ type: T.Type) -> T? {
         if let t = self as? T { return t }
         guard let d = self as? DelegatingNode else { return nil }
@@ -135,6 +172,7 @@ open class ModifierNode {
 
     /// What draws here: the node itself, or its delegates in their order when it doesn't draw.
     var drawNodes: [DrawModifierNode] {
+        guard kinds.contains(.draw) else { return [] }
         if let d = self as? DrawModifierNode { return [d] }
         return (self as? DelegatingNode)?.delegates.flatMap(\.drawNodes) ?? []
     }
@@ -158,6 +196,7 @@ open class DelegatingNode: ModifierNode {
         if node.delegatingParent === self { return node }
         node.delegatingParent = self
         delegates.append(node)
+        delegatesChanged()
         if isAttached, let owner { node.attach(to: owner); owner.updateCanShift(); autoInvalidate(node) }
         owner?.invalidateSemantics()
         return node
@@ -166,6 +205,7 @@ open class DelegatingNode: ModifierNode {
     public func undelegate(_ node: ModifierNode) {
         guard let i = delegates.firstIndex(where: { $0 === node }) else { return }
         delegates.remove(at: i)
+        delegatesChanged()
         if node.isAttached { autoInvalidate(node); node.detach(); owner?.updateCanShift() }
         node.delegatingParent = nil
         owner?.invalidateSemantics()

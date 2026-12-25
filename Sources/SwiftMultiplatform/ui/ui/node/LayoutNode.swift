@@ -352,7 +352,7 @@ public final class LayoutNode {
         // Innermost first, as Compose; no allocation when there are no custom nodes (the common case).
         var data: Any? = nil
         for s in slots.reversed() {
-            guard let c = s?.custom else { continue }
+            guard let c = s?.custom, c.kinds.contains(.parentData) else { continue }
             if c is DelegatingNode {
                 for m in c.flattened.reversed() { if let p = m as? ParentDataModifierNode { data = p.modifyParentData(data) } }
             } else if let p = c as? ParentDataModifierNode {
@@ -572,7 +572,7 @@ public final class LayoutNode {
         if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalViewConfiguration.value(in: old) != LocalViewConfiguration.value(in: new) {
             for case let m as PointerInputModifierNode in allModifierNodes { m.onViewConfigurationChange() }
         }
-        guard hasSlots, slots.contains(where: { $0?.custom?.firstNode(CompositionLocalConsumerModifierNode.self) != nil }),
+        guard hasSlots, slots.contains(where: { $0?.custom?.kinds.contains(.locals) == true }),
               old.count != new.count || old.contains(where: { k, v in new[k].map { !areEqual(v, $0) } ?? true }) else { return }
         requestLayout()
         invalidateAllDrawing()
@@ -1100,7 +1100,7 @@ public final class LayoutNode {
         if modifier.kinds.contains(.node) {
             // Each hears the size at its place in the chain, when that changes and once when it is new.
             for k in slots.indices {
-                guard k < chainSizes.count, let custom = slots[k]?.custom else { continue }
+                guard k < chainSizes.count, let custom = slots[k]?.custom, !custom.kinds.isDisjoint(with: [.measuredSize, .draw]) else { continue }
                 for m in custom.flattened where m.remeasuredSize != chainSizes[k] {
                     m.remeasuredSize = chainSizes[k]
                     (m as? MeasuredSizeAwareModifierNode)?.onRemeasured(chainSizes[k])
@@ -1145,7 +1145,7 @@ public final class LayoutNode {
         if modifier.elements.contains(where: {
             switch $0 { case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize: return true; default: return false }
         }) { return true }
-        return modifier.kinds.contains(.node) && slots.contains { $0?.custom?.firstNode(ApproachLayoutModifierNode.self) != nil }
+        return modifier.kinds.contains(.node) && slots.contains { $0?.custom?.firstNode(ApproachLayoutModifierNode.self, .approach) != nil }
     }
 
     /// Sets scope membership, `approachInSubtree` and `twoPass` (post-order). A LookaheadScope inside this one is part of it, as in
@@ -1175,7 +1175,7 @@ public final class LayoutNode {
                 switch e {
                 case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize:
                     l.elements[k] = elementRect(k).offsetBy(dx: -base.x, dy: -base.y)
-                case .node where slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self) != nil:
+                case .node where slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self, .approach) != nil:
                     l.elements[k] = elementRect(k).offsetBy(dx: -base.x, dy: -base.y)
                 default: break
                 }
@@ -1484,11 +1484,11 @@ public final class LayoutNode {
             raw = CGSize(width: r.width, height: r.height)
             centreOversize(k, r, size)
         case .node:
-            if let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self), ctx.lookahead || lookaheadElements[k] != nil {
+            if let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self, .approach), ctx.lookahead || lookaheadElements[k] != nil {
                 if !ctx.lookahead, lookaheadScopeNode != nil { size = measureApproach(k, c, ctx, lookaheadElements[k]!.size, inProgress: a.isMeasurementApproachInProgress, a.approachMeasure); break }
                 look?.approachConstraints[k] = c
             }
-            if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
+            if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self, .layout) {
                 let r = lm.measure(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
                 keepLines(k, r)
                 childOffsets[k] = chainOffset(r, k)
@@ -1687,7 +1687,7 @@ public final class LayoutNode {
             }
             if approachInSubtree, !ctx.lookahead, lookaheadElements[k] != nil {
                 if case .approachLayout(let spec) = elems[k] { placeApproach(k, ctx, spec.placing) }
-                else if case .node = elems[k], let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self) { placeApproach(k, ctx, a.isPlacementApproachInProgress) }
+                else if case .node = elems[k], let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self, .approach) { placeApproach(k, ctx, a.isPlacementApproachInProgress) }
             }
             o.x += childOffsets[k].x
             o.y += childOffsets[k].y
@@ -1766,7 +1766,7 @@ public final class LayoutNode {
             case .onSizeChanged, .onGloballyPositioned, .onPlaced: canShift = false; return
             case .node:
                 // Semantics, input, focus and drawing don't ask where the node is; layout and position callbacks do.
-                for m in slots.indices.contains(k) ? slots[k]?.custom?.flattened ?? [] : [] where m is LayoutModifierNode || m is LayoutAwareModifierNode || m is GlobalPositionAwareModifierNode { canShift = false; return }
+                if slots.indices.contains(k), let c = slots[k]?.custom, !c.kinds.isDisjoint(with: [.layout, .layoutAware, .globalPosition]) { canShift = false; return }
             case .sharedBounds, .animateBounds, .sharedOverlay, .skipToLookaheadSize, .approachLayout: canShift = false; return
             default: break
             }
@@ -1799,8 +1799,8 @@ public final class LayoutNode {
 
     private func reportSizes(_ queue: PostLayoutQueue) {
         guard modifier.hasPlacementCallbacks else { return }
-        for (k, e) in modifier.elements.enumerated().reversed() {
-            guard case .onSizeChanged(let l) = e, k < chainSizes.count else { continue }
+        for k in modifier.elements.indices.reversed() {
+            guard case .onSizeChanged(let l) = modifier.elements[k], k < chainSizes.count else { continue }
             let size = chainSizes[k], rect = CGRect(origin: .zero, size: size)
             if reportedRects[k]?.size != size { reportedRects[k] = rect; queue.addSize { l.fn(size) } }
         }
@@ -1822,7 +1822,7 @@ public final class LayoutNode {
                 let c = LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: inWindow)
                 Snapshot.withoutReadObservation { l.fn(c) }
             case .node:
-                guard let custom = slots[k]?.custom else { break }
+                guard let custom = slots[k]?.custom, !custom.kinds.isDisjoint(with: [.layoutAware, .globalPosition]) else { break }
                 var moved: Bool?
                 for m in custom.flattened {
                     if let la = m as? LayoutAwareModifierNode {
@@ -1853,7 +1853,7 @@ public final class LayoutNode {
                 let c = coordinates(k)
                 Snapshot.withoutReadObservation { l.fn(c) }
             case .node:
-                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                guard k < slots.count, let custom = slots[k]?.custom, custom.kinds.contains(.layoutAware) else { break }
                 for case let la as LayoutAwareModifierNode in custom.flattened {
                     let c = coordinates(k)
                     Snapshot.withoutReadObservation { la.onPlaced(c) }
@@ -1871,7 +1871,7 @@ public final class LayoutNode {
                 let rect = elementRect(k)
                 if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }
             case .node:
-                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                guard k < slots.count, let custom = slots[k]?.custom, custom.kinds.contains(.globalPosition) else { break }
                 var moved: Bool?
                 for m in custom.flattened {
                     guard let g = m as? GlobalPositionAwareModifierNode else { continue }
@@ -1896,7 +1896,7 @@ public final class LayoutNode {
             switch e {
             case .onGloballyPositioned(let l): queueGlobal(queue, k, elementRect(k), l.fn)
             case .node:
-                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                guard k < slots.count, let custom = slots[k]?.custom, custom.kinds.contains(.globalPosition) else { break }
                 for case let g as GlobalPositionAwareModifierNode in custom.flattened { queueGlobal(queue, k, elementRect(k), g.onGloballyPositioned) }
             default: break
             }

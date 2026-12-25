@@ -345,8 +345,7 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
     var out: [Int32] = [ellipsis, direction, p.hyphens == .auto ? 1 : 0, Int32(line.strategy.rawValue), Int32(line.strictness.rawValue), Int32(line.wordBreak.rawValue),
                         first, rest, em, Int32((p.lineHeightStyle ?? .Default).mode.number), maxHeight]
     func record(_ kind: Int32, _ start: Int, _ end: Int, _ values: [Int32]) {
-        // The shared buffer has room for this much beside the spans.
-        if out.count + values.count + 3 < 4000 { out += [kind, Int32(start), Int32(end)] + values }
+        out += [kind, Int32(start), Int32(end)] + values
     }
     func string(_ v: String) -> [Int32] { let u = v.utf16.prefix(500); return [Int32(u.count)] + u.map { Int32($0) } }
     func style(_ i: SpanStyle, _ a: Int, _ b: Int) {
