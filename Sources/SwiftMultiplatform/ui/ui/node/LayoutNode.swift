@@ -1670,7 +1670,7 @@ public final class LayoutNode {
         case .subcompose(let host):
             host.place(o, size, ctx, node: self)
         case .lazyColumn:
-            let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscroll.displacement ?? 0) } } ?? 0
+            let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscrollDisplacement ?? 0) } } ?? 0
             let v = lazyHost?.vertical ?? true
             lazyHost?.place(at: CGPoint(x: o.x + (v ? 0 : d), y: o.y + (v ? d : 0)), ctx)
         case .text, .spacer, .layoutGroup:

@@ -91,12 +91,12 @@ final class BringIntoViewRequesterNode: ModifierNode {
         var out: [BringIntoViewStep] = []
 
         var x: LayoutNode? = node
-        func add(_ state: Scrollable, _ live: @escaping (CGRect) -> CGRect, vertical: Bool, spec: BringIntoViewSpec? = nil) {
+        func add(_ state: Scrollable, _ live: @escaping (CGRect) -> CGRect, vertical: Bool, spec: BringIntoViewSpec? = nil, keyboard: Bool = true) {
             let asked = target
             let viewport = live(asked)
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
-            if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
+            if keyboard, vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
             let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
             let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
             let spec = spec ?? LocalBringIntoViewSpec.value(in: (x ?? node).compositionLocals)
@@ -104,7 +104,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             var step = BringIntoViewStep(state: state, delta: distance, vertical: vertical, spec: spec) { [weak view] in
                 var v = live(asked)
                 let top = view.map { $0.bounds.height - $0.windowInsets.keyboardTarget } ?? .infinity
-                if vertical, top - v.minY > 0 { v.size.height = min(v.height, top - v.minY) }
+                if keyboard, vertical, top - v.minY > 0 { v.size.height = min(v.height, top - v.minY) }
                 return v
             }
             #if os(tvOS)
@@ -126,7 +126,13 @@ final class BringIntoViewRequesterNode: ModifierNode {
         while let n = x {
             // The element's own node: only containers outside it in the chain, and not its own lazy content.
             let own = n === node
-            if !own, case .lazyColumn = n.kind, let host = n.lazyHost, let state = host.state, !host.isPager {
+            if !own, case .lazyColumn = n.kind, let host = n.lazyHost, let state = host.state, host.isPager {
+                // A pager moves by whole pages, measured against its own size (Compose's PagerBringIntoViewSpec).
+                if let pager = state.pager {
+                    add(state.onScreen, { [weak n] _ in n?.contentRect ?? .zero }, vertical: host.vertical,
+                        spec: pager.bringIntoViewSpec(at: n), keyboard: false)
+                }
+            } else if !own, case .lazyColumn = n.kind, let host = n.lazyHost, let state = host.state {
                 add(state.onScreen, { [weak n, weak host] target in
                     guard let n, let host else { return .zero }
                     var viewport = n.contentRect

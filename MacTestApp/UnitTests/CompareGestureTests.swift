@@ -204,3 +204,29 @@ extension CompareGestureTests {
         XCTAssertEqual(consumed, 30)
     }
 }
+
+extension CompareGestureTests {
+    // TransformableState.transform: one session at a time, with a centroid; animateBy moves all three together.
+    func testTransformSessions() {
+        var zoom: CGFloat = 1, pan = CGPoint.zero, turned: CGFloat = 0, centroids: [CGPoint] = []
+        let state = TransformableState { c, z, p, r in zoom *= z; pan.x += p.x; pan.y += p.y; turned += r; centroids.append(c) }
+        let done = expectation(description: "done")
+        Task { @MainActor in
+            await state.transform { s in
+                XCTAssertTrue(state.isTransformInProgress)
+                s.transformByWithCentroid(centroid: CGPoint(x: 3, y: 4), zoomChange: 2, panChange: .zero)
+                state.zoomBy(3)                      // the same priority takes over
+                s.transformByWithCentroid(centroid: .zero, zoomChange: 1, panChange: .zero)
+            }
+            XCTAssertEqual(zoom, 6)
+            XCTAssertEqual(centroids.first, CGPoint(x: 3, y: 4))
+            XCTAssertFalse(state.isTransformInProgress)
+            await state.animateBy(zoomFactor: 2, panOffset: CGPoint(x: 10, y: 20), rotationDegrees: 30)
+            XCTAssertEqual(zoom, 12, accuracy: 0.05)
+            XCTAssertEqual(pan.y, 20, accuracy: 0.05)
+            XCTAssertEqual(turned, 30, accuracy: 0.05)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+    }
+}

@@ -337,3 +337,156 @@ extension CompareListsTests {
         XCTAssertEqual(starts, 1)
     }
 }
+
+extension CompareListsTests {
+    private func pump(_ t: ComposeUiTest, until done: () -> Bool) {
+        for _ in 0..<600 where !done() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)); t.mainClock.advanceTimeByFrame(); t.pump() }
+    }
+
+    // PagerBringIntoViewSpec: what asks to be seen on the next page brings the whole page.
+    func testBringingIntoViewMovesAPagerByPages() throws {
+        let requester = BringIntoViewRequester()
+        var pager: PagerState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let state = rememberPagerState(pageCount: { 3 })
+                pager = state
+                HorizontalPager(state: state, Modifier.fillMaxSize(), beyondViewportPageCount: 1) { page in
+                    Box(Modifier.fillMaxSize()) {
+                        if page == 1 { Box(Modifier.offset(x: 100, y: 0).bringIntoViewRequester(requester).size(50, 50)) {} }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            var done = false
+            Task { @MainActor in await requester.bringIntoView(); done = true }
+            pump(t) { done }
+            XCTAssertTrue(done)
+            try t.waitForIdle()
+            XCTAssertEqual(pager?.currentPage, 1)
+            XCTAssertEqual(pager?.currentPageOffsetFraction ?? 1, 0, accuracy: 0.01)
+        }
+    }
+
+    // overscrollEffect: nil is no effect, one of your own is used, and the default is the local factory's.
+    func testAListTakesItsOverscrollEffect() throws {
+        let none = LazyListState(), own = LazyListState(), plain = LazyListState(), effect = IOSOverscrollEffect()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                Column {
+                    LazyColumn(Modifier.size(100, 100), state: none, overscrollEffect: nil) { l in l.items(count: 20) { _ in Box(Modifier.size(10, 20)) {} } }
+                    LazyColumn(Modifier.size(100, 100), state: own, overscrollEffect: effect) { l in l.items(count: 20) { _ in Box(Modifier.size(10, 20)) {} } }
+                    LazyColumn(Modifier.size(100, 100), state: plain) { l in l.items(count: 20) { _ in Box(Modifier.size(10, 20)) {} } }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertNil(none.activeOverscroll)
+            XCTAssertTrue(own.activeOverscroll === effect)
+            XCTAssertTrue(plain.activeOverscroll === plain.ends.bounce)
+        }
+    }
+
+    // LookaheadScope: the lookahead pass moves the list, the approach pass follows it.
+    func testALazyListInALookaheadScopeScrolls() throws {
+        let state = LazyListState(), count = mutableStateOf(40)
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let n = count.value
+                LookaheadScope { scope in
+                    LazyColumn(Modifier.fillMaxSize(), state: state) { l in
+                        l.items(count: n) { i in Box(Modifier.animateBounds(scope).size(100, 50).testTag("i\(i)")) {} }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            state.scrollBy(120)
+            try t.waitForIdle()
+            XCTAssertTrue(state.hasLookaheadOccurred)
+            XCTAssertEqual(state.firstVisibleItemIndex, 2)
+            XCTAssertEqual(state.firstVisibleItemScrollOffset, 20, accuracy: 0.5)
+            state.scrollBy(10_000)
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 32)
+            // Items go away at the end: the lookahead pass scrolls back at once, the approach pass gradually.
+            count.value = 30
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 22)
+            XCTAssertFalse(state.deltaBetweenPasses.isActive)
+            XCTAssertEqual(try t.onNodeWithTag("i29").fetchSemanticsNode().unclippedBoundsInRoot.minY, 350, accuracy: 1)
+        }
+    }
+
+    // LazyGrid: a grid needs a bounded cross axis; its cells are checked as Compose checks them.
+    func testGridCellsDivideTheCrossAxis() {
+        XCTAssertEqual(GridCells.fixed(2).laneSizes(100, 0), [50, 50])
+        XCTAssertEqual(GridCells.adaptive(minSize: 40).laneSizes(100, 0), [50, 50])
+    }
+}
+
+extension CompareListsTests {
+    // copyWithScrollDeltaWithoutRemeasure: a grid, and a pager with pages beyond the viewport, move without measuring.
+    func testGridsAndPagersScrollWithoutRemeasuring() throws {
+        let grid = LazyGridState()
+        var pager: PagerState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let state = rememberPagerState(pageCount: { 5 })
+                pager = state
+                Column {
+                    LazyVerticalGrid(columns: .fixed(2), Modifier.size(300, 200), state: grid) { l in
+                        l.items(count: 100) { i in Box(Modifier.size(100, i % 2 == 0 ? 30 : 50).testTag("g\(i)")) {} }
+                    }
+                    HorizontalPager(state: state, Modifier.size(300, 100), beyondViewportPageCount: 1) { _ in Box(Modifier.fillMaxSize()) {} }
+                }
+            }
+            grid.scrollBy(110); try t.waitForIdle()      // two lines of 50 and a bit
+            pager?.listState.scrollBy(20); try t.waitForIdle()
+            let before = LazyListHost.skippedMeasures
+            grid.scrollBy(5); try t.waitForIdle()
+            pager?.listState.scrollBy(5); try t.waitForIdle()
+            XCTAssertEqual(LazyListHost.skippedMeasures - before, 2)
+            XCTAssertEqual(grid.firstVisibleItemIndex, 4)
+            XCTAssertEqual(grid.firstVisibleItemScrollOffset, 15, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithTag("g4").fetchSemanticsNode().unclippedBoundsInRoot.minY, -15, accuracy: 0.5)
+        }
+    }
+
+    // A staggered grid places only as far as it looks, and lands where the sizes say.
+    func testALongStaggeredGridJumpsAndScrolls() throws {
+        let state = LazyStaggeredGridState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(count: 10_000) { i in Box(Modifier.size(10, 50).testTag("i\(i)")) {} }
+                }
+            }
+            state.scrollToItem(5000); try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 5000)
+            XCTAssertEqual(try t.onNodeWithTag("i5000").fetchSemanticsNode().unclippedBoundsInRoot.minY, 0, accuracy: 0.5)
+            state.scrollBy(75); try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 5002)
+            state.scrollToItem(9999); try t.waitForIdle()
+            XCTAssertFalse(state.canScrollForward)
+            XCTAssertEqual(try t.onNodeWithTag("i9999").fetchSemanticsNode().unclippedBoundsInRoot.maxY, 400, accuracy: 0.5)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // LazyGridItemInfo.span, row and column.
+    func testAGridItemSaysItsRowColumnAndSpan() throws {
+        let state = LazyGridState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(count: 3, span: { _, i in GridItemSpan(i == 0 ? 2 : 1) }) { _ in Box(Modifier.fillMaxWidth().height(20)) {} }
+                }
+            }
+            try t.waitForIdle()
+            let items = state.layoutInfo.visibleItemsInfo
+            XCTAssertEqual(items.map(\.span), [2, 1, 1])
+            XCTAssertEqual(items.map(\.row), [0, 0, 1])
+            XCTAssertEqual(items.map(\.column), [0, 2, 0])
+        }
+    }
+}

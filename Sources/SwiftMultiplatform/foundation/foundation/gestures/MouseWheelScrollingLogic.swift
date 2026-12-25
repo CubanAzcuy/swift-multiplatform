@@ -27,12 +27,16 @@ final class DesktopWheelScroll {
     let chain: ScrollChain
     let vertical: Bool
     private var left: CGFloat = 0, speed: CGFloat = 0, last = 0.0, idleSince = 0.0
+    private let velocityTracker = DifferentialVelocityTracker()
+    private var target: CGFloat = 0
 
     init(_ chain: ScrollChain, vertical: Bool) { self.chain = chain; self.vertical = vertical; chain.isMouseWheel = true; chain.begin() }
 
     func add(_ delta: CGFloat, precise: Bool, now: Double) {
         left += delta
+        target = left
         idleSince = 0
+        velocityTracker.addDelta(Int64(now), CGPoint(x: delta, y: 0))
         if precise { dispatch(left); speed = 0 }
         else {
             if speed == 0 { dispatch(min(abs(left), Self.animationThreshold) * (left < 0 ? -1 : 1)); last = now }
@@ -55,8 +59,16 @@ final class DesktopWheelScroll {
         left = 0; speed = 0
         if idleSince == 0 { idleSince = now }
         if now - idleSince < Self.scrollProgressTimeout { return true }
-        chain.release(velocity: 0)
+        chain.release(velocity: flingVelocity)
         return false
+    }
+    /// Only a fling that settles somewhere (a pager, a snapping list) takes the wheel's speed (Compose's
+    /// shouldBeTriggeredByMouseWheel); any other stops where the wheel left it.
+    private var flingVelocity: CGFloat {
+        guard chain.flingBehavior is PagerSnapFlingBehavior || chain.flingBehavior is SnapFlingBehavior else { return 0 }
+        let tracked = velocityTracker.calculateVelocity().x
+        if tracked != 0 { return tracked }
+        return min(abs(target) / CGFloat(Self.maxAnimationDuration), Self.animationSpeed) * 1000 * (target < 0 ? -1 : 1)
     }
     func stop() { left = 0; chain.release(velocity: 0) }
 }

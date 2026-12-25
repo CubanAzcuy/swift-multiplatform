@@ -38,6 +38,7 @@ public final class LazyLayoutMeasureScope {
     let scope: SubcomposeMeasureScope
     let provider: LazyLayoutItemProvider
     private var cache: [Int: [Placeable]] = [:]
+    private var measurables: [Int: [Measurable]] = [:]
     private let saved: LazyLayoutSavedStates
     fileprivate init(_ scope: SubcomposeMeasureScope, _ provider: LazyLayoutItemProvider, _ saved: LazyLayoutSavedStates) {
         self.scope = scope; self.provider = provider; self.saved = saved
@@ -46,14 +47,22 @@ public final class LazyLayoutMeasureScope {
     public var layoutDirection: LayoutDirection { scope.layoutDirection }
     public var density: CGFloat { scope.density }
 
+    /// Composes (or reuses) item `index` without measuring it: its root nodes.
+    public func compose(_ index: Int) -> [Measurable] {
+        if let c = measurables[index] { return c }
+        let key = provider.getKey(index)
+        let provider = self.provider
+        saved.types[key] = provider.getContentType(index)
+        let composed = scope.subcompose(key, lazyItemContent(provider, index, key, saved))
+        measurables[index] = composed
+        return composed
+    }
+
     /// Composes (or reuses) item `index` and measures its root nodes. Measuring the same index twice in one
     /// pass returns the first result, as Compose does.
     public func measure(_ index: Int, _ constraints: Constraints) -> [Placeable] {
         if let c = cache[index] { return c }
-        let key = provider.getKey(index)
-        let provider = self.provider
-        saved.types[key] = provider.getContentType(index)
-        let placeables = scope.subcompose(key, lazyItemContent(provider, index, key, saved)).map { $0.measure(constraints) }
+        let placeables = compose(index).map { $0.measure(constraints) }
         cache[index] = placeables
         return placeables
     }

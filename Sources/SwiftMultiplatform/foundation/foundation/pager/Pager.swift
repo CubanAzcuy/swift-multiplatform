@@ -16,6 +16,12 @@ import SwiftMultiplatformFoundation
 /// Compose's PagerState: page-level view over a LazyListState.
 public final class PagerState {
     public let listState: LazyListState
+    /// `HorizontalPager(bringIntoViewSpec:)`; nil: `PagerDefaults.bringIntoViewSpec`.
+    var givenBringIntoViewSpec: BringIntoViewSpec?
+    @MainActor
+    func bringIntoViewSpec(at node: LayoutNode) -> BringIntoViewSpec {
+        givenBringIntoViewSpec ?? DefaultPagerBringIntoViewSpec(self, LocalBringIntoViewSpec.value(in: node.compositionLocals), node.layoutDirection)
+    }
     /// What a finger drags the pager with.
     public var interactionSource: InteractionSource { listState.interactionSource }
     var pageCountProvider: () -> Int
@@ -192,6 +198,42 @@ public final class PagerState {
     public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { listState.dispatchRawDelta(delta) }
 }
 
+/// Compose's DefaultPagerBringIntoViewSpec: what asks to be seen inside a page moves the pager by whole pages, and a pager between
+/// two pages is settled on one.
+struct DefaultPagerBringIntoViewSpec: BringIntoViewSpec {
+    private weak var pagerState: PagerState?
+    let defaultSpec: BringIntoViewSpec
+    let layoutDirection: LayoutDirection
+    init(_ state: PagerState, _ defaultSpec: BringIntoViewSpec, _ layoutDirection: LayoutDirection) {
+        pagerState = state; self.defaultSpec = defaultSpec; self.layoutDirection = layoutDirection
+    }
+    var scrollAnimationSpec: AnimationSpec { defaultSpec.scrollAnimationSpec }
+
+    func calculateScrollDistance(offset: CGFloat, size: CGFloat, containerSize: CGFloat) -> CGFloat {
+        let proposed = defaultSpec.calculateScrollDistance(offset: offset, size: size, containerSize: containerSize)
+        guard let state = pagerState else { return proposed }
+        let outOfView = offset > 0 ? offset + size > containerSize : offset + size <= 1       // Int.VisibilityThreshold
+        let info = state.listState.layoutInfoState.untrackedValue
+        guard let page = info.visibleItemsInfo.first?.size else { return proposed }
+        let stride = page + info.mainAxisItemSpacing
+        let first = state.listState.offset + state.listState.pendingScroll
+        let changesDirection = layoutDirection == .rtl && info.orientation == .horizontal
+        let aware = changesDirection ? -first + stride : first
+        if proposed != 0, outOfView {
+            var corrected = -aware
+            guard stride > 0 else { return proposed }
+            while proposed > 0, corrected < proposed { corrected += stride }
+            while proposed < 0, corrected > proposed { corrected -= stride }
+            return corrected
+        }
+        if abs(first) < 1e-6 { return 0 }
+        let reversed = -aware
+        let forward = state.listState.lastScrolledForward
+        let settling = forward != changesDirection ? reversed + stride : reversed
+        return min(max(settling, -containerSize), containerSize)
+    }
+}
+
 /// Compose's rememberPagerState.
 public func rememberPagerState(initialPage: Int = 0, initialPageOffsetFraction: CGFloat = 0,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
@@ -263,6 +305,10 @@ public struct PagerSnapDistance {
 
 /// Compose's PagerDefaults.
 public enum PagerDefaults {
+    /// How a pager moves for what asks to be seen inside it.
+    @MainActor public static func bringIntoViewSpec(state: PagerState) -> BringIntoViewSpec {
+        DefaultPagerBringIntoViewSpec(state, LocalBringIntoViewSpec.current, LocalLayoutDirection.current)
+    }
     @MainActor public static func flingBehavior(state: PagerState, pagerSnapDistance: PagerSnapDistance = .atMost(1),
                                                 snapAnimationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow),
                                                 snapPositionalThreshold: CGFloat = 0.5) -> FlingBehavior {
@@ -276,29 +322,35 @@ public enum PagerDefaults {
 public func HorizontalPager(state: PagerState, _ modifier: Modifier = .empty, contentPadding: EdgeInsets = EdgeInsets(),
                             pageSize: PageSize = .fill, beyondViewportPageCount: Int = 0, pageSpacing: CGFloat = 0,
                             verticalAlignment: VAlign = .center, flingBehavior: FlingBehavior? = nil,
-                            userScrollEnabled: Bool = true, reverseLayout: Bool = false, key: ((Int) -> AnyHashable)? = nil,
+                            userScrollEnabled: Bool = true, reverseLayout: Bool = false,
+                            overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared, key: ((Int) -> AnyHashable)? = nil,
                             snapPosition: SnapPosition = SnapPositionStart(),
                             pageNestedScrollConnection: NestedScrollConnection? = nil,
+                            bringIntoViewSpec: BringIntoViewSpec? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             pageContent: @escaping (Int) -> Void) {
     state.snapPosition = snapPosition
+    state.givenBringIntoViewSpec = bringIntoViewSpec
     attachNestedScroll(state, pageNestedScrollConnection)
     pagerImpl(state, modifier, vertical: false, contentPadding, pageSize, pageSpacing, verticalAlignment.offset,
-              flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
+              flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, overscrollEffect, pageContent)
 }
 
 public func VerticalPager(state: PagerState, _ modifier: Modifier = .empty, contentPadding: EdgeInsets = EdgeInsets(),
                           pageSize: PageSize = .fill, beyondViewportPageCount: Int = 0, pageSpacing: CGFloat = 0,
                           horizontalAlignment: HAlign = .center, flingBehavior: FlingBehavior? = nil,
-                          userScrollEnabled: Bool = true, reverseLayout: Bool = false, key: ((Int) -> AnyHashable)? = nil,
+                          userScrollEnabled: Bool = true, reverseLayout: Bool = false,
+                          overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared, key: ((Int) -> AnyHashable)? = nil,
                             snapPosition: SnapPosition = SnapPositionStart(),
                           pageNestedScrollConnection: NestedScrollConnection? = nil,
+                          bringIntoViewSpec: BringIntoViewSpec? = nil,
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                           pageContent: @escaping (Int) -> Void) {
     state.snapPosition = snapPosition
+    state.givenBringIntoViewSpec = bringIntoViewSpec
     attachNestedScroll(state, pageNestedScrollConnection)
     pagerImpl(state, modifier, vertical: true, contentPadding, pageSize, pageSpacing, horizontalAlignment.offset,
-              flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
+              flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, overscrollEffect, pageContent)
 }
 
 /// The connection sits between the pages and the pager's own scrolling. Apple's platforms have none of their own: there what a
@@ -352,7 +404,7 @@ final class DefaultPagerNestedScrollConnection: NestedScrollConnection {
 private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool, _ padding: EdgeInsets, _ pageSize: PageSize,
                        _ spacing: CGFloat, _ crossAlign: @escaping (CGFloat) -> CGFloat, _ fling: FlingBehavior?,
                        _ userScrollEnabled: Bool, _ reverse: Bool, _ key: ((Int) -> AnyHashable)?,
-                       _ beyond: Int, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (Int) -> Void) {
+                       _ beyond: Int, _ file: StaticString, _ line: UInt, _ column: UInt, _ overscroll: OverscrollEffect?, _ content: @escaping (Int) -> Void) {
     let before = vertical ? padding.top : padding.left, after = vertical ? padding.bottom : padding.right
     let main: (CGFloat) -> CGFloat = { max(0, pageSize.calculateMainAxisPageSize(max(0, $0 - before - after), spacing)) }
     var config = LazyConfig(vertical: vertical, reverse: reverse, spacing: spacing, crossAlign: crossAlign, arrangement: .spacedBy(spacing))
@@ -362,6 +414,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     #endif
     let count = state.pageCount
     state.listState.beyondBoundsPages = beyond
+    state.listState.pager = state
     state.listState.anchorItem = { [weak state] in state.map { Int($0.pagePositionNow.rounded()) } ?? 0 }
     if state.initialFraction != 0 || state.pageStride == 0 {
         // A fraction of a page asked for before a page had a size.
@@ -392,7 +445,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     }
     #endif
     lazyImpl(modifier, state.listState, config, padding, userScrollEnabled, fling ?? PagerSnapFlingBehavior(state: state),
-             file, line, column) { scope in
+             file, line, column, overscrollEffect: overscroll) { scope in
         scope.items(count: count, key: key, contentType: { _ in "page" }, itemContent: content)
     }
 }

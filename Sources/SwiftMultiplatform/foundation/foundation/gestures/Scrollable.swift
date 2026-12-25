@@ -445,7 +445,23 @@ struct ScrollableElement: ModifierNodeElement {
 /// Found by the host's hit test; `target` is what a finger moves.
 final class ScrollableModifierNode: ModifierNode, SemanticsModifierNode, KeyInputModifierNode, MeasuredSizeAwareModifierNode {
     private var size = CGSize.zero
-    func onRemeasured(_ size: CGSize) { self.size = size }
+    func onRemeasured(_ size: CGSize) {
+        #if os(Android) || os(Linux)
+        viewportMeasured(self.size, size)
+        #endif
+        self.size = size
+    }
+    #if os(Android) || os(Linux)
+    /// Compose's ContentInViewNode.onRemeasured: the focused element stays in view when the viewport shrinks.
+    private func viewportMeasured(_ previous: CGSize, _ size: CGSize) {
+        guard enabled, vertical ? size.height < previous.height : size.width < previous.width, let node = owner,
+              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === self } == true }) else { return }
+        assumeMainActor {
+            ContentInViewScrolls.viewportShrank(target, at: node, vertical: vertical, reverse: !reverse, from: previous, to: size,
+                                                viewport: { [weak node] in node?.elementRect(k) ?? .zero })
+        }
+    }
+    #endif
     /// TalkBack and VoiceOver scroll it.
     func applySemantics(_ receiver: SemanticsPropertyReceiver) {
         guard enabled else { return }
