@@ -71,6 +71,7 @@ final class TextFieldController: PlatformTextInputClient {
     func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool) {
         inputEndCorrection()
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
+        b.seedStyles(state.styleBuffer)
         if range.length > 0 || !text.isEmpty { b.replace(range.location, range.location + range.length, text) }
         b.selection = TextRange(selection.location, selection.location + selection.length)
         b.composition = marked.map { TextRange($0.location, $0.location + $0.length) }
@@ -301,12 +302,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         styled = r.0; display = r.0.text; outputMap = r.1
     } else if let ot = outputTransformation {
         let b = TextFieldBuffer(text: raw, selection: state.selection)
+        b.seedStyles(state.styleBuffer)
         ot.transformOutput(b)
         display = b.text
         outputMap = OffsetMap(edits: b.edits)
+        styled = b.styledText
     }
     if c.singleLine, secure == nil { display = singleLineCodepointTransformation(display) }
     c.offsetMap = outputMap
+    // The state's own styles; an OutputTransformation that wrote into a buffer has them already.
+    if secure == nil, outputTransformation == nil || outputTransformation is VisualOutput { styled = state.shownStyles(display, styled, { outputMap?.toDisplay($0) ?? $0 }) }
 
     LaunchedEffect(c.revealIndex.value, file: file, line: line, column: column) { _ in
         guard c.revealIndex.value >= 0 else { return }

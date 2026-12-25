@@ -23,6 +23,8 @@ public final class TextFieldState {
     private let textState: MutableState<String>
     private let selectionState: MutableState<TextRange>
     private let compositionState: MutableState<TextRange?>
+    /// Never changed once it is in here: an edit works on a copy.
+    private let stylesState: MutableState<TextFieldTextStyles>
     public let undoState: UndoState
 
     public init(initialText: String = "", initialSelection: TextRange? = nil) {
@@ -30,6 +32,7 @@ public final class TextFieldState {
         textState = mutableStateOf(initialText, policy: .init { $0.sameCharacters($1) })
         selectionState = mutableStateOf(initialSelection ?? TextRange(len))
         compositionState = mutableStateOf(nil)
+        stylesState = mutableStateOf(TextFieldTextStyles(buffer: nil, length: len))
         undoState = UndoState()
         undoState.owner = self
     }
@@ -40,10 +43,18 @@ public final class TextFieldState {
     public var text: String { textState.value }
     public var selection: TextRange { selectionState.value }
     public var composition: TextRange? { compositionState.value }
+    /// The styles added with `TextFieldBuffer.addStyle`.
+    public var textStyles: TextFieldTextStyles { stylesState.value }
+    var styleBuffer: TextStyleBuffer? { stylesState.value.buffer }
+    private func setStyles(_ buffer: TextStyleBuffer?, _ length: Int) {
+        let new = TextFieldTextStyles(buffer: buffer.flatMap { $0.isEmpty ? nil : $0 }, length: length)
+        if stylesState.value != new { stylesState.value = new }
+    }
 
     /// Compose's `edit { }`: changes are applied together, then the undo history records them.
     public func edit(_ block: (TextFieldBuffer) -> Void) {
         let b = TextFieldBuffer(text: text, selection: selection, composition: composition)
+        b.seedStyles(styleBuffer)
         let old = b.text, was = b.selection
         block(b)
         // The app's own text or selection ends what an input method was composing.
@@ -69,7 +80,12 @@ public final class TextFieldState {
         } else if composing, let from = composedFrom {
             // An input method finished a word. For the undo history and the transformation it is one edit of the text it began in.
             composedFrom = nil
-            if undoable, !from.0.sameCharacters(before.0) { b = TextFieldBuffer(from: from.0, to: b.text, selection: b.selection); before = from }
+            if undoable, !from.0.sameCharacters(before.0) {
+                let composed = b.textStyleBuffer ?? styleBuffer
+                b = TextFieldBuffer(from: from.0, to: b.text, selection: b.selection); before = from
+                // The styles moved with every step of the composing already.
+                b.seedStyles(composed)
+            }
         }
 #endif
         if let t = transformation, !b.text.sameCharacters(before.0) {
@@ -87,7 +103,16 @@ public final class TextFieldState {
                              post: TextFieldCharSequence(text: b.text, selection: sel), changes: b.changes,
                              behavior: merge ? .MergeIfPossible : .NeverMerge)
         }
+        // A buffer that did not start from the styles: they move as its edits say.
+        var styles = b.textStyleBuffer
+        if !b.hasStyles, let now = styleBuffer {
+            let moved = now.copy()
+            for e in b.edits { moved.replaceText(e.start, e.start + e.old, e.new) }
+            for e in b.textStyleBuffer?.all ?? [] { moved.add(e.item, e.start, e.end, ExpandPolicy(e.startExpands, e.endExpands)) }
+            styles = moved
+        }
         _ = try? Snapshot.withMutableSnapshot {
+            setStyles(styles, len)
             if !textState.value.sameCharacters(b.text) { textState.value = b.text }
             if selectionState.value != sel { selectionState.value = sel }
             let comp = b.composition.flatMap { $0.max <= len ? $0 : nil }
@@ -107,16 +132,36 @@ public final class TextFieldState {
     func apply(_ index: Int, _ length: Int, _ replacement: String, _ sel: TextRange) {
         let ns = NSString(string: text), a = min(index, ns.length), n = min(length, ns.length - a)
         let new = ns.replacingCharacters(in: NSRange(location: a, length: n), with: replacement)
-        restore(new, sel.coerceIn(0, new.utf16.count))
+        restore(new, sel.coerceIn(0, new.utf16.count), replaced: (a, a + n, replacement.utf16.count))
     }
 
-    func restore(_ text: String, _ sel: TextRange) {
+    func restore(_ text: String, _ sel: TextRange, replaced: (Int, Int, Int)? = nil) {
         composedFrom = nil
+        var styles = styleBuffer
+        if let now = styles, !self.text.sameCharacters(text) {
+            var r = replaced
+            if r == nil { let b = TextFieldBuffer(text: self.text, selection: TextRange(0)); b.setTextIfChanged(text); r = b.edits.first.map { ($0.start, $0.start + $0.old, $0.new) } }
+            if let r { let moved = now.copy(); moved.replaceText(r.0, r.1, r.2); styles = moved }
+        }
         _ = try? Snapshot.withMutableSnapshot {
+            setStyles(styles, text.utf16.count)
             textState.value = text
             selectionState.value = sel
             compositionState.value = nil
         }
+    }
+}
+
+extension TextFieldState {
+    /// What a field shows of the state's styles: `display` is the text after the offset map `d`; `styled` what the
+    /// transformation styled itself. Nil when neither has any.
+    func shownStyles(_ display: String, _ styled: AnnotatedString?, _ d: (Int) -> Int) -> AnnotatedString? {
+        let styles = textStyles
+        guard styles.buffer != nil else { return styled }
+        let all = TextRange(0, styles.length)
+        func move<T>(_ r: AnnotatedString.Range<T>) -> AnnotatedString.Range<T> { AnnotatedString.Range(r.item, start: d(r.start), end: d(r.end)) }
+        return AnnotatedString(display, spanStyles: styles.getSpanStyles(all).map(move) + (styled?.spanStyles ?? []),
+                               paragraphStyles: styles.getParagraphStyles(all).map(move) + (styled?.paragraphStyles ?? []))
     }
 }
 
@@ -150,6 +195,14 @@ public final class TextFieldBuffer {
         self.text = text; self.selection = selection; self.composition = composition
         originalText = text; originalSelection = selection
     }
+    /// The styles, when the edit has any; `hasStyles` when they started as the state's.
+    private(set) var textStyleBuffer: TextStyleBuffer?
+    private(set) var hasStyles = false
+    private var originalStyles: TextStyleBuffer?
+    func seedStyles(_ styles: TextStyleBuffer?) {
+        textStyleBuffer = styles?.copy(); originalStyles = styles; hasStyles = true
+    }
+
     /// What it was before the edit.
     public fileprivate(set) var originalText: String
     public fileprivate(set) var originalSelection: TextRange
@@ -189,6 +242,7 @@ public final class TextFieldBuffer {
         selection = adjustTextRange(selection, a, b, replacement.utf16.count)
         composition = nil
         reverted = false
+        textStyleBuffer?.replaceText(a, b, replacement.utf16.count)
         changeTracker.trackChange(a, b, replacement.utf16.count)
         edits.append((a, b - a, replacement.utf16.count))
     }
@@ -202,10 +256,47 @@ public final class TextFieldBuffer {
     /// Compose's `revertAllChanges()`: rejects the edit.
     public func revertAllChanges() {
         replace(0, length, originalText)
+        textStyleBuffer = originalStyles?.copy()
         selection = originalSelection
         changeTracker.clearChanges()
         reverted = true
     }
+    // MARK: Styles
+
+    /// Styles `start..<end`; text typed at its end takes the style too. In an OutputTransformation it styles what is shown.
+    public func addStyle(_ spanStyle: SpanStyle, _ start: Int, _ end: Int) { _ = addStyle(spanStyle, range: TextRange(start, end), expandPolicy: .AtEnd) }
+    public func addStyle(_ paragraphStyle: ParagraphStyle, _ start: Int, _ end: Int) { _ = addStyle(paragraphStyle, range: TextRange(start, end), expandPolicy: .AtEnd) }
+    @discardableResult
+    public func addStyle(_ spanStyle: SpanStyle, range: TextRange, expandPolicy: ExpandPolicy) -> TrackedRange<SpanStyle> { add(spanStyle, range, expandPolicy) }
+    @discardableResult
+    public func addStyle(_ paragraphStyle: ParagraphStyle, range: TextRange, expandPolicy: ExpandPolicy) -> TrackedRange<ParagraphStyle> { add(paragraphStyle, range, expandPolicy) }
+    private func add<T: Hashable>(_ style: T, _ range: TextRange, _ policy: ExpandPolicy) -> TrackedRange<T> {
+        precondition(range.start >= 0 && range.start <= range.end && range.end <= length, "Expected \(range) to be a range of the text, not reversed.")
+        let styles = ownStyles()
+        return TrackedRange(styles, styles.add(AnyHashable(style), range.start, range.end, policy))
+    }
+    private func ownStyles() -> TextStyleBuffer {
+        if let textStyleBuffer { return textStyleBuffer }
+        let s = TextStyleBuffer(); textStyleBuffer = s; return s
+    }
+    public func getSpanStyles(_ range: TextRange) -> [TrackedRange<SpanStyle>] { tracked(range) }
+    public func getParagraphStyles(_ range: TextRange) -> [TrackedRange<ParagraphStyle>] { tracked(range) }
+    private func tracked<T: Hashable>(_ range: TextRange) -> [TrackedRange<T>] {
+        guard let s = textStyleBuffer else { return [] }
+        return s.entries(min(max(0, range.min), length), min(max(0, range.max), length)).filter { $0.item.base is T }.map { TrackedRange(s, $0.id) }
+    }
+    @discardableResult
+    public func removeStyle<T>(_ trackedRange: TrackedRange<T>) -> Bool {
+        trackedRange.buffer === textStyleBuffer && trackedRange.buffer.remove(trackedRange.id)
+    }
+
+    /// The text with its styles, for showing.
+    var styledText: AnnotatedString? {
+        guard let s = textStyleBuffer, !s.isEmpty else { return nil }
+        let styles = TextFieldTextStyles(buffer: s, length: length), all = TextRange(0, length)
+        return AnnotatedString(text, spanStyles: styles.getSpanStyles(all), paragraphStyles: styles.getParagraphStyles(all))
+    }
+
     /// Replaces only what differs, so that the cursor stays where it is.
     func setTextIfChanged(_ new: String) {
         let a = Array(text.utf16), b = Array(new.utf16)

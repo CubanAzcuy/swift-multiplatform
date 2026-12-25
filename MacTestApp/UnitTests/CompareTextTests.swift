@@ -173,6 +173,38 @@ final class CompareTextTests: XCTestCase {
         }
     }
 
+    // TextStyleBuffer: styles move with edits as their ExpandPolicy says, and go with their text.
+    func testTrackedStylesInTextFieldState() {
+        let s = TextFieldState(initialText: "abcd"), bold = SpanStyle(fontWeight: .bold)
+        s.edit { b in
+            let r = b.addStyle(bold, range: TextRange(1, 3), expandPolicy: .InsideOnly)
+            XCTAssertEqual(r.textRange, TextRange(1, 3))
+            b.insert(3, "x"); XCTAssertEqual(r.textRange, TextRange(1, 3))
+            b.insert(1, "y"); XCTAssertEqual(r.textRange, TextRange(2, 4))
+            r.expandPolicy = .AtBoth
+            b.insert(4, "z"); b.insert(2, "w"); XCTAssertEqual(r.textRange, TextRange(2, 6))
+            XCTAssertEqual(b.getSpanStyles(TextRange(0, b.length)).count, 1)
+        }
+        func ranges() -> [[Int]] { s.textStyles.getSpanStyles(TextRange(0, s.text.utf16.count)).map { [$0.start, $0.end] } }
+        XCTAssertEqual(ranges(), [[2, 6]])
+        // A keyboard's buffer knows nothing of the styles; they move all the same. So does undo.
+        let k = TextFieldBuffer(text: s.text, selection: TextRange(0))
+        k.insert(0, "__")
+        s.commit(k, undoable: true, transformation: nil)
+        XCTAssertEqual(ranges(), [[4, 8]])
+        s.undoState.undo()
+        XCTAssertEqual(ranges(), [[2, 6]])
+        s.edit { $0.delete(1, 7) }
+        XCTAssertEqual(ranges(), [])
+        s.edit { b in
+            b.addStyle(bold, 0, 1)
+            let r = b.addStyle(bold, range: TextRange(0, 1), expandPolicy: .AtEnd)
+            XCTAssertTrue(b.removeStyle(r)); XCTAssertFalse(r.isValid)
+            b.append("q"); b.replace(0, 1, "Z")
+        }
+        XCTAssertEqual(ranges(), [])
+    }
+
     // TextContextMenuProvider / TextToolbar: a menu the app provides gets the system's items, with what they do.
     private final class AppMenu: TextContextMenuProvider, TextToolbar {
         var items: [TextContextMenuItem] = [], shown = 0, hidden = 0

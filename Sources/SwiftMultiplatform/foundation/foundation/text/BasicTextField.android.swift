@@ -128,6 +128,7 @@ public final class AndroidTextField {
         let units = secure ? Array(state.text.utf16) : []
         defer { if secure { revealTyped(units) } }
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
+        b.seedStyles(state.styleBuffer)
         block(b)
         let wanted = b.text, before = state.text
         if !state.commit(b, undoable: true, transformation: transformation, merge: merge) {
@@ -450,12 +451,15 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     c.shown = { v.shown($0).0.text }
                 } else if let t = outputTransformation {
                     let b = TextFieldBuffer(text: raw, selection: state.selection)
-                    t.transformOutput(b); display = b.text; c.offsetMap = OffsetMap(edits: b.edits)
+                    b.seedStyles(state.styleBuffer)
+                    t.transformOutput(b); display = b.text; c.offsetMap = OffsetMap(edits: b.edits); styled = b.styledText
                     c.shown = { let b = TextFieldBuffer(text: $0, selection: TextRange(0)); t.transformOutput(b); return b.text }
                 }
                 if c.singleLine, secure == nil {
                     display = singleLineCodepointTransformation(display); c.shown = { [shown = c.shown] in singleLineCodepointTransformation(shown($0)) }
                 }
+                // The state's own styles; an OutputTransformation that wrote into a buffer has them already.
+                if secure == nil, outputTransformation == nil || outputTransformation is VisualOutput { styled = state.shownStyles(display, styled, c.d) }
                 var shown = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) } ?? AnnotatedString(display)
                 if let k = state.composition, secure == nil, c.d(k.min) < c.d(k.max) {
                     shown = buildAnnotatedString { $0.append(shown); $0.addStyle(SpanStyle(textDecoration: .underline), start: c.d(k.min), end: c.d(k.max)) }
