@@ -27,7 +27,14 @@ extension LayoutNode {
     /// Bounds of the chain at `k` (nil: the whole node) where the lookahead pass put it, in root coordinates. Outside a scope, and when
     /// nothing in the scope approaches, that is where it is.
     func lookaheadRect(_ k: Int?) -> CGRect {
-        guard let root = lookaheadScopeNode, !root.isLookingAhead, let size = lookaheadSize, let at = lookaheadPosition else { return k.map(elementRect) ?? frame }
+        let current = k.map(elementRect) ?? frame
+        guard let root = lookaheadScopeNode, !root.isLookingAhead else { return current }
+        guard let size = lookaheadSize, let at = lookaheadPosition else {
+            // Only the approach pass places it: its place in its parent is that one, wherever the parent arrives.
+            guard self !== root, let parent else { return current }
+            let arrives = parent.lookaheadRect(nil).origin
+            return current.offsetBy(dx: arrives.x - parent.frame.minX, dy: arrives.y - parent.frame.minY)
+        }
         let o = CGPoint(x: root.frame.minX + at.x, y: root.frame.minY + at.y)
         guard let k else { return CGRect(origin: o, size: size) }
         guard lookaheadOffsets.indices.contains(k), lookaheadSizes.indices.contains(k) else { return elementRect(k) }
