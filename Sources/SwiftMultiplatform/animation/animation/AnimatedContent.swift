@@ -197,6 +197,16 @@ public extension DeferredTransition {
 }
 
 public extension Transition {
+    /// The same, told apart by the state itself (Compose's default `contentKey`).
+    func AnimatedContent(modifier: Modifier = .empty,
+                         transitionSpec: (AnimatedContentTransitionScope<S>) -> ContentTransform = defaultAnimatedContentTransform,
+                         contentAlignment: Alignment = .topStart,
+                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                         content: (AnimatedContentScope, S) -> Void) where S: Hashable {
+        animatedContentImpl(modifier: modifier, transitionSpec: transitionSpec, contentAlignment: contentAlignment, contentKey: { AnyHashable($0) },
+                            mutableTransformSpec: { _ in nil }, file: file, line: line, column: column, content: content)
+    }
+
     /// Compose's `Transition<S>.AnimatedContent(modifier, transitionSpec, contentAlignment, contentKey, content)`.
     func AnimatedContent(modifier: Modifier = .empty,
                          transitionSpec: (AnimatedContentTransitionScope<S>) -> ContentTransform = defaultAnimatedContentTransform,
