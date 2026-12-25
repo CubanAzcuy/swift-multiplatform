@@ -777,7 +777,21 @@ public extension Modifier {
                     indication: (any Indication)? = defaultToggleIndication, enabled: Bool = true, role: Role? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     onValueChange: @escaping (Bool) -> Void) -> Modifier {
-        semantics(file: file, line: line, column: column) { s in s.toggleableState = value ? .on : .off }
+        semantics(file: file, line: line, column: column) { s in
+            s.toggleableState = value ? .on : .off
+            #if os(Android) || os(Linux)
+            // Autofill: a service reads the state and sets it (Compose's ToggleableNode).
+            s.contentDataType = .Toggle
+            #if os(Android)
+            s.fillableData = .createFromBoolean(value)
+            #endif
+            s.onFillData { data in
+                guard enabled, let target = data.booleanValue else { return false }
+                onValueChange(target)
+                return true
+            }
+            #endif
+        }
             .clickable(interactionSource: interactionSource, indication: indication, enabled: enabled, role: role,
                        file: file, line: line, column: column) { onValueChange(!value) }
     }
@@ -787,7 +801,20 @@ public extension Modifier {
                             indication: (any Indication)? = defaultToggleIndication, enabled: Bool = true, role: Role? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             onClick: @escaping () -> Void) -> Modifier {
-        semantics(file: file, line: line, column: column) { s in s.toggleableState = state }
+        semantics(file: file, line: line, column: column) { s in
+            s.toggleableState = state
+            #if os(Android) || os(Linux)
+            s.contentDataType = .Toggle
+            #if os(Android)
+            if state != .indeterminate { s.fillableData = .createFromBoolean(state == .on) }
+            #endif
+            s.onFillData { data in
+                guard enabled, state != .indeterminate, let target = data.booleanValue else { return false }
+                if (state == .on) != target { onClick() }
+                return true
+            }
+            #endif
+        }
             .clickable(interactionSource: interactionSource, indication: indication, enabled: enabled, role: role,
                        file: file, line: line, column: column, onClick: onClick)
     }

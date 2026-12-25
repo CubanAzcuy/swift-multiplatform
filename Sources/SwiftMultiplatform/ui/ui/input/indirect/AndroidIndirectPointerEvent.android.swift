@@ -35,6 +35,13 @@ public final class AndroidIndirectPointerEvent: IndirectPointerEvent {
     }
 }
 
+#if os(Android)   // Android only
+public extension IndirectPointerEvent {
+    /// The MotionEvent this is made of, while the event is being handled.
+    var nativeEvent: JavaObject? { JavaObject.call("dev.swiftmultiplatform.ui.input.indirect.IndirectPointers", "current").object }
+}
+#endif
+
 /// createIndirectPointerInputChangesFromMotionEvents, kept with what was last seen of each finger.
 struct IndirectPointerConverter {
     private var previous: [Int: (uptime: Int64, position: CGPoint)] = [:]

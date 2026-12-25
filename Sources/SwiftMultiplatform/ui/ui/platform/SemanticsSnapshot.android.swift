@@ -72,7 +72,11 @@ extension LayoutNode {
                 if !enabled { c.disabled() } else if c.focused == nil { c.focused = false; c.requestFocus { false } }
                 c.isMergingSemanticsOfDescendants = true
             case .onTap: break                                       // pointer input declares nothing in Compose
-            case .background, .border: out.hasShape = true; any = true
+            // BackgroundNode and BorderModifierNode: the shape, and a plain background its colour.
+            case let .background(brush, shape):
+                out.hasShape = true; any = true; c.shape = shape
+                if brush.kind == .solid { c.backgroundColor = { brush.start } }
+            case let .border(_, _, shape): out.hasShape = true; any = true; c.shape = shape
             case .graphicsLayer(let p): if p.clip { out.hasShape = true; any = true }
             case .graphicsLayerBlock: if slots[k]?.layer?.resolvedProps().clip == true { out.hasShape = true; any = true }
             case let .scroll(state, vertical):

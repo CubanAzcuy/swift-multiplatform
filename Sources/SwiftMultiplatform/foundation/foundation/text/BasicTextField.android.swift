@@ -14,7 +14,7 @@ import SwiftMultiplatformRuntime
 public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
     autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting, keepScreenOn, contentSensitive, clickSound,
     addGestureExclusion, removeGestureExclusion, addKeepClear, removeKeepClear, secureWindow, textChanged,
-    prepareStylusHandwritingDelegation, acceptStylusHandwritingDelegation, requestLayout, focusView, invalidKeySound }
+    prepareStylusHandwritingDelegation, acceptStylusHandwritingDelegation, requestLayout, focusView, invalidKeySound, textToolbar = 60 }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {
@@ -434,10 +434,13 @@ public final class AndroidTextField {
         } else if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t, merge: false) }
     }
     /// What a keyboard sends that is not text, such as a picture. True when a contentReceiver took some of it.
-    func commitContent(_ clip: ClipData) -> Bool {
+    /// TextFieldState's userCommit and suggestionSelected: the text as the keyboard last left it. Any other edit makes it differ.
+    var imeCommit: (text: String, suggestion: Bool)?
+    func committedByKeyboard(suggestion: Bool) { imeCommit = (state.text, suggestion) }
+    func commitContent(_ clip: ClipData, _ platform: PlatformTransferableContent? = nil) -> Bool {
         guard editable, let configuration = textNode?.receiveContentConfiguration() else { return false }
         let entry = ClipEntry(clip)
-        return configuration.onCommitContent(TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .keyboard))
+        return configuration.onCommitContent(TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .keyboard, platformTransferableContent: platform))
     }
     func copy() {
         let r = state.selection
@@ -619,6 +622,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     results.append(layout); return true
                 }
                 s.textCompositionRange = state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
+                s.inputTextSuggestionState = InputTextSuggestionState(isCommittedByInputMethodEditor: c.imeCommit?.text == state.text,
+                                                                      isTransliterationSuggestionSelected: c.imeCommit?.suggestion == true)
                 c.transformation?.applySemantics(s)
                 if c.secure { s.password() }
                 s.isEditable = c.editable

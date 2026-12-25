@@ -226,7 +226,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     weak var node: LayoutNode? {
         didSet {
             if clock == nil { clock = node.flatMap(ScrollState.findClock) }
-            overscroll.node = node
+            overscroll.layoutNode = node
         }
     }
     weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
@@ -243,14 +243,14 @@ public final class ScrollState: Scrollable, TakesTurns {
     /// The `overscrollEffect` of `verticalScroll` or `horizontalScroll`.
     private(set) var givenOverscroll: OverscrollEffect? = FactoryOverscrollEffect.shared
     func giveOverscroll(_ effect: OverscrollEffect?) {
-        guard effect !== givenOverscroll else { return }
+        guard !isSameOverscroll(effect, givenOverscroll) else { return }
         givenOverscroll = effect
-        if let bounce = effect as? IOSOverscrollEffect { connect(bounce) }
+        if let bounce = effect?.bounce { connect(bounce) }
     }
     private func connect(_ bounce: IOSOverscrollEffect) {
         bounce.viewport = { [weak self] in self?.viewportSize ?? 0 }
         bounce.canScroll = { [weak self] in (self?.limit ?? 0) > 0 }
-        bounce.node = node
+        bounce.layoutNode = node
         bounce.clock = clock
     }
     let ends = ContainerOverscroll()
@@ -258,7 +258,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     var activeOverscroll: OverscrollEffect? {
         let vertical = node?.scrollsVertically(self) ?? true
         guard givenOverscroll === FactoryOverscrollEffect.shared else {
-            (givenOverscroll as? LayerOverscrollEffect)?.attach(to: node, layer: node?.scrollLayer(self), vertical: vertical)
+            (givenOverscroll?.shown as? LayerOverscrollEffect)?.attach(to: node, layer: node?.scrollLayer(self), vertical: vertical)
             return givenOverscroll
         }
         return ends.effect(on: node, layer: node?.scrollLayer(self), vertical: vertical)
@@ -418,7 +418,10 @@ public extension Modifier {
         state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; state.reverseScrolling = reverseScrolling
         state.giveOverscroll(overscrollEffect)
         state.overscroll.isVertical = { true }
-        return scrollIndicator(state, vertical: true).adding(.scroll(state, vertical: true))
+        let scrolls = scrollIndicator(state, vertical: true)
+        // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
+        let drawn = overscrollEffect?.node != nil ? scrolls.overscroll(overscrollEffect) : scrolls
+        return drawn.adding(.scroll(state, vertical: true))
     }
     /// Compose's `horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
     func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
@@ -431,7 +434,10 @@ public extension Modifier {
         state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; state.reverseScrolling = reverseScrolling
         state.giveOverscroll(overscrollEffect)
         state.overscroll.isVertical = { false }
-        return scrollIndicator(state, vertical: false).adding(.scroll(state, vertical: false))
+        let scrolls = scrollIndicator(state, vertical: false)
+        // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
+        let drawn = overscrollEffect?.node != nil ? scrolls.overscroll(overscrollEffect) : scrolls
+        return drawn.adding(.scroll(state, vertical: false))
     }
 }
 

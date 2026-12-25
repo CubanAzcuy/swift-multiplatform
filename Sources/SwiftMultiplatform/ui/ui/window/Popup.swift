@@ -23,6 +23,29 @@ public struct PopupProperties: Equatable {
     #if os(Android) || os(Linux)
     /// Set through Android's window flags in Compose (ExposedDropdownMenu).
     var notTouchModal = false
+    /// Android: the popup keeps the system's edge gestures away from itself.
+    public var excludeFromSystemGesture = true
+    /// Android: the window is at most as wide as the platform's own popups, not the screen.
+    public var usePlatformDefaultWidth = false
+    /// Android 12: how far what is behind the popup is blurred, where the popup has a window of its own; NaN is none.
+    public var blurBehindRadius = CGFloat.nan
+    /// How dark it gets behind the popup, where it has a window of its own; NaN leaves it.
+    public var scrimAlpha = Float.nan
+    public static func == (a: PopupProperties, b: PopupProperties) -> Bool {
+        func same<T: FloatingPoint>(_ x: T, _ y: T) -> Bool { x == y || x.isNaN && y.isNaN }
+        return a.focusable == b.focusable && a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside
+            && a.clippingEnabled == b.clippingEnabled && a.securePolicy == b.securePolicy && a.notTouchModal == b.notTouchModal
+            && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
+            && same(a.blurBehindRadius, b.blurBehindRadius) && same(a.scrimAlpha, b.scrimAlpha)
+    }
+    /// Compose's Android constructor, with what only a window there has.
+    public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, securePolicy: SecureFlagPolicy = .inherit,
+                excludeFromSystemGesture: Bool, clippingEnabled: Bool = true, usePlatformDefaultWidth: Bool = false,
+                blurBehindRadius: CGFloat = .nan, scrimAlpha: Float = .nan) {
+        self.init(focusable: focusable, dismissOnBackPress: dismissOnBackPress, dismissOnClickOutside: dismissOnClickOutside, clippingEnabled: clippingEnabled, securePolicy: securePolicy)
+        self.excludeFromSystemGesture = excludeFromSystemGesture; self.usePlatformDefaultWidth = usePlatformDefaultWidth
+        self.blurBehindRadius = blurBehindRadius; self.scrimAlpha = scrimAlpha
+    }
     #endif
     public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true,
                 clippingEnabled: Bool = true, securePolicy: SecureFlagPolicy = .inherit) {
@@ -88,9 +111,13 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
     let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
-    let spec = OverlaySpec(kind: .popup(alignment, offset), onDismissRequest: dismiss,
+    var spec = OverlaySpec(kind: .popup(alignment, offset), onDismissRequest: dismiss,
                            dismissOnClickOutside: properties.dismissOnClickOutside,
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, clipping: properties.clippingEnabled)
+    #if os(Android) || os(Linux)
+    spec.notTouchModal = properties.notTouchModal
+    spec.window = AndroidWindowAttributes(properties)
+    #endif
     emitNode(key, .box(.topStart), update: { node in
         node.setOverlay(spec)
         node.setModifier(popupModifier(properties))
@@ -111,6 +138,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider, clipping: properties.clippingEnabled))
     #if os(Android) || os(Linux)
     spec.notTouchModal = properties.notTouchModal
+    spec.window = AndroidWindowAttributes(properties)
     #endif
     emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(popupModifier(properties)) }, content: content)
 }
@@ -141,9 +169,12 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
     let dismiss = c.rememberCallback(key &+ 2, onDismissRequest)
-    let spec = OverlaySpec(kind: .dialog(usePlatformDefaultWidth: properties.usePlatformDefaultWidth),
+    var spec = OverlaySpec(kind: .dialog(usePlatformDefaultWidth: properties.usePlatformDefaultWidth),
                            onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: true)
+    #if os(Android) || os(Linux)
+    spec.window = AndroidWindowAttributes(properties)
+    #endif
     #if !(os(Android) || os(Linux))
     let outside = properties.dismissOnClickOutside
     #endif
@@ -205,27 +236,38 @@ extension ComposeView {
 
     /// Lays out Popups (against their anchor) and Dialogs (centered, whole view).
     func layoutOverlayNodes(_ ctx: MeasureContext) {
+        #if os(Android) || os(Linux)
+        let view = overlayArea     // the activity's window, where popups and dialogs have windows of their own
+        #else
         let view = CGRect(origin: .zero, size: bounds.size)
+        #endif
         for o in overlayNodes {
             guard let spec = o.overlay else { continue }
             switch spec.kind {
             case let .popup(alignment, offset):
-                let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
+                #if os(Android) || os(Linux)
+                let widest = spec.window.usePlatformDefaultWidth ? min(view.width, platformDialogWidth) : view.width
+                #else
+                let widest = view.width
+                #endif
+                let size = o.measure(Constraints(minW: 0, maxW: widest, minH: 0, maxH: view.height), ctx)
                 // Compose: the layout the popup is in, without its padding, where it shows (its graphicsLayers count).
                 let anchor = positionWatch.anchor(of: o) ?? view
-                var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
+                // Positions are worked out in the window: the view itself, unless the popup has a window of its own on Android.
+                let inWindow = anchor.offsetBy(dx: -view.minX, dy: -view.minY)
+                var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: inWindow, layoutDirection: o.layoutDirection, content: size)
                 if let p = spec.placing?.provider {
-                    let at = p.calculatePosition(anchorBounds: anchor, windowSize: view.size, layoutDirection: o.layoutDirection, popupContentSize: size)
+                    let at = p.calculatePosition(anchorBounds: inWindow, windowSize: view.size, layoutDirection: o.layoutDirection, popupContentSize: size)
                     (x, y) = (at.x, at.y)
                 }
                 if spec.clipping && spec.placing?.clipping != false {
                     x = min(max(0, x), max(0, view.width - size.width))
                     y = min(max(0, y), max(0, view.height - size.height))
                 }
-                o.place(at: CGPoint(x: (x * ctx.scale).rounded() / ctx.scale, y: (y * ctx.scale).rounded() / ctx.scale), ctx)     // whole pixels
+                o.place(at: CGPoint(x: ((x + view.minX) * ctx.scale).rounded() / ctx.scale, y: ((y + view.minY) * ctx.scale).rounded() / ctx.scale), ctx)     // whole pixels
             case .dialog, .fullscreen:
                 _ = o.measure(Constraints(minW: view.width, maxW: view.width, minH: view.height, maxH: view.height), ctx)
-                o.place(at: .zero, ctx)
+                o.place(at: view.origin, ctx)
             }
         }
     }

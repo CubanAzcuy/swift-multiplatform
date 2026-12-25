@@ -29,8 +29,8 @@ import SwiftMultiplatformRuntime
 /// rotation apply to it. A SurfaceView (video, camera, maps) is a window behind the app that shows through a hole; it can be
 /// clipped to rectangles, but not faded or turned.
 ///
-/// With `onReset`, a view that leaves the composition is kept for the next one from the same place in the code, such as the
-/// next row of a lazy list; `onReset` has to put it back to how `factory` made it. `onRelease` runs when it isn't needed any more.
+/// With `onReset`, a view that leaves with its row of a lazy list or its page of a pager is kept for the next one from the same
+/// place in the code; anywhere else it is released, as Compose does. `onReset` has to put it back to how `factory` made it. `onRelease` runs when it isn't needed any more.
 public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject, modifier: Modifier = .empty,
                         onReset: ((JavaObject) -> Void)? = nil, onRelease: @escaping (JavaObject) -> Void = { _ in },
                         update: @escaping (JavaObject) -> Void = { _ in },
@@ -57,6 +57,8 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         }
         SideEffect {
             holder.onReset = onReset; holder.onRelease = onRelease
+            // Only lazy layouts reuse (they are what gives a PinnableContainer).
+            holder.reusable = pinnable != nil
             holder.setLayoutDirection(direction)
             holder.update = update
         }
@@ -91,6 +93,7 @@ final class ViewFactoryHolder: RememberObserver {
     let id: Int32, view: JavaObject, dispatcher = NestedScrollDispatcher()
     private let site: Int, saveKey: Int, registry: SaveableStateRegistry?
     private var saving: UUID?, direction: LayoutDirection?, gone = false
+    var reusable = false
     var onReset: ((JavaObject) -> Void)?, onRelease: (JavaObject) -> Void = { _ in }
     var update: (JavaObject) -> Void = { _ in } { didSet { runUpdate() } }
     weak var node: AndroidViewNode?
@@ -131,7 +134,7 @@ final class ViewFactoryHolder: RememberObserver {
         ViewFactoryHolder.all[id] = nil
         ComposeView.current?.forgetView(id)
         AndroidViews.remove(id)
-        if let onReset, ViewFactoryHolder.kept[site, default: []].count < ViewFactoryHolder.mostKept {
+        if reusable, let onReset, ViewFactoryHolder.kept[site, default: []].count < ViewFactoryHolder.mostKept {
             onReset(view)
             ViewFactoryHolder.kept[site, default: []].append((view, onRelease))
         } else { onRelease(view) }
