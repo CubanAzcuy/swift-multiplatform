@@ -64,14 +64,17 @@ public final class SaveableStateHolder {
     }
 
     /// Compose's ReusableContent: another key at the same place reuses the nodes. On Apple's platforms it stays a group of its own,
-    /// new nodes and all, as what is animated there was tuned with.
+    /// new nodes and all, as what is animated there was tuned with, unless the holder is told otherwise.
     private func keyed(_ key: AnyHashable, file: StaticString, line: UInt, column: UInt, content: () -> Void) {
         #if os(Android) || os(Linux)
         ReusableContent(key, file: file, line: line, column: column, content: content)
         #else
-        SwiftMultiplatformRuntime.key(key, file: file, line: line, column: column, content: content)
+        if reusesNodes { ReusableContent(key, file: file, line: line, column: column, content: content) }
+        else { SwiftMultiplatformRuntime.key(key, file: file, line: line, column: column, content: content) }
         #endif
     }
+    /// On Apple's platforms: another key at the same place takes the nodes over, as everywhere else. A lazy layout's items want it.
+    public var reusesNodes = false
 
     /// An enum case without associated values as a string: what a property list can hold of it, as Compose saves an enum (it is
     /// Serializable). The holder that is restored knows its keys by these until they are shown again.

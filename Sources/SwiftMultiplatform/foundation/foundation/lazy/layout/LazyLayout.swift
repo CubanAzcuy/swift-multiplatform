@@ -192,6 +192,7 @@ public func LazyLayout(itemProvider: @escaping () -> LazyLayoutItemProvider, _ m
                        measurePolicy: @escaping (LazyLayoutMeasureScope, Constraints) -> MeasureResult) {
     let saved = remember(file: file, line: line, column: column &+ 3) { LazyLayoutSavedStates() }
     saved.holder = rememberSaveableStateHolder(file: file, line: line, column: column &+ 4)
+    saved.holder.reusesNodes = true
     let state = remember(file: file, line: line, column: column &+ 1) {
         SubcomposeLayoutState(slotReusePolicy: saved.reusePolicy(maxSlotsToRetainForReuse))
     }
