@@ -34,7 +34,8 @@ public struct GraphicsShadow: Equatable {
     public var brush: Brush?
     public var blendMode: BlendMode
     public init(radius: Dp, color: Color = .black, spread: Dp = 0, offset: DpOffset = .zero, alpha: Float = 1, brush: Brush? = nil, blendMode: BlendMode = .srcOver) {
-        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = alpha; self.brush = brush; self.blendMode = blendMode
+        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = max(0, min(1, alpha)); self.brush = brush; self.blendMode = blendMode
+        if let brush, brush.kind == .solid { self.color = brush.start; self.brush = nil }     // SolidColor is a colour
     }
 }
 

@@ -287,6 +287,34 @@ enum Shaders {
         return imageShade(in, tex, u, ramp);
     }
 
+    struct MeshVertexIn { float2 position; float2 texture; float4 color; };
+    struct MeshU { float4 color; float4 color2; float4 gradient; float4 params; float4 clip; };
+    struct VMesh { float4 position [[position]]; float2 layerPos; float2 texture; float4 color; };
+
+    vertex VMesh meshVertex(uint vid [[vertex_id]], const device MeshVertexIn* v [[buffer(0)]],
+                            constant LayerUniforms& u [[buffer(1)]]) {
+        VMesh o;
+        o.position = project(u, v[vid].position);
+        o.layerPos = v[vid].position;
+        o.texture = v[vid].texture;
+        o.color = v[vid].color;
+        return o;
+    }
+
+    // The corner colours times the paint's shader, premultiplied; no antialiasing, as Skia's drawVertices.
+    static float4 meshShade(VMesh in, constant MeshU& m, constant LayerUniforms& u, texture2d<float> ramp) {
+        float4 c = in.color;
+        if (m.params.x > 0.5) {
+            float4 g = evalGradient(m.params.x, m.color, m.color2, m.gradient, in.texture, m.params.yz, ramp);
+            c *= float4(g.rgb * g.a, g.a);
+        }
+        return c * (m.params.w * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, m.clip));
+    }
+    fragment float4 meshFragment(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
+                                 constant MeshU& m [[buffer(1)]], texture2d<float> ramp [[texture(1)]]) {
+        return meshShade(in, m, u, ramp);
+    }
+
     // W3C compositing (premultiplied in/out). m = BlendMode.gpuCode, 15...28.
     static float lumOf(float3 c) { return dot(c, float3(0.3, 0.59, 0.11)); }
     static float3 clipColor(float3 c) {
@@ -356,6 +384,10 @@ enum Shaders {
         return blendAdvanced(imageShade(in, tex, u, ramp), dst, int(u.viewport.z + 0.5));
     }
 
+    fragment float4 meshFragmentFB(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
+                                   constant MeshU& m [[buffer(1)]], texture2d<float> ramp [[texture(1)]], float4 dst [[color(0)]]) {
+        return blendAdvanced(meshShade(in, m, u, ramp), dst, int(u.viewport.z + 0.5));
+    }
     // Vibrancy where the destination can't be read (the simulator): out = z + m·backdrop with fixed-function blending,
     // exact for grays, without the extra saturation of colors.
     static float4 vibrantPlain(float a, int m) {
@@ -374,6 +406,10 @@ enum Shaders {
     fragment float4 imageFragmentV(VImg in [[stage_in]], texture2d<float> tex [[texture(0)]],
                                    constant LayerUniforms& u [[buffer(0)]], texture2d<float> ramp [[texture(1)]]) {
         return vibrantPlain(imageShade(in, tex, u, ramp).a, int(u.viewport.z + 0.5));
+    }
+    fragment float4 meshFragmentV(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
+                                  constant MeshU& m [[buffer(1)]], texture2d<float> ramp [[texture(1)]]) {
+        return vibrantPlain(meshShade(in, m, u, ramp).a, int(u.viewport.z + 0.5));
     }
 
     // Offscreen layer composite: premultiplied texture, layer alpha and clip.
@@ -531,6 +567,68 @@ enum Shaders {
         return sum;
     }
 
+    // Compose's progressive blur (BlurShaders.kt), one direction: the radius at each pixel is maxRadius times the mask there.
+    struct ProgU { float2 origin; float2 size; float2 dir; float maxRadius; float unbounded; int kind; int tile; float2 start; float2 end;
+                   float2 pad_; float intensities[16]; float positions[16]; };
+    static float progIntensity(float2 p, constant ProgU& u, texture2d<float> mask, float2 texel) {
+        constexpr sampler s(filter::linear, address::clamp_to_edge);
+        if (u.kind == 3) return clamp(mask.sample(s, (p + u.origin) * texel).a, 0.0, 1.0);
+        float t = 0.0;
+        if (u.kind == 0) {
+            float2 ba = u.end - u.start;
+            float l = dot(ba, ba);
+            t = l > 0.0 ? dot(p - u.start, ba) / l : 0.0;
+        } else if (u.kind == 1) {
+            t = u.end.x > 0.0 ? distance(p, u.start) / u.end.x : 0.0;
+        } else {
+            float2 d = p - u.start;
+            t = fract(atan2(d.y, d.x) / 6.28318530718 + 1.0);
+        }
+        if (u.tile == 1) t = fract(t);
+        else if (u.tile == 2) t = 1.0 - abs(fract(t * 0.5) * 2.0 - 1.0);
+        else if (u.tile == 3 && (t < 0.0 || t > 1.0)) return 0.0;
+        t = clamp(t, 0.0, 1.0);
+        if (t <= u.positions[0]) return u.intensities[0];
+        for (int i = 0; i < 15; i++) {
+            float p0 = u.positions[i], p1 = u.positions[i + 1];
+            if (t >= p0 && t <= p1) return mix(u.intensities[i], u.intensities[i + 1], clamp((t - p0) / max(p1 - p0, 0.0001), 0.0, 1.0));
+        }
+        return u.intensities[15];
+    }
+    fragment float4 fxProgressiveBlur(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]],
+                                      texture2d<float> mask [[texture(1)]], constant ProgU& u [[buffer(0)]]) {
+        constexpr sampler s(filter::linear, address::clamp_to_zero);
+        float2 texel = 1.0 / float2(src.get_width(), src.get_height());
+        float2 at = in.position.xy, coord = at - u.origin;
+        float radius = u.maxRadius * progIntensity(max(coord, float2(0.0)), u, mask, texel);
+        float r = floor(radius);
+        float4 result = src.sample(s, at * texel);
+        if (r < 1.0) return result;
+        float sigma = max(radius / 2.0, 1.0), k = 1.0 / (2.0 * sigma * sigma);
+        float weightSum = 1.0;
+        float extent = dot(u.size, u.dir), here = dot(coord, u.dir);
+        for (float i = 1.0; i < 150.0; i += 2.0) {
+            if (i >= r) break;
+            float weightL = exp(-i * i * k), weightH = exp(-(i + 1.0) * (i + 1.0) * k);
+            float weight = weightL + weightH;
+            float o = i + weightH / weight;
+            // Outside the layer: not fetched; decal (unbounded) still counts it, clamp renormalizes without it.
+            float in1 = step(0.0, here - o) * (1.0 - step(extent, here - o));
+            weightSum += weight * max(in1, u.unbounded);
+            if (in1 > 0.0) result += weight * src.sample(s, (at - u.dir * o) * texel);
+            float in2 = step(0.0, here + o) * (1.0 - step(extent, here + o));
+            weightSum += weight * max(in2, u.unbounded);
+            if (in2 > 0.0) result += weight * src.sample(s, (at + u.dir * o) * texel);
+        }
+        float oddWeight = exp(-r * r * k) * fmod(r, 2.0) * (1.0 - step(150.0, r));
+        float in1 = step(0.0, here - r) * (1.0 - step(extent, here - r));
+        weightSum += oddWeight * max(in1, u.unbounded);
+        if (in1 > 0.0) result += oddWeight * src.sample(s, (at - u.dir * r) * texel);
+        float in2 = step(0.0, here + r) * (1.0 - step(extent, here + r));
+        weightSum += oddWeight * max(in2, u.unbounded);
+        if (in2 > 0.0) result += oddWeight * src.sample(s, (at + u.dir * r) * texel);
+        return result / weightSum;
+    }
     fragment float4 fxDownsample(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]],
                                  constant float2& dstSize [[buffer(0)]]) {
         constexpr sampler s(filter::linear, address::clamp_to_zero);

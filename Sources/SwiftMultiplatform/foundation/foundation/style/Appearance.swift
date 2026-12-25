@@ -129,6 +129,12 @@ struct StylePainter {
 }
 
 func drawDropShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
+#if os(Android) || os(Linux)
+    // Compose's DropShadowPainter.
+    ShadowRenderer(shape.createOutline(size: rect.size, layoutDirection: direction), shadow, inner: false)
+        .drawShadow(scope, at: CGPoint(x: rect.minX + shadow.offset.x, y: rect.minY + shadow.offset.y), shadow: shadow,
+                    alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
+#else
     let spread = shadow.spread
     let at = rect.insetBy(dx: -spread, dy: -spread).offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
     let brush = shadow.brush?.multipliedAlpha(shadow.alpha) ?? .solid(shadow.color.copy(alpha: shadow.color.a * shadow.alpha))
@@ -140,10 +146,15 @@ func drawDropShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direct
     var radii = shape.radii(for: rect.size, direction)
     for i in 0..<4 where radii[i] != 0 { radii[i] = max(0, abs(radii[i]) + Float(spread)) * (radii[i] < 0 ? -1 : 1) }
     scope.recorder.addRect(at, brush: brush, radii: radii, softEdge: max(0, shadow.radius), cornerStyle: shape.cornerStyle)
+#endif
 }
 
 /// A blurred edge out of a few rings, each lighter than the whole: there is no inner blur in the renderer.
 func drawInnerShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
+#if os(Android) || os(Linux)
+    ShadowRenderer(shape.createOutline(size: rect.size, layoutDirection: direction), shadow, inner: true)
+        .drawShadow(scope, at: rect.origin, shadow: shadow, alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
+#else
     let radius = max(0, shadow.radius), spread = shadow.spread
     let steps = radius > 0 ? 8 : 1
     let alpha = 1 - pow(1 - max(0, min(1, shadow.color.a * shadow.alpha)), 1 / Float(steps))
@@ -168,5 +179,6 @@ func drawInnerShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direc
         scope.recorder.addRect(hole.insetBy(dx: -ring, dy: -ring), brush: brush, radii: radii, stroke: ring,
                                cornerStyle: shape.cornerStyle)
     }
+#endif
 }
 #endif

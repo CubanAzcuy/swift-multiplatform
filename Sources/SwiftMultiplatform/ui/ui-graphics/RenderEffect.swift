@@ -26,6 +26,8 @@ public indirect enum RenderEffect: Equatable {
     case colorFilter(ColorFilter)
     /// A Metal fragment function over the content (Android's `createRuntimeShaderEffect`).
     case shader(RuntimeShader, uniformShaderName: String)
+    /// A blur whose radius changes over the layer (`BlurRadiusSpec.createRenderEffect`).
+    case progressiveBlur(ProgressiveBlurEffect)
     /// `outer(inner(content))` (Android's `createChainEffect`).
     case chain(outer: RenderEffect, inner: RenderEffect)
 
@@ -46,6 +48,9 @@ public indirect enum RenderEffect: Equatable {
     /// RenderEffect needs Android 12; before that nothing happens.
     public func isSupported() -> Bool {
         #if os(Android) || os(Linux)
+        if flattened.contains(where: { if case .progressiveBlur = $0 { return true } else { return false } }) {
+            return android_get_device_api_level() >= 33     // runtime shaders
+        }
         return android_get_device_api_level() >= 31
         #else
         return true
@@ -74,6 +79,9 @@ public indirect enum RenderEffect: Equatable {
                 // Content moves; the texture must hold it wherever it lands.
                 o = LayerOutsets(left: max(o.left, o.left - x), top: max(o.top, o.top - y),
                                  right: max(o.right, o.right + x), bottom: max(o.bottom, o.bottom + y))
+            case let .progressiveBlur(p):
+                let r = p.outset
+                o = LayerOutsets(left: o.left + r, top: o.top + r, right: o.right + r, bottom: o.bottom + r)
             default: break
             }
         }
@@ -86,6 +94,7 @@ public indirect enum RenderEffect: Equatable {
             case let .blur(rx, ry, edge): h.combine(1); h.combine(rx); h.combine(ry); h.combine(edge.rawValue)
             case let .offset(x, y): h.combine(2); h.combine(x); h.combine(y)
             case let .colorFilter(f): h.combine(3); h.combine(f.matrix.values)
+            case let .progressiveBlur(p): h.combine(5); p.hash(into: &h)
             case let .shader(s, _): h.combine(4); h.combine(ObjectIdentifier(s)); h.combine(s.source); h.combine(s.uniformBytes)
             case .chain: break
             }

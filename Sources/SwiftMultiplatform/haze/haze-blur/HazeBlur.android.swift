@@ -83,6 +83,27 @@ extension Recorder {
             case let .blur(x, y, edge): put(Int32(0)); put(x * scale); put(y * scale); put(Int32(edge.rawValue))
             case let .offset(x, y): put(Int32(1)); put(x * scale); put(y * scale)
             case .colorFilter(let f): put(Int32(2)); for v in f.matrix.values { put(CGFloat(v)) }
+            case .progressiveBlur(let p):
+                // ProgressiveBlurEffectV33.android.kt: kind, its length, decal, size, largest radius, the mask.
+                guard let m = p.mask else { break }
+                put(Int32(3)); let at = words.count; put(Int32(0))
+                var kind: Int32 = 0
+                if case .radial = m.source { kind = 2 } else if case .brush = m.source { kind = 3 } else if !m.twoPoint { kind = 1 }
+                put(kind); put(p.isDecal ? 1 : Int32(0)); put(p.size.width * scale); put(p.size.height * scale); put(min(m.maxRadius * scale, 150))
+                switch m.source {
+                case let .linear(a, b):
+                    put(a.x * scale); put(a.y * scale); put(b.x * scale); put(b.y * scale)
+                    if m.twoPoint { put(CGFloat(m.intensities[0])); put(CGFloat(m.intensities[1])) }
+                case let .radial(c, r): put(c.x * scale); put(c.y * scale); put(r * scale)
+                case .brush(let b):
+                    // A RuntimeShader is written in Metal's language: the whole radius everywhere then.
+                    putBrush(b.kind == .shader || b.kind == .image ? .solid(Color(1, 1, 1)) : b, p.size)
+                }
+                if kind == 1 || kind == 2 {
+                    for v in m.intensities { put(CGFloat(v)) }
+                    for v in m.positions { put(CGFloat(v)) }
+                }
+                words[at] = Int32(words.count - at - 1)
             case .shader, .chain: break       // a shader is written in Metal's language
             }
         }

@@ -19,6 +19,8 @@
 #include "skia_common.h"
 
 #include "include/core/SkColorFilter.h"
+#include "include/core/SkVertices.h"
+#include "include/core/SkMaskFilter.h"
 #include "include/core/SkPoint3.h"
 #include "include/core/SkShader.h"
 #include "include/core/SkStream.h"
@@ -159,7 +161,39 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i = readPath(c, i + 2, path);
             canvas->save(); canvas->clipPath(path.detach(), difference ? SkClipOp::kDifference : SkClipOp::kIntersect, true); break;
         }
-        case 19: canvas->saveLayerAlphaf(nullptr, g(i + 1)); i += 2; break;
+        case 19: {
+            if (c[i + 2] < 0) canvas->saveLayerAlphaf(nullptr, g(i + 1));
+            else { SkPaint p; p.setAlphaf(g(i + 1)); p.setBlendMode((SkBlendMode)c[i + 2]); canvas->saveLayer(nullptr, &p); }
+            i += 3; break;
+        }
+        case 31: {      // drawVertices: the corner colours, times the shader set by the gradient before where there is one
+            int n = c[i + 2], m = c[i + 3], at = i + 6;
+            std::vector<SkPoint> positions(n), textures(n);
+            std::vector<SkColor> colors(n);
+            std::vector<uint16_t> indices(m);
+            for (int k = 0; k < n; k++) positions[k] = {g(at + 2 * k), g(at + 2 * k + 1)};
+            at += 2 * n;
+            for (int k = 0; k < n; k++) textures[k] = {g(at + 2 * k), g(at + 2 * k + 1)};
+            at += 2 * n;
+            for (int k = 0; k < n; k++) colors[k] = (SkColor)c[at + k];
+            at += n;
+            for (int k = 0; k < m; k++) indices[k] = (uint16_t)c[at + k];
+            at += m;
+            SkVertices::VertexMode mode = c[i + 1] == 1 ? SkVertices::kTriangleStrip_VertexMode
+                : c[i + 1] == 2 ? SkVertices::kTriangleFan_VertexMode : SkVertices::kTriangles_VertexMode;
+            SkPaint p;
+            if (c[i + 4] != 0) p.setShader(paint.refShader());
+            p.setAlphaf(g(i + 5));
+            canvas->drawVertices(SkVertices::MakeCopy(mode, n, positions.data(), c[i + 4] != 0 ? textures.data() : nullptr,
+                                                      colors.data(), m, m > 0 ? indices.data() : nullptr), SkBlendMode::kModulate, p);
+            paint.setShader(nullptr);
+            i = at; break;
+        }
+        case 30: {      // the BlurFilter of a shadow; the shrink of a free-form inner shadow is not done here yet
+            float r = g(i + 1);
+            paint.setMaskFilter(r > 0 ? SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 0.57735f * r + 0.5f) : nullptr);
+            i += 3; break;
+        }
         case 20: {
             int kind = c[i + 1], count = c[i + 3];
             if (kind == 3) {
@@ -270,6 +304,7 @@ void layerPaint(sc_player::Layer &l) {
             if (rx > 0 || ry > 0) filter = SkImageFilters::Blur(sigma(rx), sigma(ry), (SkTileMode)c[i + 3], filter);
             i += 4;
         } else if (c[i] == 1) { filter = SkImageFilters::Offset(f(c[i + 1]), f(c[i + 2]), filter); i += 3; }
+        else if (c[i] == 3) { i += 2 + c[i + 1]; }      // a progressive blur: Android's runtime shaders, not drawn yet
         else {
             float m[20]; for (int k = 0; k < 20; k++) m[k] = f(c[i + 1 + k]) / (k % 5 == 4 ? 255.0f : 1.0f);
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;

@@ -11,6 +11,8 @@ enum Op {
     /// Join, miter and path effect of what is drawn next; and a layer's turn in depth, how and whether it is drawn on its own first
     /// (blend mode, outsets, colour filter). `depth` comes before the layer's `props`, which place it by the outsets.
     static let stroke: Int32 = 29, depth: Int32 = 11
+    /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
+    static let maskBlur: Int32 = 30, vertices: Int32 = 31
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -118,6 +120,32 @@ final class Recorder {
         body(plain ? t.tx : 0, plain ? t.ty : 0)
         put(Op.restore)
         drain()
+    }
+    /// Android's Canvas.drawVertices: mode, corners, indices, paint alpha, then x y, u v, the colours and the indices.
+    func addVertices(_ v: Vertices, origin: CGPoint, shader: Brush?, alpha: Float) {
+        let n = v.colors.count
+        guard n > 0 else { return }
+        with { dx, dy in
+            let x = origin.x + dx, y = origin.y + dy
+            var textured = false
+            if let shader, shader.kind != .solid {
+                var box = CGRect.null
+                for i in 0..<n { box = box.union(CGRect(x: x + CGFloat(v.textureCoordinates[2 * i]), y: y + CGFloat(v.textureCoordinates[2 * i + 1]), width: 0, height: 0)) }
+                putGradient(shader, box, 0, 0)
+                textured = true
+            }
+            put(Op.vertices); put(v.vertexMode.value); put(Int32(n)); put(Int32(v.indices.count)); put(textured ? 1 : Int32(0))
+            put(CGFloat(max(0, min(1, alpha * alphaMultiplier))))
+            for i in 0..<n { put((x + CGFloat(v.positions[2 * i])) * scale); put((y + CGFloat(v.positions[2 * i + 1])) * scale) }
+            for i in 0..<n { put((x + CGFloat(v.textureCoordinates[2 * i])) * scale); put((y + CGFloat(v.textureCoordinates[2 * i + 1])) * scale) }
+            for c in v.colors {
+                guard let colorFilter else { put(c); continue }
+                let u = UInt32(bitPattern: c)
+                let color = Color(Float(u >> 16 & 255) / 255, Float(u >> 8 & 255) / 255, Float(u & 255) / 255, Float(u >> 24) / 255)
+                put(Vertices.argb(colorFilter.apply(color)))
+            }
+            for i in v.indices { put(Int32(UInt16(bitPattern: i))) }
+        }
     }
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
@@ -273,7 +301,18 @@ final class Recorder {
         open += 1
         return { [self] in put(Op.restore); open -= 1; drain() }
     }
-    func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); open += 1; return { [self] in put(Op.restore); open -= 1; drain() } }
+    func beginLayer(alpha: CGFloat, blendMode: BlendMode = .srcOver) -> () -> Void {
+        put(Op.saveLayer); put(alpha); put(blendMode == .srcOver ? -1 : Int32(BlendMode.allCases.firstIndex(of: blendMode)!)); open += 1
+        return { [self] in put(Op.restore); open -= 1; drain() }
+    }
+    func maskBlur(_ radius: CGFloat, shrink: CGFloat = 0, _ draw: () -> Void) {
+        guard radius > 0 || shrink > 0 else { draw(); return }
+        open += 1
+        put(Op.maskBlur); put(radius * scale); put(shrink * scale)
+        draw()
+        put(Op.maskBlur); put(CGFloat(0)); put(CGFloat(0))
+        open -= 1; drain()
+    }
     /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
     func addLayer(_ l: RenderNode) {
         let was = transform; transform = base.inverted().concatenating(was); defer { transform = was }

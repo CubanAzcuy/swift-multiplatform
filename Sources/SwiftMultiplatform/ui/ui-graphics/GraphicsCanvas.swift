@@ -211,6 +211,15 @@ public final class GraphicsCanvas {
                              pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
         }
     }
+    /// Compose's `drawVertices`. As on Android, `blendMode` changes nothing: the colours of the corners are multiplied by the
+    /// paint's shader (sampled at the texture coordinates) where it has one, and the paint's alpha and blend mode apply.
+    public func drawVertices(_ vertices: Vertices, _ blendMode: BlendMode, _ paint: Paint) {
+        scope.faded(1, paint.colorFilter) {
+            r.blendMode = paint.blendMode
+            r.addVertices(vertices, origin: scope.origin, shader: paint.shader, alpha: Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a))
+            r.blendMode = .srcOver
+        }
+    }
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
                         filterQuality: paint.filterQuality, blendMode: paint.blendMode)
