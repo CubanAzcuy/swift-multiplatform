@@ -97,7 +97,7 @@ public struct AccessibilitySettings: Equatable {
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
                                                   containsText: Bool = false, containsControls: Bool = false) -> Int64 {
         if let own = manager.value { return own.calculateRecommendedTimeoutMillis(original, containsIcons: containsIcons, containsText: containsText, containsControls: containsControls) }
-        recommendedTimeout(original, icons: containsIcons, text: containsText, controls: containsControls)
+        return recommendedTimeout(original, icons: containsIcons, text: containsText, controls: containsControls)
     }
 }
 
