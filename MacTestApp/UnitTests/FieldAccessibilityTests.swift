@@ -25,7 +25,7 @@ final class FieldAccessibilityTests: XCTestCase {
         XCTAssertEqual(elements.map { $0.accessibilityLabel }, ["Name", "Greeting"], "the drawn text and placeholder are not elements")
         XCTAssertEqual(elements.map { $0.accessibilityValue }, [nil, "Hello"])
         let name = try XCTUnwrap(view.semanticsNode(withTag: "name"))
-        XCTAssertTrue(name.config.requestFocus?.action() ?? false)
+        XCTAssertTrue(name.config.requestFocus?.action?() ?? false)
         run()
         elements = try XCTUnwrap(view.accessibilityElements as? [NSObject])
         let host = try XCTUnwrap(elements.first as? TextInputHostView, "the focused field is the view that types into it")

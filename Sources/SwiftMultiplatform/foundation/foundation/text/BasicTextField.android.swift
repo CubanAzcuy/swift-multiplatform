@@ -560,6 +560,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 // A password is marked as one, services decide what to say.
                 s.editableText = c.shownText; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
                 if c.secure { s.password() }
+                s.isEditable = c.editable
                 if !enabled { s.disabled() }
                 if c.editable { s.setText { t in c.editAsUser(restartIfChanged: true) { b in b.replace(0, b.length, t); b.placeCursorAtEnd() }; return true } }
                 if c.editable {

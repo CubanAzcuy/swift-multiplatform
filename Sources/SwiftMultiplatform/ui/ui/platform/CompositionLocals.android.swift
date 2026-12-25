@@ -75,7 +75,7 @@ public struct AccessibilitySettings: Equatable {
 
     /// Compose's `calculateRecommendedTimeoutMillis`: Android knows what the user chose.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
-                                                  containsText: Bool = true, containsControls: Bool = false) -> Int64 {
+                                                  containsText: Bool = false, containsControls: Bool = false) -> Int64 {
         recommendedTimeout(original, icons: containsIcons, text: containsText, controls: containsControls)
     }
 }

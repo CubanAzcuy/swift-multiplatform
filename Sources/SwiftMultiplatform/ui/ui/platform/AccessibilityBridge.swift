@@ -8,6 +8,10 @@ import UIKit
 final class SemanticsAccessibilityElement: UIAccessibilityElement {
     private(set) var node: SemanticsNode
     weak var view: ComposeView?
+    /// What the semantics make of it; an element under alpha 0 is none (Compose's isTransparent), asked each time
+    /// because a layer's alpha changes without the semantics changing.
+    private(set) var isElement = false
+    override var isAccessibilityElement: Bool { get { isElement && !node.isTransparent } set { isElement = newValue } }
 
     init(node: SemanticsNode, view: ComposeView, container: Any) {
         self.node = node
@@ -28,7 +32,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         accessibilityTraits = traits(c)
         accessibilityIdentifier = c.testTag
         accessibilityFrameInContainerSpace = node.boundsInRoot
-        accessibilityHint = c.error ?? c.hint
+        accessibilityHint = c.error ?? c.hint ?? (c.editableText == nil ? c.hintText : nil)
         accessibilityUserInputLabels = c.onClick?.label.map { [$0] }
         accessibilityCustomActions = customActions(c)
         if c.isHeading { accessibilityTraits.insert(.header) }
@@ -43,7 +47,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         if let d = c.contentDescription { parts.append(d) }
         if c.editableText == nil { parts += c.text }
         // A field is named by its placeholder, filled or not.
-        else if parts.isEmpty, let p = c.textPlaceholder { parts.append(p) }
+        else if parts.isEmpty, let p = c.textPlaceholder ?? c.hintText { parts.append(p) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -90,9 +94,9 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
 
     private func customActions(_ c: SemanticsPropertyReceiver) -> [UIAccessibilityCustomAction] {
         var out = c.customActions.map { a in UIAccessibilityCustomAction(name: a.label) { _ in a.action() } }
-        if let l = c.onLongClick { out.append(UIAccessibilityCustomAction(name: l.label ?? "Long press") { _ in l.action() }) }
-        if let e = c.expand { out.append(UIAccessibilityCustomAction(name: e.label ?? "Expand") { _ in e.action() }) }
-        if let e = c.collapse { out.append(UIAccessibilityCustomAction(name: e.label ?? "Collapse") { _ in e.action() }) }
+        if let l = c.onLongClick { out.append(UIAccessibilityCustomAction(name: l.label ?? "Long press") { _ in l.action?() ?? false }) }
+        if let e = c.expand { out.append(UIAccessibilityCustomAction(name: e.label ?? "Expand") { _ in e.action?() ?? false }) }
+        if let e = c.collapse { out.append(UIAccessibilityCustomAction(name: e.label ?? "Collapse") { _ in e.action?() ?? false }) }
         return out
     }
 
@@ -107,7 +111,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
     }
 
     override func accessibilityActivate() -> Bool {
-        if let a = node.config.onClick { return a.action() }
+        if let a = node.config.onClick { return a.action?() ?? false }
         return false
     }
 
@@ -119,7 +123,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         guard let set = c.setProgress, let p = c.progressBarRangeInfo else { return }
         let span = p.range.upperBound - p.range.lowerBound
         let step = p.steps > 0 ? span / Float(p.steps + 1) : span / 10
-        _ = set.action(min(p.range.upperBound, max(p.range.lowerBound, p.current + dir * step)))
+        _ = set.action?(min(p.range.upperBound, max(p.range.lowerBound, p.current + dir * step)))
     }
 
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
@@ -144,11 +148,11 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
     override var accessibilityElements: [Any]? { get { children.isEmpty ? nil : children } set {} }
 
     override func accessibilityPerformEscape() -> Bool {
-        node.config.dismiss?.action() ?? false
+        node.config.dismiss?.action?() ?? false
     }
 
     override func accessibilityElementDidBecomeFocused() {
-        _ = node.config.requestFocus?.action()
+        _ = node.config.requestFocus?.action?()
         scrollIntoContainer()
     }
 
@@ -178,10 +182,10 @@ final class AccessibilityBridge {
     private weak var focusedHost: TextInputHostView?
     private(set) weak var focusedField: SemanticsAccessibilityElement?
     private var dirty = true
-    private var liveValues: [ObjectIdentifier: String] = [:]
+    private var liveValues: [Int32: String] = [:]
     private var paneTitles: Set<String> = []
     /// Elements by layout node, reused across rebuilds (stable identity for VoiceOver focus).
-    private var cache: [ObjectIdentifier: SemanticsAccessibilityElement] = [:]
+    private var cache: [Int32: SemanticsAccessibilityElement] = [:]
 
     init(view: ComposeView) { self.view = view }
 
@@ -195,11 +199,11 @@ final class AccessibilityBridge {
     private func rebuild() {
         dirty = false
         var out: [SemanticsAccessibilityElement] = []
-        var live: [ObjectIdentifier: String] = [:]
+        var live: [Int32: String] = [:]
         var panes: Set<String> = []
         var announcements: [String] = []
         var screenChanged = false
-        var nextCache: [ObjectIdentifier: SemanticsAccessibilityElement] = [:]
+        var nextCache: [Int32: SemanticsAccessibilityElement] = [:]
         // The focused field's element is the view that types into it: keyboard focus (XCUITest, VoiceOver) is its.
         var typing: (element: SemanticsAccessibilityElement, host: TextInputHostView)?
         func visit(_ n: SemanticsNode, _ out: inout [SemanticsAccessibilityElement], _ container: Any, field: SemanticsPropertyReceiver? = nil) {
@@ -221,7 +225,7 @@ final class AccessibilityBridge {
             let isCollection = n.config.collectionInfo != nil
             if isCollection { e.isAccessibilityElement = false }
             if n.config.editableText != nil, n.config.focused == true, view.textInputService.isTyping { typing = (e, view.textInputService.host) }
-            if e.isAccessibilityElement { out.append(e) }
+            if e.isElement { out.append(e) }
             if let mode = n.config.liveRegion {
                 let text = [e.accessibilityLabel, e.accessibilityValue].compactMap { $0 }.joined(separator: ", ")
                 live[n.id] = text
@@ -234,22 +238,35 @@ final class AccessibilityBridge {
                 panes.insert(title)
                 if !paneTitles.contains(title) { screenChanged = true }
             }
-            // Compose's traversalIndex: children sorted by it, then in draw order.
-            let kids = n.children.enumerated().sorted {
-                ($0.element.config.traversalIndex, $0.offset) < ($1.element.config.traversalIndex, $1.offset)
-            }.map(\.element)
             if isCollection {
                 var inner: [SemanticsAccessibilityElement] = []
-                for c in kids { visit(c, &inner, e) }
+                for c in n.children { visit(c, &inner, e) }
                 e.children = inner
                 out.append(e)
             } else {
-                for c in kids { visit(c, &out, container, field: n.config.editableText != nil ? n.config : field) }
+                for c in n.children { visit(c, &out, container, field: n.config.editableText != nil ? n.config : field) }
             }
         }
-        var roots = view.rootNode.semanticsNodes()
-        for o in view.overlayNodes { roots += o.semanticsNodes() }
-        for r in roots { visit(r, &out, view) }
+        // Behind a dialog nothing can be reached.
+        let modal = view.overlayNodes.lastIndex { $0.overlay?.focusable == true }
+        var windows = modal == nil ? [view.rootNode.semanticsNodes()] : []
+        windows += view.overlayNodes[(modal ?? 0)...].map { $0.semanticsNodes() }
+        for roots in windows {
+            let first = out.count
+            for r in roots { visit(r, &out, view) }
+            // Compose's reading order (SemanticsSort), within the window and within each list.
+            let sorted = SemanticsSort.subtreeSortedByGeometryGrouping(roots,
+                isVisible: { !$0.config.isHiddenFromAccessibility },
+                isFocusableContainer: { nextCache[$0.id].map { $0.isElement || $0.node.config.collectionInfo != nil } ?? false },
+                isRtl: { $0.layoutNode?.layoutDirection == .rtl })
+            var order: [Int32: Int] = [:]
+            for (i, n) in sorted.enumerated() where order[n.id] == nil { order[n.id] = i }
+            func inOrder(_ list: [SemanticsAccessibilityElement]) -> [SemanticsAccessibilityElement] {
+                list.enumerated().sorted { (order[$0.element.node.id] ?? .max, $0.offset) < (order[$1.element.node.id] ?? .max, $1.offset) }.map(\.element)
+            }
+            out.replaceSubrange(first..., with: inOrder(Array(out[first...])))
+            for e in nextCache.values where !e.children.isEmpty { e.children = inOrder(e.children) }
+        }
         elements = out
         focusedField = typing?.element
         focusedHost?.element = nil

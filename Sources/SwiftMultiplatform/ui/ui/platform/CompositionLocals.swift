@@ -102,9 +102,10 @@ public struct AccessibilitySettings: Equatable {
 
     /// Compose's `calculateRecommendedTimeoutMillis`: longer for assistive tech.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
-                                                  containsText: Bool = true, containsControls: Bool = false) -> Int64 {
+                                                  containsText: Bool = false, containsControls: Bool = false) -> Int64 {
         if containsControls && (isVoiceOverRunning || isSwitchControlRunning) { return .max }
-        return isVoiceOverRunning ? original * 2 : original
+        // (An endless timeout stays endless.)
+        return isVoiceOverRunning ? (original > .max / 2 ? .max : original * 2) : original
     }
 }
 
