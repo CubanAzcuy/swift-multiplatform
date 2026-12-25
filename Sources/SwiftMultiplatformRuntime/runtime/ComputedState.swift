@@ -100,6 +100,13 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
     }
 }
 
+extension ComputedState: CustomStringConvertible {
+    public var description: String {
+        let value = Snapshot.withoutReadObservation { Snapshot.readOnly(calculation) }
+        return "ComputedState(value=\(value))@\(ObjectIdentifier(self).hashValue)"
+    }
+}
+
 /// A state whose value is the result of `calculation`. It runs each time the value is read; what reads it runs again only when the result
 /// changes, not at every change of the states in it: `computedStateOf { scroll.value > 0 }`.
 ///
