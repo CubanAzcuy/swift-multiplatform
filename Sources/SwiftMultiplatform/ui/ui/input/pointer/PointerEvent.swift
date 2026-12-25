@@ -41,6 +41,30 @@ public enum PointerEventPass: Equatable {
 
 final class ConsumedFlag { var value = false }
 
+/// Compose's HistoricalChange: where a pointer was between the last event and this one. Android batches the screen's samples into one
+/// event a frame; on Apple's systems the list is empty.
+public struct HistoricalChange: Equatable, CustomStringConvertible {
+    public let uptimeMillis: Int64
+    public private(set) var position: CGPoint
+    public let scaleFactor: CGFloat
+    public let panOffset: CGPoint
+    /// Compose's originalEventPosition: in the ComposeView.
+    private(set) var rootPosition: CGPoint
+
+    public init(uptimeMillis: Int64, position: CGPoint, scaleFactor: CGFloat = 1, panOffset: CGPoint = .zero) {
+        self.uptimeMillis = uptimeMillis; self.position = position; self.scaleFactor = scaleFactor; self.panOffset = panOffset
+        rootPosition = position
+    }
+    func local(_ map: (CGPoint) -> CGPoint) -> HistoricalChange {
+        var c = self
+        c.position = map(rootPosition)
+        return c
+    }
+    public var description: String {
+        "HistoricalChange(uptimeMillis=\(uptimeMillis), position=\(position), scaleFactor=\(scaleFactor), panOffset=\(panOffset))"
+    }
+}
+
 /// One pointer's change (Compose's PointerInputChange). Every handler gets its own copy in its local
 /// coordinates; consumption is shared, so `consume()` is visible to the handlers that run after.
 public final class PointerInputChange {
@@ -62,9 +86,11 @@ public final class PointerInputChange {
     public let azimuthAngle: CGFloat?
     /// Apple Pencil Pro barrel roll (radians; iOS 17.5+), nil for other pointers.
     public internal(set) var rollAngle: CGFloat? = nil
+    /// The samples before this one that came with the same event, oldest first.
+    public internal(set) var historical: [HistoricalChange] = []
     let consumed: ConsumedFlag
-    let rootPosition: CGPoint
-    let rootPreviousPosition: CGPoint
+    private(set) var rootPosition: CGPoint
+    private(set) var rootPreviousPosition: CGPoint
 
     init(id: PointerId, uptimeMillis: Int64, position: CGPoint, pressed: Bool, pressure: CGFloat,
          previousUptimeMillis: Int64, previousPosition: CGPoint, previousPressed: Bool, type: PointerType,
@@ -78,6 +104,38 @@ public final class PointerInputChange {
         rootPosition = position; rootPreviousPosition = previousPosition
     }
 
+    /// Compose's public constructor.
+    public convenience init(id: PointerId, uptimeMillis: Int64, position: CGPoint, pressed: Bool, pressure: CGFloat = 1,
+                            previousUptimeMillis: Int64, previousPosition: CGPoint, previousPressed: Bool, isInitiallyConsumed: Bool,
+                            type: PointerType = .touch, scrollDelta: CGPoint = .zero, scaleFactor: CGFloat = 1, panOffset: CGPoint = .zero) {
+        let flag = ConsumedFlag(); flag.value = isInitiallyConsumed
+        self.init(id: id, uptimeMillis: uptimeMillis, position: position, pressed: pressed, pressure: pressure,
+                  previousUptimeMillis: previousUptimeMillis, previousPosition: previousPosition, previousPressed: previousPressed,
+                  type: type, scrollDelta: scrollDelta, consumed: flag)
+        self.scaleFactor = scaleFactor; self.panOffset = panOffset
+    }
+
+    /// Compose's `copy`: the same pointer with other values. Consuming the copy consumes this change.
+    public func copy(id: PointerId? = nil, currentTime: Int64? = nil, currentPosition: CGPoint? = nil, currentPressed: Bool? = nil,
+                     pressure: CGFloat? = nil, previousTime: Int64? = nil, previousPosition: CGPoint? = nil, previousPressed: Bool? = nil,
+                     type: PointerType? = nil, historical: [HistoricalChange]? = nil, scrollDelta: CGPoint? = nil,
+                     scaleFactor: CGFloat? = nil, panOffset: CGPoint? = nil) -> PointerInputChange {
+        let position = currentPosition ?? self.position, before = previousPosition ?? self.previousPosition
+        let c = PointerInputChange(id: id ?? self.id, uptimeMillis: currentTime ?? uptimeMillis, position: position,
+                                   pressed: currentPressed ?? pressed, pressure: pressure ?? self.pressure,
+                                   previousUptimeMillis: previousTime ?? previousUptimeMillis, previousPosition: before,
+                                   previousPressed: previousPressed ?? self.previousPressed, type: type ?? self.type,
+                                   scrollDelta: scrollDelta ?? self.scrollDelta, altitudeAngle: altitudeAngle, azimuthAngle: azimuthAngle,
+                                   consumed: consumed)
+        // A handler's copy is in its own coordinates; what another handler reads of it starts from the ComposeView's.
+        c.rootPosition = CGPoint(x: rootPosition.x + position.x - self.position.x, y: rootPosition.y + position.y - self.position.y)
+        c.rootPreviousPosition = CGPoint(x: rootPreviousPosition.x + before.x - self.previousPosition.x,
+                                         y: rootPreviousPosition.y + before.y - self.previousPosition.y)
+        c.historical = historical ?? self.historical
+        c.scaleFactor = scaleFactor ?? self.scaleFactor; c.panOffset = panOffset ?? self.panOffset; c.rollAngle = rollAngle
+        return c
+    }
+
     private init(_ c: PointerInputChange, position: CGPoint, previousPosition: CGPoint) {
         id = c.id; uptimeMillis = c.uptimeMillis; self.position = position; pressed = c.pressed
         pressure = c.pressure; previousUptimeMillis = c.previousUptimeMillis; self.previousPosition = previousPosition
@@ -88,7 +146,9 @@ public final class PointerInputChange {
     }
 
     func local(_ map: (CGPoint) -> CGPoint) -> PointerInputChange {
-        PointerInputChange(self, position: map(rootPosition), previousPosition: map(rootPreviousPosition))
+        let c = PointerInputChange(self, position: map(rootPosition), previousPosition: map(rootPreviousPosition))
+        if !historical.isEmpty { c.historical = historical.map { $0.local(map) } }
+        return c
     }
 
     public var isConsumed: Bool { consumed.value }
@@ -116,6 +176,9 @@ public extension VelocityTracker {
     func addPointerInputChange(_ event: PointerInputChange, offset: CGPoint = .zero) {
         if event.changedToDownIgnoreConsumed { resetTracking() }
         if !event.changedToUpIgnoreConsumed {
+            for h in event.historical {
+                addPosition(timeMillis: Double(h.uptimeMillis), position: CGPoint(x: h.rootPosition.x + offset.x, y: h.rootPosition.y + offset.y))
+            }
             addPosition(timeMillis: Double(event.uptimeMillis), position: CGPoint(x: event.rootPosition.x + offset.x, y: event.rootPosition.y + offset.y))
         } else if event.uptimeMillis - lastMove > 40 { resetTracking() }
         lastMove = event.uptimeMillis
@@ -184,12 +247,21 @@ public struct PointerEvent {
     public let buttons: PointerButtons
     /// The keys held during this event.
     public let keyboardModifiers = PointerKeyboardModifiers.global.untrackedValue
+    #if os(Android) || os(Linux)
+    /// MotionEvent.CLASSIFICATION_*: none, ambiguous gesture, deep press, two-finger swipe, pinch.
+    public let classification = PointerEvent.currentClassification
+    #endif
+    #if os(Android)
+    /// Android's own MotionEvent, at this handler's place; only while the event is being handled.
+    public var motionEvent: JavaObject? { platformEvent?.motionEvent() }
+    #endif
     init(changes: [PointerInputChange], type: PointerEventType, platformEvent: PlatformTouchEvent? = nil, buttons: PointerButtons = PointerButtons()) {
         self.changes = changes; self.type = type; self.platformEvent = platformEvent; self.buttons = buttons
     }
     /// Pressed hard: a long press at once (Android's CLASSIFICATION_DEEP_PRESS).
-    var isDeepPress: Bool { PointerEvent.deepPress }
-    static var deepPress = false
+    var isDeepPress: Bool { PointerEvent.currentClassification == 2 }      // MotionEvent.CLASSIFICATION_DEEP_PRESS
+    /// Android's MotionEvent.getClassification of the touch being handled; 0 elsewhere.
+    static var currentClassification = 0
     /// A mouse press without the primary button: not a first down, so it neither clicks nor drags.
     var isSecondaryOnly: Bool { buttons.areAnyPressed && !buttons.isPrimaryPressed && changes.allSatisfy { $0.type == .mouse } }
 }
@@ -795,6 +867,7 @@ final class PointerInputDispatcher {
         let altitude: CGFloat?
         let azimuth: CGFloat?
         var roll: CGFloat? = nil
+        var historical: [HistoricalChange] = []
     }
 
     /// Processes one batch of pointer changes through every pass. Returns whether any change was consumed.
@@ -814,6 +887,7 @@ final class PointerInputDispatcher {
                                        previousPosition: state.position, previousPressed: state.pressed, type: i.type,
                                        altitudeAngle: i.altitude, azimuthAngle: i.azimuth)
             c.rollAngle = i.roll
+            c.historical = i.historical
             changes.append(c)
             state.position = i.position; state.pressed = i.pressed; state.uptime = uptime; state.type = i.type; state.pressure = i.pressure
             tracked[i.id] = state
@@ -962,7 +1036,8 @@ final class PointerInputDispatcher {
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
     /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
-    func hover(at p: CGPoint?, uptime: Int64) {
+    /// `type`: a pen that is held over the screen hovers too.
+    func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse) {
         guard tracked.isEmpty else { heldHover = (p, uptime); return }
         let newPath = p.map { hitPath($0) } ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
@@ -971,9 +1046,9 @@ final class PointerInputDispatcher {
         func send(_ t: PointerTarget, _ type: PointerEventType) {
             let c = PointerInputChange(id: PointerId(value: -1), uptimeMillis: uptime, position: pos, pressed: false,
                                        pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
-                                       previousPressed: false, type: .mouse)
+                                       previousPressed: false, type: pointer)
             #if os(Android) || os(Linux)
-            let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime))
+            let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime, toolType: pointer == .stylus ? PlatformTouchEvent.TOOL_TYPE_STYLUS : pointer == .eraser ? PlatformTouchEvent.TOOL_TYPE_ERASER : PlatformTouchEvent.TOOL_TYPE_MOUSE))
             #else
             let e = PointerEvent(changes: [c], type: type)
             #endif

@@ -709,7 +709,7 @@ extension LayoutNode {
         var up = parent
         while let x = up, x !== root {
             for case let .scroll(state, vertical) in x.modifier.elements {
-                let v = PixelGrid.round((state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscroll.displacement)
+                let v = PixelGrid.round((state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscrollDisplacement)
                 if vertical { o.y -= v } else { o.x -= v }
             }
             up = x.parent

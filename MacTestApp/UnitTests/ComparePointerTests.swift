@@ -131,4 +131,69 @@ final class ComparePointerTests: XCTestCase {
         _ = await dispatcher.dispatchPostFling(consumed: .Zero, available: Velocity(0, 100))
         XCTAssertEqual(parent.flung, 1)
     }
+
+    // PointerInputChange.historical and copy().
+    func testHistoryIsInTheHandlersCoordinatesAndACopyConsumesItsOriginal() throws {
+        var seen: [PointerInputChange] = []
+        try run({
+            Box(Modifier.padding(start: 20).size(100, 100).pointerInput(0) { s in
+                try await s.awaitPointerEventScope { a in while true { seen += try await a.awaitPointerEvent().changes } }
+            }) {}
+        }) { t in
+            let d = t.view!.pointerDispatcher
+            d.process([.init(id: PointerId(value: 1), position: CGPoint(x: 30, y: 50), pressed: true, pressure: 1, type: .touch, altitude: nil, azimuth: nil)],
+                      uptime: 0, platform: nil)
+            d.process([.init(id: PointerId(value: 1), position: CGPoint(x: 60, y: 50), pressed: true, pressure: 1, type: .touch, altitude: nil, azimuth: nil,
+                             historical: [HistoricalChange(uptimeMillis: 8, position: CGPoint(x: 45, y: 50))])], uptime: 16, platform: nil)
+            try t.waitForIdle()
+            XCTAssertEqual(seen.last?.historical.map(\.position), [CGPoint(x: 25, y: 50)])
+            let change = try XCTUnwrap(seen.last)
+            let copy = change.copy(currentPosition: CGPoint(x: 1, y: 2))
+            XCTAssertEqual(copy.position, CGPoint(x: 1, y: 2))
+            XCTAssertEqual(copy.historical, change.historical)
+            copy.consume()
+            XCTAssertTrue(change.isConsumed)
+        }
+    }
+
+    // Lsq2VelocityTracker.addPointerInputChange: held still for over 40 ms before the lift, no speed.
+    func testAPointerThatRestedBeforeItIsLiftedHasNoSpeed() {
+        func change(_ time: Int64, _ x: CGFloat, pressed: Bool, before: Bool) -> PointerInputChange {
+            PointerInputChange(id: PointerId(value: 1), uptimeMillis: time, position: CGPoint(x: x, y: 0), pressed: pressed,
+                               previousUptimeMillis: time, previousPosition: CGPoint(x: x, y: 0), previousPressed: before, isInitiallyConsumed: false)
+        }
+        for (lift, moving) in [(Int64(50), true), (200, false)] {
+            let tracker = VelocityTracker()
+            tracker.addPointerInputChange(change(0, 0, pressed: true, before: false))
+            for i in 1...4 { tracker.addPointerInputChange(change(Int64(i * 10), CGFloat(i * 10), pressed: true, before: true)) }
+            tracker.addPointerInputChange(change(lift, 40, pressed: false, before: true))
+            XCTAssertEqual(tracker.calculateVelocity().x > 0, moving)
+        }
+    }
+
+    // ScrollState.animateScrollTo with a spec, and scrollTo's answer.
+    func testScrollToSaysHowFarItWent() throws {
+        let state = ScrollState()
+        try run({
+            Column(Modifier.size(100, 100).verticalScroll(state, overscrollEffect: nil)) { Box(Modifier.size(100, 300)) {} }
+        }) { t in
+            XCTAssertEqual(state.scrollTo(50), 50)
+            XCTAssertEqual(state.scrollTo(500), 150)
+            XCTAssertNil(state.activeOverscroll)
+        }
+    }
+
+    // MotionEventAdapter: a pen held over the screen hovers, as itself.
+    func testAHoveringPenEntersAsAPen() throws {
+        var seen: [String] = []
+        try run({
+            Box(Modifier.size(100, 100).pointerInput(0) { s in
+                try await s.awaitPointerEventScope { a in while true { let e = try await a.awaitPointerEvent(); seen.append("\(e.type) \(e.changes[0].type)") } }
+            }) {}
+        }) { t in
+            t.view!.pointerDispatcher.hover(at: CGPoint(x: 50, y: 50), uptime: 0, type: .stylus)
+            try t.waitForIdle()
+            XCTAssertEqual(seen, ["enter stylus"])
+        }
+    }
 }

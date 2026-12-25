@@ -23,7 +23,7 @@ import SwiftMultiplatformRuntime
 
 /// Composes an Android view obtained from `factory`. The `factory` block will be called exactly once to obtain the view being
 /// composed, and it is also guaranteed to be invoked on the UI thread. The `update` block runs after it, and again whenever
-/// state it reads changes. `context` is the activity.
+/// state it reads changes. `context` is `LocalContext`, the context of the view the content is in.
 ///
 /// The view is drawn at its place among the Compose content: that can lie over it, and clips, corners, transparency and
 /// rotation apply to it. A SurfaceView (video, camera, maps) is a window behind the app that shows through a hole; it can be
@@ -39,8 +39,11 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         guard let c = Composer.current else { return }
         let site = siteKey(file, line, column), context = LocalContext.current, registry = LocalSaveableStateRegistry.current
         let saveKey = c.currentCompositeKeyHash &* 31 &+ site &+ 2
-        let holder = c.rememberImpl(site &+ 1, keys: []) { ViewFactoryHolder(site, saveKey, registry, factory, context) }
         let direction = LocalLayoutDirection.current, lifecycle = LocalLifecycle.current, pinnable = LocalPinnableContainer.current
+        let savedStateOwner = LocalSavedStateRegistryOwner.current
+        let holder = c.rememberImpl(site &+ 1, keys: []) {
+            ViewFactoryHolder(site, saveKey, registry, factory, context, lifecycle: lifecycle, savedStateOwner: savedStateOwner)
+        }
         // The view finds the lifecycle of this place in the content, a navigation entry's for example (setViewTreeLifecycleOwner).
         DisposableEffect(holder.id, ObjectIdentifier(lifecycle)) {
             var token: LifecycleObservation?
@@ -74,9 +77,6 @@ public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticStri
     }
 }
 
-/// The activity, for making views and asking Android things.
-public let LocalContext = staticCompositionLocalOf { javaActivity() }
-
 /// No-op Connection required by nested scroll modifier.
 private final class NoOpScrollConnection: NestedScrollConnection { nonisolated(unsafe) static let shared = NoOpScrollConnection() }
 
@@ -96,13 +96,19 @@ final class ViewFactoryHolder: RememberObserver {
     weak var node: AndroidViewNode?
     weak var focusNode: InteropFocusNode?
 
-    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject) {
+    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject,
+         lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil) {
         ViewFactoryHolder.last += 1
         id = ViewFactoryHolder.last
         self.site = site; self.saveKey = saveKey; self.registry = registry
-        view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? factory(context)
+        // Not observed: Compose runs `factory` when the node is made, so state read there recomposes nothing.
+        view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
         if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
         ViewFactoryHolder.all[id] = Weak(self)
+        // What the view finds on its way into the window: the owners of this place in the content.
+        let host = ComposeView.current
+        if let lifecycle, lifecycle !== host?.lifecycle { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewLifecycle", .int(Int32(lifecycle.currentStateUntracked.rawValue))) }
+        if let savedStateOwner, savedStateOwner !== host?.javaSavedStateOwner { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewSavedStateOwner", .object(savedStateOwner)) }
         AndroidViews.add(id, view)
         saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
     }
@@ -152,18 +158,16 @@ final class InteropGroupNode: ModifierNode, FocusPropertiesModifierNode {
     func applyFocusProperties(_ properties: FocusProperties) {
         properties.canFocus = false
         properties.onEnter = { [unowned self] scope in
-            // toAndroidFocusDirection
-            let direction: Int32 = switch scope.requestedFocusDirection {
-            case .up: 33
-            case .down: 130
-            case .left: 17
-            case .right: 66
-            case .next: 2
-            case .previous: 1
-            default: 0
+            let direction = FocusOwner.androidDirection(scope.requestedFocusDirection)
+            // What had the focus, seen from the view, in pixels: the view picks what is nearest to it.
+            var from: [JavaValue] = [.int(0), .int(0), .int(0), .int(0)], known = false
+            if let focused = focusOwner?.getFocusRect(), let view = ComposeView.current?.viewRects[id] {
+                let s = PixelGrid.scale
+                from = [focused.minX - view.minX, focused.minY - view.minY, focused.maxX - view.minX, focused.maxY - view.minY].map { .int(Int32(($0 * s).rounded())) }
+                known = true
             }
             entering = true
-            if JavaObject.call("dev.swiftmultiplatform.Bridge", "viewRequestFocus", .int(id), .int(direction)).bool != true { scope.cancelFocusChange() }
+            if JavaObject.call("dev.swiftmultiplatform.Bridge", "viewRequestFocus", .int(id), .int(direction), .bool(known), from[0], from[1], from[2], from[3]).bool != true { scope.cancelFocusChange() }
             entering = false
         }
         properties.onExit = { [unowned self] _ in _ = JavaObject.call("dev.swiftmultiplatform.Bridge", "viewClearFocus", .int(id)) }

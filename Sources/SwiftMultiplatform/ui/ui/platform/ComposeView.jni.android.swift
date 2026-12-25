@@ -548,16 +548,23 @@ public func magnifierWidth(_ e: JNIEnvironment, _ cls: jclass, _ px: jint) { hos
 public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed: jint, _ count: jint, _ t: jlong) -> jint {
     guard host != nil, let action = AndroidTouch(rawValue: action) else { return 0 }
     func f(_ i: Int) -> Float { Float(bitPattern: UInt32(bitPattern: textBuffer[i])) }
-    let fingers = (0..<Int(count)).map { k -> AndroidFinger in
+    var fingers = (0..<Int(count)).map { k -> AndroidFinger in
         let o = k * 5, tool = textBuffer[o + 4]
         return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown,
                              pointerId: textBuffer[Int(count) * 5 + 4 + k])
     }
+    // The samples MotionEvent batched into this one: how many, then for each how long before and every finger's place.
+    var at = Int(count) * 6 + 4
+    for _ in 0..<Int(textBuffer[at]) {
+        let time = t - Int64(textBuffer[at + 1])
+        for k in fingers.indices { fingers[k].history.append((time, f(at + 2 + k * 2), f(at + 3 + k * 2))) }
+        at += 1 + Int(count) * 2
+    }
     host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 31 : 0
     host.touchMeta = textBuffer[Int(count) * 5 + 1]
     host.handwritingSlopPx = CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[Int(count) * 5 + 2])))
-    PointerEvent.deepPress = textBuffer[Int(count) * 5 + 3] == 2      // MotionEvent.CLASSIFICATION_DEEP_PRESS
-    defer { PointerEvent.deepPress = false }
+    PointerEvent.currentClassification = Int(textBuffer[Int(count) * 5 + 3])
+    defer { PointerEvent.currentClassification = 0 }
     return MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return (host.takesTouches ? 1 : 0) | (host.keepsTouches ? 2 : 0) }
 }
 /// MotionEvent from a touch navigation device: four words a finger in the shared buffer (id, x, y, pressure).
@@ -593,6 +600,22 @@ public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jf
 public func fontFace(_ e: JNIEnvironment, _ cls: jclass, _ code: jint) -> jstring? { FontFaces.spec(Int(code)).flatMap(javaString) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_measure")
+public func measureContent(_ e: JNIEnvironment, _ cls: jclass, _ minW: jint, _ maxW: jint, _ minH: jint, _ maxH: jint) -> jlong {
+    MainActor.assumeIsolated {
+        let size = host.measure(minW: minW, maxW: maxW, minH: minH, maxH: maxH)
+        return jlong(size.0) << 32 | jlong(UInt32(bitPattern: size.1))
+    }
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_enterFocus")
+public func enterFocus(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ hasRect: jboolean, _ l: jint, _ t: jint, _ r: jint, _ b: jint) {
+    let rect = hasRect != 0 ? CGRect(x: CGFloat(l), y: CGFloat(t), width: CGFloat(r - l), height: CGFloat(b - t)) : nil
+    MainActor.assumeIsolated { host?.enterFocus(direction, from: rect) }
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocusFromView")
+public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint) -> jboolean {
+    MainActor.assumeIsolated { host?.moveFocusFromView(direction) == true ? 1 : 0 }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_lifecycle")

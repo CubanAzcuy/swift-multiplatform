@@ -55,6 +55,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
     private var composition: Composition?
+#if os(Android)
+    /// Asked for once: the same objects for as long as the view lives, so nothing recomposes for them.
+    private(set) lazy var javaContext = javaObject("viewContext")
+    private(set) lazy var javaSavedStateOwner = javaObject("savedStateRegistryOwner")
+    private(set) lazy var javaWindow = javaObject("viewWindow")
+#endif
     let windowInsets = WindowInsetsHolder()
     /// The focused field, and how to reach Android's input method and clipboard.
     public var textField: AndroidTextField?
@@ -126,6 +132,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private(set) var darkSystemBarIcons: Bool?
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
+    /// AndroidComposeView.onMeasure: the constraints of MeasureSpecs that leave a side open (`wrap_content`, a ScrollView),
+    /// and the size Android was last told; nil while both sides are given.
+    private var wrapping: Constraints?, wrapped = CGSize.zero
     private var boundaries: [Weak<LayoutNode>] = []
     private(set) var size = CGSize.zero, scale: CGFloat = 1
     private let platformState: MutableState<PlatformValues>
@@ -181,6 +190,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         rootNode.owner = self; rootNode.isolate(); rootNode.windowRulers = RulerSource(rootNode, 0); rootNode.windowRulers?.update(WindowInsetsRulersProvider.result(windowInsets))
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
+        // requestOwnerFocus: the Android view has the focus while something in it does, so another view lets go of its own.
+        focusOwner.onFocusGained = { [unowned self] in ime(.focusView) }
+        focusOwner.leaveView = { [unowned self] direction in
+            #if os(Android)
+            JavaObject.call("dev.swiftmultiplatform.Bridge", "leaveView", .int(number), .int(FocusOwner.androidDirection(direction))).bool == true
+            #else
+            false
+            #endif
+        }
         InputModeManager.shared.onChange = { mode in ComposeView.all.values.forEach { $0.focusOwner.inputModeChanged(mode) } }
         overlayClosed = { let view = ComposeView.current; Task { @MainActor in view?.focusOwner.restoreBeneath() } }
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
@@ -205,11 +223,24 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                     LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                     LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
                     LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
-                ) { content() }
+                ) { ProvideAndroidCompositionLocals(self, content: content) }
             }
         }
     }
 
+    /// The root measured with Android's MeasureSpecs, in pixels; -1 is no bound. Returns its size in pixels.
+    public func measure(minW: Int32, maxW: Int32, minH: Int32, maxH: Int32) -> (Int32, Int32) {
+        let c = Constraints(minW: points(minW), maxW: points(maxW), minH: points(minH), maxH: points(maxH))
+        wrapping = c.minW == c.maxW && c.minH == c.maxH ? nil : c
+        recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
+        let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
+        wrapped = rootNode.measure(c, ctx)
+        needsLayout = true; needsDraw = true
+        requestFrame()
+        return (Int32((wrapped.width * scale).rounded()), Int32((wrapped.height * scale).rounded()))
+    }
+    private func points(_ px: Int32) -> CGFloat { px < 0 ? .infinity : CGFloat(px) / scale }
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
     public func update(_ window: AndroidWindow) {
         let resized = apply(window)
@@ -221,7 +252,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             needsLayout = true; needsDraw = true
         }
         forgetComposeStrings()      // the language may be another
-        if platformState.value != window.values { platformState.value = window.values }
+        var values = window.values
+        // LocalWindowInfo's containerSize is the window's, also for a view that is only a part of it (LazyWindowInfo).
+        if let size = rectWindow.size, size != .zero { values.windowInfo.containerSize = size }
+        if platformState.value != values { platformState.value = values }
         if resized { needsLayout = true; needsDraw = true }
         requestFrame()
     }
@@ -339,6 +373,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return semantics.perform(id, action, x, y, text)
     }
     public func clearFocus() { focusOwner.clearFocus() }
+    /// The view got the focus by a direction key from another Android view: the content's first target on that side takes it.
+    /// `direction` is Android's, the rectangle what had the focus before, in pixels of this view.
+    public func enterFocus(_ direction: Int32, from rect: CGRect?) {
+        guard focusOwner.focused == nil, let d = FocusOwner.direction(android: direction) else { return }
+        _ = focusOwner.takeFocus(d, rect.map { CGRect(x: $0.minX / scale, y: $0.minY / scale, width: $0.width / scale, height: $0.height / scale) })
+        requestFrame()
+    }
+    /// Focus search from an embedded view (AndroidComposeView.focusSearch): the next target in the content.
+    public func moveFocusFromView(_ direction: Int32) -> Bool {
+        guard let d = FocusOwner.direction(android: direction) else { return false }
+        defer { requestFrame() }
+        return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false)
+    }
 
     /// A key, in AndroidComposeView's order: previews, the text field, the modifiers from the focus up, then the focus moves.
     /// `code`, `meta` and `unicode` are Android's.
@@ -368,6 +415,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                              size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale))
         guard new != rectWindow else { return }
         rectWindow = new
+        if let size = new.size, size != .zero, platformState.untrackedValue.windowInfo.containerSize != size {
+            platformState.value.windowInfo.containerSize = size
+            requestFrame()
+        }
         // Before the first layout there is nothing to tell of.
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }
@@ -405,7 +456,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                     defer { boundaries.removeAll() }
                     return boundaries
                 }) {
-                    rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
+                    rootNode.measure(wrapping ?? Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
                     rootNode.place(at: .zero, ctx)
                 }
                 layoutOverlayNodes(ctx)
@@ -416,6 +467,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             passes += 1
         } while recomposer.finishMovableContent() && needsLayout && passes < 3
         if !removedNodes.isEmpty { detachRemovedNodes() }
+        // The content that Android wraps grew or shrank: it measures again.
+        if laidOut, wrapping != nil, rootNode.measuredSize != wrapped { wrapped = rootNode.measuredSize; ime(.requestLayout) }
         if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
@@ -497,7 +550,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if kind == 3 {
             return focusOwner.dispatchRotary(RotaryScrollEvent(verticalScrollPixels: -v * vf, horizontalScrollPixels: -v * hf, uptimeMillis: now, inputDeviceId: Int(xPx)))
         }
-        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now); return true }
+        // A hover carries the tool (MotionEvent.TOOL_TYPE_*) where a wheel has its turn.
+        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
         if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now) { return true }
         var used = false
@@ -614,10 +668,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
+        func before(_ f: AndroidFinger) -> [HistoricalChange] {
+            f.history.map { HistoricalChange(uptimeMillis: $0.time, position: CGPoint(x: CGFloat($0.x) / scale, y: CGFloat($0.y) / scale)) }
+        }
         func send() {
             pointerDispatcher.process(fingers.map {
                 let up = action == .up && $0.id == changed
-                return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil)
+                return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil,
+                             historical: before($0))
             }, uptime: uptimeMs, platform: platformEvent(action, changed: changed, fingers, uptimeMs: uptimeMs), buttons: PointerButtons(packedValue: mouseButtons))
         }
         defer { if action == .down, let f = fingers.first(where: { $0.id == changed }), f.type == .mouse { clearFocusOutside(at(f)) } }
@@ -643,7 +701,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
         let p = at(f)
         ScrollChain.pointer = p
-        if action == .move { track(p, uptimeMs) }
+        if action == .move {
+            for h in before(f) { track(h.position, h.uptimeMillis) }
+            track(p, uptimeMs)
+        }
         if action == .up, changed == f.id {
             if let next = fingers.first(where: { $0.id != changed }) {      // another finger carries on from here
                 dragging = next.id; last = at(next); track(last, uptimeMs, first: true)

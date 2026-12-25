@@ -93,7 +93,7 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, clipping: properties.clippingEnabled)
     emitNode(key, .box(.topStart), update: { node in
         node.setOverlay(spec)
-        node.setModifier(Modifier.empty.secureWindow(properties.securePolicy))
+        node.setModifier(popupModifier(properties))
     }, content: content)
 }
 
@@ -112,7 +112,15 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
     #if os(Android) || os(Linux)
     spec.notTouchModal = properties.notTouchModal
     #endif
-    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(Modifier.empty.secureWindow(properties.securePolicy)) }, content: content)
+    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(popupModifier(properties)) }, content: content)
+}
+
+private func popupModifier(_ properties: PopupProperties) -> Modifier {
+    #if os(Android) || os(Linux)
+    Modifier.empty.secureWindow(properties.securePolicy).semantics { $0.popup() }
+    #else
+    Modifier.empty.secureWindow(properties.securePolicy)
+    #endif
 }
 
 #if !(os(Android) || os(Linux))
@@ -144,7 +152,11 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
         #if !(os(Android) || os(Linux))
         .onTap { _ in if outside { dismiss() } }     // Android: AndroidDialog.android.swift
         #endif
-        .semantics { $0.paneTitle = properties.windowTitle.isEmpty ? composeString("m3c_dialog", "Dialog") : properties.windowTitle; $0.dismiss { dismiss(); return true } }
+        .semantics { $0.paneTitle = properties.windowTitle.isEmpty ? composeString("m3c_dialog", "Dialog") : properties.windowTitle; $0.dismiss { dismiss(); return true }
+            #if os(Android) || os(Linux)
+            $0.dialog()
+            #endif
+        }
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
         node.setModifier(scrim.secureWindow(properties.securePolicy))

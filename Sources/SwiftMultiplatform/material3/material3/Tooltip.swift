@@ -97,7 +97,7 @@ public final class TooltipScope {
     private func withCaret(_ shape: Shape, _ caret: Shape?, file: StaticString, line: UInt, column: UInt) -> (Modifier, Shape) {
         guard let caret else { return (.empty, shape) }
         let matrix = remember(file: file, line: line, column: column) { mutableStateOf(Matrix()) }
-        let direction = LocalLayoutDirection.current, window = LocalWindowInfo.current.containerSize
+        let direction = LocalLayoutDirection.current, window = tooltipBounds()
         let at = matrix.value
         // The same Shape until one of its parts changes (shapes compare, but don't hash).
         let made = remember(file: file, line: line, column: column) { Ref<(shape: Shape, caret: Shape, at: Matrix, out: Shape)?>(nil) }
@@ -188,9 +188,17 @@ public enum TooltipDefaults {
     }
     /// Beside the anchor on that side, or on the other one when there is no room.
     public static func rememberTooltipPositionProvider(_ positioning: TooltipAnchorPosition, spacingBetweenTooltipAndAnchor: CGFloat = 4, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PopupPositionProvider {
-        let window = LocalWindowInfo.current.containerSize, space = PixelGrid.round(spacingBetweenTooltipAndAnchor)
+        let window = tooltipBounds(), space = PixelGrid.round(spacingBetweenTooltipAndAnchor)
         return remember(positioning, space, window.width, window.height, file: file, line: line, column: column) { TooltipPositionProviderImpl(positioning, space, window) }
     }
+}
+
+/// What a tooltip stays inside. On Android popups are drawn inside the ComposeView, which may be only a part of the window.
+private func tooltipBounds() -> CGSize {
+    #if os(Android) || os(Linux)
+    if let view = LocalView.current { _ = LocalConfiguration.current; return view.bounds.size }
+    #endif
+    return LocalWindowInfo.current.containerSize
 }
 
 public extension TooltipDefaults {

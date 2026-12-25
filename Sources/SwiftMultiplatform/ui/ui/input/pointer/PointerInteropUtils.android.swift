@@ -67,8 +67,8 @@ public struct PlatformTouchEvent {
     #endif
 
     /// A mouse with no button down.
-    static func mouse(_ action: Int, at p: CGPoint, uptime: Int64) -> PlatformTouchEvent {
-        PlatformTouchEvent(actionMasked: action, pointers: [.init(id: 0, x: p.x * PixelGrid.scale, y: p.y * PixelGrid.scale, pressure: 0, toolType: TOOL_TYPE_MOUSE)], eventTime: uptime, downTime: uptime)
+    static func mouse(_ action: Int, at p: CGPoint, uptime: Int64, toolType: Int = TOOL_TYPE_MOUSE) -> PlatformTouchEvent {
+        PlatformTouchEvent(actionMasked: action, pointers: [.init(id: 0, x: p.x * PixelGrid.scale, y: p.y * PixelGrid.scale, pressure: 0, toolType: toolType)], eventTime: uptime, downTime: uptime)
     }
 
     /// Seen from `by`, in pixels, and as a cancel if `cancel` (PointerEvent.toMotionEventScope).

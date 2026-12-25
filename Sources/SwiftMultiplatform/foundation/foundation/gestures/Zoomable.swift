@@ -509,12 +509,19 @@ private enum ZoomableGestures {
             var pinchBegan = false
             var activeId = first.id
             let tracker = VelocityTracker()
+            #if os(Android) || os(Linux)
+            tracker.addPointerInputChange(first)
+            #else
             tracker.addPosition(timeMillis: Double(first.uptimeMillis), position: first.position)
+            #endif
 
             func finish(cancelled: Bool) {
                 if pinchBegan {
                     state.endZoomGesture()  // springs the rubber-banded scale/offset back if needed
                 } else if pastSlop {
+                    #if os(Android) || os(Linux)
+                    if let up = lastUp { tracker.addPointerInputChange(up) }     // rested 40 ms before the lift: no speed
+                    #endif
                     let v = tracker.calculateVelocity()
                     state.endPanGesture(velocity: cancelled ? .zero : CGPoint(x: v.x, y: v.y))
                 } else {
@@ -583,7 +590,11 @@ private enum ZoomableGestures {
                     } else {
                         state.applyPan(d)
                     }
+                    #if os(Android) || os(Linux)
+                    tracker.addPointerInputChange(change)
+                    #else
                     tracker.addPosition(timeMillis: Double(change.uptimeMillis), position: change.position)
+                    #endif
                     if change.positionChanged() { change.consume() }
                 }
 
