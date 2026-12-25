@@ -642,3 +642,11 @@ extension CompareTextTests {
         XCTAssertEqual(heightFromThreeLines(21, 20, 22, 4), 83)
     }
 }
+
+extension CompareTextTests {
+    // Html.android.kt reads with TagSoup: every named entity of HTML 4.
+    func testHtmlEntities() {
+        XCTAssertEqual(AnnotatedString.fromHtml("&alpha;&Omega;&hearts;&thetasym;&frasl;&nbsp;&apos;&yuml;&nosuch;").text,
+                       "\u{3B1}\u{3A9}\u{2665}\u{3D1}\u{2044}\u{A0}'\u{FF}&nosuch;")
+    }
+}
