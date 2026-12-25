@@ -228,8 +228,10 @@ public final class AndroidTextField {
         while b < min(old.count, new.count) - a, old[old.count - 1 - b] == new[new.count - 1 - b] { b += 1 }
         let shows = obfuscation == .revealLastTyped || obfuscation == .system && (fromHardwareKeyboard ? androidShowsKeyboardPasswords : androidShowsPasswords)
         guard new.count - a - b == 1, state.selection.collapsed, shows else { hideTyped(); return }
-        guard reveal.value != a else { return }
-        reveal.value = a; hiding?.cancel()
+        // Next to the same character the texts alone don't say which one is new: the cursor does.
+        let cursor = state.selection.min, at = cursor > 0 && new[cursor - 1] == new[a] ? cursor - 1 : a
+        guard reveal.value != at else { return }
+        reveal.value = at; hiding?.cancel()
         hiding = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             if !Task.isCancelled { self?.hideTyped() }
@@ -836,7 +838,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     repeat { press = try await s.awaitPointerEvent() } while !press.changes.allSatisfy { $0.changedToDownIgnoreConsumed }
                     let down = press.changes[0], buttons = press.buttons
                     func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + c.outerOrigin.x, y: p.y + c.outerOrigin.y) }
-                    let near = hypot(down.position.x - last.at.x, down.position.y - last.at.y) < 100
+                    let near = hypot(down.position.x - last.at.x, down.position.y - last.at.y) < s.viewConfiguration.pointerSlop(down.type)
                     let count = near && down.uptimeMillis - last.up < s.viewConfiguration.doubleTapTimeoutMillis ? last.count + 1 : 1
                     /// The word (or paragraph) at the finger, then every word it moves over.
                     @PointerInputActor func select(_ from: CGPoint, paragraph: Bool) async throws {

@@ -482,6 +482,8 @@ public final class TextLayouter {
         // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme change.
         let spans = [ResolvedSpan(color: span?.color, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
         let r = TextLayoutResult(input: key, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: size.width, didExceedMaxLines: m.exceeded || m.lines.count > kept)
+        // Lines that were wrapped or left out say nothing of the whole text's width: that is only measured when asked for.
+        r.measuresIntrinsicWidth = m.lines.count > 1 || r.didExceedMaxLines
         let handle = TextHandle(m.id)
         // Kotlin answers from the start of the text on, for the ranges it could set.
         let places = input.text.placeholders.filter { $0.start >= 0 && $0.start < $0.end && $0.end <= input.text.length }.sorted { $0.start < $1.start }
@@ -562,7 +564,7 @@ public final class TextLayouter {
         let most = input.softWrap || input.overflow != .clip && input.overflow != .visible ? input.constraints.maxW : .infinity
         let width = min(max(widest, input.constraints.minW), most)
         var lines: [LayoutLine] = [], parts: [(result: TextLayoutResult, start: Int, top: CGFloat)] = []
-        var top: CGFloat = 0, intrinsic: CGFloat = 0, exceeded = false
+        var top: CGFloat = 0, exceeded = false
         for (n, (a, b)) in pieces.enumerated() {
             if lines.count >= input.maxLines { exceeded = true; break }
             let r = layout(piece(a, b, (width, width), input.maxLines - lines.count))
@@ -571,12 +573,12 @@ public final class TextLayouter {
                 LayoutLine(start: l.start + a, end: l.end + a, visibleEnd: l.visibleEnd + a, base: a, x: l.x, width: l.width, top: l.top + top,
                            baseline: l.baseline + top, bottom: l.bottom + top, isEllipsized: l.isEllipsized, rtl: l.rtl, paragraph: n)
             }
-            top += r.paragraphSize.height; intrinsic = max(intrinsic, r.maxIntrinsicWidth)
+            top += r.paragraphSize.height
             if r.didExceedMaxLines { exceeded = true; break }
         }
         let size = CGSize(width: width, height: top)
         let spans = [ResolvedSpan(color: nil, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
-        let out = TextLayoutResult(input: input, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: intrinsic, didExceedMaxLines: exceeded)
+        let out = TextLayoutResult(input: input, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: widest, didExceedMaxLines: exceeded)
         let handle = TextHandle(-1)
         handle.parts = parts
         out.rendered = handle
@@ -598,7 +600,8 @@ public final class TextLayouter {
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: max(least, PixelGrid.ceil(r.paragraphSize.height))))
         if size == r.size && input.style.drawEquals(r.layoutInput.style) { return r }
         let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
-                                 maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
+                                 maxIntrinsicWidth: r.knownIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
+        a.measuresIntrinsicWidth = r.measuresIntrinsicWidth
         a.rendered = r.rendered
         return a
     }

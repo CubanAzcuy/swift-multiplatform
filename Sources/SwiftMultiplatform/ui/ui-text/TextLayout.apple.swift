@@ -777,6 +777,17 @@ public final class TextLayouter {
             if let last = raws.last, last.end < ns.length { exceeded = true }
         }
 
+        // Compose's width rule: maxIntrinsic clamped to the constraints (or the full width when min == max). What the line limit left
+        // out counts too, and the last line is cut to this width.
+        if exceeded {
+            for p in paras.dropFirst((raws.last?.para ?? -1) + 1) where p.end > p.start {
+                let line = CTLineCreateWithAttributedString(attr.attributedSubstring(from: NSRange(location: p.start, length: p.end - p.start)))
+                maxIntrinsic = max(maxIntrinsic, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) + (p.style.textIndent?.firstLine.toPoints(fontSize: style.size) ?? 0))
+            }
+        }
+        let maxW = widthMatters && c.maxW.isFinite ? c.maxW : CGFloat.greatestFiniteMagnitude
+        let layoutWidth: CGFloat = c.minW == maxW ? maxW : min(max(maxIntrinsic, c.minW), maxW)
+
         // Ellipsize the last visible line.
         if exceeded || (ellipsis && raws.count == 1 && raws[0].width > wrapWidth + 0.5 && !input.softWrap) || (ellipsis && raws.last.map { $0.width + $0.indent > wrapWidth + 0.5 } == true) {
             if ellipsis, var last = raws.popLast() {
@@ -792,7 +803,7 @@ public final class TextLayouter {
                                                  : attr.attributes(at: 0, effectiveRange: nil)
                 let token = CTLineCreateWithAttributedString(NSAttributedString(string: "\u{2026}", attributes: tokenAttrs))
                 let type: CTLineTruncationType = input.overflow == .startEllipsis ? .start : input.overflow == .middleEllipsis ? .middle : .end
-                let avail = Double(max(1, (c.maxW.isFinite ? c.maxW : wrapWidth) - last.indent))
+                let avail = Double(max(1, (layoutWidth < 1e6 ? layoutWidth : wrapWidth) - last.indent))
                 let restVisible = CGFloat(CTLineGetTypographicBounds(restLine, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(restLine))
                 var truncated: CTLine?
                 if restVisible <= CGFloat(avail) {
@@ -818,10 +829,6 @@ public final class TextLayouter {
                 raws.append(last)
             }
         }
-
-        // Compose's width rule: maxIntrinsic clamped to the constraints (or the full width when min == max).
-        let maxW = widthMatters && c.maxW.isFinite ? c.maxW : CGFloat.greatestFiniteMagnitude
-        let layoutWidth: CGFloat = c.minW == maxW ? maxW : min(max(maxIntrinsic, c.minW), maxW)
 
         // Vertical metrics + alignment.
         var lines: [LayoutLine] = []

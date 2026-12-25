@@ -22,7 +22,7 @@ import kotlin.math.abs
 /** adb shell am instrument -w dev.swiftcompose.mini/.MiniChecks */
 class MiniChecks : Instrumentation() {
     private val out = StringBuilder("\n"); private var failed = 0
-    override fun onCreate(a: Bundle?) { super.onCreate(a); start() }
+    override fun onCreate(a: Bundle?) { super.onCreate(a); ComposeView.measures = true; start() }
     private fun check(n: String, ok: Boolean, d: String = "") { if (!ok) failed++; out.append(if (ok) "PASS " else "FAIL ").append("$n  [$d]\n") }
     private lateinit var app: Activity
     /** Only this app's own window, never the rest of the screen. */

@@ -24,6 +24,7 @@ final class TextFieldController: PlatformTextInputClient {
     var singleLine = false
     var secure = false
     var editable = true
+    var enabled = true
     var transformation: InputTransformation?
     var onImeAction: KeyboardActionHandler?
     weak var focusManager: FocusManager?
@@ -348,6 +349,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     c.state = state
     c.options = keyboardOptions
     c.singleLine = lineLimits == .singleLine
+    c.enabled = enabled
     c.secure = secure != nil
     c.editable = enabled && !readOnly
     c.transformation = inputTransformation
@@ -377,7 +379,10 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         outputMap = OffsetMap(edits: b.edits)
         styled = b.styledText
     }
-    if c.singleLine, secure == nil { display = singleLineCodepointTransformation(display) }
+    if c.singleLine, secure == nil {
+        display = singleLineCodepointTransformation(display)
+        styled = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) }
+    }
     c.offsetMap = outputMap
     // The state's own styles; an OutputTransformation that wrote into a buffer has them already.
     if secure == nil, outputTransformation == nil || outputTransformation is VisualOutput { styled = state.shownStyles(display, styled, { outputMap?.toDisplay($0) ?? $0 }) }
@@ -493,6 +498,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         var clicks = ClickCounter()
         try await scope.awaitEachGesture { s in
             let down = try await s.awaitFirstDown(requireUnconsumed: false)
+            guard c.enabled else { return }
             let right = s.currentEvent.buttons.isSecondaryPressed
             scope.claimGestures(.drag)
             defer { scope.node.clearClaims() }
@@ -548,6 +554,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                 var tapCount = 0
                 try await scope.awaitEachGesture { s in
                     let down = try await s.awaitFirstDown(requireUnconsumed: false)
+                    guard c.enabled else { return }
                     let nearCaret: Bool = assumeMainActor {
                         guard c.focused, c.state.selection.collapsed, let l = c.layout else { return false }
                         let r = l.getCursorRect(c.d(c.state.selection.start))
@@ -767,7 +774,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             // `waitForUpOrCancellation` returns nil so we never clobber the inner tap's caret offset!
             try await scope.awaitEachGesture { s in
                 let down = try await s.awaitFirstDown()
-                guard let up = try await s.waitForUpOrCancellation() else { return }
+                guard c.enabled, let up = try await s.waitForUpOrCancellation() else { return }
                 _ = down; up.consume()
                 if !c.focused { requester.requestFocus() }
                 c.inputSetSelection(NSRange(location: c.state.text.utf16.count, length: 0))

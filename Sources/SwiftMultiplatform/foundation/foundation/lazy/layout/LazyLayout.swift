@@ -74,9 +74,9 @@ public final class LazyLayoutMeasureScope: MeasureScopeDensity {
     }
 }
 
-/// What `rememberSaveable` in the items that left holds, by key, and the content type of each key that has a slot.
+/// Keeps what `rememberSaveable` in the items holds, also with the screen, and the content type of each key that has a slot.
 private final class LazyLayoutSavedStates {
-    var values: [AnyHashable: [Int: Any]] = [:]
+    var holder = SaveableStateHolder()
     var types: [AnyHashable: AnyHashable] = [:]
 
     /// Compose's LazyLayoutItemReusePolicy: so many slots of each content type are kept, each for items of its type.
@@ -93,28 +93,13 @@ private final class LazyLayoutSavedStates {
     }
 }
 
-/// Gives an item's values back to the holder when it leaves.
-private final class LazyLayoutItemState: RememberObserver {
-    let holder: LazyLayoutSavedStates, key: AnyHashable, registry: SaveableStateRegistry
-    init(_ holder: LazyLayoutSavedStates, _ key: AnyHashable, _ registry: SaveableStateRegistry) { self.holder = holder; self.key = key; self.registry = registry }
-    func onRemembered() { holder.values[key] = nil }
-    func onForgotten() {
-        let values = registry.performSave()
-        if !values.isEmpty { holder.values[key] = values }
-    }
-    func onAbandoned() {}
-}
-
 /// The same closure ahead of time and when it is laid out, so the item isn't composed twice. Not inlined: a closure made in two
 /// places has two descriptions of what it captured, and those are not found equal.
 @inline(never)
 private func lazyItemContent(_ provider: LazyLayoutItemProvider, _ index: Int, _ key: AnyHashable, _ saved: LazyLayoutSavedStates) -> () -> Void {
     {
         ReusableContent(key) {
-            let registry = remember { SaveableStateRegistry(restored: saved.values[key] ?? [:]) }
-            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) { provider.Item(index, key: key) }
-            // After the content, so it is forgotten first: the values are still registered when they are saved.
-            _ = remember { LazyLayoutItemState(saved, key, registry) }
+            saved.holder.SaveableStateProvider(key) { provider.Item(index, key: key) }
         }
     }
 }
@@ -206,6 +191,7 @@ public func LazyLayout(itemProvider: @escaping () -> LazyLayoutItemProvider, _ m
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        measurePolicy: @escaping (LazyLayoutMeasureScope, Constraints) -> MeasureResult) {
     let saved = remember(file: file, line: line, column: column &+ 3) { LazyLayoutSavedStates() }
+    saved.holder = rememberSaveableStateHolder(file: file, line: line, column: column &+ 4)
     let state = remember(file: file, line: line, column: column &+ 1) {
         SubcomposeLayoutState(slotReusePolicy: saved.reusePolicy(maxSlotsToRetainForReuse))
     }

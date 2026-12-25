@@ -45,8 +45,15 @@ extension Modifier {
     /// Tells `source` when the field gains or loses the focus.
     func focusSource(_ source: MutableInteractionSource) -> Modifier {
         onFocusChanged { s in
-            guard s.isFocused != source.collectIsFocusedAsState().value else { return }
-            if s.isFocused { source.tryEmit(FocusInteraction.Focus()) } else { source.tryEmit(FocusInteraction.Unfocus(focus: FocusInteraction.Focus())) }
+            if s.isFocused {
+                guard source.fieldFocus == nil else { return }
+                let focus = FocusInteraction.Focus()
+                source.fieldFocus = focus
+                source.tryEmit(focus)
+            } else if let focus = source.fieldFocus {
+                source.fieldFocus = nil
+                source.tryEmit(FocusInteraction.Unfocus(focus: focus))      // that one: another would leave the field lit
+            }
         }
     }
 }

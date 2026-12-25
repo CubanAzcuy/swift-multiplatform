@@ -398,6 +398,39 @@ final class AuditFindingsUITests: XCTestCase {
     /// 030-5
     func testAMeasurableNeedsNoPlaceOnTheHeap() { XCTAssertLessThanOrEqual(MemoryLayout<NodeMeasurable>.size, 3 * MemoryLayout<Int>.size) }
 
+    /// 027-1, 027-15
+    func testALineCutByTheLimitStaysInsideItsWidth() {
+        func laid(_ text: String, _ lines: Int, _ width: CGFloat) -> TextLayoutResult {
+            TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString(text), style: TextStyle(fontSize: .sp(16)), maxLines: lines, overflow: .ellipsis,
+                                                       constraints: Constraints(maxW: width)))
+        }
+        let cut = laid("Title\n\nthe body, which is longer", 1, 300), whole = laid("Title\n\nthe body, which is longer", .max, 300)
+        XCTAssertEqual(cut.maxIntrinsicWidth, whole.maxIntrinsicWidth, accuracy: 1)
+        for l in cut.lines { XCTAssertLessThanOrEqual(l.x + l.width, cut.size.width + 0.5) }
+        let one = laid("some words that go on one line", .max, 1000), two = laid("some words that go on one line", .max, one.size.width / 2)
+        XCTAssertGreaterThan(two.lineCount, 1)
+        XCTAssertEqual(two.maxIntrinsicWidth, one.maxIntrinsicWidth, accuracy: 1)
+    }
+
+    /// 017-11
+    func testAGlassFieldGoesDarkWhenTheFocusLeaves() throws {
+        let source = MutableInteractionSource(), other = FocusRequester(), field = FocusRequester()
+        try run { t in
+            try t.setContent {
+                Column {
+                    Box(Modifier.size(20).focusRequester(field).focusSource(source).focusTarget())
+                    Box(Modifier.size(20).focusRequester(other).focusTarget())
+                }
+            }
+            field.requestFocus(); try t.waitForIdle()
+            XCTAssertTrue(source.focusedState.value)
+            other.requestFocus(); try t.waitForIdle()
+            XCTAssertFalse(source.focusedState.value)
+            field.requestFocus(); try t.waitForIdle()
+            XCTAssertTrue(source.focusedState.value)
+        }
+    }
+
     /// 031-30, 031-31
     func testReadersOfAStateAreCountedOnceAndForgotten() {
         final class Reader {}

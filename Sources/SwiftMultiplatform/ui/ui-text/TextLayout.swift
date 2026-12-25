@@ -132,14 +132,26 @@ public final class TextLayoutResult {
     let spans: [ResolvedSpan]
     public let didOverflowWidth: Bool
     public let didOverflowHeight: Bool
-    public let maxIntrinsicWidth: CGFloat
+    #if os(Android) || os(Linux)
+    /// The width of the text on lines as long as they like.
+    public var maxIntrinsicWidth: CGFloat {
+        guard measuresIntrinsicWidth else { return knownIntrinsicWidth }
+        var i = layoutInput
+        i.constraints = Constraints(); i.maxLines = .max; i.minLines = 1; i.overflow = .clip
+        return TextLayouter.shared.layout(i).paragraphSize.width
+    }
+    var measuresIntrinsicWidth = false
+    #else
+    public var maxIntrinsicWidth: CGFloat { knownIntrinsicWidth }
+    #endif
+    let knownIntrinsicWidth: CGFloat
     /// Whether the last visible line ended because of maxLines/height (Compose: `isLineEllipsized` / overflow).
     public let didExceedMaxLines: Bool
 
     init(input: TextLayoutInput, size: CGSize, paragraphSize: CGSize, lines: [LayoutLine], spans: [ResolvedSpan],
          maxIntrinsicWidth: CGFloat, didExceedMaxLines: Bool) {
         layoutInput = input; self.size = size; self.paragraphSize = paragraphSize; self.lines = lines; self.spans = spans
-        self.maxIntrinsicWidth = maxIntrinsicWidth; self.didExceedMaxLines = didExceedMaxLines
+        knownIntrinsicWidth = maxIntrinsicWidth; self.didExceedMaxLines = didExceedMaxLines
         didOverflowWidth = paragraphSize.width > size.width + 0.01
         didOverflowHeight = paragraphSize.height > size.height + 0.01 || didExceedMaxLines
     }
@@ -147,7 +159,10 @@ public final class TextLayoutResult {
     /// Compose's `copy`: this layout with other input and size. The paragraph itself is the same.
     public func copy(layoutInput: TextLayoutInput? = nil, size: CGSize? = nil) -> TextLayoutResult {
         let r = TextLayoutResult(input: layoutInput ?? self.layoutInput, size: size ?? self.size, paragraphSize: paragraphSize,
-                                 lines: lines, spans: spans, maxIntrinsicWidth: maxIntrinsicWidth, didExceedMaxLines: didExceedMaxLines)
+                                 lines: lines, spans: spans, maxIntrinsicWidth: knownIntrinsicWidth, didExceedMaxLines: didExceedMaxLines)
+        #if os(Android) || os(Linux)
+        r.measuresIntrinsicWidth = measuresIntrinsicWidth
+        #endif
         r.rendered = rendered
         return r
     }

@@ -58,6 +58,8 @@ public final class MutableInteractionSource: InteractionSource {
     private var nextToken = 0
     private var presses: [ObjectIdentifier] = [], hovers: [ObjectIdentifier] = []
     private var focuses: [ObjectIdentifier] = [], drags: [ObjectIdentifier] = []
+    /// The focus that a glass text field told it of (`focusSource`).
+    var fieldFocus: FocusInteraction.Focus?
     public let pressedState = mutableStateOf(false)
     public let hoveredState = mutableStateOf(false)
     public let focusedState = mutableStateOf(false)
@@ -482,7 +484,7 @@ struct LazyIndicationElement: ModifierNodeElement {
     }
     func create() -> LazyIndicationNode { LazyIndicationNode(callback, indication, source) }
     func update(_ node: LazyIndicationNode) {
-        node.externalSource = source
+        if node.externalSource !== source { node.externalSource = source; node.reset(node.indication) }
         if node.indication.indicationKey != indication.indicationKey { node.reset(indication) }
         if node.callback !== callback {
             node.callback.onPressChange = nil

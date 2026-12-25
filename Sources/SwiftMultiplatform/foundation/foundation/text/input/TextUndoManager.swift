@@ -55,8 +55,14 @@ struct TextUndoManager {
         stagingUndo = nil
     }
 
+    /// Only the range is copied: the texts may be long, and this runs for every key.
+    private func utf16Substring(_ s: String, _ r: TextRange) -> String {
+        let u = s.utf16, a = u.index(u.startIndex, offsetBy: r.min), b = u.index(a, offsetBy: r.length)
+        return String(decoding: u[a..<b], as: UTF16.self)
+    }
+
     mutating func recordChanges(pre: TextFieldCharSequence, post: TextFieldCharSequence, changes: ChangeList, allowMerge: Bool = true) {
-        let preText = NSString(string: pre.text), postText = NSString(string: post.text)
+        let preLength = pre.text.utf16.count, postLength = post.text.utf16.count
         func whole() {
             record(TextUndoOperation(index: 0, preText: pre.text, postText: post.text, preSelection: pre.selection,
                                      postSelection: post.selection, canMerge: false))
@@ -64,12 +70,12 @@ struct TextUndoManager {
         if changes.changeCount > 1 { whole(); return }
         guard changes.changeCount == 1 else { return }
         let origPre = changes.getOriginalRange(0), origPost = changes.getRange(0)
-        let preRange = origPre.coerceIn(0, preText.length), postRange = origPost.coerceIn(0, postText.length)
+        let preRange = origPre.coerceIn(0, preLength), postRange = origPost.coerceIn(0, postLength)
         guard origPre == preRange && origPost == postRange && preRange.min == postRange.min else { whole(); return }
         if preRange.collapsed && postRange.collapsed { return }
         record(TextUndoOperation(index: preRange.min,
-                                 preText: preText.substring(with: NSRange(location: preRange.min, length: preRange.length)),
-                                 postText: postText.substring(with: NSRange(location: postRange.min, length: postRange.length)),
+                                 preText: utf16Substring(pre.text, preRange),
+                                 postText: utf16Substring(post.text, postRange),
                                  preSelection: pre.selection, postSelection: post.selection, canMerge: allowMerge))
     }
 
