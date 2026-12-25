@@ -216,8 +216,8 @@ public enum ScrollableDefaults {
 #else
     @MainActor public static func flingBehavior() -> FlingBehavior { DecayFlingBehavior() }
 #endif
-    /// Compose's `overscrollEffect()`: the iOS rubber band.
-    public static func overscrollEffect() -> OverscrollEffect { IOSOverscrollEffect() }
+    /// Compose's `overscrollEffect()`: the platform's, the rubber band on Apple and the stretch on Android.
+    public static func overscrollEffect() -> OverscrollEffect { defaultOverscrollFactory()?.createOverscrollEffect() ?? FactoryOverscrollEffect.shared }
 }
 
 // MARK: - Overscroll
@@ -499,10 +499,25 @@ final class ScrollableModifierNode: ModifierNode, SemanticsModifierNode, KeyInpu
     /// TalkBack and VoiceOver scroll it.
     func applySemantics(_ receiver: SemanticsPropertyReceiver) {
         guard enabled else { return }
+        // Where the state counts the finger's way, down on the screen is less of it.
+        if !reverse { receiver.scrollMirrored = true }
         receiver.scrollBy { [weak self] dx, dy in
             guard let self else { return false }
-            return self.target.dispatchRawDelta(self.vertical ? dy : dx) != 0
+            // The amount reaches the state as given (Compose's semanticsScrollBy reverses it twice).
+            return self.scrollThroughParents((self.reverse ? 1 : -1) * (self.vertical ? dy : dx)) != 0
         }
+    }
+    /// A scroll no finger drives, through the nested scroll parents as a drag goes. `x` is toward the end; returns what was used.
+    private func scrollThroughParents(_ x: CGFloat) -> CGFloat {
+        let vertical = vertical
+        let above = owner.map { ScrollChainEntry.ancestors(of: $0, below: self) }?.filter {
+            if case .scrollable(_, let v) = $0 { return v == vertical } else { return true }
+        } ?? []
+        let finger = { (v: CGFloat) in vertical ? CGPoint(x: 0, y: -v) : CGPoint(x: -v, y: 0) }
+        let p = ScrollChainEntry.preScroll(above, finger(x), .userInput), pre = -(vertical ? p.y : p.x)
+        let own = target.dispatchRawDelta(x - pre)
+        let q = ScrollChainEntry.postScroll(above, consumed: finger(own), available: finger(x - pre - own), .userInput)
+        return pre + own - (vertical ? q.y : q.x)
     }
     /// PageUp and PageDown move by what shows.
     func onKeyEvent(_ event: KeyEvent) -> Bool {
@@ -511,7 +526,7 @@ final class ScrollableModifierNode: ModifierNode, SemanticsModifierNode, KeyInpu
         let turn = mutex?.take(.userInput)
         if mutex != nil, turn == nil { return true }
         let page = vertical ? size.height : size.width
-        _ = target.dispatchRawDelta(event.key == .PageUp ? -page : page)
+        _ = scrollThroughParents(event.key == .PageUp ? -page : page)
         mutex?.end(turn)
         return true
     }

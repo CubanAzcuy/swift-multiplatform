@@ -110,6 +110,7 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     var clock: FrameClock?
     let dispatcher = NestedScrollDispatcher()
     private(set) var isFlinging = false
+    var isMoving: Bool { state?.isScrollInProgress == true || overscroll?.isInProgress == true }
     private var run: Task<Void, Never>?
 
     /// The parents first, then the state, then the parents again.

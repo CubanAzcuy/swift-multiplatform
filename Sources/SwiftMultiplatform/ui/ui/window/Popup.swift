@@ -23,6 +23,8 @@ public struct PopupProperties: Equatable {
     #if os(Android) || os(Linux)
     /// Set through Android's window flags in Compose (ExposedDropdownMenu).
     var notTouchModal = false
+    /// A touch outside goes no further, though the popup takes no focus.
+    var keepsOutsideTouches = false
     /// Android: the popup keeps the system's edge gestures away from itself.
     public var excludeFromSystemGesture = true
     /// Android: the window is at most as wide as the platform's own popups, not the screen.
@@ -43,7 +45,7 @@ public struct PopupProperties: Equatable {
         if a.windowToken !== b.windowToken { return false }
         #endif
         return a.focusable == b.focusable && a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside
-            && a.clippingEnabled == b.clippingEnabled && a.securePolicy == b.securePolicy && a.notTouchModal == b.notTouchModal
+            && a.clippingEnabled == b.clippingEnabled && a.securePolicy == b.securePolicy && a.notTouchModal == b.notTouchModal && a.keepsOutsideTouches == b.keepsOutsideTouches
             && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
             && same(a.blurBehindRadius, b.blurBehindRadius) && same(a.scrimAlpha, b.scrimAlpha)
     }
@@ -139,6 +141,7 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, clipping: properties.clippingEnabled)
     #if os(Android) || os(Linux)
     spec.notTouchModal = properties.notTouchModal
+    spec.keepsOutsideTouches = properties.keepsOutsideTouches
     spec.window = AndroidWindowAttributes(properties)
     #endif
     emitNode(key, .box(.topStart), update: { node in
@@ -161,6 +164,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider, clipping: properties.clippingEnabled))
     #if os(Android) || os(Linux)
     spec.notTouchModal = properties.notTouchModal
+    spec.keepsOutsideTouches = properties.keepsOutsideTouches
     spec.window = AndroidWindowAttributes(properties)
     #endif
     emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(popupModifier(properties)) }, content: content)

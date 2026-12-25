@@ -80,12 +80,22 @@ final class ContextMenuBridge: NSObject, UIContextMenuInteractionDelegate {
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let view, let (node, owner) = view.rootNode.contextMenuTarget(at: location) else { return nil }
+        guard let view, let (node, owner) = target(in: view, at: location) else { return nil }
         current = (node, owner.frame)
         let spec = node.spec
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
             UIMenu(title: spec.title, children: spec.items.fn().map { $0.uiElement() })
         }
+    }
+
+    /// The popups and dialogs are asked first, from the top, as pointer hit testing does: the one under the finger keeps the page out.
+    private func target(in view: ComposeView, at p: CGPoint) -> (ContextMenuNode, LayoutNode)? {
+        for o in view.overlayNodes.reversed() {
+            if let t = o.overlay?.touches, !t.contains(p) { continue }
+            if let t = o.contextMenuTarget(at: p) { return t }
+            if o.overlay?.kind != nil, o.frame.contains(p) { return nil }
+        }
+        return view.rootNode.contextMenuTarget(at: p)
     }
 
     /// Test hook: what a long-press at `p` would show (menu tree and whether a preview could be made).

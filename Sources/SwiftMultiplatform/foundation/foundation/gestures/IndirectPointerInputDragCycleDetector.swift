@@ -159,12 +159,13 @@ final class IndirectPointerInputDragCycleDetector {
         drag.started(points(CGPoint(x: p.x - over.x, y: p.y - over.y)))
     }
     private func send(_ c: IndirectPointerInputChange, axis: IndirectPointerEventPrimaryDirectionalMotionAxis, amount: CGPoint) {
-        // PixelSensibility
-        guard abs(drag.orientation == .horizontal ? amount.x : drag.orientation == .vertical ? amount.y : max(abs(amount.x), abs(amount.y))) > 2 else { return }
+        // PixelSensibility. After a cancel nothing more is sent: the drag is over, whatever the finger does.
+        guard listening, abs(drag.orientation == .horizontal ? amount.x : drag.orientation == .vertical ? amount.y : max(abs(amount.x), abs(amount.y))) > 2 else { return }
         track(c, axis)
         drag.dragged(points(amount))
     }
     private func stop(_ c: IndirectPointerInputChange, axis: IndirectPointerEventPrimaryDirectionalMotionAxis) {
+        guard listening else { return }
         track(c, axis)
         let most = viewConfiguration.maximumFlingVelocity
         let v = velocityTracker.calculateVelocity(maximumVelocity: Velocity(most, most))
