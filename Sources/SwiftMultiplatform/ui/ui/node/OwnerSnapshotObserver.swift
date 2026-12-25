@@ -16,10 +16,9 @@ import SwiftMultiplatformFoundation
 final class OwnerObserver {
     private struct Entry {
         weak var target: AnyObject?
-#if os(Android) || os(Linux)
-        /// A layer reads states both for its drawing and for its properties; each has its own action.
+        /// A target reads states for more than one thing (a layer for its drawing and its properties, a node for its layout and its
+        /// semantics); each has its own action.
         var kind = 0
-#endif
         let action: (AnyObject) -> Void
     }
     private var entries: [ObjectIdentifier: [Entry]] = [:]
@@ -38,11 +37,7 @@ final class OwnerObserver {
             guard let self, let target else { return }
             let id = ObjectIdentifier(state)
             var list = self.entries[id] ?? []
-#if os(Android) || os(Linux)
             let known = list.contains { $0.target === target && $0.kind == kind }, entry = Entry(target: target, kind: kind, action: action)
-#else
-            let known = list.contains { $0.target === target }, entry = Entry(target: target, action: action)
-#endif
             if !known {
                 list.append(entry)
                 self.entries[id] = list
@@ -59,6 +54,16 @@ final class OwnerObserver {
         return observe(node, action: {
             guard let n = $0 as? LayoutNode else { return }
             n.requestLayout(approachOnly: n.look?.twoPass == true && n.approachInSubtree)
+        }, block)
+    }
+
+    /// What a `semantics { }` block reads: assistive technology and tests hear that it changed (Compose's observeSemanticsReads).
+    func semantics(_ node: LayoutNode, _ block: () -> Void) {
+        observe(node, kind: 2, action: {
+            guard let n = $0 as? LayoutNode else { return }
+            n.invalidateSemantics()
+            n.rootOwner?.onSemanticsChanged()
+            n.requestDraw()
         }, block)
     }
 

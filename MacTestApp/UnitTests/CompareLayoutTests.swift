@@ -194,6 +194,77 @@ final class CompareLayoutTests: XCTestCase {
             XCTAssertEqual(try t.onNodeWithTag("inner").getBoundsInRoot().height, 60)
         }
     }
+
+    func testAStateOnlySemanticsReadsInvalidatesThem() throws {
+        let text = mutableStateOf("one")
+        try run { t in
+            try t.setContent { Box(Modifier.size(20, 20).testTag("s").semantics { $0.contentDescription = text.value }) }
+            try t.waitForIdle()
+            try t.onNodeWithTag("s").assertContentDescriptionEquals("one")
+            LayoutNode.semanticsInvalidated = false
+            text.value = "two"; try t.waitForIdle()
+            XCTAssertTrue(LayoutNode.semanticsInvalidated)
+        }
+    }
+
+    func testPaddingValuesWithStartAndEndMirror() throws {
+        try run { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Box(Modifier.width(100).padding(PaddingValues(start: 10, end: 30))) { Box(Modifier.fillMaxWidth().height(10).testTag("in")) }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().width, 60)
+            XCTAssertEqual(PaddingValues(start: 10, end: 30).calculateLeftPadding(.rtl), 30)
+            XCTAssertEqual(PaddingValues(left: 10, right: 30).calculateLeftPadding(.rtl), 10)
+        }
+    }
+
+    func testAlignByInAFlowLine() throws {
+        try run { t in
+            try t.setContent {
+                FlowRow {
+                    Box(Modifier.size(20, 40).alignBy { _ in 30 }.testTag("a"))
+                    Box(Modifier.size(20, 40).alignBy { $0.measuredHeight / 4 }.testTag("b"))
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("a").getBoundsInRoot().minY, 0)
+            XCTAssertEqual(try t.onNodeWithTag("b").getBoundsInRoot().minY, 20)
+        }
+    }
+
+    func testALazyListHandsOnTheAlignmentLinesOfItsItems() throws {
+        try run { t in
+            try t.setContent {
+                Row {
+                    Text("a", modifier: Modifier.alignByBaseline().testTag("a"))
+                    LazyColumn(Modifier.size(50, 100).alignByBaseline()) { l in
+                        l.items(count: 3) { _ in Box(Modifier.padding(top: 30)) { Text("b", modifier: Modifier.testTag("b")) } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let a = try t.onNodeWithTag("a").getBoundsInRoot().minY
+            XCTAssertEqual(a, 30, accuracy: 1)
+        }
+    }
+
+    func testRecalculatedInsetsCountOnlyWhatReaches() throws {
+        try run { t in
+            let insets = MutableWindowInsets(WindowInsets(top: 30))
+            try t.setContent {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.offset(x: 0, y: 20).size(50, 50).recalculateWindowInsets()) {
+                        Box(Modifier.fillMaxSize().windowInsetsPadding(insets).testTag("in"))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().height, 40)
+        }
+    }
 }
 
 /// Arrangements of one's own, `alignBy` with a block and the sizes a flow layout answers.

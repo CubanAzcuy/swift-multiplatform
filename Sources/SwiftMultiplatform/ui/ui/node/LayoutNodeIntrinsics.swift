@@ -89,7 +89,16 @@ extension LayoutNode {
             scope.run(block)
             return merged(line) { ch in scope.positions[ObjectIdentifier(ch)] }
         case .subcompose(let host):
-            return host.alignmentLines[line]
+            if let v = host.alignmentLines[line] { return v }
+            guard let block = host.placement else { return nil }
+            // The layout's own lines go first; without one, those of what it places.
+            let scope = PlacementScope(origin: .zero, parentWidth: chainSizes.last?.width ?? measured.width,
+                                       layoutDirection: layoutDirection, ctx: nil, dryRun: true, parent: self)
+            scope.run(block)
+            return merged(line) { ch in scope.positions[ObjectIdentifier(ch)] }
+        case .lazyColumn:
+            guard let at = lazyHost?.itemOffsets else { return nil }
+            return merged(line) { ch in at[ObjectIdentifier(ch)] }
         case .box, .row, .column:
             let positions = childPositions(chainSizes.last ?? measured)
             let list = layoutChildren

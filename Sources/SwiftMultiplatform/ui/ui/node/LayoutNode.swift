@@ -378,6 +378,9 @@ public final class LayoutNode {
     /// Marks semantics dirty without walking to the root (the owner checks the flag each frame and
     /// rebuilds only while assistive tech is running).
     func invalidateSemantics() { LayoutNode.semanticsInvalidated = true }
+    func readingSemantics(_ block: () -> Void) {
+        if let o = lastMeasureContext?.observer { o.semantics(self, block) } else { block() }
+    }
     static var semanticsInvalidated = true
     /// Stable number for accessibility services (Compose's LayoutNode.semanticsId).
     var semanticsId: Int32 {
@@ -1856,7 +1859,7 @@ public final class LayoutNode {
     }
 
     /// Compose puts an `alignBy` child that lacks the line at 0; Apple keeps the container's alignment.
-    private enum PlatformAlignBy {
+    enum PlatformAlignBy {
         #if os(Android) || os(Linux)
         static let atStart = true
         #else

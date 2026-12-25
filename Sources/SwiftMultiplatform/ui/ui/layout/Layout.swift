@@ -653,6 +653,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     var alignmentLines: [AlignmentLine: CGFloat] { lastResult?.alignmentLines ?? [:] }
+    var placement: ((PlacementScope) -> Void)? { lastResult?.placement }
 }
 
 /// Compose's SubcomposeLayout: measure-time composition (content depends on constraints or on the size

@@ -1770,15 +1770,27 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let scrolled = state?.offsetState.untrackedValue ?? 0
         let together = (scrolled - PixelGrid.round(scrolled)) * (reverse ? -1 : 1)
         for p in visible {
-            let sz = p.slot.root.measuredSize
-            let mainSize = vertical ? sz.height : sz.width
-            let main = (reverse ? viewport - p.main - mainSize : p.main) + together
-            var x: CGFloat, y: CGFloat
-            let cross = isGrid ? p.cross : crossAlign(listCrossInner - p.crossSize)
-            if vertical { x = crossStartPad + cross; y = main } else { x = main; y = crossStartPad + cross }
-            if rtl { x = lastSize.width - x - sz.width }
-            p.slot.root.place(at: CGPoint(x: origin.x + x, y: origin.y + y), ctx)
+            let at = position(of: p, viewport: viewport, together: together, rtl: rtl)
+            p.slot.root.place(at: CGPoint(x: origin.x + at.x, y: origin.y + at.y), ctx)
         }
+    }
+
+    private func position(of p: Placed, viewport: CGFloat, together: CGFloat, rtl: Bool) -> CGPoint {
+        let sz = p.slot.root.measuredSize
+        let mainSize = vertical ? sz.height : sz.width
+        let main = (reverse ? viewport - p.main - mainSize : p.main) + together
+        var x: CGFloat, y: CGFloat
+        let cross = isGrid ? p.cross : crossAlign(listCrossInner - p.crossSize)
+        if vertical { x = crossStartPad + cross; y = main } else { x = main; y = crossStartPad + cross }
+        if rtl { x = lastSize.width - x - sz.width }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// Where the items of the last measure go in the list, for the alignment lines it hands on (also before it is placed).
+    var itemOffsets: [ObjectIdentifier: CGPoint] {
+        let rtl = state?.node?.layoutDirection == .rtl, viewport = vertical ? lastSize.height : lastSize.width
+        return Dictionary(visible.map { (ObjectIdentifier($0.slot.root), position(of: $0, viewport: viewport, together: 0, rtl: rtl)) },
+                          uniquingKeysWith: { a, _ in a })
     }
 
     // MARK: Accessibility (Compose's collectionInfo / collectionItemInfo for lazy layouts)
