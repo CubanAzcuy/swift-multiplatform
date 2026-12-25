@@ -142,4 +142,31 @@ final class CompareDragTests: XCTestCase {
         XCTAssertEqual(MediaType("image/*"), .Image)
     }
 #endif
+
+#if canImport(UIKit)
+    /// A target that leaves during a drag is out of the session.
+    func testARemovedTargetHearsNothingMore() throws {
+        var log: [String] = []
+        let shown = mutableStateOf(true), outer = Log("outer") { log.append($0) }, inner = Log("inner") { log.append($0) }
+        try run({
+            Box(Modifier.empty.size(200, 200).dragAndDropTarget(shouldStartDragAndDrop: { _ in true }, target: outer)) {
+                if shown.value { Box(Modifier.empty.size(100, 100).dragAndDropTarget(shouldStartDragAndDrop: { _ in true }, target: inner)) {} }
+            }
+        }) { t, m in
+            let i = UIDropInteraction(delegate: m), s = Drop([NSItemProvider(object: "a" as NSString)])
+            func move(_ x: CGFloat, _ y: CGFloat) -> UIDropOperation { s.at = CGPoint(x: x, y: y); return m.dropInteraction(i, sessionDidUpdate: s).operation }
+            XCTAssertTrue(m.dropInteraction(i, canHandle: s))
+            m.dropInteraction(i, sessionDidEnter: s)
+            _ = move(20, 20)
+            shown.value = false
+            try t.waitForIdle()
+            log = []
+            XCTAssertEqual(move(20, 21), .copy)
+            _ = move(20, 22)
+            m.dropInteraction(i, sessionDidEnd: s)
+            XCTAssertFalse(log.contains { $0.hasPrefix("inner") }, "\(log)")
+            XCTAssertTrue(log.contains("outer entered"), "\(log)")
+        }
+    }
+#endif
 }

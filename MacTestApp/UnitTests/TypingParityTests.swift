@@ -58,13 +58,16 @@ final class TypingParityTests: XCTestCase {
     }
     /// A step both can take: offsets never fall inside a character.
     private func randomOp(_ g: inout Steps, _ text: String, marked: Bool) -> Op {
-        let words = ["a", "the ", "Hello", " ", "x\ny", "👋", "é", "e\u{301}", "👨‍👩‍👧", "12", "word word", "日本"]
+        let words = ["a", "the ", "Hello", " ", "x\ny", "👋", "é", "e\u{301}", "👨‍👩‍👧", "12", "word word", "日本", "مرحبا ", "שלום"]
         var cuts = text.indices.map { $0.utf16Offset(in: text) }; cuts.append(text.utf16.count)
         let w = words.randomElement(using: &g)!, p = cuts.randomElement(using: &g)!, q = cuts.randomElement(using: &g)!
         switch Int.random(in: 0..<10, using: &g) {
         case 0...2: return .insert(w)
         case 3, 4: return .backspace
-        case 5, 6: return .mark(w, NSRange(location: w.utf16.count, length: 0))
+        case 5, 6:     // a keyboard may select a clause inside the marked text
+            var marks = w.indices.map { $0.utf16Offset(in: w) }; marks.append(w.utf16.count)
+            let m = marks.randomElement(using: &g)!, n = marks.randomElement(using: &g)!
+            return .mark(w, NSRange(location: min(m, n), length: abs(m - n)))
         case 7: return marked ? .unmark : .select(p, p)
         case 8: return marked ? .unmark : .select(min(p, q), max(p, q))
         default: return marked ? .unmark : .replace(min(p, q), max(p, q), w)

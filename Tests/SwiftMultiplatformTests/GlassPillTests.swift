@@ -108,7 +108,9 @@ final class GlassPillTests: XCTestCase {
                 h.settle()
                 XCTAssertEqual(box.x, 20, accuracy: 0.5, "closed, across, \(size)")
                 XCTAssertEqual(box.y, 20, accuracy: 0.5, "closed, down, \(size)")
+                let closed = h.dump()
                 h.tap(20, 20); h.advance(800); h.settle()
+                XCTAssertNotEqual(h.dump(), closed, "the field opened, \(size)")
                 XCTAssertEqual(box.y, 20, accuracy: 0.5, "open, down, \(size)")
                 h.close()
             }

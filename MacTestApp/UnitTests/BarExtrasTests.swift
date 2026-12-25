@@ -94,6 +94,22 @@ final class BarExtrasTests: XCTestCase {
         XCTAssertEqual(flagged, 2); XCTAssertEqual(added, 2)
     }
 
+    func testSecondaryActionsRightToLeft() throws {
+        try page(wide, content: {
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                NavigationStack {
+                    NavigationTitle("Page", displayMode: .inline)
+                    ToolbarItem(placement: .secondaryAction) { ToolbarButton("Flag", systemImage: "flag") {} }
+                    ToolbarItem(placement: .primaryAction) { ToolbarButton("Add", systemImage: "plus") {} }
+                }
+            }
+        }) { t in
+            let more = try self.box(t, "More"), add = try self.box(t, "Add")
+            XCTAssertGreaterThan(add.midX, more.midX, "the trailing items are on the left, the ellipsis inmost")
+            XCTAssertLessThan(more.midX, self.wide.width / 2)
+        }
+    }
+
     func testPrincipalAndHiddenBackground() throws {
         var flagged = 0, title = 0
         try page(wide, content: {

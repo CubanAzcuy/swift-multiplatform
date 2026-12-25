@@ -799,4 +799,18 @@ final class MacLookTests: XCTestCase {
             XCTAssertEqual(try t.onNodeWithTag("t").getBoundsInRoot().width, 400, accuracy: 0.5)
         }
     }
+
+    /// Right to left the slider's low end is at the right: a click near the left is near the top of the range.
+    func testSliderRightToLeft() throws {
+        let level = mutableStateOf(0.5)
+        try mac(content: { CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { Slider(value: level, modifier: .width(220).testTag("slider")) } }) { t in
+            let view = try XCTUnwrap(t.view), s = try t.onNodeWithTag("slider").getBoundsInRoot()
+            for down in [true, false] {
+                view.pointerDispatcher.process([.init(id: PointerId(value: 950), position: CGPoint(x: s.minX + 50, y: s.midY), pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                               uptime: down ? 9000 : 9080, platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                try t.waitForIdle()
+            }
+            XCTAssertGreaterThan(level.value, 0.7)
+        }
+    }
 }

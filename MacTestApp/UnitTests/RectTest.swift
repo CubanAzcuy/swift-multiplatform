@@ -160,6 +160,13 @@ final class RectTest: XCTestCase {
 
         XCTAssertEqual(lerp(rect1, rect2, 0.5), rect(25, 25, 150, 150))
     }
+
+    /// `testRectIsEmpty`'s crossed edges.
+    func testCrossedEdgesAreEmpty() {
+        XCTAssertTrue(CGRect(left: 10, top: 0, right: 0, bottom: 10).isEmpty)
+        XCTAssertTrue(CGRect(left: 0, top: 10, right: 10, bottom: 0).isEmpty)
+        XCTAssertEqual(CGRect(left: 10, top: 0, right: 0, bottom: 10).left, 10)
+    }
 }
 
 // Left out, Swift cannot express it: `Rect` is CoreGraphics' CGRect, whose own members an extension cannot replace.

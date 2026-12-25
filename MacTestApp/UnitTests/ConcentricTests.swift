@@ -64,7 +64,7 @@ final class ConcentricTests: XCTestCase {
     func testNeverMoreThanHalfTheShortSide() throws {
         let log = Log()
         try run({ Box(self.container) { Box(Modifier.padding(4).size(150, 40).then(self.probe(log))) } })
-        XCTAssertLessThanOrEqual(log.last.max(), 20)
+        XCTAssertEqual(log.last.max(), 20, accuracy: 0.1)      // clamped: the inset radius 36 is more than half of 40
     }
 
     func testSameElementAndNestedContainers() throws {

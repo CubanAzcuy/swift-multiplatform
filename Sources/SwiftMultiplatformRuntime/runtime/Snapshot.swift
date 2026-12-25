@@ -672,8 +672,9 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Seque
 
     @discardableResult public func insert(_ e: Element) -> Bool {
         guard !current.contains(e) else { return false }
-        mutate { $0.insert(e) }
-        return true
+        var added = false         // another thread may have inserted it since: said again under the lock
+        mutate { added = !$0.contains(e); $0.insert(e) }
+        return added
     }
     @discardableResult public func remove(_ e: Element) -> Element? {
         guard current.contains(e) else { return nil }
@@ -681,7 +682,7 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Seque
         mutate { r = $0.remove(e) }
         return r
     }
-    public func toggle(_ e: Element) { if current.contains(e) { remove(e) } else { insert(e) } }
+    public func toggle(_ e: Element) { mutate { if $0.remove(e) == nil { $0.insert(e) } } }
     public func removeAll() { if !current.isEmpty { mutate { $0 = OrderedElements() } } }
     public var isEmpty: Bool { count == 0 }
     public func toSet() -> Set<Element> { elements }

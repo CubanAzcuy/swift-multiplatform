@@ -79,7 +79,7 @@ public final class LatencyHarness {
         #endif
     }
 
-    private func recordPresented(_ presentedTime: CFTimeInterval) {
+    func recordPresented(_ presentedTime: CFTimeInterval) {
         guard let touch = touchTime else { return }
         let touchToPresentMs = (presentedTime - touch) * 1000
         let touchToStateMs = stateTime.map { ($0 - touch) * 1000 } ?? 0

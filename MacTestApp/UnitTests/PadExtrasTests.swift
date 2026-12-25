@@ -110,6 +110,28 @@ final class PadExtrasTests: XCTestCase {
         }
     }
 
+    /// Right to left `.leading` puts the card left of the anchor, `.trailing` right of it.
+    func testSidePopoverRightToLeft() throws {
+        let open = mutableStateOf(true), edge = mutableStateOf(Edge.leading)
+        try run(content: {
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.padding(start: 500, top: 300)) {
+                        Popover(isPresented: open, arrowEdge: edge.value, anchor: { Box(Modifier.size(40, 20).testTag("anchor")) {} }) { Text("Inside") }
+                    }
+                }
+            }
+        }) { t in
+            let anchor = try t.onNodeWithTag("anchor").fetchSemanticsNode().boundsInRoot
+            for side in [Edge.leading, .trailing] {
+                edge.value = side; open.value = true; try self.settle(t)
+                let p = try self.pane(t, "Popover")
+                if side == .leading { XCTAssertEqual(p.maxX, anchor.minX - 13, accuracy: 0.5) } else { XCTAssertEqual(p.minX, anchor.maxX + 13, accuracy: 0.5) }
+                open.value = false; try self.settle(t)
+            }
+        }
+    }
+
     // MARK: Many tabs
 
     func testTabPages() {

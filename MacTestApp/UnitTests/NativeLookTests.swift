@@ -208,6 +208,8 @@ final class NativeLookTests: XCTestCase {
                             if moved.differs < r.differs { r = moved }
                         }
                     }
+                    // Without this a wide budget passes where neither draws (`differs` is then 100).
+                    XCTAssertFalse(r.ours.isEmpty || r.theirs.isEmpty, "\(name), \(s.name): nothing drawn")
                     // They were set on a 3x screen. On a 2x one half a pixel, where a text may round the other way, is more of it.
                     let limit = k < 3 ? max(budget * 1.5 + 10, Self.atTwo[name] ?? 0) : budget
                     print(String(format: "LOOK|%@|%@|%.1f|%.1f|%@|%@", name, s.name, r.differs, r.worst,

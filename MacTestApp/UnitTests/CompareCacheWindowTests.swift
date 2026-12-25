@@ -210,4 +210,19 @@ final class CompareCacheWindowTests: XCTestCase {
         while !queue.isEmpty { _ = queue.runFirst(Time()) }
         XCTAssertEqual(order, ["high", "high", "low"])
     }
+
+    func testAFirstLayoutOfZeroHeight() throws {
+        let log = Log(), state = LazyListState(), height = mutableStateOf(CGFloat(0))
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                LazyColumn(Modifier.fillMaxWidth().height(height.value), state: state, cacheWindow: .window(ahead: 200)) { scope in
+                    scope.items(Array(0..<20), key: { $0 }) { i in log.item(i); Box(Modifier.fillMaxWidth().height(100)) }
+                }
+            }
+            try settle(t)
+            height.value = 300
+            try settle(t)
+            XCTAssertEqual(log.alive, [0, 1, 2, 3, 4], "three shown, and 200 ahead")
+        }
+    }
 }

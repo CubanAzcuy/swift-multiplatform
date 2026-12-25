@@ -159,7 +159,7 @@ final class NavDisplayBarTests: XCTestCase {
             let page = try t.onNodeWithTag("content Root").getBoundsInRoot()
             try push(t, "A"); stack.pop(); try settle(t)
             XCTAssertEqual(try t.onNodeWithTag("content Root").getBoundsInRoot(), page)
-            XCTAssertLessThanOrEqual(bodies["Root"]! - before, 8, "\(bodies)")
+            XCTAssertLessThanOrEqual(bodies["Root"]! - before, 2, "the pop composes the page once more: \(bodies)")
         }
     }
 

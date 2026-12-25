@@ -43,6 +43,23 @@ final class KeyboardFocusTests: XCTestCase {
         }
     }
 
+    func testArrowsRightToLeft() throws {
+        let value = mutableStateOf(0.5), seg = mutableStateOf(0)
+        try page({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Slider(value: value)
+                SegmentedControl(selection: seg, segments: ["A", "B", "C"])
+            }
+        }) { t in
+            try self.press(t, .Tab); try self.press(t, .DirectionRight)
+            XCTAssertEqual(value.value, 0.49, accuracy: 0.0001, "right is towards the start")
+            try self.press(t, .Tab); try self.press(t, .DirectionLeft)
+            XCTAssertEqual(seg.value, 1)
+            try self.press(t, .DirectionRight)
+            XCTAssertEqual(seg.value, 0)
+        }
+    }
+
     /// Held down it is pressed once, on release; leaving it before that is no press.
     func testPressRules() throws {
         let n = mutableStateOf(0)

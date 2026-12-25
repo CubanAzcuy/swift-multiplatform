@@ -1,4 +1,5 @@
 import XCTest
+@testable import SwiftMultiplatform
 import UIKit
 
 /// Reads the real Core Animation objects UIKit uses for its controls and transitions (iOS simulator: Catalyst
@@ -142,13 +143,17 @@ final class NativeMotionProbeTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(1))
     }
 
-    func testUIViewDefaultsAndKeyboardCurve() {
+    func testUIViewDefaultsAndKeyboardCurve() throws {
         let v = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
         window.rootViewController!.view.addSubview(v)
         UIView.animate(withDuration: 0.25) { v.center.x = 200 }
         _ = dump("uiview.animate", [v.layer])
         UIView.animate(withDuration: 0.25, delay: 0, options: UIView.AnimationOptions(rawValue: 7 << 16)) { v.center.x = 50 }
         _ = dump("keyboard.curve7", [v.layer])
+        let spring = try XCTUnwrap(v.layer.animationKeys()?.compactMap { v.layer.animation(forKey: $0) as? CASpringAnimation }.last)
+        guard case let .spring(damping, stiffness, _) = CupertinoMotion.keyboard else { return XCTFail("the keyboard's motion is a spring") }
+        XCTAssertEqual(spring.stiffness / spring.mass, CGFloat(stiffness), accuracy: 0.5)
+        XCTAssertEqual(spring.damping / (2 * sqrt(spring.stiffness * spring.mass)), CGFloat(damping), accuracy: 0.01)
         UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0) { v.center.x = 120 }
         _ = dump("uiview.spring", [v.layer])
     }

@@ -211,6 +211,18 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         }
     }
 
+    /// Right to left a horizontal scroller starts at the right, and so does its bar.
+    func testHorizontalBarRightToLeft() throws {
+        let scroll = ScrollState()
+        let view = try shown { CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { Row(Modifier.empty.fillMaxSize().horizontalScroll(scroll)) { Box(Modifier.empty.width(2000).fillMaxHeight()) {} } } }
+        scroll.setScrollInProgress(true)
+        _ = scroll.dispatchRawDelta(10); pump()
+        let first = try bar(view).thumb
+        XCTAssertGreaterThan(first.midX, Self.size.width / 2)
+        _ = scroll.dispatchRawDelta(800); pump()
+        XCTAssertLessThan(try bar(view).thumb.midX, first.midX, "on towards the left")
+    }
+
     /// Out of the screen's round corners, wherever the container lies: UIKit's ends, to half a point, both ways.
     func testEndsAreUIKitsInTheCorners() throws {
         #if targetEnvironment(macCatalyst)

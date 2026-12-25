@@ -353,11 +353,18 @@ final class CompositionLocalTests: CompositionTestCase {
         let provided = mutableStateOf([ProvidedValue]())
         var actual: Set<Int> = []
         var count = 0
+        // Google's second composition has a recomposer of its own, run after each step.
+        let second = Recomposer()
+        func frame() {
+            advance()
+            Snapshot.sendApplyNotifications()
+            second.performRecompose(maxPasses: 1)
+        }
         func LocalsConsumer() {
             Composable {
                 let locals = rememberUpdatedState(currentCompositionLocalContext)
                 DisposableEffect(0) {
-                    let other = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: self.recomposer)
+                    let other = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: second)
                     other.setContent {
                         CompositionLocalProvider(locals.value) {
                             actual = [one.current, two.current, fixed.current]
@@ -375,22 +382,21 @@ final class CompositionLocalTests: CompositionTestCase {
             LocalsConsumer()
             c.endProviders()
         }
-        advance()
+        frame()
         XCTAssertEqual([0], actual)
         XCTAssertEqual(1, count)
         func step(_ values: [ProvidedValue], _ expected: Set<Int>, line: UInt = #line) {
             count = 0
             provided.value = values
-            advance()
+            frame()
             XCTAssertEqual(expected, actual, line: line)
             XCTAssertEqual(1, count, line: line)
         }
-        // Google composes twice here; ours once. The reason was looked for in Google's test and its `startProviders` and not found.
-        // One difference in set-up: Google's second composition has a recomposer of its own, here there is one.
         count = 0
         provided.value = [one.provides(1)]
-        advance()
+        frame()
         XCTAssertEqual([1, 0], actual)
+        // Google composes twice here; ours once, also with the second recomposer of Google's set-up. The cause was not found.
         XCTExpectFailure("composed once where Google composes twice") { XCTAssertEqual(2, count) }
         step([one.provides(2)], [2, 0])
         step([one.provides(2), fixed.provides(1)], [2, 0, 1])

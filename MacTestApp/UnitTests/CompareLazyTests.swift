@@ -445,4 +445,13 @@ extension CompareLazyTests {
             XCTAssertEqual(state.layoutInfo.maxSpan, 3)
         }
     }
+
+    func testAPositionSurvivesAFirstLayoutOfZeroHeight() throws {
+        let height = mutableStateOf(CGFloat(0)), state = LazyListState(firstVisibleItemIndex: 20)
+        try run({ LazyColumn(Modifier.width(100).height(height.value), state: state) { s in s.items(count: 100) { self.box("i\($0)") } } }) { t in
+            height.value = 200
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 20)
+        }
+    }
 }

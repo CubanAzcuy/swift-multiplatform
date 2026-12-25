@@ -203,14 +203,20 @@ final class V7RuntimeTests: XCTestCase {
 
     func testBackgroundThreadWritesAreSafeAndApplied() {
         let s = mutableStateOf(0)
-        let done = expectation(description: "writes")
-        DispatchQueue.global().async {
-            for i in 1...1000 { s.value = i }
-            done.fulfill()
+        let t = mutableStateOf(0), done = DispatchGroup()
+        DispatchQueue.global().async(group: done) { for i in 1...1000 { s.value = i } }
+        DispatchQueue.global().async(group: done) { for i in 1...1000 { t.value = i } }
+        var last = 0
+        // Read and sent while both write.
+        while done.wait(timeout: .now()) == .timedOut {
+            Snapshot.sendApplyNotifications()
+            let now = s.value
+            XCTAssertGreaterThanOrEqual(now, last)
+            last = now
         }
-        wait(for: [done], timeout: 5)
         Snapshot.sendApplyNotifications()
         XCTAssertEqual(s.value, 1000)
+        XCTAssertEqual(t.value, 1000)
     }
 
     func testAbandonedCompositionDiscardsItsStateWrites() {

@@ -156,19 +156,21 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
     let track: CGFloat = l.style == .cosmic ? 4 : l.style == .mintY ? 5 : 6
     let thumb = l.style == .adwaita ? CGSize(width: 24, height: 18) : l.style == .breeze ? CGSize(width: 18, height: 18) : l.style == .cosmic ? CGSize(width: 26, height: 26) : CGSize(width: 15, height: 15)
     let span = range.upperBound - range.lowerBound, at = span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
+    let rtl = LocalLayoutDirection.current == .rtl      // the thumb's offset mirrors, so the pointer and the arrows do
     let set: (CGFloat) -> Void = { x in
-        let w = CGFloat(width.value) - thumb.width
-        if w > 0 { onChange(range.lowerBound + span * Double(min(max((x - thumb.width / 2) / w, 0), 1))) }
+        let w = CGFloat(width.value) - thumb.width, from = rtl ? CGFloat(width.value) - x : x
+        if w > 0 { onChange(range.lowerBound + span * Double(min(max((from - thumb.width / 2) / w, 0), 1))) }
     }
     Box(modifier.fillMaxWidth().height(max(thumb.height, l.controlHeight)).onSizeChanged { width.value = Float($0.width) }
         .onKeyEvent { e in
-            guard e.type == .keyDown, let next = stepped(value, e.key, range, step: span / 100, page: span / 10) else { return false }
+            let key: Key = !rtl ? e.key : e.key == .DirectionLeft ? .DirectionRight : e.key == .DirectionRight ? .DirectionLeft : e.key
+            guard e.type == .keyDown, let next = stepped(value, key, range, step: span / 100, page: span / 10) else { return false }
             onChange(next)
             return true
         }
         .hoverable(i.source).focusable(true, interactionSource: i.source)
-        .pointerInput(range.lowerBound, range.upperBound) { scope in try await scope.detectTapGestures(onTap: { set($0.x) }) }
-        .pointerInput(range.lowerBound, range.upperBound, 1) { scope in
+        .pointerInput(range.lowerBound, range.upperBound, rtl) { scope in try await scope.detectTapGestures(onTap: { set($0.x) }) }
+        .pointerInput(range.lowerBound, range.upperBound, rtl, 1) { scope in
             try await scope.detectHorizontalDragGestures(onDragStart: { set($0.x) }, onHorizontalDrag: { change, _ in set(change.position.x) })
         }
         .semantics {

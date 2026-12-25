@@ -202,4 +202,16 @@ final class FontScaleConverterFactoryTest: XCTestCase {
         let all = Set(fractions)
         for value: Float in [100, 500.1, 500.2, 0.2, 0, -10, -10, -10.3] { XCTAssertTrue(all.contains(value), "\(value)") }
     }
+
+    func testBuiltInTablesAreGoogles() throws {
+        // FontScaleConverterFactory.android.kt, sp 8, 10, 12, 14, 18, 20, 24, 30, 100.
+        let tables: [(Float, [Float])] = [(1.15, [9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100]), (1.3, [10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100]),
+                                          (1.5, [12, 15, 18, 22, 24, 26, 28, 30, 100]), (1.8, [14.4, 18, 21.6, 24.4, 27.6, 30.8, 32.8, 34.8, 100]),
+                                          (2, [16, 20, 24, 26, 30, 34, 36, 38, 100])]
+        for (scale, dp) in tables {
+            let table = try XCTUnwrap(try converter(scale) as? FontScaleConverterTable)
+            XCTAssertEqual(table.fromSp, [8, 10, 12, 14, 18, 20, 24, 30, 100], "\(scale)")
+            XCTAssertEqual(table.toDp, dp, "\(scale)")
+        }
+    }
 }

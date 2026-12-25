@@ -193,7 +193,8 @@ public extension CGSize {
 
 public extension CGRect {
     init(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
-        self.init(x: left, y: top, width: right - left, height: bottom - top)
+        // Edges that cross make an empty rectangle, as Compose's: CGRect would turn a negative size round.
+        self.init(x: left, y: top, width: Swift.max(0, right - left), height: Swift.max(0, bottom - top))
     }
     init(offset: CGPoint, size: CGSize) { self.init(origin: offset, size: size) }
     init(topLeft: CGPoint, bottomRight: CGPoint) { self.init(left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y) }

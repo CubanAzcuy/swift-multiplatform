@@ -123,6 +123,29 @@ final class SnapshotStateSetTests: XCTestCase {
         }
     }
 
+    func testConcurrentInsertOfOneMemberSucceedsOnce() {
+        for _ in 0..<200 {
+            let set: SnapshotStateSet<Int> = mutableStateSetOf()
+            let lock = NSLock()
+            var won = 0
+            DispatchQueue.concurrentPerform(iterations: 16) { _ in
+                if set.insert(1) { lock.lock(); won += 1; lock.unlock() }
+            }
+            XCTAssertEqual(1, won)
+        }
+    }
+
+    func testToggle() {
+        let set: SnapshotStateSet<Int> = mutableStateSetOf(1)
+        set.toggle(1)
+        XCTAssertFalse(set.contains(1))
+        set.toggle(1)
+        XCTAssertTrue(set.contains(1))
+        // An even number of toggles from many threads leaves it as it was: none may be lost.
+        DispatchQueue.concurrentPerform(iterations: 200) { _ in set.toggle(2) }
+        XCTAssertFalse(set.contains(2))
+    }
+
     func testConcurrentMixingWriteApply_add() {
         for _ in 0..<10 {
             let sets = (0..<100).map { _ -> SnapshotStateSet<Int> in mutableStateSetOf() }
