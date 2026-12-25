@@ -419,7 +419,9 @@ public class DrawScope {
 
     /// Compose's `drawText(textLayoutResult, color, topLeft, alpha, ...)`.
     public func drawText(_ textLayoutResult: TextLayoutResult, color: Color? = nil, topLeft: CGPoint = .zero,
-                         alpha: CGFloat = 1) {
+                         alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
         let l = textLayoutResult
         let c = color ?? l.layoutInput.style.color ?? Color(0, 0, 0, 1)
         let clip = l.layoutInput.overflow != .visible && l.hasVisualOverflow ? l.size : nil
@@ -430,18 +432,19 @@ public class DrawScope {
     /// Compose's `drawText(textMeasurer, text, topLeft, style, overflow, softWrap, maxLines, size)`.
     public func drawText(_ textMeasurer: TextMeasurer, text: AnnotatedString, topLeft: CGPoint = .zero,
                          style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
-                         maxLines: Int = .max, size: CGSize? = nil) {
+                         maxLines: Int = .max, size: CGSize? = nil, blendMode: BlendMode = .srcOver) {
         let maxW = size?.width ?? max(0, self.size.width - topLeft.x)
         let maxH = size?.height ?? max(0, self.size.height - topLeft.y)
         let l = textMeasurer.measure(text, style: style, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
-                                     constraints: Constraints(minW: size?.width ?? 0, maxW: maxW, minH: size?.height ?? 0, maxH: maxH))
-        drawText(l, topLeft: topLeft)
+                                     constraints: Constraints(minW: size?.width ?? 0, maxW: maxW, minH: size?.height ?? 0, maxH: maxH),
+                                     layoutDirection: layoutDirection)
+        drawText(l, topLeft: topLeft, blendMode: blendMode)
     }
     public func drawText(_ textMeasurer: TextMeasurer, text: String, topLeft: CGPoint = .zero,
                          style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
-                         maxLines: Int = .max, size: CGSize? = nil) {
+                         maxLines: Int = .max, size: CGSize? = nil, blendMode: BlendMode = .srcOver) {
         drawText(textMeasurer, text: AnnotatedString(text), topLeft: topLeft, style: style, overflow: overflow,
-                 softWrap: softWrap, maxLines: maxLines, size: size)
+                 softWrap: softWrap, maxLines: maxLines, size: size, blendMode: blendMode)
     }
 
     // MARK: Clipping

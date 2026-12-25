@@ -114,7 +114,7 @@ final class AndroidTextFieldSelection {
         }
         // The keyboard's composing text is not a selection, but as in Compose handles stay while it exists.
         if !direct && !mouse {
-            if sel.collapsed { if showCursorHandle, !field.readOnly, !st.text.isEmpty { handle(.cursor, left: false) } }
+            if sel.collapsed { if showCursorHandle, !st.text.isEmpty { handle(.cursor, left: false) } }
             else {
                 func ltr(_ o: Int) -> Bool { (l.getBidiRunDirection(o) == .ltr) != sel.reversed }
                 handle(.start, left: ltr(sel.start)); handle(.end, left: !ltr(max(sel.end - 1, 0)))
