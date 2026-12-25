@@ -466,6 +466,38 @@ public struct OffsetMap {
         }
         return o
     }
+    /// Where an offset is shown: both ends of the wedge where the offset is where text was put in, or in replaced text
+    /// (Compose's OffsetMappingCalculator.mapFromSource).
+    func toDisplayRange(_ offset: Int) -> TextRange {
+        if let mapping { return TextRange(mapping.originalToTransformed(offset)) }
+        var low = offset, high = offset
+        for e in edits {
+            if !(low <= e.start) { low = low >= e.start + e.old ? low + e.new - e.old : e.start }
+            if high >= e.start + e.old { high += e.new - e.old } else if high > e.start { high = e.start + e.new }
+        }
+        return TextRange(low, high)
+    }
+    /// The source offsets behind a shown one: all of what was replaced, for an offset inside its replacement (mapFromDest).
+    func toSourceRange(_ offset: Int) -> TextRange {
+        if let mapping { return TextRange(mapping.transformedToOriginal(offset)) }
+        var low = offset, high = offset
+        for e in edits.reversed() {
+            if low > e.start { low = low >= e.start + e.new ? low - (e.new - e.old) : e.start }
+            if high >= e.start + e.new && high > e.start { high -= e.new - e.old } else if high > e.start { high = e.start + e.old }
+        }
+        return TextRange(low, high)
+    }
+    /// The cursor move to `proposed` from `cursor` (both shown offsets), with the side of a wedge it then stands on
+    /// (Compose's calculateNextCursorPositionAndWedgeAffinity). `end` true: after the added text.
+    func nextCursor(_ proposed: Int, from cursor: Int) -> (cursor: Int, end: Bool?) {
+        let forward = proposed > cursor, source = toSourceRange(proposed)
+        let a = toDisplayRange(source.min), b = toDisplayRange(source.max)
+        let shown = TextRange(min(a.min, b.min), max(a.max, b.max))
+        if shown.collapsed { return source.collapsed ? (proposed, !forward) : (proposed, nil) }
+        if !source.collapsed { return forward ? (shown.max, false) : (shown.min, true) }
+        if forward { return proposed == shown.min ? (proposed, false) : (shown.max, true) }
+        return proposed == shown.max ? (proposed, true) : (shown.min, false)
+    }
     public func toSource(_ offset: Int) -> Int {
         if let mapping { return mapping.transformedToOriginal(offset) }
         var o = offset

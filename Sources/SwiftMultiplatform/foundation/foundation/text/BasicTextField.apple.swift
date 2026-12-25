@@ -106,7 +106,8 @@ final class TextFieldController: PlatformTextInputClient {
         service?.willChange(self)
         let b = TextFieldBuffer(text: state.text, selection: TextRange(range.location, range.location + range.length),
                                 composition: state.composition)
-        state.commit(b, undoable: false, transformation: nil)
+        // A move of the cursor alone goes through the InputTransformation too, as in Compose.
+        if !state.commit(b, undoable: false, transformation: state.composition == nil ? transformation : nil) { service?.notifyChanged(self) }
         bumpCaret()
         onValueChange?(state)
     }
