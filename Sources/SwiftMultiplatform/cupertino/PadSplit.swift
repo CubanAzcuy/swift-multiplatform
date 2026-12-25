@@ -32,6 +32,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
     let p = animateValueAsState(Float(shown ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.reduceMotion ? snap() : shown ? Pad.spring : Pad.hideSpring, file: file, line: line, column: column)
     let q = animateValueAsState(Float(middle ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.reduceMotion ? snap() : Pad.spring, file: file, line: line, column: column &+ 1)
     let open = remember(file: file, line: line, column: column) { derivedStateOf { p.value > 0.001 } }
+    let rtl = LocalLayoutDirection.current == .rtl
     func start() -> CGFloat { over ? 0 : taken * CGFloat(p.value) }
     Box(modifier.fillMaxSize().background(colors.background)) {
         Box(Modifier.fillMaxSize().layout { m, c in
@@ -50,7 +51,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                 return SwiftMultiplatform.layout(c.maxW, c.maxH) { _ in d.placeRelative(x: start() - PadSplitLook.content * CGFloat(1 - q.value), y: 0) }
             }.drawWithContent { s in
                 s.drawContent()
-                s.drawRect(PadSplitLook.line(dark), topLeft: CGPoint(x: s.size.width, y: 0), size: CGSize(width: 0.5, height: s.size.height))
+                s.drawRect(PadSplitLook.line(dark), topLeft: CGPoint(x: rtl ? -0.5 : s.size.width, y: 0), size: CGSize(width: 0.5, height: s.size.height))
             }) {
                 CompositionLocalProvider(LocalMacSplit.provides(right), LocalPadRole.provides(.content), LocalSafeContainer.provides(safe.content)) {
                     Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.content))) { ColumnStack(root: content) }
@@ -63,7 +64,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                     .semantics { $0.contentDescription = "Dismiss Sidebar"; if !shown { $0.hideFromAccessibility() } }) {}
         }
         Box(Modifier.fillMaxHeight().padding(start: Pad.gap, top: top, bottom: Pad.gap).width(panel)
-                .graphicsLayer { $0.translationX = -taken * CGFloat(1 - p.value); $0.alpha = p.value <= 0.001 ? 0 : 1 }
+                .graphicsLayer { $0.translationX = (rtl ? taken : -taken) * CGFloat(1 - p.value); $0.alpha = p.value <= 0.001 ? 0 : 1 }
                 .drawBehind { s in s.drawGlass(Pad.panel(s.size, radius: Pad.panelRadius, dark: dark)) }
                 .clip(.continuous(Pad.panelRadius)).onTap { _ in }
                 .semantics { $0.paneTitle = "Sidebar"; if !shown { $0.hideFromAccessibility() } }) {

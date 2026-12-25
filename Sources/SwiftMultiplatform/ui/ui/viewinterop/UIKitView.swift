@@ -364,6 +364,7 @@ extension ComposeView {
             n = node.parent
         }
         var frame = c.layoutFrame.offsetBy(dx: dx, dy: dy).intersection(bounds)
+        if let node = c.anchor { frame = frame.intersection(SemanticsGeometry.clipInRoot(of: node)) }
         if let covered = c.cover?(), !frame.isNull, covered.intersects(frame) {
             // Cut along the cover's leading edge (pages slide horizontally); fully covered: nothing left.
             if covered.minX > frame.minX { frame.size.width = covered.minX - frame.minX }
@@ -380,8 +381,7 @@ extension ComposeView {
         if c.alpha != alpha { c.alpha = alpha }
     }
 
-    /// The part of `rect` inside the view's bounds (scroll containers clip through their own layers;
-    /// this keeps native views inside the window while they scroll off).
+    /// The part of `rect` inside the view's bounds; `followLayers` cuts it by the clips and scroll containers around it.
     func visibleRect(of rect: CGRect, tag: ObjectIdentifier) -> CGRect {
         rect.intersection(bounds)
     }

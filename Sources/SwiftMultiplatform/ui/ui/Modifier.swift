@@ -542,7 +542,7 @@ extension ModifierNode {
                 if before, let p = m as? ModifierLocalModifierNode, let v = p.provided(id) as? T { return v }
             }
             first = false
-            node = n.parent
+            node = n.isOverlay ? nil : n.parent          // a popup or dialog is a window of its own: what is around it provides nothing to it
         }
         return local.defaultFactory()
     }

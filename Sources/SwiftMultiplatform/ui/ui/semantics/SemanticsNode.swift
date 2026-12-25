@@ -249,6 +249,17 @@ enum SemanticsGeometry {
         }
         return out
     }
+    /// The part of the root that clips and scroll containers, its ancestors' and its own, leave to a node.
+    static func clipInRoot(of n: LayoutNode) -> CGRect {
+        var b = CGRect(x: -1e6, y: -1e6, width: 2e6, height: 2e6)
+        for step in steps(to: n, before: n.modifier.elements.count).reversed() {
+            switch step {
+            case .clip(let c): b = b.intersection(c); if b.isNull { return .null }
+            case .transform(let t): b = b.applying(t)
+            }
+        }
+        return b
+    }
     /// NodeCoordinator.touchBoundsInRoot: grown to the minimum, then clipped by ancestors, which leave small targets some room.
     static func touchBounds(_ r: CGRect, _ clips: [SemanticsStep], grow: Bool, minimum m: CGFloat) -> CGRect {
         var b = grow ? r.insetBy(dx: -max(0, (m - r.width) / 2), dy: -max(0, (m - r.height) / 2)) : r

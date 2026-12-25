@@ -285,7 +285,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
     let shownTab = searching ? bar.lastTab : selected
     let position = max(0, order.firstIndex(of: shownTab) ?? 0)
     let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
-    let small = bar.minimized.value || searching
+    let small = bar.minimized.value || searching, onward: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
     func geometry() -> TabBarLayout {
         TabBarLayout(width: width.value, tabs: tabs.count, hasSearch: searchIndex != nil, hasAccessory: accessory != nil)
     }
@@ -293,7 +293,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
     func placed(_ rect: @escaping () -> CGRect) -> Modifier {
         Modifier.layout { m, c in
             let r = rect(), p = m.measure(.fixed(width: r.width, height: r.height))
-            return layout(c.maxW, c.maxH) { _ in p.place(x: r.minX, y: r.minY) }
+            return layout(c.maxW, c.maxH) { _ in p.placeRelative(x: r.minX, y: r.minY) }
         }
     }
     let dark = colors.isDark
@@ -330,7 +330,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
                     let g = geometry(), p = m.measure(.fixed(width: g.itemWidth * CGFloat(g.tabs) + 2 * TabBarLayout.edge, height: TabBarLayout.height))
                     let t = k(), center = g.tabCenter(position)
                     // The selected tab slides to the middle of the button.
-                    return layout(c.maxW, c.maxH) { _ in p.place(x: (c.maxW / 2 - center) * t, y: (c.maxH - TabBarLayout.height) / 2) }
+                    return layout(c.maxW, c.maxH) { _ in p.placeRelative(x: (c.maxW / 2 - center) * t, y: (c.maxH - TabBarLayout.height) / 2) }
                 }
                 .graphicsLayer { $0.alpha = max(0, 1 - 2 * k()) }
                 .semantics { if small { $0.hideFromAccessibility() } }) {
@@ -343,7 +343,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
                 Box(Modifier.fillMaxSize().graphicsLayer {
                             let t = k(), g = geometry()
                             $0.alpha = max(0, min(1, 2 * t - 0.6))
-                            $0.translationX = (g.tabCenter(position) - g.platter(t).width / 2) * (1 - t)
+                            $0.translationX = onward * (g.tabCenter(position) - g.platter(t).width / 2) * (1 - t)
                             $0.translationY = -7 * (1 - t)
                         }
                         // Only in the small bar: even a disabled clickable would take the touches meant for the tabs beneath.
@@ -397,8 +397,10 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
     // Pressing or dragging across the bar lifts the selection capsule into a stretching, wobbling Liquid
     // Glass lens; the frame is read in the draw phase only (0 recompositions per frame).
     let lens = shared ?? rememberLiquidLens(.tabPill, file: file, line: line, column: column)
+    // The tabs count from the right where text runs from there.
+    let rtl = LocalLayoutDirection.current == .rtl, onward: CGFloat = rtl ? -1 : 1
     @MainActor func moveLens(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
-        lens.moveTarget(by: CGFloat(p - pos.value) * itemW, pastEnd: pastEnd, flight: flight)
+        lens.moveTarget(by: onward * CGFloat(p - pos.value) * itemW, pastEnd: onward * pastEnd, flight: flight)
         pos.value = p
     }
     let lifts = !Mac.isOn && !TV.isOn && !CupertinoMotion.reduceMotion
@@ -420,7 +422,8 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                 s.drawGlass(g)
             })
             .drawWithContent { s in
-                let center = CGPoint(x: 4 + overhang + CGFloat(pos.value) * itemW + itemW / 2, y: 4 + itemH / 2)
+                let along = 4 + overhang + CGFloat(pos.value) * itemW + itemW / 2
+                let center = CGPoint(x: rtl ? s.size.width - along : along, y: 4 + itemH / 2)
                 let rest = CGSize(width: itemW + 2 * overhang, height: itemH)
                 s.drawLiquidLens(state: lens, center: center, restSize: rest,
                                  solidColor: colors.isDark ? Color(1, 1, 1, 0.12) : Color(0, 0, 0, 0.072),
@@ -431,7 +434,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                                       tint: colors.isDark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: colors.isDark)
             }
             .padding(horizontal: 4 + overhang, vertical: 4)
-            .tabLensDrag(lens, width: itemW, stops: { TabStops(count: latest.value.count, width: itemW) }, latest: { (latest.value.selected, latest.value.onSelect) }, move: moveLens)
+            .tabLensDrag(lens, width: itemW, rtl: rtl, stops: { TabStops(count: latest.value.count, width: itemW) }, latest: { (latest.value.selected, latest.value.onSelect) }, move: moveLens)
             .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: entries.count) }) {
         for (i, e) in entries.enumerated() {
             let isSel = i == selected
@@ -454,15 +457,16 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
 extension Modifier {
     /// Pressing or dragging along tabs: a tap is left to their `.clickable`; once the finger moves, the lens follows it and the
     /// tab under it is chosen when the finger lifts, also off the bar. `inset`: where the first tab begins; `width`: of a tab, where they
-    /// are all alike.
-    func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, width: CGFloat = 0, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
+    /// are all alike. With `rtl` the tabs are counted from the right.
+    func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, width: CGFloat = 0, rtl: Bool = false, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
                      move: @escaping @MainActor (_ to: Float, _ pastEnd: CGFloat, _ flight: Bool) -> Void) -> Modifier {
-        pointerInput("tab-lens", inset, width) { p in
+        pointerInput("tab-lens", inset, width, rtl) { p in
             // Ahead of the tabs (Initial pass).
             p.claimGestures(.horizontal)
             try await p.awaitEachGesture { g in
                 let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .Initial)
-                guard down.position.x >= inset else { return }
+                let from = rtl ? p.size.width : 0, way: CGFloat = rtl ? -1 : 1
+                guard (down.position.x - from) * way >= inset else { return }
                 let hold = ControlHold(p, claims: .horizontal, down: down)
                 defer { hold.end() }
                 var moved = false, lifted = false
@@ -482,7 +486,7 @@ extension Modifier {
                     moved = true
                     ch.consume()
                     assumeMainActor {
-                        let s = stops(), at = ch.position.x - inset, to = s.position(at: at)
+                        let s = stops(), at = (ch.position.x - from) * way - inset, to = s.position(at: at)
                         move(Float(to), at - s.center(to), false)
                         let i = s.index(at: at)
                         if i != over { over = i; CupertinoHaptics.selection() }

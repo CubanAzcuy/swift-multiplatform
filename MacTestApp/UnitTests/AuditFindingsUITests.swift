@@ -558,6 +558,71 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    /// 009-23
+    func testTabsFromRightToLeftChooseWhatIsUnderTheFinger() throws {
+        let chosen = mutableStateOf(0), entries = ["One", "Two", "Three"].map { TabRegistry.Entry(title: $0, systemImage: "circle", badge: nil, role: nil, content: {}) }
+        try run { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    FloatingTabBar(entries: entries, selected: chosen.value, onSelect: { chosen.value = $0 }, modifier: Modifier.testTag("bar"), file: #fileID, line: #line, column: #column)
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(try t.onNodeWithContentDescription("One").fetchSemanticsNode().boundsInRoot.minX, try t.onNodeWithContentDescription("Three").fetchSemanticsNode().boundsInRoot.minX)
+            // From the first tab, which stands at the right, to the last one at the left.
+            try t.onNodeWithTag("bar").performTouchInput { s in
+                s.down(CGPoint(x: 240, y: 31))
+                for _ in 0..<20 { s.moveBy(CGPoint(x: -10, y: 0)) }
+                s.up()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(chosen.value, 2)
+        }
+    }
+
+    /// 035-21
+    func testADialogStaysClearOfTheKeyboard() throws {
+        for fits in [true, false] {
+            try run { t in
+                var height: CGFloat = 0
+                try t.setContent {
+                    Box(Modifier.fillMaxSize().onSizeChanged { height = $0.height }) {
+                        DeviceConfigurationOverride.WindowInsets(WindowInsets(top: 50, bottom: 30), imeHeight: 300).Override {
+                            Dialog(onDismissRequest: {}, properties: DialogProperties(decorFitsSystemWindows: fits)) { Box(Modifier.size(100, 2000).testTag("tall")) }
+                        }
+                    }
+                }
+                try t.waitForIdle()
+                let r = try t.onNodeWithTag("tall").fetchSemanticsNode().boundsInRoot
+                if fits { XCTAssertLessThanOrEqual(r.maxY, height - 300); XCTAssertGreaterThanOrEqual(r.minY, 50) }
+                else { XCTAssertGreaterThan(r.maxY, height - 300) }
+            }
+        }
+    }
+
+    /// 035-11
+    func testANativeViewIsCutByTheListItIsIn() throws {
+        let native = UIView(), state = ScrollState(initial: 0)
+        try run { t in
+            try t.setContent {
+                Column {
+                    Box(Modifier.size(200, 100))
+                    Column(Modifier.size(200, 200).verticalScroll(state)) {
+                        UIKitView(factory: { native }, modifier: Modifier.size(200, 100))
+                        Box(Modifier.size(200, 1000))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            state.dispatchRawDelta(60); try t.waitForIdle()
+            let shown = try XCTUnwrap(native.superview)
+            XCTAssertEqual(shown.frame.minY, 100, accuracy: 0.5, "nothing above the list")
+            XCTAssertEqual(native.frame.minY, -60, accuracy: 0.5)
+            state.dispatchRawDelta(100); try t.waitForIdle()
+            XCTAssertTrue(shown.isHidden)
+        }
+    }
+
     /// 027-1, 027-15
     func testALineCutByTheLimitStaysInsideItsWidth() {
         func laid(_ text: String, _ lines: Int, _ width: CGFloat) -> TextLayoutResult {

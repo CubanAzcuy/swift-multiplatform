@@ -314,8 +314,10 @@ func PadTopTabs(entries: [TabRegistry.Entry], customization: TabViewCustomizatio
     let stops = remember(file: file, line: line, column: column) { Ref(TabStops(count: 1, width: 0)) }
     let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(current)) }
     let lens = rememberLiquidLens(.padPill, file: file, line: line, column: column)
+    // `stops` counts from the side where the text begins.
+    let rtl = LocalLayoutDirection.current == .rtl, onward: CGFloat = rtl ? -1 : 1
     @MainActor func moveLens(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
-        lens.moveTarget(by: stops.value.center(CGFloat(p)) - stops.value.center(CGFloat(pos.value)), pastEnd: pastEnd, flight: flight)
+        lens.moveTarget(by: onward * (stops.value.center(CGFloat(p)) - stops.value.center(CGFloat(pos.value))), pastEnd: onward * pastEnd, flight: flight)
         pos.value = p
     }
     LaunchedEffect(current, file: file, line: line, column: column) { _ in 
@@ -340,7 +342,8 @@ func PadTopTabs(entries: [TabRegistry.Entry], customization: TabViewCustomizatio
     Layout(Modifier.empty.height(PadTabLook.height)
             .drawWithContent { s in
                 let p = CGFloat(pos.value)
-                let center = CGPoint(x: PadTabLook.edge + leading + stops.value.center(p), y: PadTabLook.height / 2), rest = CGSize(width: stops.value.width(p), height: PadTabLook.item)
+                let along = PadTabLook.edge + leading + stops.value.center(p)
+                let center = CGPoint(x: rtl ? s.size.width - along : along, y: PadTabLook.height / 2), rest = CGSize(width: stops.value.width(p), height: PadTabLook.item)
                 // Paged away from the chosen tab there is no lens.
                 let there = page.contains(Int(p.rounded()))
                 if there { s.drawLiquidLens(state: lens, center: center, restSize: rest, solidColor: dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.072), dark: dark, glass: false) }
@@ -348,7 +351,7 @@ func PadTopTabs(entries: [TabRegistry.Entry], customization: TabViewCustomizatio
                 if there { s.drawLiquidLensGlass(state: lens, rect: lens.rect(center: center, restSize: rest), part: .edge, tint: dark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: dark) }
             }
             .padding(PadTabLook.edge)
-            .then(enabled ? Modifier.empty.tabLensDrag(lens, inset: leading, stops: { stops.value }, latest: { latest.value }, move: moveLens) : .empty)
+            .then(enabled ? Modifier.empty.tabLensDrag(lens, inset: leading, rtl: rtl, stops: { stops.value }, latest: { latest.value }, move: moveLens) : .empty)
             .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: tabs.count) }, content: {
         if let toggle {
             Box(Modifier.size(leading, PadTabLook.item).then(enabled ? .clickable(interactionSource: nil, indication: nil, role: .button, onClick: toggle) : .empty)

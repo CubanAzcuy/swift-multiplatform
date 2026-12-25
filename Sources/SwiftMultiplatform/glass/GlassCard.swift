@@ -44,7 +44,12 @@ public func SidePanel(visible: Bool, side: PanelSide, hazeState: HazeState, modi
 /// A glass sheet in its own window, for choices or details. Show it with `if open { … }`. Back or a tap outside calls `onDismiss`.
 public func GlassSheet(onDismiss: @escaping () -> Void, hazeState: HazeState, side: PanelSide = .end, size: PanelSize = .large, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let colors = LocalGlassColors.current, shade = colors.shade(0.6), p = PanelShape(side: side)
-    Dialog(onDismissRequest: onDismiss, properties: DialogProperties(usePlatformDefaultWidth: false), file: file, line: line, column: column) {
+    #if canImport(UIKit)
+    let properties = DialogProperties(usePlatformDefaultWidth: false, decorFitsSystemWindows: false)      // a panel reaches the screen's edge
+    #else
+    let properties = DialogProperties(usePlatformDefaultWidth: false)
+    #endif
+    Dialog(onDismissRequest: onDismiss, properties: properties, file: file, line: line, column: column) {
         let shown = remember { MutableTransitionState(false) }
         shown.targetState = true
         let outside = remember { MutableInteractionSource() }, inside = remember { MutableInteractionSource() }

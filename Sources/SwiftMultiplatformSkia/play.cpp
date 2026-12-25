@@ -331,7 +331,7 @@ void place(sc_player &player, int32_t id, const int32_t *p) {
         bool even = r >= 0 && r == f(p[17]) && r == f(p[18]) && r == f(p[19]);
         if (even) n.setClipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(ol, ot, w, h), r, r), SkClipOp::kIntersect, true);
         else n.setClipPath((std::isnan(r) ? player.free : corners(w, h, p + 16)).makeTransform(SkMatrix::Translate(ol, ot)), SkClipOp::kIntersect, true);
-        n.setClip(clip > 0);        // clip 0 with a shadow is left unclipped
+        n.setClip(clip >= 0);       // -1 with a shadow is left unclipped
     } else if (clip == -4) {        // part of the layer: a carousel item's mask
         n.setClipRect(SkRect::MakeLTRB(std::trunc(f(p[16])) + ol, std::trunc(f(p[17])) + ot, std::trunc(f(p[18])) + ol, std::trunc(f(p[19])) + ot));
         n.setClip(true);

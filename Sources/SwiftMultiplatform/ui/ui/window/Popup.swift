@@ -177,9 +177,13 @@ private func popupModifier(_ properties: PopupProperties) -> Modifier {
 #if !(os(Android) || os(Linux))
 private let dialogDim: Float = 0.4
 private func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
-    // Swallow taps on the dialog itself so they don't reach the scrim.
-    Box(properties.usePlatformDefaultWidth ? Modifier.empty.widthIn(max: 560).padding(24) : .empty, contentAlignment: .center) {
-        Box(properties.windowShape.map { Modifier.empty.clip($0) } ?? .empty) { Box(Modifier.empty.onTap { _ in }, content: content) }
+    // As AndroidDialog's window: clear of the bars and the keyboard, unless the content sees to that.
+    let window = Modifier.empty.fillMaxSize()
+    Box(properties.decorFitsSystemWindows ? window.windowInsetsPadding(WindowInsets.systemBars.union(.ime)) : window, contentAlignment: .center) {
+        // Swallow taps on the dialog itself so they don't reach the scrim.
+        Box(properties.usePlatformDefaultWidth ? Modifier.empty.widthIn(max: 560).padding(24) : .empty, contentAlignment: .center) {
+            Box(properties.windowShape.map { Modifier.empty.clip($0) } ?? .empty) { Box(Modifier.empty.onTap { _ in }, content: content) }
+        }
     }
 }
 #endif

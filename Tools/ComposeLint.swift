@@ -69,11 +69,21 @@ func composables(_ lines: [String]) -> [ComposableBody] {
         // Find the func line (same or next lines).
         var j = i
         var header = ""
-        while j < lines.count, j < i + 6 {
-            header += " " + strip(lines[j])
-            if header.contains("func ") && header.contains("{") { break }
-            j += 1
+        // To the `{` after the parameter list, however many lines that takes; `{}` as a parameter's default isn't it.
+        var parens = 0, listed = false, bodyAt: Int?
+        while j < lines.count, bodyAt == nil {
+            let s = strip(lines[j])
+            var column = 0
+            for c in s {
+                if c == "(" { parens += 1; if header.contains("func ") || s.contains("func ") { listed = true } }
+                else if c == ")" { parens -= 1 }
+                else if c == "{", listed, parens == 0 { bodyAt = column; break }
+                column += 1
+            }
+            header += " " + s
+            if bodyAt == nil { j += 1 }
         }
+        guard let bodyAt else { i += 1; continue }
         guard let r = header.range(of: #"func\s+([A-Za-z_][A-Za-z0-9_]*)"#, options: .regularExpression) else { i += 1; continue }
         let name = String(header[r].split(separator: " ").last ?? "")
         let sig = header[r.upperBound...]
@@ -94,7 +104,7 @@ func composables(_ lines: [String]) -> [ComposableBody] {
         var depth = 0; var started = false; var body: [(Int, String, Int)] = []
         var k = j
         while k < lines.count {
-            let s = strip(lines[k])
+            let s = k == j ? String(strip(lines[k]).dropFirst(bodyAt)) : strip(lines[k])
             let before = depth
             for c in s { if c == "{" { depth += 1; started = true } else if c == "}" { depth -= 1 } }
             if k > j { body.append((k + 1, lines[k], before)) }
@@ -145,7 +155,13 @@ for root in roots {
                         findings.append(.init(file: file, line: n, col: 1, rule: "CoroutineCreationDuringComposition",
                             message: "Task created during composition runs on every recomposition: use LaunchedEffect or rememberCoroutineScope().launch in a callback", error: true))
                     }
-                    if t.contains("await ") {
+                    // What a callback on this line awaits is not composition's.
+                    var level = 0
+                    let outside = String(t.filter { ch in
+                        if ch == "{" { level += 1 } else if ch == "}" { level -= 1; return false }
+                        return level == 0
+                    })
+                    if outside.contains("await ") {
                         findings.append(.init(file: file, line: n, col: 1, rule: "SuspendInComposition",
                             message: "Composition can't suspend: move the await into LaunchedEffect", error: true))
                     }

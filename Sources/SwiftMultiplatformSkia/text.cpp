@@ -77,13 +77,18 @@ std::map<int32_t, Text> texts;
 std::mutex lock;
 int32_t next = 1;
 
+// The first strong letter decides, as FIRSTSTRONG_LTR.
+bool rightToLeft(const std::u16string &text) {
+    for (char16_t c : text) {
+        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) return true;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590) || (c >= 0x3040 && c < 0xD800)) return false;
+    }
+    return false;
+}
+
 std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
     int align = t.look >> 8 & 7;
-    bool rtl = false;                 // the first strong letter decides, as FIRSTSTRONG_LTR
-    for (char16_t c : t.text) {
-        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) { rtl = true; break; }
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590) || (c >= 0x3040 && c < 0xD800)) break;
-    }
+    bool rtl = rightToLeft(t.text);
     auto style = [&](size_t a) {
         float size = t.size; int weight = t.weight; bool italic = t.italic; int face = t.face;
         SkColor color = t.color; bool background = false; SkColor back = 0;
@@ -254,9 +259,11 @@ int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_
     int align = look >> 8 & 7;
     int spaced = letter_spacing != 0 && length > 0 ? 1 : 0;
     float desired = 0;
-    if (width < 0 || align > 1) { t.paragraph->layout(1e7f); desired = std::ceil(t.paragraph->getMaxIntrinsicWidth()); }
+    // Lines that stand at the right are laid out in the width the text will have, or they would be drawn beside it (Bridge.kt's `aligned`).
+    bool placed = align > 1 || rightToLeft(t.text);
+    if (width < 0 || placed) { t.paragraph->layout(1e7f); desired = std::ceil(t.paragraph->getMaxIntrinsicWidth()); }
     float w;
-    if (align > 1) { w = std::max(desired + spaced, (float)min_width); if (width >= 0) w = std::min(w, (float)width); }
+    if (placed) { w = std::max(desired + spaced, (float)min_width); if (width >= 0) w = std::min(w, (float)width); }
     else w = width >= 0 ? (float)width : desired + spaced;
     t.layoutWidth = w;
     t.paragraph->layout(w);
@@ -274,7 +281,7 @@ int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_
     t.cut = t.paragraph->didExceedMaxLines();
     bool wrapped = false;
     for (size_t i = 0; i + 1 < t.lines.size(); i++) { size_t e = t.lines[i].end; if (e > 0 && t.text[e - 1] != u'\n') wrapped = true; }
-    if (align > 1) widest = w;
+    if (placed) widest = w;
     else if (width >= 0 && (wrapped || (t.cut && (ellipsis || t.lines.empty() || t.lines.back().end == 0 || t.text[t.lines.back().end - 1] != u'\n')))) widest = w;
     else widest = std::ceil(widest) + spaced;
     if (width >= 0) widest = std::min(widest, (float)width);

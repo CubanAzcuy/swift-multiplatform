@@ -205,16 +205,18 @@ func strongest(_ s: Shot, in r: CGRect, ref: CGPoint) -> String {
     return "\(c[0]),\(c[1]),\(c[2])" + (c[3] < 255 ? " a\(c[3])" : "")
 }
 /// Font size and weight of a label, found by matching its ink box against reference Text renders.
-var refInk: [(String, Double, Double)] = []
+var refInk: [String: [(String, Double, Double)]] = [:]
 func fontGuess(_ text: String, _ inkBox: Shape) -> String {
-    if refInk.isEmpty {
+    if refInk[text] == nil {
+        var table: [(String, Double, Double)] = []
         for size in [9.0, 10, 11, 12, 13, 14, 15, 16, 17] { for (wn, w) in [("regular", Font.Weight.regular), ("medium", .medium), ("semibold", .semibold)] {
             let h = host(Text(text).font(.system(size: size, weight: w)).fixedSize(), pad: 4)
             let k = shape(shot(h.host), minA: 60)
-            refInk.append(("\(Int(size)) \(wn)", k.w, k.h))
+            table.append(("\(Int(size)) \(wn)", k.w, k.h))
         } }
+        refInk[text] = table
     }
-    return refInk.min { abs($0.1 - inkBox.w) * 2 + abs($0.2 - inkBox.h) < abs($1.1 - inkBox.w) * 2 + abs($1.2 - inkBox.h) }!.0
+    return refInk[text]!.min { abs($0.1 - inkBox.w) * 2 + abs($0.2 - inkBox.h) < abs($1.1 - inkBox.w) * 2 + abs($1.2 - inkBox.h) }!.0
 }
 
 /// Scan along a horizontal (dx) or vertical line, in points: the runs of equal colour, "from-to r,g,b".
