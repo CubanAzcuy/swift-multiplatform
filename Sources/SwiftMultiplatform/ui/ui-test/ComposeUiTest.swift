@@ -105,8 +105,10 @@ public final class ComposeUiTest {
     /// Density of the host (points to pixels); Compose's `density`.
     public var density: Density { Density(density: view?.contentScaleFactor ?? UIScreen.main.scale) }
 
-    public init(size: CGSize = CGSize(width: 390, height: 844)) {
+    public let config: ComposeUiTestConfig
+    public init(size: CGSize = CGSize(width: 390, height: 844), config: ComposeUiTestConfig = ComposeUiTestConfig()) {
         self.size = size
+        self.config = config
         mainClock.test = self
     }
 
@@ -127,6 +129,7 @@ public final class ComposeUiTest {
             throw ComposeTestAssertionError("Metal is unavailable")
         }
         v.manualFrames = true
+        InputModeManager.shared.set(config.inputMode)
         v.recomposer.frameClock.isVirtual = true
         v.recomposer.frameClock.stopsInfiniteAnimations = { [weak mainClock] in mainClock?.autoAdvance ?? false }
         v.recomposer.frameClock.virtualNanos = { [weak mainClock] in mainClock?.nanos ?? 0 }
@@ -216,10 +219,57 @@ public final class ComposeUiTest {
             if !settle(v) { continue }
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
             if busySince == nil { busySince = Date() }
-            if Date().timeIntervalSince(busySince!) > 60 {
-                throw ComposeNotIdleException("Not idle after 60 s: " + (busy.getDiagnosticMessageIfBusy() ?? "\(type(of: busy)) is busy"))
+            if Date().timeIntervalSince(busySince!) > config.testTimeout {
+                throw ComposeNotIdleException("Not idle after \(Int(config.testTimeout)) s: " + busyMessage(busy))
             }
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))       // polled every 20 ms, as Compose
+        }
+    }
+
+    /// IdlingResourceRegistry's diagnostic.
+    private func busyMessage(_ first: any IdlingResource) -> String {
+        var out = first.getDiagnosticMessageIfBusy() ?? "\(type(of: first)) is busy"
+        out += "\nIdling resources registered:"
+        for r in idlingResources {
+            out += r.isIdleNow ? "\n- [idle] \(type(of: r))" : "\n- [busy] " + (r.getDiagnosticMessageIfBusy() ?? "\(type(of: r))")
+        }
+        return out
+    }
+
+    /// Compose's awaitIdle, for a suspending test body (`runSuspendingComposeUiTest`). Effects are main-actor tasks: they run while this
+    /// waits, not while a synchronous call of an `async` test does, so call it after an action before looking at what it did.
+    @MainActor
+    public func awaitIdle() async throws {
+        guard let v = view else { return }
+        var frames = 0
+        let started = Date()
+        func late(_ what: @autoclosure () -> String) throws {
+            if Date().timeIntervalSince(started) > config.testTimeout { throw ComposeNotIdleException("Not idle after \(Int(config.testTimeout)) s: " + what()) }
+        }
+        while true {
+            for _ in 0..<4 { await Task.yield() }
+            try late("work is still pending")
+            if v.testHasPendingWork {
+                v.runTestFrame(nanos: mainClock.nanos, sendClock: false)
+                continue
+            }
+            if v.testHasFrameAwaiters && mainClock.autoAdvance {
+                mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
+                PointerTimeoutClock.advance(to: Double(mainClock.nanos) / 1e9)
+                v.runTestFrame(nanos: mainClock.nanos, sendClock: true)
+                frames += 1
+                if frames > 3_750 { throw ComposeNotIdleException("Not idle after 60 s of virtual time: an infinite animation or a loop awaiting frames.") }
+                continue
+            }
+            var quiet = true
+            for _ in 0..<6 {
+                try await Task.sleep(nanoseconds: 2_000_000)
+                if v.testHasPendingWork || (v.testHasFrameAwaiters && mainClock.autoAdvance) { quiet = false; break }
+            }
+            if !quiet { continue }
+            guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
+            try late(busyMessage(busy))
+            try await Task.sleep(nanoseconds: 20_000_000)
         }
     }
 
@@ -245,6 +295,18 @@ public final class ComposeUiTest {
         input.touch.reset()
         try? input.throwFailure()
         pump()
+    }
+
+    func tearDown() {
+        releaseAllTouches()
+        forgetTree()
+        view?.disposeComposition()
+        InputModeManager.shared.set(ComposeUiTestConfig().inputMode)
+        // Reset the pointer executor so a stale draining flag or queued unwind jobs from this test
+        // can't leave the next test's pointerInput handlers with empty claims (order-dependent flake).
+        PointerInputExecutor.shared.resetForTests()
+        PointerInputExecutor.shared.drain()
+        PointerTimeoutClock.setVirtual(nil)
     }
 
     /// Runs `block` once idle (Compose's runOnIdle).
@@ -349,20 +411,35 @@ public final class ComposeUiTest {
 
 /// Compose's runComposeUiTest.
 public func runComposeUiTest(size: CGSize = CGSize(width: 390, height: 844), _ block: (ComposeUiTest) throws -> Void) throws {
-    let t = ComposeUiTest(size: size)
+    try runComposeUiTest(ComposeUiTestConfig(), size: size, block)
+}
+
+/// Compose's runComposeUiTest with a configuration.
+public func runComposeUiTest(_ config: ComposeUiTestConfig, size: CGSize = CGSize(width: 390, height: 844),
+                             _ block: (ComposeUiTest) throws -> Void) throws {
+    let t = ComposeUiTest(size: size, config: config)
     // Like Compose's test rule: the content is disposed when the test ends (effects' onDispose run), so
     // nothing a test composed outlives it.
-    defer {
-        t.releaseAllTouches()
-        t.forgetTree()
-        t.view?.disposeComposition()
-        // Reset the pointer executor so a stale draining flag or queued unwind jobs from this test
-        // can't leave the next test's pointerInput handlers with empty claims (order-dependent flake).
-        PointerInputExecutor.shared.resetForTests()
-        PointerInputExecutor.shared.drain()
-        PointerTimeoutClock.setVirtual(nil)
+    defer { t.tearDown() }
+    do { try block(t) }
+    catch {
+        FailurePipelineRunner(config).runPipeline(error, t)
+        throw error
     }
-    try block(t)
+}
+
+/// runComposeUiTest with a suspending body, as Compose's. A name of its own: under the same name an `async` test could no longer call the
+/// synchronous one. In the body, `await t.awaitIdle()` after actions.
+@MainActor
+public func runSuspendingComposeUiTest(_ config: ComposeUiTestConfig = ComposeUiTestConfig(), size: CGSize = CGSize(width: 390, height: 844),
+                                       _ block: @MainActor (ComposeUiTest) async throws -> Void) async throws {
+    let t = ComposeUiTest(size: size, config: config)
+    defer { t.tearDown() }
+    do { try await block(t) }
+    catch {
+        FailurePipelineRunner(config).runPipeline(error, t)
+        throw error
+    }
 }
 
 /// Compose's createComposeRule(): keep one per XCTestCase (create it in `setUp`).
@@ -696,13 +773,14 @@ public final class SemanticsNodeInteraction {
         let s = n.forcedSizeScale
         return s == 1 || s <= 0 ? r : CGRect(x: r.minX / s, y: r.minY / s, width: r.width / s, height: r.height / s)
     }
-    private func check(_ name: String, _ actual: CGFloat, _ expected: CGFloat, tolerance: CGFloat = 0.5, atLeast: Bool = false) throws {
+    private func check(_ name: String, _ actual: CGFloat, _ expected: CGFloat, tolerance: CGFloat? = nil, atLeast: Bool = false) throws {
+        let tolerance = tolerance ?? test.config.boundsAssertionTolerance ?? 0.5
         let ok = atLeast ? actual + tolerance >= expected : abs(actual - expected) <= tolerance
         if !ok { throw ComposeTestAssertionError("Actual \(name) is \(actual), expected \(atLeast ? "at least " : "")\(expected) (tolerance \(tolerance))") }
     }
     // Of the whole node, also where it is cut off (Compose's withUnclippedBoundsInRoot).
-    @discardableResult public func assertWidthIsEqualTo(_ w: CGFloat, tolerance: CGFloat = 0.5) throws -> Self { try check("width", getUnclippedBoundsInRoot().width, w, tolerance: tolerance); return self }
-    @discardableResult public func assertHeightIsEqualTo(_ h: CGFloat, tolerance: CGFloat = 0.5) throws -> Self { try check("height", getUnclippedBoundsInRoot().height, h, tolerance: tolerance); return self }
+    @discardableResult public func assertWidthIsEqualTo(_ w: CGFloat, tolerance: CGFloat? = nil) throws -> Self { try check("width", getUnclippedBoundsInRoot().width, w, tolerance: tolerance); return self }
+    @discardableResult public func assertHeightIsEqualTo(_ h: CGFloat, tolerance: CGFloat? = nil) throws -> Self { try check("height", getUnclippedBoundsInRoot().height, h, tolerance: tolerance); return self }
     @discardableResult public func assertWidthIsAtLeast(_ w: CGFloat) throws -> Self { try check("width", getUnclippedBoundsInRoot().width, w, atLeast: true); return self }
     @discardableResult public func assertHeightIsAtLeast(_ h: CGFloat) throws -> Self { try check("height", getUnclippedBoundsInRoot().height, h, atLeast: true); return self }
     /// Where a finger may be: at least the smallest touch target for something that takes touches.

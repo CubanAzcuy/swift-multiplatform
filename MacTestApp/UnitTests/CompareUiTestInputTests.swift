@@ -162,3 +162,44 @@ final class CompareUiTestOverrideTests: XCTestCase {
         }
     }
 }
+
+/// Compose 1.13.1's test configuration, suspending body and frame clock.
+@MainActor
+final class CompareUiTestConfigTests: XCTestCase {
+    private final class Handler: TestFailureHandler {
+        var context: FailureContext?
+        func onTestFailed(_ context: FailureContext) throws { self.context = context }
+    }
+
+    func testAFailureKeepsAPictureAndTheHierarchy() throws {
+        let handler = Handler()
+        let config = ComposeUiTestConfig(failurePolicy: TestFailurePolicy(screenshotCaptureMode: .Enabled, uiHierarchyCaptureMode: .Enabled,
+                                                                           failureHandlers: [handler]))
+        XCTAssertThrowsError(try runComposeUiTest(config, size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent { Text("here") }
+            try t.onNodeWithText("not here").assertExists()
+        })
+        let artifacts = try XCTUnwrap(handler.context?.artifacts)
+        XCTAssertEqual(artifacts.map(\.type), [.screenshot, .uiHierarchy])
+        XCTAssertTrue(try String(contentsOf: artifacts[1].url, encoding: .utf8).contains("here"))
+    }
+
+    func testASuspendingBody() async throws {
+        let shown = mutableStateOf(0)
+        try await runSuspendingComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                let v = animateFloatAsState(Float(shown.value), animationSpec: .tween(durationMillis: 100))
+                Text("\(Int(v))", modifier: Modifier.testTag("v"))
+            }
+            shown.value = 5
+            try await t.awaitIdle()
+            try t.onNodeWithTag("v").assertTextEquals("5")
+        }
+    }
+
+    func testAFrameClockOfItsOwn() async {
+        let clock = TestMonotonicFrameClock()
+        let times = await clock.run { () -> [Int64] in [await withFrameNanos(), await withFrameNanos()] }
+        XCTAssertEqual(times, [16_000_000, 32_000_000])
+    }
+}
