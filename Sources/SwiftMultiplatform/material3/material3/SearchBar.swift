@@ -576,7 +576,7 @@ private func mix(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + Pixe
 /// A Surface whose shape changes while it is drawn, without composing it again.
 private func morphingSurface(_ part: SearchPart, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat, _ shape: @escaping () -> Shape) {
     let scheme = LocalMaterialColorScheme.current
-    Box(Modifier.empty.layoutId(part).graphicsLayer { g in g.shape = shape(); g.clip = true; g.shadowElevation = shadow }.background(color == scheme.surface ? scheme.surfaceColorAtElevation(tonal) : color).pointerInput(true) { _ in }) {}
+    Box(Modifier.empty.layoutId(part).graphicsLayer { g in g.shape = shape(); g.clip = true; g.shadowElevation = shadow }.background(color == scheme.surface && LocalTonalElevationEnabled.current ? scheme.surfaceColorAtElevation(tonal) : color).pointerInput(true) { _ in }) {}
 }
 
 private func dockedLayout(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ modifier: Modifier, _ shape: Shape, _ dropdown: (shape: Shape, gap: CGFloat)?, _ c: SearchBarColors, _ tonal: CGFloat, _ shadow: CGFloat, _ content: @escaping () -> Void) {

@@ -30,54 +30,86 @@ public extension ThreePaneScaffoldPaneScope {
                       boundsAnimationSpec: AnimationSpec = PaneMotionDefaults.AnimationSpec,
                       dragToResizeHandle: ((DragToResizeState) -> Void)? = nil,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                      content: @escaping (AnimatedVisibilityScope) -> Void) {
+                      content: @escaping (AnimatedPaneScope) -> Void) {
         let scope = self
         // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole pane.
         restartable(siteKey(file, line, column), [ObjectIdentifier(scope), modifier, enterTransition as Any, exitTransition as Any, boundsAnimationSpec, dragToResizeHandle.map { SameFunction($0) } as Any, SameFunction(content)]) {
-            let role = scope.paneRole, paneMotion = scope.paneMotion
-            let enter = enterTransition ?? scope.motionDataProvider.calculateDefaultEnterTransition(role)
-            let exit = exitTransition ?? scope.motionDataProvider.calculateDefaultExitTransition(role)
-            let paneValue = scope.scaffoldStateTransition.targetState[role]
-            let modifiers = modifier.splitPaneAndContentModifiers()
-            let interactable = scope.isInteractable
+            LocalAnimatedPaneOverride.current.AnimatedPane(AnimatedPaneOverrideScope(
+                scope: scope, modifier: modifier,
+                enterTransition: enterTransition ?? scope.motionDataProvider.calculateDefaultEnterTransition(scope.paneRole),
+                exitTransition: exitTransition ?? scope.motionDataProvider.calculateDefaultExitTransition(scope.paneRole),
+                boundsAnimationSpec: boundsAnimationSpec, dragToResizeHandle: dragToResizeHandle, content: content))
+        }
+    }
+}
 
-            var m = Modifier.empty.then(AnimatedPaneElement(boundsAnimationSpec: boundsAnimationSpec))
-                .focusRequester(scope.focusRequesters[role]!)
-                .focusGroup()
-            if interactable {
-                m = m.semantics {
-                    $0.isTraversalGroup = true
-                    $0.paneTitle = paneTitle(role)
-                }
-            } else {
-                // Nothing under a scrim or on its way out takes the focus or is read out.
-                m = m.focusProperties { $0.canFocus = false }.clearAndSetSemantics { _ in }
+/// What an `AnimatedPane`'s content is in.
+public typealias AnimatedPaneScope = AnimatedVisibilityScope
+
+/// Replaces what `AnimatedPane` draws, for those below `LocalAnimatedPaneOverride`.
+public protocol AnimatedPaneOverride {
+    func AnimatedPane(_ scope: AnimatedPaneOverrideScope)
+}
+
+/// What an `AnimatedPaneOverride` is given.
+public struct AnimatedPaneOverrideScope {
+    public let scope: ThreePaneScaffoldPaneScope
+    public let modifier: Modifier
+    public let enterTransition: EnterTransition
+    public let exitTransition: ExitTransition
+    public let boundsAnimationSpec: AnimationSpec
+    public let dragToResizeHandle: ((DragToResizeState) -> Void)?
+    public let content: (AnimatedPaneScope) -> Void
+}
+
+public let LocalAnimatedPaneOverride = compositionLocalOf { DefaultAnimatedPaneOverride() as any AnimatedPaneOverride }
+
+private struct DefaultAnimatedPaneOverride: AnimatedPaneOverride {
+    func AnimatedPane(_ o: AnimatedPaneOverrideScope) {
+        let scope = o.scope, modifier = o.modifier, boundsAnimationSpec = o.boundsAnimationSpec
+        let dragToResizeHandle = o.dragToResizeHandle, content = o.content
+        let role = scope.paneRole, paneMotion = scope.paneMotion
+        let enter = o.enterTransition, exit = o.exitTransition
+        let paneValue = scope.scaffoldStateTransition.targetState[role]
+        let modifiers = modifier.splitPaneAndContentModifiers()
+        let interactable = scope.isInteractable
+
+        var m = Modifier.empty.then(AnimatedPaneElement(boundsAnimationSpec: boundsAnimationSpec))
+            .focusRequester(scope.focusRequesters[role]!)
+            .focusGroup()
+        if interactable {
+            m = m.semantics {
+                $0.isTraversalGroup = true
+                $0.paneTitle = paneTitle(role)
             }
-            if paneValue.isLevitated { m = m.shadow(AnimatedPaneDefaults.ShadowElevation) }
-            let drag = paneValue.dragToResizeState
-            if let drag, dragToResizeHandle == nil { m = m.dragToResize(drag, showIndication: false) }
-            if paneMotion != .AnimateBounds { m = m.clipToBounds() }
-            m = m.then(modifiers.pane)
+        } else {
+            // Nothing under a scrim or on its way out takes the focus or is read out.
+            m = m.focusProperties { $0.canFocus = false; $0.enter = .Cancel }.clearAndSetSemantics { _ in }
+        }
+        if paneValue.isLevitated { m = m.shadow(AnimatedPaneDefaults.ShadowElevation) }
+        let drag = paneValue.dragToResizeState
+        if let drag, dragToResizeHandle == nil { m = m.dragToResize(drag, showIndication: false) }
+        if paneMotion != .AnimateBounds { m = m.clipToBounds() }
+        m = m.then(modifiers.pane)
 
-            scope.scaffoldStateTransition.AnimatedVisibility(visible: { $0[role] != .Hidden }, modifier: m, enter: enter, exit: exit) { visibility in
-                scope.saveableStateHolder.SaveableStateProvider(role) {
-                    // Compose hands the pane's fixed size on to its content.
-                    Column(Modifier.empty.fillMaxSize().then(modifiers.content)) {
-                        if let drag, let dragToResizeHandle {
-                            Box(Modifier.empty.fillMaxWidth().wrapContentHeight().dragToResize(drag), contentAlignment: .center) {
-                                dragToResizeHandle(drag)
-                            }
+        scope.scaffoldStateTransition.AnimatedVisibility(visible: { $0[role] != .Hidden }, modifier: m, enter: enter, exit: exit) { visibility in
+            scope.saveableStateHolder.SaveableStateProvider(role) {
+                // Compose hands the pane's fixed size on to its content.
+                Column(Modifier.empty.fillMaxSize().then(modifiers.content)) {
+                    if let drag, let dragToResizeHandle {
+                        Box(Modifier.empty.fillMaxWidth().wrapContentHeight().dragToResize(drag), contentAlignment: .center) {
+                            dragToResizeHandle(drag)
                         }
-                        content(visibility)
                     }
+                    content(visibility)
                 }
             }
+        }
 
-            let ref = remember { ScrimRef() }
-            if let s = paneValue.scrim { ref.scrim = s }
-            if let scrim = ref.scrim {
-                scope.scaffoldStateTransition.AnimatedVisibility(visible: { $0[role] != .Hidden }, enter: enter, exit: exit) { _ in scrim() }
-            }
+        let ref = remember { ScrimRef() }
+        if let s = paneValue.scrim { ref.scrim = s }
+        if let scrim = ref.scrim {
+            scope.scaffoldStateTransition.AnimatedVisibility(visible: { $0[role] != .Hidden }, enter: enter, exit: exit) { _ in scrim() }
         }
     }
 }
