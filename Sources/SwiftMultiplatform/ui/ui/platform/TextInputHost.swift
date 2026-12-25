@@ -88,6 +88,8 @@ final class TextInputHostView: UIView, UITextInput {
     weak var inputDelegate: UITextInputDelegate?
     lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
+    /// Genmoji and the stickers of the keyboard: offered where a `contentReceiver` can take them.
+    @objc var supportsAdaptiveImageGlyph = false
     #if !os(tvOS)
     private lazy var editMenu = UIEditMenuInteraction(delegate: self)
     /// The app's own menu, where it provides one.
@@ -470,6 +472,21 @@ final class TextInputHostView: UIView, UITextInput {
         #endif
         if let s = PlatformClipboard().getText() { pasteText(s) }
     }
+    #if !os(tvOS)
+    /// What the keyboard inserts that is not text goes to the `contentReceiver` around the field, as on Android.
+    @available(iOS 18.0, *)
+    @objc(insertAdaptiveImageGlyph:replacementRange:)
+    func insert(_ adaptiveImageGlyph: NSAdaptiveImageGlyph, replacementRange: UITextRange) {
+        guard let c = client, c.inputEditable, let configuration = c.inputNode?.receiveContentConfiguration() else { return }
+        let data = adaptiveImageGlyph.imageContent
+        let provider = NSItemProvider()
+        for type in [NSAdaptiveImageGlyph.contentType, .heic] {
+            provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { done in done(data, nil); return nil }
+        }
+        let entry = ClipEntry([provider])
+        receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .keyboard)) { _ in }
+    }
+    #endif
     private func pasteText(_ s: String) {
         guard let c = client else { return }
         var s2 = s
@@ -745,6 +762,9 @@ final class TextInputService {
         h.customInputAccessoryView = Self.keyboardAccessory(for: h)
         #if !os(tvOS)
         Self.assist(h, client.inputOptions.platformImeOptions)
+        #endif
+        #if !os(tvOS)
+        h.supportsAdaptiveImageGlyph = client.inputEditable && client.inputNode?.receiveContentConfiguration() != nil
         #endif
         if h.client !== client {
             h.client = client
