@@ -81,6 +81,7 @@ open class AbstractApplier<N: AnyObject>: Applier {
     /// Moves `count` children from `from` to before what is at `to`, in either direction.
     public func move<T>(_ list: inout [T], from: Int, to: Int, count: Int) {
         if from == to || count == 0 { return }
+        if count == 1 && abs(from - to) == 1 { list.swapAt(from, to); return }      // (0, 1) too changes places, as Compose's
         let chunk = Array(list[from..<(from + count)])
         list.removeSubrange(from..<(from + count))
         list.insert(contentsOf: chunk, at: from > to ? to : to - count)
