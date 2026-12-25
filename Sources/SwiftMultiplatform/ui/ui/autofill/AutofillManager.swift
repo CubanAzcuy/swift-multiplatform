@@ -16,17 +16,28 @@
 
 // Modified for SwiftMultiplatform: translated to Swift. AutofillManager.kt, LocalAutofillManager and the foundation's AutofillHighlight.kt.
 // The platform half is AndroidAutofillManager in Kotlin.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Ends an autofill session: `commit` asks the service to save what was typed, `cancel` to forget it.
 public final class AutofillManager {
     nonisolated(unsafe) static let shared = AutofillManager()
+    #if os(Android) || os(Linux)
     public func commit() { ComposeView.current?.ime(.autofillCommit) }
     public func cancel() { ComposeView.current?.ime(.autofillCancel) }
+    #else
+    public func commit() {}
+    public func cancel() {}
+    #endif
 }
 
+#if os(Android) || os(Linux)
 public let LocalAutofillManager = staticCompositionLocalOf { AutofillManager.shared as AutofillManager? }
 
 private let autofillHighlightColor = Color(0x4dffeb3b)
@@ -37,4 +48,8 @@ public let LocalAutofillHighlightBrush = compositionLocalOf { Brush.solid(autofi
 public let LocalAutofillHighlightColor = compositionLocalOf { autofillHighlightColor }
 
 func resolveAutofillHighlight(brush: Brush, color: Color) -> Brush { color != autofillHighlightColor ? .solid(color) : brush }
+#else
+/// Nil on Apple's systems, as where Android has no autofill: they offer to save a password by themselves when its field goes away.
+public let LocalAutofillManager = staticCompositionLocalOf { nil as AutofillManager? }
+#endif
 #endif

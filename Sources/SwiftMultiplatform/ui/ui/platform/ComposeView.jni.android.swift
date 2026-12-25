@@ -244,6 +244,11 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         let s = javaString(clip); defer { jni.pointee.DeleteLocalRef!(env, s) }
         return on(view) { jni.pointee.CallStaticBooleanMethodA!(env, bridge, dragID, [jvalue(i: shadow), jvalue(l: s), jvalue(i: flags)]) } != 0
     }
+    let nestedScrollID = jni.pointee.GetStaticMethodID!(e, cls, "nestedScroll", "(IFFFFZ)J")
+    host.nestedScrollInterop = { kind, x, y, cx, cy, touch in
+        let r = on(view) { jni.pointee.CallStaticLongMethodA!(env, bridge, nestedScrollID, [jvalue(i: kind), jvalue(f: x), jvalue(f: y), jvalue(f: cx), jvalue(f: cy), jvalue(z: touch ? 1 : 0)]) }
+        return (Float(bitPattern: UInt32(truncatingIfNeeded: r >> 32)), Float(bitPattern: UInt32(truncatingIfNeeded: r)))
+    }
     AndroidDrags.requestPermission = { jni.pointee.CallStaticVoidMethodA!(env, bridge, permissionID, nil) }
     host.requestFrame = { var a = jvalue(i: view); jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, &a) }
     host.watchFrames = { jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, [jvalue(i: view), jvalue(z: $0 ? 1 : 0)]) }

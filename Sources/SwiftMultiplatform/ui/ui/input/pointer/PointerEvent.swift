@@ -103,6 +103,17 @@ public final class PointerInputChange {
     }
 }
 
+public extension VelocityTracker {
+    /// Compose's `addPointerInputChange`: a press starts anew, and one that was held still for 40 ms before it is let go has no speed.
+    func addPointerInputChange(_ event: PointerInputChange, offset: CGPoint = .zero) {
+        if event.changedToDownIgnoreConsumed { resetTracking() }
+        if !event.changedToUpIgnoreConsumed {
+            addPosition(timeMillis: Double(event.uptimeMillis), position: CGPoint(x: event.rootPosition.x + offset.x, y: event.rootPosition.y + offset.y))
+        } else if event.uptimeMillis - lastMove > 40 { resetTracking() }
+        lastMove = event.uptimeMillis
+    }
+}
+
 /// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters.
 #if os(Android) || os(Linux)
 public struct PlatformTouchEvent {}
@@ -200,6 +211,10 @@ public extension PointerInputModifierNode {
 /// Compose's `PointerIcon` → iPad pointer / Mac cursor styles.
 public enum PointerIcon: Equatable {
     case `default`, hand, text, crosshair
+    #if os(Android) || os(Linux)
+    /// One of android.view.PointerIcon's types, such as 1021 (TYPE_GRABBING).
+    case type(Int)
+    #endif
     public static let Default = PointerIcon.default, Hand = PointerIcon.hand, Text = PointerIcon.text
     public static let Crosshair = PointerIcon.crosshair
 }

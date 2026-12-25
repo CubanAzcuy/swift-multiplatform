@@ -458,7 +458,12 @@ public final class VelocityTracker1D {
         while let s = samples[i] {
             let age = newest.t - s.t
             let gap = abs(s.t - previous.t)
+            #if os(Android) || os(Linux)
+            // Google's: positions of the impulse strategy are compared with the newest one. Apple's flings are tuned on every gap.
+            previous = strategy == .lsq2 || isDataDifferential ? s : newest
+            #else
             previous = s
+            #endif
             if age > Self.horizonMs || gap > Self.assumeStoppedMs { break }
             data.append(s.v); time.append(-age)
             i = (i - 1 + Self.historySize) % Self.historySize
@@ -521,7 +526,11 @@ public final class VelocityTracker1D {
 public final class VelocityTracker {
     /// When `addPointerInputChange` last heard of the pointer.
     var lastMove: Int64 = 0
-    private let xTracker = VelocityTracker1D(), yTracker = VelocityTracker1D()
+    #if os(Android) || os(Linux)
+    private let xTracker = VelocityTracker1D(strategy: .lsq2), yTracker = VelocityTracker1D(strategy: .lsq2)
+    #else
+    private let xTracker = VelocityTracker1D(), yTracker = VelocityTracker1D()      // tuned on the iPhone
+    #endif
     public init() {}
     public func addPosition(timeMillis: Double, position: CGPoint) {
         xTracker.addDataPoint(timeMillis: timeMillis, dataPoint: position.x)

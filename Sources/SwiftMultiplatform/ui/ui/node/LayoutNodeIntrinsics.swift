@@ -209,23 +209,32 @@ extension LayoutNode {
             return crossAxis(a.spacing, .maxHeight)
         case .layout(let holder):
             let ms: [Measurable] = list.map { NodeMeasurable(node: $0, ctx: ctx) }
+            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale)
             if let p = holder.policy {
                 let v: CGFloat?
                 switch kind {
-                case .minWidth: v = p.minIntrinsicWidth(ms, other)
-                case .maxWidth: v = p.maxIntrinsicWidth(ms, other)
-                case .minHeight: v = p.minIntrinsicHeight(ms, other)
-                case .maxHeight: v = p.maxIntrinsicHeight(ms, other)
+                case .minWidth: v = p.minIntrinsicWidth(scope, ms, other)
+                case .maxWidth: v = p.maxIntrinsicWidth(scope, ms, other)
+                case .minHeight: v = p.minIntrinsicHeight(scope, ms, other)
+                case .maxHeight: v = p.maxIntrinsicHeight(scope, ms, other)
                 }
                 if let v { return v }
                 let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
-                let r = p.measure(MeasureScope(layoutDirection: layoutDirection, density: ctx.scale), ms.map { IntrinsicStandIn(of: $0, kind: kind) }, c)
+                let r = p.measure(scope, ms.map { IntrinsicStandIn(of: $0, kind: kind) }, c)
                 return kind.isWidth ? r.width : r.height
             }
-            if let multi = holder.multi {       // MultiContentMeasurePolicy's default: measured with stand-ins
+            if let multi = holder.multi {
+                let groups: [[Measurable]] = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) } }
+                let v: CGFloat?
+                switch kind {
+                case .minWidth: v = multi.minIntrinsicWidth(scope, groups, other)
+                case .maxWidth: v = multi.maxIntrinsicWidth(scope, groups, other)
+                case .minHeight: v = multi.minIntrinsicHeight(scope, groups, other)
+                case .maxHeight: v = multi.maxIntrinsicHeight(scope, groups, other)
+                }
+                if let v { return v }
                 let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
-                let groups = layoutChildren.map { g in g.layoutChildren.map { IntrinsicStandIn(of: NodeMeasurable(node: $0, ctx: ctx), kind: kind) as Measurable } }
-                let r = multi(MeasureScope(layoutDirection: layoutDirection, density: ctx.scale), groups, c)
+                let r = multi.measure(scope, groups.map { $0.map { IntrinsicStandIn(of: $0, kind: kind) } }, c)
                 return kind.isWidth ? r.width : r.height
             }
             return 0

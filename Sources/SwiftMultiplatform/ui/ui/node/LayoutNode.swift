@@ -1233,7 +1233,7 @@ public final class LayoutNode {
             let r: MeasureResult
             if let multi = holder.multi {
                 let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }
-                r = multi(scope, groups, c)
+                r = multi.measure(scope, groups, c)
             } else if let policy = holder.policy {
                 r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }, c)
             } else {

@@ -104,6 +104,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private(set) lazy var androidDragAndDropManager = AndroidDragAndDropManager(self)
     var dragAndDropManager: DragAndDropManager? { androidDragAndDropManager }
     /// Starts Android's drag with a picture and a clip (ClipData.encoded). False where the system has none.
+    var nestedScrollInterop: NestedScrollInterop = { _, _, _, _, _, _ in (0, 0) }
     var startDrag: (_ shadow: Int32, _ clip: String, _ flags: Int32) -> Bool = { _, _, _ in false }
     var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }
     /// Popups and dialogs with SecureFlagPolicy.secureOn.
@@ -126,7 +127,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private static var viewModelStores: [Int32: ViewModelStore] = [:]
     private let storeNumber: Int32
     /// The activity is gone for good.
-    static func clearViewModels(_ store: Int32) { viewModelStores.removeValue(forKey: store)?.clear() }
+    static func clearViewModels(_ store: Int32) { viewModelStores.removeValue(forKey: store)?.clear(); retainedValues.removeValue(forKey: store)?.onCleared() }
+    private static var retainedValues: [Int32: LifecycleRetainedValuesStoreOwner] = [:]
+    private let retained: LifecycleRetainedValuesStoreOwner.RetainedValuesStoreEntry
     var viewRects: [Int32: CGRect] = [:]
     func forgetView(_ id: Int32) { viewRects[id] = nil; sentRects[id] = nil }
     private var sentRects: [Int32: CGRect] = [:], sentRoots: [Int32] = []
@@ -154,6 +157,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         parameterSnapshotType = Modifier.self
         viewModelStore = ComposeView.viewModelStores[store] ?? ViewModelStore()
         if store != 0 { ComposeView.viewModelStores[store] = viewModelStore }
+        let retaining = ComposeView.retainedValues[store] ?? LifecycleRetainedValuesStoreOwner()
+        if store != 0 { ComposeView.retainedValues[store] = retaining }
+        retained = retaining.getOrCreateRetainedValuesStoreEntry()
         saveableStateRegistry = SaveableStateRegistry(propertyList: SavedState.decode(saved))
         platformState = mutableStateOf(window.values)
         apply(window)
@@ -174,7 +180,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 LocalDensity.provides(v.density), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
                 LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
                 LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
-                LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self)
+                LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
+                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore)
             ) {
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
@@ -208,7 +215,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Every kind of inset in pixels, in WindowInsetsHolder's order.
     public func updateInsets(_ px: UnsafePointer<Int32>) { windowInsets.update(px, scale: scale); requestFrame() }
     /// 0 the view is gone, 1 made, 2 started, 3 resumed.
-    public func moveLifecycle(_ to: Int32) { lifecycle.moveTo([.destroyed, .created, .started, .resumed][Int(min(max(to, 0), 3))]); requestFrame() }
+    public func moveLifecycle(_ to: Int32) {
+        // Between stop and start, `retain` keeps what leaves: Android may make the activity again.
+        if to < 2 { retained.startRetainingExitedValues() }
+        else { retained.stopRetainingExitedValues { end in self.recomposer.frameClock.withFrameNanos { _ in self.recomposer.frameClock.withFrameNanos { _ in end() } } } }
+        lifecycle.moveTo([.destroyed, .created, .started, .resumed][Int(min(max(to, 0), 3))]); requestFrame()
+    }
     /// What `rememberSaveable` has, for Android to keep if it stops the app.
     public func save() -> [UInt8] { SavedState.encode(saveableStateRegistry.performSavePropertyList()) }
     /// The view's content ends. View models stay with the activity.
@@ -221,7 +233,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         ViewFactoryHolder.releaseKept()
 #endif
         lifecycle.moveTo(.destroyed)
-        if storeNumber == 0 { viewModelStore.clear() }
+        if storeNumber == 0 { viewModelStore.clear(); retained.onCleared() } else { retained.release() }
         ComposeView.all[number] = nil
         if ComposeView.current === self { ComposeView.current = nil }
     }
@@ -431,11 +443,17 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     @MainActor public func pointerIconCode(xPx: Float, yPx: Float) -> Int32 {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
-        switch front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; default: return 0 }
+        switch front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; case .type(let t)?: return Int32(t); default: return 0 }
     }
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
     /// Something here moves with the finger: a scrolling Android view around this one must leave it alone (AndroidComposeView.dispatchTouchEvent).
     var keepsTouches: Bool { chain != nil || pointerDispatcher.consumedMovement }
+    /// Whether pressing outside the focused element takes its focus away.
+    public var autoClearFocusBehavior = AutoClearFocusBehavior.Default
+    private func clearFocusOutside(_ p: CGPoint) {
+        guard autoClearFocusBehavior == .CursorBased, let n = focusOwner.focused, n.isAttached, !n.requireLayoutCoordinates().boundsInRoot.contains(p) else { return }
+        focusOwner.clearFocus(force: false)
+    }
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
         func send() {
@@ -444,6 +462,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil)
             }, uptime: uptimeMs, platform: nil, buttons: PointerButtons(packedValue: mouseButtons))
         }
+        defer { if action == .down, let f = fingers.first(where: { $0.id == changed }), f.type == .mouse { clearFocusOutside(at(f)) } }
         let first = action == .down && fingers.count == 1, end = action == .cancel || action == .up && fingers.count == 1
         if first { swallowed = popupsTouched(outside: at(fingers[0])) }
         if swallowed { if end { swallowed = false }; return }

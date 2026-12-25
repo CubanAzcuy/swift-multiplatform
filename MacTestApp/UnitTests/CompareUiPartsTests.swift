@@ -1,0 +1,109 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// Shadows, blur, several contents, inspectable values: parts of ui that were missing beside Compose 1.13.1.
+@MainActor
+final class CompareUiPartsTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent { Box(Modifier.empty.fillMaxSize().background(.white).testTag("all")) { content() } }
+            try check(t)
+        }
+    }
+    /// Red, green and blue of the node's picture, in points.
+    private func pixels(_ t: ComposeUiTest, _ tag: String = "all") throws -> (CGFloat, CGFloat) -> [Int] {
+        let image = try XCTUnwrap(t.onNodeWithTag(tag).captureToImage().cgImage), w = image.width, h = image.height
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        let c = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let scale = CGFloat(w) / 200
+        return { x, y in let i = (Int(y * scale) * w + Int(x * scale)) * 4; return (0..<3).map { Int(data[i + $0]) } }
+    }
+
+    // DropShadowTest: behind, moved by the offset, grown by the spread, and the shape isn't cut out.
+    func testDropShadow() throws {
+        try run({
+            Box(Modifier.empty.offset(x: 50, y: 50).size(50, 50).dropShadow(.rectangle, GraphicsShadow(radius: 0, color: .red, spread: 5, offset: DpOffset(x: 10, y: 0)))) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertEqual(p(75, 75), p(112, 75), "under the element too")
+            XCTAssertGreaterThan(p(75, 75)[0], 200); XCTAssertLessThan(p(75, 75)[2], 90)
+            XCTAssertEqual(p(52, 75), [255, 255, 255]); XCTAssertEqual(p(118, 75), [255, 255, 255])
+            XCTAssertLessThan(p(75, 47)[2], 90, "the spread goes up as well")
+        }
+    }
+
+    func testAShadowsBlockFollowsStateWithoutComposing() throws {
+        let wide = mutableStateOf(CGFloat(0)); var composed = 0
+        try run({
+            composed += 1
+            Box(Modifier.empty.offset(x: 50, y: 50).size(50, 50).dropShadow(.rectangle) { $0.color = .blue; $0.spread = wide.value }) {}
+        }) { t in
+            XCTAssertEqual(try pixels(t)(45, 75), [255, 255, 255]); let n = composed
+            wide.value = 10; try t.waitForIdle()
+            XCTAssertLessThan(try pixels(t)(45, 75)[0], 90); XCTAssertEqual(composed, n)
+        }
+    }
+
+    // InnerShadowTest: along the edge, never outside, the middle stays.
+    func testInnerShadow() throws {
+        try run({
+            Box(Modifier.empty.offset(x: 50, y: 50).size(80, 80).background(.white).innerShadow(.rectangle, GraphicsShadow(radius: 0, color: .black, spread: 8))) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertLessThan(p(54, 90)[0], 60); XCTAssertEqual(p(90, 90), [255, 255, 255]); XCTAssertEqual(p(45, 90), [255, 255, 255])
+        }
+    }
+
+    // BlurTest: no blur unless both radii are over zero; a bounded one cuts all the same.
+    func testBlurNeedsBothRadii() throws {
+        try run({
+            Box(Modifier.empty.offset(x: 50, y: 50).size(40, 40).blur(radiusX: 0, radiusY: 10, edgeTreatment: .Rectangle).drawBehind { $0.drawRect(.red, topLeft: CGPoint(x: -20, y: 0), size: CGSize(width: 80, height: 40)) }) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertEqual(p(40, 70), [255, 255, 255], "cut"); XCTAssertEqual(p(70, 52), p(70, 70), "sharp"); XCTAssertLessThan(p(70, 52)[2], 90)
+        }
+    }
+
+    // MultiContentLayoutTest: measured with stand-ins, or answered by the policy.
+    func testIntrinsicsOfSeveralContents() throws {
+        struct Own: MultiContentMeasurePolicy {
+            func measure(_ s: MeasureScope, _ m: [[Measurable]], _ c: Constraints) -> MeasureResult { layout(10, 10) { _ in } }
+            func maxIntrinsicWidth(_ s: IntrinsicMeasureScope, _ m: [[Measurable]], _ height: CGFloat) -> CGFloat? { CGFloat(m.count * 33) }
+        }
+        var sum: CGFloat = 0, own: CGFloat = 0
+        let a: () -> Void = { Box(Modifier.empty.size(20, 10)) {} }, b: () -> Void = { Box(Modifier.empty.size(30, 10)) {} }
+        try run({
+            Box(Modifier.empty.width(IntrinsicSize.Max).onSizeChanged { sum = $0.width }) {
+                Layout(contents: [a, b]) { _, m, c in
+                    let p = m.flatMap { $0 }.map { $0.measure(c) }
+                    return layout(p.reduce(0) { $0 + $1.width }, 10) { _ in p.forEach { $0.place(x: 0, y: 0) } }
+                }
+            }
+            Box(Modifier.empty.width(IntrinsicSize.Max).onSizeChanged { own = $0.width }) { Layout(contents: [a, b], measurePolicy: Own()) }
+        }) { _ in XCTAssertEqual(sum, 50); XCTAssertEqual(own, 66) }
+    }
+
+    func testInspectorInfo() {
+        var i = InspectorInfo(); i.name = "x"; i.properties["a"] = 1; i.properties["b"] = nil
+        XCTAssertEqual(i.properties.map(\.name), ["a", "b"]); XCTAssertEqual("\(i)", "x(a=1, b=nil)")
+        let v = InspectorValueInfo { $0.name = "n"; $0.value = 5 }
+        XCTAssertEqual(v.nameFallback, "n"); XCTAssertEqual(v.valueOverride as? Int, 5); XCTAssertTrue(v.inspectableElements.isEmpty)
+        var asked = 0
+        var none = InspectorInfo(); debugInspectorInfo { _ in asked += 1 }(&none); XCTAssertEqual(asked, 0)
+    }
+
+    // PlatformVelocityTracker: a press starts anew, a finger that was held before the lift has no speed.
+    func testVelocityOfPointerChanges() {
+        func change(_ t: Int64, _ y: CGFloat, _ was: Bool, _ now: Bool) -> PointerInputChange {
+            PointerInputChange(id: PointerId(value: 1), uptimeMillis: t, position: CGPoint(x: 0, y: y), pressed: now, pressure: 1, previousUptimeMillis: t, previousPosition: CGPoint(x: 0, y: y), previousPressed: was, type: .touch)
+        }
+        let v = VelocityTracker()
+        for i in 0..<5 { v.addPointerInputChange(change(Int64(i * 10), CGFloat(i * 10), i > 0, true)) }
+        v.addPointerInputChange(change(50, 50, true, false))
+        XCTAssertEqual(v.calculateVelocity().y, 1000, accuracy: 60)
+        for i in 0..<5 { v.addPointerInputChange(change(Int64(100 + i * 10), CGFloat(i * 10), i > 0, true)) }
+        v.addPointerInputChange(change(200, 50, true, false))
+        XCTAssertEqual(v.calculateVelocity().y, 0)
+    }
+}

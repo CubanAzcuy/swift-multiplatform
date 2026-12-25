@@ -160,13 +160,25 @@ public protocol MeasurePolicy {
     func maxIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat?
     func minIntrinsicHeight(_ measurables: [Measurable], _ width: CGFloat) -> CGFloat?
     func maxIntrinsicHeight(_ measurables: [Measurable], _ width: CGFloat) -> CGFloat?
+    /// The same with the scope of a measure policy. What isn't written asks the ones without it.
+    func minIntrinsicWidth(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ height: CGFloat) -> CGFloat?
+    func maxIntrinsicWidth(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ height: CGFloat) -> CGFloat?
+    func minIntrinsicHeight(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ width: CGFloat) -> CGFloat?
+    func maxIntrinsicHeight(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ width: CGFloat) -> CGFloat?
 }
+
+/// Compose's IntrinsicMeasureScope: layoutDirection, density and isLookingAhead.
+public typealias IntrinsicMeasureScope = MeasureScope
 
 public extension MeasurePolicy {
     func minIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { nil }
     func maxIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { nil }
     func minIntrinsicHeight(_ measurables: [Measurable], _ width: CGFloat) -> CGFloat? { nil }
     func maxIntrinsicHeight(_ measurables: [Measurable], _ width: CGFloat) -> CGFloat? { nil }
+    func minIntrinsicWidth(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { minIntrinsicWidth(measurables, height) }
+    func maxIntrinsicWidth(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { maxIntrinsicWidth(measurables, height) }
+    func minIntrinsicHeight(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ width: CGFloat) -> CGFloat? { minIntrinsicHeight(measurables, width) }
+    func maxIntrinsicHeight(_ scope: IntrinsicMeasureScope, _ measurables: [Measurable], _ width: CGFloat) -> CGFloat? { maxIntrinsicHeight(measurables, width) }
 }
 
 struct ClosureMeasurePolicy: MeasurePolicy {
@@ -176,8 +188,6 @@ struct ClosureMeasurePolicy: MeasurePolicy {
     }
 }
 
-/// Multi-content policy (Compose's MultiContentMeasurePolicy).
-public typealias MultiContentMeasurePolicy = (MeasureScope, [[Measurable]], Constraints) -> MeasureResult
 
 /// Holds a layout node's policy; the node keeps one holder, the policy is replaced on apply.
 public final class MeasurePolicyHolder: Equatable {
@@ -227,7 +237,13 @@ public func Layout(_ modifier: Modifier = .empty,
 /// one list of measurables per content lambda.
 public func Layout(_ modifier: Modifier = .empty, contents: [() -> Void],
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                   measurePolicy: @escaping MultiContentMeasurePolicy) {
+                   measurePolicy: @escaping (MeasureScope, [[Measurable]], Constraints) -> MeasureResult) {
+    Layout(modifier, contents: contents, measurePolicy: ClosureMultiContentMeasurePolicy(block: measurePolicy), file: file, line: line, column: column)
+}
+
+/// With a policy of your own type, which can answer intrinsics.
+public func Layout(_ modifier: Modifier = .empty, contents: [() -> Void], measurePolicy: MultiContentMeasurePolicy,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let c = Composer.current else { preconditionFailure("Layout outside composition") }
     let key = siteKey(file, line, column)
     let holder = c.rememberImpl(key &+ 1, keys: []) { MeasurePolicyHolder() }

@@ -438,18 +438,6 @@ extension ModifierNode {
     }
 }
 
-/// Compose's InspectorInfo: name and properties of a modifier element, for tooling and debugging.
-public struct InspectorInfo: CustomStringConvertible {
-    public var name: String?
-    public var value: Any?
-    public var properties: [(String, Any)] = []
-    public init() {}
-    public var description: String {
-        let props = properties.map { "\($0.0)=\($0.1)" }.joined(separator: ", ")
-        return "\(name ?? "?")(\(props.isEmpty ? (value.map { "\($0)" } ?? "") : props))"
-    }
-}
-
 /// Element that creates/updates a custom node (Compose's ModifierNodeElement).
 public protocol ModifierNodeElement: Equatable {
     associatedtype Node: ModifierNode
