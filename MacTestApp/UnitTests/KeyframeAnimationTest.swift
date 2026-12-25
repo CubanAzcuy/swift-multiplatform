@@ -18,6 +18,15 @@ import XCTest
 @testable import SwiftMultiplatform
 
 final class KeyframeAnimationTest: XCTestCase {
+    #if os(Android) || os(Linux)
+    /// Not Google's: finished keyframes end with the speed of their last millisecond, so that a run that follows starts with it.
+    func testFinishedKeyframesKeepTheirEndVelocity() {
+        let spec = keyframes(durationMillis: 100) { k in k.at(0, 0); k.at(100, 50) }
+        let anim = TargetBasedAnimation(animationSpec: spec, typeConverter: .float, initialValue: Float(0), targetValue: 50)
+        XCTAssertEqual(500, anim.getVelocityVectorFromNanos(100_000_000)[0], accuracy: 1)
+    }
+    #endif
+
     private func float(_ spec: AnimationSpec) -> VectorizedAnimationSpec { spec.vectorize(TwoWayConverter<Float>.float) }
 
     func testEqualsStartAndEndValues() {
