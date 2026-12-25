@@ -503,4 +503,555 @@ final class CompositionTests: CompositionTestCase {
     func testRememberThreeParameters() { rememberParameters([1, 2, 3], [1, 2, 4]) }
     func testRememberFourParameters() { rememberParameters([1, 2, 3, 4], [1, 2, 4, 5]) }
     func testRememberFiveParameters() { rememberParameters([1, 2, 3, 4, 5], [1, 2, 3, 4, 6]) }
+
+    func testInsertGroupInContainer() {
+        let values = SnapshotStateList([0])
+        func Composition() { Composable { Linear { for value in values { Composable([value]) { Text("\(value)") } } } } }
+        // A loop's calls share a call site, as in Compose.
+        compose { Composition() }
+        func check() { validate { v in v.Linear { v in for value in values { v.Text("\(value)") } } } }
+        check()
+        for i in 1...10 {
+            values.add(i)
+            expectChanges()
+            check()
+        }
+    }
+
+    // b/148273328
+    func testInsertInGroups() {
+        let threeVisible = mutableStateOf(false)
+        compose {
+            Linear {
+                Text("one")
+                Text("two")
+                if threeVisible.value {
+                    Text("three")
+                    Text("four")
+                }
+                Linear { Text("five") }
+            }
+        }
+        func check() {
+            validate { v in
+                v.Linear { v in
+                    v.Text("one")
+                    v.Text("two")
+                    if threeVisible.value {
+                        v.Text("three")
+                        v.Text("four")
+                    }
+                    v.Linear { $0.Text("five") }
+                }
+            }
+        }
+        check()
+        threeVisible.value = true
+        expectChanges()
+        check()
+    }
+
+    func testStartJoin() {
+        let text = mutableStateOf("Starting")
+        compose { Composable { Linear { Text(text.value) } } }
+        func check() { validate { v in v.Linear { $0.Text(text.value) } } }
+        check()
+        text.value = "Ending"
+        expectChanges()
+        check()
+    }
+
+    private func invalidateJoin(nestedFirst: Bool) {
+        let text = mutableStateOf("Starting")
+        let includeNested = mutableStateOf(true)
+        compose {
+            Composable {
+                Linear {
+                    if nestedFirst, includeNested.value { Text("Nested in \(text.value)") }
+                    Text(text.value)
+                    if !nestedFirst, includeNested.value { Text("Nested in \(text.value)") }
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                v.Linear { v in
+                    if nestedFirst, includeNested.value { v.Text("Nested in \(text.value)") }
+                    v.Text(text.value)
+                    if !nestedFirst, includeNested.value { v.Text("Nested in \(text.value)") }
+                }
+            }
+        }
+        check()
+        text.value = "Ending"
+        includeNested.value = false
+        expectChanges()
+        check()
+        expectNoChanges()
+        check()
+    }
+
+    func testInvalidateJoin_End() { invalidateJoin(nestedFirst: false) }
+    func testInvalidateJoin_Start() { invalidateJoin(nestedFirst: true) }
+
+    // b/132638679
+    func testJoinInvalidate() {
+        var texts = 5
+        var outerScope: RecomposeScope?
+        var innerScope: RecomposeScope?
+        var forceInvalidate = false
+        compose {
+            Composable {
+                Linear {
+                    outerScope = currentRecomposeScope
+                    for _ in 0..<texts { Text("Some text") }
+                    // Container is an inline composable without a group of its own.
+                    Text("Some text")
+                    // Force the invalidation to survive the compose
+                    let innerInvalidate = currentRecomposeScope
+                    innerScope = innerInvalidate
+                    if forceInvalidate {
+                        innerInvalidate?.invalidate()
+                        forceInvalidate = false
+                    }
+                }
+            }
+        }
+        texts = 4
+        outerScope?.invalidate()
+        innerScope?.invalidate()
+        forceInvalidate = true
+        expectChanges()
+        texts = 3
+        outerScope?.invalidate()
+        forceInvalidate = true
+        expectChanges()
+        expectNoChanges()
+    }
+
+    // MARK: RememberObserver
+
+    private final class Entered: RememberObserver {
+        var count = 0
+        func onRemembered() { count += 1 }
+        func onForgotten() { count -= 1 }
+        func onAbandoned() { XCTAssertEqual(0, count, "onAbandoned called after onRemembered") }
+    }
+
+    func testRememberObserver_Remember_Simple() {
+        let remembered = Entered()
+        var scope: RecomposeScope?
+        compose {
+            Composable {
+                Linear {
+                    scope = currentRecomposeScope
+                    _ = remember { remembered }
+                    Text("Some text")
+                }
+            }
+        }
+        func check() { validate { v in v.Linear { $0.Text("Some text") } } }
+        check()
+        XCTAssertEqual(1, remembered.count, "object should have been notified of a remember")
+        scope?.invalidate()
+        expectNoChanges()
+        check()
+        XCTAssertEqual(1, remembered.count, "Object should have only been notified once")
+    }
+
+    func testRememberObserver_Remember_SingleNotification() {
+        let remembered = Entered()
+        let value = mutableIntStateOf(0)
+        compose {
+            Composable {
+                Linear {
+                    XCTAssertTrue(remember { remembered } === remembered)
+                    Text("Some text \(value.value)")
+                }
+                Linear {
+                    XCTAssertTrue(remember { remembered } === remembered)
+                    Text("Some other text \(value.value)")
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                v.Linear { $0.Text("Some text \(value.value)") }
+                v.Linear { $0.Text("Some other text \(value.value)") }
+            }
+        }
+        check()
+        XCTAssertEqual(2, remembered.count, "object should have been notified remembered twice")
+        value.value += 1
+        expectChanges()
+        check()
+        XCTAssertEqual(2, remembered.count, "Object should have only been notified twice")
+    }
+
+    func testRememberObserver_Forget_Simple() {
+        let remembered = Entered()
+        var scope: RecomposeScope?
+        var value = true
+        compose {
+            scope = currentRecomposeScope
+            let include = value
+            Composable([include]) {
+                Linear {
+                    if include {
+                        Linear {
+                            _ = remember { remembered }
+                            Text("Some text")
+                        }
+                    }
+                }
+            }
+        }
+        func check(_ include: Bool) { validate { v in v.Linear { v in if include { v.Linear { $0.Text("Some text") } } } } }
+        check(true)
+        XCTAssertEqual(1, remembered.count)
+        scope?.invalidate()
+        expectNoChanges()
+        check(true)
+        XCTAssertEqual(1, remembered.count)
+        value = false
+        scope?.invalidate()
+        expectChanges()
+        check(false)
+        XCTAssertEqual(0, remembered.count, "Object should have been notified of a forget")
+    }
+
+    func testRemember_Forget_ForgetOnRemember() {
+        var expectedRemember = true, expectedForget = true
+        final class Strict: RememberObserver {
+            var count = 0
+            var expectedRemember: () -> Bool = { true }, expectedForget: () -> Bool = { true }
+            func onRemembered() {
+                let first = count == 0
+                count += 1
+                XCTAssertTrue(first && expectedRemember(), "No remember expected")
+            }
+            func onForgotten() {
+                count -= 1
+                XCTAssertTrue(count == 0 && expectedForget(), "No forget expected")
+            }
+            func onAbandoned() { XCTAssertEqual(0, count, "onAbandon called after onRemember") }
+        }
+        let remembered = Strict()
+        remembered.expectedRemember = { expectedRemember }
+        remembered.expectedForget = { expectedForget }
+        func Branch(_ text: String) {
+            Linear {
+                XCTAssertTrue(remember { remembered } === remembered)
+                Text(text)
+            }
+        }
+        expectedForget = false
+        var a = true, b = false, c = false
+        var scope: RecomposeScope?
+        compose {
+            scope = currentRecomposeScope
+            let values = (a, b, c)
+            Composable([values.0, values.1, values.2]) {
+                Linear {
+                    if values.0 { key(1) { Branch("a") } }
+                    if values.1 { key(2) { Branch("b") } }
+                    if values.2 { key(3) { Branch("c") } }
+                }
+            }
+        }
+        func check(_ text: String?) { validate { v in v.Linear { v in if let text { v.Linear { $0.Text(text) } } } } }
+        check("a")
+        XCTAssertEqual(1, remembered.count, "object should have been notified of an enter")
+        expectedRemember = false
+        scope?.invalidate()
+        expectNoChanges()
+        check("a")
+        XCTAssertEqual(1, remembered.count, "Object should have only been notified once")
+        expectedRemember = true
+        expectedForget = true
+        (a, b, c) = (false, true, false)
+        scope?.invalidate()
+        expectChanges()
+        check("b")
+        XCTAssertEqual(1, remembered.count, "No enter or leaves")
+        (a, b, c) = (false, false, true)
+        scope?.invalidate()
+        expectChanges()
+        check("c")
+        XCTAssertEqual(1, remembered.count, "No enter or leaves")
+        (a, b, c) = (true, false, false)
+        scope?.invalidate()
+        expectChanges()
+        check("a")
+        XCTAssertEqual(1, remembered.count, "No enter or leaves")
+        expectedRemember = false
+        (a, b, c) = (false, false, false)
+        scope?.invalidate()
+        expectChanges()
+        check(nil)
+        XCTAssertEqual(0, remembered.count, "A leave")
+    }
+
+    func testRemember_Forget_ForgetOnReplace() {
+        let first = Entered(), second = Entered()
+        var object: AnyObject = first
+        var scope: RecomposeScope?
+        compose {
+            scope = currentRecomposeScope
+            let obj = object
+            Composable([obj]) {
+                Linear {
+                    key(1) {
+                        Linear {
+                            _ = remember(ObjectIdentifier(obj)) { obj }
+                            Text("Some value")
+                        }
+                    }
+                }
+            }
+        }
+        func check() { validate { v in v.Linear { v in v.Linear { $0.Text("Some value") } } } }
+        check()
+        XCTAssertEqual(1, first.count, "first object should enter")
+        XCTAssertEqual(0, second.count, "second object should not have entered")
+        object = second
+        scope?.invalidate()
+        expectChanges()
+        check()
+        XCTAssertEqual(0, first.count, "first object should have left")
+        XCTAssertEqual(1, second.count, "second object should have entered")
+        object = NSObject()
+        scope?.invalidate()
+        expectChanges()
+        check()
+        XCTAssertEqual(0, first.count, "first object should have left")
+        XCTAssertEqual(0, second.count, "second object should have left")
+    }
+
+    func testRemember_forget_forgetAfterPredecessorReplaced() {
+        let remembered = Entered()
+        var keyValue = 0
+        var include = true
+        var scope: RecomposeScope?
+        compose {
+            scope = currentRecomposeScope
+            if include {
+                Linear {
+                    key(keyValue) { Linear { Text("Some value") } }
+                    _ = remember { remembered }
+                }
+            }
+        }
+        func check() { validate { v in if include { v.Linear { v in v.Linear { $0.Text("Some value") } } } } }
+        check()
+        XCTAssertEqual(1, remembered.count, "object should enter")
+        keyValue += 1
+        scope?.invalidate()
+        expectChanges()
+        check()
+        XCTAssertEqual(1, remembered.count, "object should still be remembered")
+        include = false
+        scope?.invalidate()
+        expectChanges()
+        check()
+        XCTAssertEqual(0, remembered.count, "object should have left")
+    }
+
+    // MARK: order of RememberObserver
+
+    private final class Order {
+        var next = 0
+        var objects: [Ordered] = []
+        func make(_ name: String) -> Ordered {
+            let o = Ordered(name, self)
+            objects.append(o)
+            return o
+        }
+        var entered: [String] { objects.sorted { $0.rememberOrder < $1.rememberOrder }.map(\.name) }
+        var left: [String] { objects.sorted { $0.forgetOrder < $1.forgetOrder }.map(\.name) }
+    }
+
+    private final class Ordered: RememberObserver {
+        let name: String
+        unowned let order: Order
+        var count = 0, rememberOrder = -1, forgetOrder = -1
+        init(_ name: String, _ order: Order) { self.name = name; self.order = order }
+        func onRemembered() {
+            XCTAssertEqual(-1, rememberOrder, "Only one call to onRemembered expected")
+            rememberOrder = order.next
+            order.next += 1
+            count += 1
+        }
+        func onForgotten() {
+            XCTAssertEqual(-1, forgetOrder, "Only one call to onForgotten expected")
+            forgetOrder = order.next
+            order.next += 1
+            count -= 1
+        }
+        func onAbandoned() { XCTAssertEqual(0, count, "onAbandoned called after onRemembered") }
+    }
+
+    private let inOrder = ["L0B", "L1B", "L2B", "L3B", "Leaf", "L3A", "L2A", "L1A", "L0A"]
+
+    private func nestedOrder() {
+        let order = Order()
+        func used(_: Any) {}
+        func Tree() {
+            Composable {
+                used(remember { order.make("L0B") })
+                Linear {
+                    used(remember { order.make("L1B") })
+                    Linear {
+                        used(remember { order.make("L2B") })
+                        Linear {
+                            used(remember { order.make("L3B") })
+                            Linear { used(remember { order.make("Leaf") }) }
+                            used(remember { order.make("L3A") })
+                        }
+                        used(remember { order.make("L2A") })
+                    }
+                    used(remember { order.make("L1A") })
+                }
+                used(remember { order.make("L0A") })
+            }
+        }
+        let includeTree = mutableStateOf(true)
+        compose { if includeTree.value { Tree() } }
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 1 }, "All object should have entered")
+        includeTree.value = false
+        expectChanges()
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 0 }, "All object should have left")
+        XCTAssertEqual(inOrder, order.entered, "Expected enter order")
+        XCTAssertEqual(["L0A", "L1A", "L2A", "L3A", "Leaf", "L3B", "L2B", "L1B", "L0B"], order.left, "Expected exit order")
+    }
+
+    func testRemember_RememberForgetNestedOrder() { nestedOrder() }
+    /// Google's `InlineLinear` is the same call here.
+    func testRemember_RememberForgetNestedOrder_Inline() { nestedOrder() }
+
+    func testRemember_RememberForgetNestedOrder_Incremental() {
+        let order = Order()
+        func used(_: Any) {}
+        let level = mutableIntStateOf(0)
+        func Tree() {
+            Composable {
+                used(remember { order.make("L0B") })
+                Linear {
+                    if level.value >= 1 {
+                        used(remember { order.make("L1B") })
+                        if level.value >= 2 {
+                            Linear {
+                                used(remember { order.make("L2B") })
+                                if level.value >= 3 {
+                                    Linear {
+                                        used(remember { order.make("L3B") })
+                                        if level.value >= 4 {
+                                            Linear { used(remember { order.make("Leaf") }) }
+                                        }
+                                        used(remember { order.make("L3A") })
+                                    }
+                                }
+                                used(remember { order.make("L2A") })
+                            }
+                        }
+                        used(remember { order.make("L1A") })
+                    }
+                }
+                used(remember { order.make("L0A") })
+            }
+        }
+        let includeTree = mutableStateOf(true)
+        compose { if includeTree.value { Tree() } }
+        while level.value < 4 {
+            level.value += 1
+            expectChanges()
+        }
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 1 }, "All object should have entered")
+        includeTree.value = false
+        expectChanges()
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 0 }, "All object should have left")
+        XCTAssertEqual(["L0B", "L0A", "L1B", "L1A", "L2B", "L2A", "L3B", "L3A", "Leaf"], order.entered, "Expected enter order")
+        // Even though the enter order is incremental, onForgotten is called in the same order as if it all came in at once.
+        XCTAssertEqual(["L0A", "L1A", "L2A", "L3A", "Leaf", "L3B", "L2B", "L1B", "L0B"], order.left, "Expected exit order")
+    }
+
+    func testRemember_RememberForgetOrder() {
+        let order = Order()
+        func RememberUser(_ name: String) {
+            Composable([name]) {
+                Linear {
+                    _ = remember(name) { order.make(name) }
+                    Text(name)
+                }
+            }
+        }
+        func Tree() {
+            Composable {
+                Linear {
+                    RememberUser("A")
+                    Linear {
+                        RememberUser("B")
+                        Linear {
+                            RememberUser("C")
+                            RememberUser("D")
+                        }
+                        RememberUser("E")
+                        RememberUser("F")
+                        Linear {
+                            RememberUser("G")
+                            RememberUser("H")
+                            Linear { RememberUser("I") }
+                        }
+                        RememberUser("J")
+                    }
+                }
+            }
+        }
+        let value = mutableStateOf(true)
+        compose { let include = value.value; Composable([include]) { Linear { if include { Tree() } } } }
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 1 }, "All object should have entered")
+        value.value = false
+        expectChanges()
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 0 }, "All object should have left")
+        XCTAssertEqual(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"], order.entered, "Expected enter order")
+        XCTAssertEqual(["J", "I", "H", "G", "F", "E", "D", "C", "B", "A"], order.left, "Expected leave order")
+    }
+
+    func testRemember_RememberForgetOrder_NonRestartable() {
+        let order = Order()
+        func RememberUser(_ name: String, line: UInt = #line, column: UInt = #column) {
+            _ = remember(name, line: line, column: column) { order.make(name) }
+        }
+        func Tree() {
+            Composable {
+                Linear {
+                    RememberUser("A")
+                    Linear {
+                        RememberUser("B")
+                        Linear {
+                            RememberUser("C")
+                            RememberUser("D")
+                        }
+                        RememberUser("E")
+                        RememberUser("F")
+                        Linear {
+                            RememberUser("G")
+                            RememberUser("H")
+                            Linear { RememberUser("I") }
+                            RememberUser("J")
+                        }
+                        RememberUser("K")
+                    }
+                }
+            }
+        }
+        let value = mutableStateOf(true)
+        compose { let include = value.value; Composable([include]) { Linear { if include { Tree() } } } }
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 1 }, "All object should have entered")
+        value.value = false
+        expectChanges()
+        XCTAssertTrue(order.objects.allSatisfy { $0.count == 0 }, "All object should have left")
+        XCTAssertEqual(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"], order.entered, "Expected enter order")
+        XCTAssertEqual(["K", "J", "I", "H", "G", "F", "E", "D", "C", "B", "A"], order.left, "Expected leave order")
+    }
 }
