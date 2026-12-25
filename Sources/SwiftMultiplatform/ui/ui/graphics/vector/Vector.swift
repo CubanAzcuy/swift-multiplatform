@@ -63,13 +63,18 @@ final class PathComponent: VNode {
     private var isPathDirty = true, isTrimPathDirty = false
     private let path = Path()
     private(set) lazy var renderPath = path
+    private var trimmed: Path?
+    private lazy var measure = PathMeasure()
 
     /// The path as it is drawn, with only the part `trimPath…` leaves.
     func updatePath() {
         if isPathDirty { path.fillType = pathFillType; _ = pathData.toPath(path) } else if !isTrimPathDirty { return }
         isPathDirty = false; isTrimPathDirty = false
         if trimPathStart == DefaultTrimPathStart && trimPathEnd == DefaultTrimPathEnd { renderPath = path; return }
-        let out = Path(), measure = PathMeasure()
+        // Kept, as Kotlin's: an animated trim makes no new objects at each frame.
+        let out = trimmed ?? Path()
+        trimmed = out
+        out.reset()
         out.fillType = pathFillType
         measure.setPath(path, forceClosed: false)
         let length = measure.length

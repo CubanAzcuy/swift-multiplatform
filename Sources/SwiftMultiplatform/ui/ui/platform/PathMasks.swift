@@ -82,7 +82,8 @@ final class PathMasks {
 
     private func evict() {
         guard bytes > budgetBytes else { return }
-        for (k, e) in entries.sorted(by: { $0.value.tick < $1.value.tick }) where bytes > budgetBytes {
+        // Down to three quarters, so that an animated path doesn't sort every entry again at each miss.
+        for (k, e) in entries.sorted(by: { $0.value.tick < $1.value.tick }) where bytes > budgetBytes / 4 * 3 {
             bytes -= e.bytes
             entries[k] = nil
         }

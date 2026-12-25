@@ -58,11 +58,13 @@ public final class CanvasDrawScope: DrawScope {
         #else
         let k = density.density / r.scale
         #endif
+        canvas.save()      // as Compose: a clip or a transform the block leaves does not stay on the canvas
         r.transform = CGAffineTransform(translationX: -at.x, y: -at.y).concatenating(CGAffineTransform(scaleX: k, y: k))
             .concatenating(CGAffineTransform(translationX: at.x, y: at.y)).concatenating(before)
         recorder = r; origin = at; self.size = size; ownDensity = density.density; ownDirection = layoutDirection; canvasState = nil
         block(self)
         if let canvasState { GraphicsCanvas(self, canvasState).finish() }   // saves left open end here
+        canvas.restore()
         r.transform = before
         (recorder, origin, self.size, ownDensity, ownDirection, canvasState) = was
     }

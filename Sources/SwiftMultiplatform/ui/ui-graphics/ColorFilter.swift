@@ -13,8 +13,8 @@ import SwiftMultiplatformFoundation
 
 // androidx.compose.ui.graphics: ColorFilter, ColorMatrix, BlendMode, FilterQuality.
 
-/// Compose's BlendMode. Draw calls here composite with `srcOver`; ColorFilter.tint supports the modes
-/// that reduce to a per-pixel color matrix (srcIn, srcAtop, modulate, multiply, src, dst, dstIn).
+/// Compose's BlendMode, for draw calls, layers and ColorFilter.tint. A tint in a mode that is a per-pixel colour matrix
+/// (srcIn, srcAtop, modulate, multiply, src, dst, dstIn) is one; another is blended over what was drawn.
 public enum BlendMode: Equatable, CaseIterable {
     case clear, src, dst, srcOver, dstOver, srcIn, dstIn, srcOut, dstOut, srcAtop, dstAtop, xor, plus,
          modulate, screen, overlay, darken, lighten, colorDodge, colorBurn, hardlight, softlight,
@@ -181,10 +181,11 @@ public struct ColorFilter: Equatable {
         return matrix.apply(c)
     }
 
-    /// This filter on what is drawn inside a layer that has the filter `outer`.
+    /// This filter on what is drawn inside a layer that has the filter `outer`. Two matrices are one; a tint that no matrix
+    /// can say stays as the inner filter has it.
     func inside(_ outer: ColorFilter?) -> ColorFilter {
-        guard var m = outer?.matrix else { return self }
-        m.timesAssign(matrix); return ColorFilter(matrix: m)
+        guard let outer, tint == nil || blendMode.isMatrixTint, outer.tint == nil || outer.blendMode.isMatrixTint else { return self }
+        var m = outer.matrix; m.timesAssign(matrix); return ColorFilter(matrix: m)
     }
 }
 

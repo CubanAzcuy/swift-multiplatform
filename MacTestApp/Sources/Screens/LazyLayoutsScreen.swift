@@ -37,11 +37,11 @@ func StickyDemo() {
     ScrollStress(st)
     LazyColumn(Modifier.fillMaxWidth().weight(1), state: st) { scope in
         for section in 0..<30 {
-            scope.stickyHeader(key: "h\(section)") {
+            scope.stickyHeader(key: "h\(section)", contentType: "header") {
                 Text("Section \(section)", modifier: Modifier.fillMaxWidth().background(.cardHigh).padding(horizontal: 12, vertical: 8),
                      size: 15, role: .semibold)
             }
-            scope.items(count: 6, key: { "s\(section)-\($0)" }) { i in
+            scope.items(count: 6, key: { "s\(section)-\($0)" }, contentType: { _ in "row" }) { i in
                 Text("Item \(section).\(i)", modifier: Modifier.fillMaxWidth().padding(horizontal: 12, vertical: 12), size: 16)
             }
         }

@@ -37,7 +37,7 @@ final class ShadowRenderer {
         switch outline {
         case .rectangle(let r): return (p, r, 0)
         case let .rounded(r, tl, tr, br, bl, oval): return (p, r, oval == nil && tl == tr && tr == br && br == bl ? tl : nil)
-        case .generic(let g): return (p, g.getBounds(), nil)
+        case .generic(let g): return (p, g.cgPath.isEmpty ? .zero : g.cgPath.boundingBoxOfPath, nil)      // Apple's tight bounds, as before
         }
     }
     private static func roundRect(_ r: CGRect, _ corner: CGFloat) -> Path {
@@ -120,8 +120,10 @@ final class ShadowRenderer {
         let scale = r.scale
         if made?.scale != scale {
             let shadowPath = inner ? path.cgPath : corner.map { Self.roundRect(rect.insetBy(dx: -spread, dy: -spread), $0).cgPath } ?? path.cgPath
+            // One too large for a texture is made with fewer pixels, which the blur hides.
+            let longest = max(rect.width, rect.height) + 2 * (3 * radius + max(0, spread))
             made = (scale, ShadowMask(shadowPath, inner: inner, corner: corner, rect: rect, radius: radius, spread: spread,
-                                      offset: self.shadow.offset, scale: scale, device: r.atlas.device))
+                                      offset: self.shadow.offset, scale: longest * scale > 4096 ? 4000 / longest : scale, device: r.atlas.device))
         }
         guard let mask = made?.mask else { return }
         r.addMask(mask.texture, rect: mask.rect.offsetBy(dx: o.x, dy: o.y), brush: paint.placed(in: rect.offsetBy(dx: o.x, dy: o.y)), alpha: alpha)

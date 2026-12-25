@@ -92,6 +92,11 @@ final class OwnerObserver {
         }, block)
     }
 
+    /// The state a popup's position provider reads, apart from what measuring the same node read.
+    func popupPosition<R>(_ node: LayoutNode, _ block: () -> R) -> R {
+        observe(node, kind: 4, action: { ($0 as? LayoutNode)?.requestLayout() }, block)
+    }
+
     /// What only the placement reads: it places again and measures nothing (Compose's observeLayoutSnapshotReads).
     func placement<R>(_ node: LayoutNode, _ block: () -> R) -> R {
         if node.look != nil { return layout(node, block) }

@@ -36,7 +36,7 @@ private extension FocusTargetNode {
         #if os(tvOS)
         if let area = (self as? RemoteTargetNode)?.callback.remoteArea as? NodeAnchor, let f = area.frame { return f }
         #endif
-        return owner?.frame
+        return owner == nil ? nil : focusRect      // the target's place in the chain, or its own focus rect, as the focus search has it
     }
 }
 

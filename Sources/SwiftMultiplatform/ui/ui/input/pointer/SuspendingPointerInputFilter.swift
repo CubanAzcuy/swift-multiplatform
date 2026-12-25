@@ -15,7 +15,8 @@ import SwiftMultiplatformFoundation
 // Kotlin resumes the handler coroutine synchronously while an event is dispatched, so what it consumes
 // is visible to the next handler in the same pass. Swift continuations resume on an executor, so
 // pointer handlers run on `PointerInputActor`, whose executor is drained synchronously on the main
-// thread during dispatch: same ordering as Compose.
+// thread during dispatch: same ordering as Compose. That holds from iOS 18, tvOS 18 and macOS 15: on 17 and 14 a resume
+// takes a thread hop, and what a handler consumes is seen after the dispatch.
 
 /// Serial executor drained on the main thread during pointer dispatch (and soon after any other resume).
 final class PointerInputExecutor: SerialExecutor, @unchecked Sendable {
@@ -50,6 +51,9 @@ final class PointerInputExecutor: SerialExecutor, @unchecked Sendable {
         draining = false
         lock.unlock()
     }
+
+    /// A `drain` follows at once: what is queued until then needs none posted to the main queue.
+    func drainComes() { lock.lock(); scheduled = true; lock.unlock() }
 
     /// Runs queued pointer-handler work now, until every handler is suspended again.
     func drain() {
@@ -130,7 +134,6 @@ public let LocalViewConfiguration = staticCompositionLocalOf { ViewConfiguration
 /// tan 30°: how steep a drag may be and still be a horizontal `draggable`'s when something around it waits for a vertical one.
 let steepTangent: CGFloat = 0.57735
 
-/// Receiver of a `pointerInput` block (Compose's PointerInputScope).
 /// Which gestures a pointerInput handler will take over from an enclosing scroll (UIKit's pan recognizer).
 /// Compose arbitrates by consumption, child first; on iOS the host's pan recognizer sees touches before
 /// our handlers run, so handlers declare up front what they claim and the pan doesn't start for it.
@@ -150,6 +153,7 @@ public struct GestureClaim: OptionSet, Sendable {
     static let connection = GestureClaim(rawValue: 16)
 }
 
+/// Receiver of a `pointerInput` block (Compose's PointerInputScope).
 @PointerInputActor
 public final class PointerInputScope {
     nonisolated(unsafe) unowned let node: SuspendingPointerInputNode
@@ -296,9 +300,11 @@ public final class AwaitPointerEventScope {
         // Cancelling the task wakes it at once, as `suspendCancellableCoroutine` does.
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<PointerEvent, Error>) in
-                node.addAwaiter(id, pass, cont)
-                if let deadline {
-                    PointerTimeoutClock.schedule(deadline) { node.timeOut(id) }
+                node.addAwaiter(id, pass, deadline, cont)
+                // One timer a deadline: every move resumes the handler, which waits again.
+                if let deadline, node.timerDue != deadline || deadline <= PointerTimeoutClock.now() {
+                    node.timerDue = deadline
+                    PointerTimeoutClock.schedule(deadline) { node.timeOutWaiting(deadline) }
                 }
             }
         } onCancel: {
@@ -336,8 +342,10 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     public override func onDensityChange() { resetPointerInputHandler() }
     public func onViewConfigurationChange() { resetPointerInputHandler() }
     private var job: Task<Void, Never>?
-    private var awaiters: [(id: Int, pass: PointerEventPass, cont: CheckedContinuation<PointerEvent, Error>)] = []
+    private var awaiters: [(id: Int, pass: PointerEventPass, deadline: CFTimeInterval?, cont: CheckedContinuation<PointerEvent, Error>)] = []
     private var nextAwaiter = 0
+    /// The deadline a timer was last started for.
+    var timerDue: CFTimeInterval?
     var currentEvent = PointerEvent(changes: [], type: .unknown)
     var boundsSize: CGSize = .zero
     private var lastPointers: [PointerId: PointerInputChange] = [:]
@@ -384,7 +392,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     func dropBuffered() { buffered.removeAll() }
     func newAwaiterID() -> Int { nextAwaiter += 1; return nextAwaiter }
 
-    func addAwaiter(_ id: Int, _ pass: PointerEventPass, _ cont: CheckedContinuation<PointerEvent, Error>) {
+    func addAwaiter(_ id: Int, _ pass: PointerEventPass, _ deadline: CFTimeInterval?, _ cont: CheckedContinuation<PointerEvent, Error>) {
         buffered.removeAll { $0.order <= lastReceivedOrder }
         if let i = buffered.firstIndex(where: { $0.pass == pass }) {
             let b = buffered.remove(at: i)
@@ -393,7 +401,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
             cont.resume(returning: b.event)
             return
         }
-        awaiters.append((id, pass, cont))
+        awaiters.append((id, pass, deadline, cont))
     }
 
     func cancelAwaiter(_ id: Int) {
@@ -402,11 +410,13 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         PointerInputExecutor.shared.drain()
     }
 
-    func timeOut(_ id: Int) {
-        guard let i = awaiters.firstIndex(where: { $0.id == id }) else { return }
-        let a = awaiters.remove(at: i)
-        a.cont.resume(throwing: PointerEventTimeoutCancellationException())
-        PointerInputExecutor.shared.drain()
+    /// Times out whoever waits with a deadline no later than `due`.
+    func timeOutWaiting(_ due: CFTimeInterval) {
+        if timerDue == due { timerDue = nil }
+        while let i = awaiters.firstIndex(where: { $0.deadline.map { $0 <= due } == true }) {
+            awaiters.remove(at: i).cont.resume(throwing: PointerEventTimeoutCancellationException())
+            PointerInputExecutor.shared.drain()
+        }
     }
 
     private func startIfNeeded() {
@@ -451,7 +461,9 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         }
         lastReceivedOrder = order
         awaiters.removeAll { $0.pass == pass }
-        for a in ready { a.cont.resume(returning: event) }
+        PointerInputExecutor.shared.drainComes()
+        // Main goes to the one that waited last first (Compose's forEachCurrentPointerHandler).
+        if pass == .main { for a in ready.reversed() { a.cont.resume(returning: event) } } else { for a in ready { a.cont.resume(returning: event) } }
         PointerInputExecutor.shared.drain()
     }
 

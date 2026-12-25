@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: ComposeView.android.kt's replay() and play() with Skia. A layer is Skiko's RenderNode (node/), as in
 // Compose Multiplatform. A player reads only the list, its own nodes and the thread-safe texts and images, so it can live on
-// a thread of its own. Ripples and haze aren't drawn yet.
+// a thread of its own. Ripples aren't drawn yet; haze is in haze.cpp.
 #include "skia_common.h"
 
 #include "include/core/SkColorSpace.h"
@@ -45,7 +45,7 @@ using skiko::node::RenderNodeContext;
 struct sc_player {
     sk_sp<RenderNodeContext> context = sk_make_sp<RenderNodeContext>(false, true);
     struct Layer {
-        sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect, commands; bool offscreen = false;
+        sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect, commands; bool offscreen = false, modulate = false;
         float ol = 0, ot = 0, orr = 0, ob = 0; int32_t blend = -1; sk_sp<SkColorFilter> filter;      // outsets and the layer paint
     };
     std::map<int32_t, Layer> layers;
@@ -144,7 +144,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
         }
         case 11: canvas->drawDrawable(player.node(c[i + 1]).get()); i += 2; break;
         case 12: i += 4; break;                        // an Android view
-        case 26: sc::drawHaze(&player, canvas, c + i + 2, c[i + 1]); i += 2 + c[i + 1]; break;
+        case 26: if (i + 2 > n || c[i + 1] < 0 || 2 + (size_t)c[i + 1] > n - i) return; sc::drawHaze(&player, canvas, c + i + 2, c[i + 1]); i += 2 + c[i + 1]; break;
         case 27: sc::drawHazeRim(canvas, c + i + 2); i += 2 + c[i + 1]; break;
         case 13: {
             if (textStyled) {       // command 30 came before it
@@ -203,6 +203,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i += 3; break;
         }
         case 31: {      // drawVertices: the corner colours, times the shader set by the gradient before where there is one
+            if (i + 6 > n || c[i + 2] < 0 || c[i + 3] < 0 || 6 + 5 * (size_t)c[i + 2] + c[i + 3] > n - i) return;      // cut short
             int n = c[i + 2], m = c[i + 3], at = i + 6;
             std::vector<SkPoint> positions(n), textures(n);
             std::vector<SkColor> colors(n);
@@ -220,6 +221,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             SkPaint p;
             if (c[i + 4] != 0) p.setShader(paint.refShader());
             p.setAlphaf(g(i + 5));
+            p.setBlendMode(blend);
             canvas->drawVertices(SkVertices::MakeCopy(mode, n, positions.data(), c[i + 4] != 0 ? textures.data() : nullptr,
                                                       colors.data(), m, m > 0 ? indices.data() : nullptr), SkBlendMode::kModulate, p);
             paint.setShader(nullptr);
@@ -274,6 +276,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             paint.setShader(nullptr); i += 11; break;
         }
         case 23: {
+            if (i + 11 > n || c[i + 10] < 0 || 11 + (size_t)c[i + 10] > n - i) return;
             int32_t id = c[i + 1], inner = c[i + 10];
             auto it = player.pictures.find(id);
             if (it == player.pictures.end()) {
@@ -364,7 +367,7 @@ void layerPaint(sc_player::Layer &l) {
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;
         }
     }
-    if (alpha < 1 || filter || l.offscreen || l.blend >= 0 || l.filter) {
+    if ((alpha < 1 && !l.modulate) || filter || l.offscreen || l.blend >= 0 || l.filter) {
         SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); p.setColorFilter(l.filter);
         if (l.blend >= 0) p.setBlendMode((SkBlendMode)l.blend);
         l.node->setLayerPaint(p);
@@ -385,9 +388,12 @@ void sc_player_free(sc_player *player) { delete player; }
 
 void sc_play(sc_player *player, const int32_t *w, int32_t count) {
     int32_t i = 0;
+    // A list that was cut short must not be read past its end: `at` is where the command says how many words follow `base`.
+    auto fits = [&](int32_t at, int32_t base) { return i + at < count && w[i + at] >= 0 && w[i + at] <= count - i - base; };
     while (i < count) switch (w[i]) {
         case 1: place(*player, w[i + 1], w + i); layerPaint(player->layer(w[i + 1])); i += 22; break;
         case 2: {
+            if (!fits(2, 3)) return;
             auto &l = player->layer(w[i + 1]);
             l.commands.assign(w + i + 3, w + i + 3 + w[i + 2]);
             record(*player, l);
@@ -395,18 +401,21 @@ void sc_play(sc_player *player, const int32_t *w, int32_t count) {
         }
         case 3: i += 6; break;
         case 9: {
+            if (!fits(2, 3)) return;
             auto &l = player->layer(w[i + 1]); l.effect.assign(w + i + 3, w + i + 3 + w[i + 2]); layerPaint(l);
             i += 3 + w[i + 2]; break;
         }
         case 4: player->layers.erase(w[i + 1]); i += 2; break;
         case 5: sc::freeText(w[i + 1]); i += 2; break;
         case 7: player->pictures.erase(w[i + 1]); i += 2; break;
-        case 8: { SkPathBuilder p; readPath(w, i + 1, p); player->free = p.detach(); i += 2 + w[i + 1]; break; }
-        case 6: player->roots.assign(w + i + 2, w + i + 2 + w[i + 1]); i += 2 + w[i + 1]; break;
+        case 8: {
+            if (!fits(1, 2)) return; SkPathBuilder p; readPath(w, i + 1, p); player->free = p.detach(); i += 2 + w[i + 1]; break; }
+        case 6: if (!fits(1, 2)) return; player->roots.assign(w + i + 2, w + i + 2 + w[i + 1]); i += 2 + w[i + 1]; break;
         case 11: {
+            if (!fits(12, 13)) return;
             auto &l = player->layer(w[i + 1]);
             l.node->setRotationX(f(w[i + 2])); l.node->setRotationY(f(w[i + 3])); l.node->setCameraDistance(f(w[i + 4]));
-            l.offscreen = w[i + 5] == 1; l.blend = w[i + 6];
+            l.offscreen = w[i + 5] == 1; l.modulate = w[i + 5] == 2; l.blend = w[i + 6];
             float ol = f(w[i + 7]), ot = f(w[i + 8]), orr = f(w[i + 9]), ob = f(w[i + 10]);
             bool moved = ol != l.ol || ot != l.ot || orr != l.orr || ob != l.ob;
             l.ol = ol; l.ot = ot; l.orr = orr; l.ob = ob;
@@ -466,7 +475,7 @@ static sk_sp<SkSurface> drawn(sc_player *player, int32_t width, int32_t height) 
 uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32_t x, int32_t y) {
     auto surface = drawn(player, width, height);
     SkPixmap pixels;
-    return surface && surface->peekPixels(&pixels) ? pixels.getColor(x, y) : 0;
+    return surface && surface->peekPixels(&pixels) && x >= 0 && y >= 0 && x < width && y < height ? pixels.getColor(x, y) : 0;
 }
 
 bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {

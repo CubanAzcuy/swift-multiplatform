@@ -38,6 +38,9 @@ public extension ModifierNode {
             }
             for c in n.children { visit(c, depth + 1) }
         }
+        // The container itself, focused and in the rectangle, is reason enough to leave the focus (findFocusableNodeFromRect).
+        if let f = container.allModifierNodes.first(where: { $0 is FocusTargetNode }) as? FocusTargetNode,
+           f.focusOwner?.focused === f, container.elementRect(container.chainIndex(of: f)).intersects(rect) { return false }
         visit(container, 0)
         return !blocked && best?.target.requestFocus() ?? false
     }

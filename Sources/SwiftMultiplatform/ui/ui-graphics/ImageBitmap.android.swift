@@ -100,7 +100,9 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
 
     /// Copies pixels into `buffer` as 0xAARRGGBB.
     public func readPixels(_ buffer: inout [UInt32], startX: Int = 0, startY: Int = 0, width w: Int? = nil, height h: Int? = nil) {
-        buffer = AndroidBitmaps.read(id, Int32(startX), Int32(startY), Int32(w ?? width), Int32(h ?? height)).map { UInt32(bitPattern: $0) }
+        let read = AndroidBitmaps.read(id, Int32(startX), Int32(startY), Int32(w ?? width), Int32(h ?? height)).map { UInt32(bitPattern: $0) }
+        // Into the front of the caller's buffer, which keeps its size when it is large enough; a read that failed leaves it.
+        if buffer.count < read.count { buffer = read } else { buffer.replaceSubrange(0..<read.count, with: read) }
     }
     /// Compose's `ByteArray.decodeToImageBitmap()`: decodes here and now, on the calling thread; nil if it can't be read.
     static func decodeNow(_ data: [UInt8]) -> ImageBitmap? {
@@ -168,7 +170,7 @@ public extension Array where Element == UInt8 {
 public func rememberImageBitmap(uri: String, maxPixelSize: Int? = nil, density: CGFloat? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> MutableState<ImageBitmap?> {
     let state = remember(uri, maxPixelSize, file: file, line: line, column: column) { mutableStateOf(ImageBitmap?.none) }
-    LaunchedEffect(uri, maxPixelSize, file: file, line: line, column: column) { _ in
+    LaunchedEffect(uri, maxPixelSize, density, file: file, line: line, column: column) { _ in
         state.value = await ImageBitmap.decode(contentsOf: uri, maxPixelSize: maxPixelSize, density: density)
     }
     return state

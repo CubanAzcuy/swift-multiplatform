@@ -92,7 +92,9 @@ final class VideoPlayerController {
         hasMedia.value = true
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             DispatchQueue.main.async {
-                guard let self, item.status == .readyToPlay else { return }
+                guard let self else { return }
+                if item.status == .failed { self.title.value = "Could not load: \(item.error?.localizedDescription ?? "?")"; self.hasMedia.value = false; return }
+                guard item.status == .readyToPlay else { return }
                 self.isReady.value = true
                 let d = item.duration.seconds
                 self.duration.value = d.isFinite ? d : 0
@@ -183,8 +185,11 @@ enum DemoClip {
         DispatchQueue.global(qos: .userInitiated).async {
             let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             let video = dir.appendingPathComponent("mc-demo-v2.mp4"), audio = dir.appendingPathComponent("mc-demo-v2.wav")
-            if !FileManager.default.fileExists(atPath: video.path) { writeVideo(to: video) }
-            if !FileManager.default.fileExists(atPath: audio.path) { writeTone(to: audio) }
+            // Written beside and moved into place when whole: an app killed meanwhile leaves no broken clip for later.
+            for (url, write) in [(video, writeVideo), (audio, writeTone)] where !FileManager.default.fileExists(atPath: url.path) {
+                let part = dir.appendingPathComponent(UUID().uuidString + "." + url.pathExtension)
+                if write(part) { try? FileManager.default.moveItem(at: part, to: url) } else { try? FileManager.default.removeItem(at: part) }
+            }
             let item = composition(video: video, audio: audio)
             DispatchQueue.main.async { done(item) }
         }
@@ -212,10 +217,10 @@ enum DemoClip {
         return AVPlayerItem(asset: comp)
     }
 
-    private static func writeVideo(to url: URL) {
+    private static func writeVideo(to url: URL) -> Bool {
         try? FileManager.default.removeItem(at: url)
         let w = 640, h = 360
-        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return }
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return false }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -244,6 +249,7 @@ enum DemoClip {
         let sem = DispatchSemaphore(value: 0)
         writer.finishWriting { sem.signal() }
         sem.wait()
+        return writer.status == .completed
     }
 
     private static func drawFrame(_ ctx: CGContext, _ f: Int, _ frames: Int, _ w: Int, _ h: Int) {
@@ -279,7 +285,7 @@ enum DemoClip {
     }
 
     /// 8 s, 44.1 kHz mono: a soft chord that changes every two seconds.
-    private static func writeTone(to url: URL) {
+    private static func writeTone(to url: URL) -> Bool {
         let rate = 44100, n = rate * seconds
         var pcm = [Int16](repeating: 0, count: n)
         let chords: [[Double]] = [[261.63, 329.63, 392.0], [220.0, 261.63, 329.63], [174.61, 220.0, 261.63], [196.0, 246.94, 293.66]]
@@ -298,6 +304,6 @@ enum DemoClip {
         data.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
         data.append(contentsOf: Array("data".utf8)); u32(UInt32(n * 2))
         pcm.withUnsafeBytes { data.append(contentsOf: $0) }
-        try? data.write(to: url)
+        return (try? data.write(to: url)) != nil
     }
 }

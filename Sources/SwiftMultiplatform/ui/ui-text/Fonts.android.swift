@@ -2,16 +2,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-// Text strategy (glyph atlas, CTTypesetter shaping):
-//  - CoreText shaping, CoreGraphics rasterization into 1 B/px `.r8Unorm` atlas pages
-//  - shelf packing, rows zeroed lazily so untouched atlas area never becomes dirty memory
-//  - integer-pixel glyph origins + 2-phase (Retina) / 4-phase (1x) subpixel variants
-//  - two-generation shaped-line cache (bounded, no per-entry LRU bookkeeping)
-//  - soft page cap -> recycle all pages; old pages retired for 0.35 s so in-flight GPU work stays valid
-//  - pages marked `.volatile` while idle so the OS can reclaim them
-// Differences: iOS gray-8 raster context (ink on white, inverted to coverage); colour glyphs (emoji) are RGBA
-// bitmaps drawn as images (`colorGlyph`) instead of RGBA atlas pages.
-
+// The font selection types of GlyphAtlas.swift (Apple's) for Android and Linux.
 
 /// Compose's FontWeight (100...900).
 public struct FontWeight: Hashable, Comparable {
@@ -36,9 +27,6 @@ public struct FontWeight: Hashable, Comparable {
     public static let regular = normal
     public static let semibold = semiBold
     public static let heavy = extraBold
-
-    /// One step heavier (Settings > Accessibility > Bold Text).
-    var bolder: FontWeight { FontWeight(min(weight + 200, 900)) }
 }
 
 /// System font design (SF Pro, New York, SF Pro Rounded, SF Mono). Compose's FontFamily for system fonts.

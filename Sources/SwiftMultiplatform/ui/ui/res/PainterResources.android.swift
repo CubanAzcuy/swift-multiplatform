@@ -35,23 +35,28 @@ public func imageResource(_ name: String, file: StaticString = #fileID, line: UI
 func rememberResource(_ name: String, file: StaticString, line: UInt, column: UInt) -> AndroidResource {
     let c = LocalConfiguration.current, d = LocalDensity.current.density
     let r = ImageVectorCache.generation(c, d)
-    return remember(name, r, file: file, line: line, column: column) { ImageVectorCache.resource(name) }
+    return remember(name, r, file: file, line: line, column: column) { ImageVectorCache.resource(name, r) }
 }
 
 /// Compose's ImageVectorCache: a vector is read once, and every place that draws it shares it.
 enum ImageVectorCache {
-    nonisolated(unsafe) private static var configuration: Configuration?, density: CGFloat = 0, vectors: [String: AndroidResource] = [:]
-    nonisolated(unsafe) private static var generation = 0
+    // One number for each pair of configuration and density, the last few: two densities in one composition keep theirs.
+    nonisolated(unsafe) private static var seen: [(c: Configuration, d: CGFloat, generation: Int)] = [], vectors: [String: AndroidResource] = [:]
+    nonisolated(unsafe) private static var last = 0
     /// Counts the configurations seen: another number, and what was read before is out of date.
     static func generation(_ c: Configuration, _ d: CGFloat) -> Int {
-        if configuration != c || density != d { configuration = c; density = d; vectors = [:]; generation += 1 }
-        return generation
+        if let s = seen.first(where: { $0.c == c && $0.d == d }) { return s.generation }
+        last += 1
+        seen.append((c, d, last))
+        if seen.count > 4 { seen.removeFirst(); vectors = [:] }
+        return last
     }
     static func clear() { vectors = [:] }
-    static func resource(_ name: String) -> AndroidResource {
-        if let r = vectors[name] { return r }
+    static func resource(_ name: String, _ generation: Int) -> AndroidResource {
+        let key = "\(generation)/\(name)"
+        if let r = vectors[key] { return r }
         let r = AndroidResource(name)
-        if r.vector != nil { vectors[name] = r }
+        if r.vector != nil { vectors[key] = r }
         return r
     }
 }

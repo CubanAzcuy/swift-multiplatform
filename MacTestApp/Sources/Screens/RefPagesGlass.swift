@@ -82,7 +82,7 @@ import SwiftUI
         var body: some SwiftUI.View {
             SwiftUI.ZStack(alignment: .topLeading) {
                 SwiftUI.Color.white
-                SwiftUI.VStack(alignment: .leading, spacing: 0) { ForEach(0..<34) { _ in SwiftUI.Text(words).font(.system(size: 17)).lineLimit(1).fixedSize().frame(height: 24) } }.frame(width: 402, alignment: .leading)
+                SwiftUI.VStack(alignment: .leading, spacing: 0) { ForEach(0..<34) { _ in SwiftUI.Text(words).font(.system(size: 17)).foregroundStyle(.black).lineLimit(1).fixedSize().frame(height: 24) } }.frame(width: 402, alignment: .leading)
                 SwiftUI.VStack(alignment: .leading, spacing: 20) {
                     SwiftUI.Color.clear.frame(width: 260, height: 64).glassEffect(.regular)
                     SwiftUI.Color.clear.frame(width: 260, height: 64).glassEffect(.clear)
@@ -108,7 +108,7 @@ import SwiftUI
         }
     }
     /// Text behind a half open sheet, and the scopes of a search in use.
-    struct TextLines: SwiftUI.View { var body: some SwiftUI.View { SwiftUI.VStack(alignment: .leading, spacing: 0) { ForEach(0..<34) { _ in SwiftUI.Text(words).font(.system(size: 17)).lineLimit(1).fixedSize().frame(height: 24) } }.frame(width: 402, alignment: .leading) } }
+    struct TextLines: SwiftUI.View { var body: some SwiftUI.View { SwiftUI.VStack(alignment: .leading, spacing: 0) { ForEach(0..<34) { _ in SwiftUI.Text(words).font(.system(size: 17)).foregroundStyle(.black).lineLimit(1).fixedSize().frame(height: 24) } }.frame(width: 402, alignment: .leading) } }
     struct SheetText: SwiftUI.View {
         @SwiftUI.State var on = true
         var body: some SwiftUI.View { SwiftUI.ZStack(alignment: .topLeading) { SwiftUI.Color.white; TextLines() }.ignoresSafeArea().sheet(isPresented: $on) { SwiftUI.Color.clear.presentationDetents([.medium]) } }

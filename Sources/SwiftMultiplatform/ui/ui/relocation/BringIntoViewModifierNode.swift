@@ -36,6 +36,9 @@ public extension ModifierNode {
         guard isAttached else { return }
         let r = BringIntoViewRequesterNode(BringIntoViewRequester())
         r.around = self
+        // Asked after the pending composition and layout: a caller may have just changed what the rectangle is of.
+        if bounds != nil { _ = await r.clock?.awaitFrame() }
+        guard isAttached else { return }
         await r.show(bounds?())
     }
 }

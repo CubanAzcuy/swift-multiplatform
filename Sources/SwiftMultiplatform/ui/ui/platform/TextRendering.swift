@@ -11,6 +11,9 @@ struct RenderedText {
     let scale: CGFloat
     let generation: UInt64
     let atlas: ObjectIdentifier
+    /// The glyph outlines already built, by line and span: an animated brush records at every frame.
+    final class Outlines { var paths: [Int64: CGPath] = [:] }
+    let outlines = Outlines()
     /// Where a span has no color of its own, the text is light (`GlyphAtlas.thickensLightText`).
     var light = false
     var glyphs: [Glyph] = []
@@ -213,7 +216,9 @@ extension Recorder {
         let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
         for entry in rt.glyphSpans {
             guard let o = outlined[entry.span] else { continue }
-            let path = layout.glyphOutlines(line: Int(entry.line), span: entry.span)
+            let key = Int64(entry.line) << 32 | Int64(UInt32(bitPattern: entry.span))
+            let path = rt.outlines.paths[key] ?? layout.glyphOutlines(line: Int(entry.line), span: entry.span)
+            rt.outlines.paths[key] = path
             var stroke = o.style.strokeStyle
             if stroke?.width == 0 { stroke?.width = 1 / scale }
             guard !path.isEmpty, let m = PathMasks.shared.mask(path, evenOdd: false, stroke: stroke, scale: scale * tScale,

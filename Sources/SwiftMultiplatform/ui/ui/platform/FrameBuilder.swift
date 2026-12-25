@@ -313,6 +313,7 @@ final class FrameBuilder {
             emitOffscreen(layer, p, world: world, pad: pad, alpha: alpha, scissor: scissor, target: target,
                           into: &commands, signature: &signature)
         } else {
+            if layer.offscreen != nil { layer.dropOffscreen() }        // a fade that ended: its textures go back to the pool
             let a = alpha * (p.compositingStrategy == .modulateAlpha ? Float(p.alpha) : 1)
             emitContent(layer, p, world: world, alpha: a, scissor: scissor, target: target,
                         into: &commands, signature: &signature)
@@ -707,7 +708,7 @@ final class FrameBuilder {
         var rect = CGRect(origin: .zero, size: size)
         var radii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)
         if let free = p.shape.freeOutline(size: size, layoutDirection: layer.node?.layoutDirection ?? .ltr) {
-            rect = free.getBounds(); radii = free.ovalShadowRadii
+            rect = free.cgPath.isEmpty ? .zero : free.cgPath.boundingBoxOfPath; radii = free.ovalShadowRadii
         }
         let sigma = e * 0.875, dy = e / 2      // fitted to CALayer (shadowRadius e ≈ σ 0.875e) in testShadowMatchesCALayer
         let reach = CGFloat(3 * sigma)

@@ -45,8 +45,9 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         let locals = c.localsUnchanged ? nil : currentCompositionLocalContext
         // ReusableContent with a new key, or a reused row: a view from before may be handed on.
         let reusing = c.reusing && onReset != nil
+        let owner = reuseOwner(pinnable).map { ObjectIdentifier($0) }
         let holder = c.rememberImpl(site &+ 1, keys: []) {
-            ViewFactoryHolder(site, saveKey, registry, factory, context, reusing: reusing, lifecycle: lifecycle, savedStateOwner: savedStateOwner, locals: currentCompositionLocalContext)
+            ViewFactoryHolder(KeptKey(site: site, owner: owner), saveKey, registry, factory, context, reusing: reusing, lifecycle: lifecycle, savedStateOwner: savedStateOwner, locals: currentCompositionLocalContext)
         }
         // The view finds the lifecycle of this place in the content, a navigation entry's for example (setViewTreeLifecycleOwner).
         DisposableEffect(holder.id, ObjectIdentifier(lifecycle)) {
@@ -87,11 +88,13 @@ public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticStri
 /// No-op Connection required by nested scroll modifier.
 private final class NoOpScrollConnection: NestedScrollConnection { nonisolated(unsafe) static let shared = NoOpScrollConnection() }
 
+struct KeptKey: Hashable { let site: Int; let owner: ObjectIdentifier? }
+
 final class ViewFactoryHolder: RememberObserver {
     /// By `id`, for the calls that come from the views.
     nonisolated(unsafe) static var all: [Int32: Weak<ViewFactoryHolder>] = [:]
-    /// Views with an `onReset` that wait for the next use, by their place in the code.
-    nonisolated(unsafe) private static var kept: [Int: [(view: JavaObject, release: (JavaObject) -> Void)]] = [:]
+    /// Views with an `onReset` that wait for the next use, by their place in the code and the lazy layout that reuses them.
+    nonisolated(unsafe) private static var kept: [KeptKey: [(view: JavaObject, release: (JavaObject) -> Void)]] = [:]
     private static let mostKept = 7
     nonisolated(unsafe) private static var last: Int32 = 1_000_000      // below are the ids that Kotlin gives
 
@@ -99,9 +102,9 @@ final class ViewFactoryHolder: RememberObserver {
     /// Made with the holder; while content is reused, once the holders before it have handed theirs back.
     private(set) var view: JavaObject!
     private var make: (() -> Void)?
-    /// By place in the code, how many holders wait for a view from content that is being reused.
-    nonisolated(unsafe) private static var awaited: [Int: Int] = [:]
-    private let site: Int, saveKey: Int, registry: SaveableStateRegistry?
+    /// How many holders wait for a view from content that is being reused.
+    nonisolated(unsafe) private static var awaited: [KeptKey: Int] = [:]
+    private let key: KeptKey, saveKey: Int, registry: SaveableStateRegistry?
     private var saving: UUID?, direction: LayoutDirection?, gone = false
     var reusable = false
     var onReset: ((JavaObject) -> Void)?, onRelease: (JavaObject) -> Void = { _ in }
@@ -110,17 +113,17 @@ final class ViewFactoryHolder: RememberObserver {
     weak var focusNode: InteropFocusNode?
     let locals: MutableState<CompositionLocalContext>
 
-    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: @escaping (JavaObject) -> JavaObject, _ context: JavaObject,
+    init(_ key: KeptKey, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: @escaping (JavaObject) -> JavaObject, _ context: JavaObject,
          reusing: Bool = false, lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil,
          locals: CompositionLocalContext) {
         self.locals = mutableStateOf(locals)
         ViewFactoryHolder.last += 1
         id = ViewFactoryHolder.last
-        self.site = site; self.saveKey = saveKey; self.registry = registry
+        self.key = key; self.saveKey = saveKey; self.registry = registry
         ViewFactoryHolder.all[id] = Weak(self)
         let make = { [unowned self] in
             // Not observed: Compose runs `factory` when the node is made, so state read there recomposes nothing.
-            view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
+            view = ViewFactoryHolder.kept[key]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
             if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
             // What the view finds on its way into the window: the owners of this place in the content.
             let host = ComposeView.current
@@ -130,7 +133,7 @@ final class ViewFactoryHolder: RememberObserver {
             saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
         }
         if reusing {
-            ViewFactoryHolder.awaited[site, default: 0] += 1
+            ViewFactoryHolder.awaited[key, default: 0] += 1
             self.make = make
         } else { make() }
     }
@@ -148,28 +151,32 @@ final class ViewFactoryHolder: RememberObserver {
         guard let make else { return }
         self.make = nil
         // Everything that leaves in this pass has been forgotten by now.
-        ViewFactoryHolder.awaited[site] = nil
+        ViewFactoryHolder.awaited[key] = nil
         make()
     }
     func onForgotten() {
         guard !gone else { return }
         gone = true
-        let waiting = ViewFactoryHolder.awaited[site] ?? 0
+        let waiting = ViewFactoryHolder.awaited[key] ?? 0
         ModifierNodeObserver.shared.observer.clear(self)
         if let saving { registry?.unregister(saveKey, saving) }
         ViewFactoryHolder.all[id] = nil
         // Never made: abandoned before it was remembered.
-        if view == nil { ViewFactoryHolder.awaited[site] = waiting > 1 ? waiting - 1 : nil; return }
+        if view == nil { ViewFactoryHolder.awaited[key] = waiting > 1 ? waiting - 1 : nil; return }
         ComposeView.current?.forgetView(id)
         AndroidViews.remove(id)
         let handedOn = waiting > 0
-        if handedOn { ViewFactoryHolder.awaited[site] = waiting > 1 ? waiting - 1 : nil }
-        if handedOn || reusable && ViewFactoryHolder.kept[site, default: []].count < ViewFactoryHolder.mostKept, let onReset {
+        if handedOn { ViewFactoryHolder.awaited[key] = waiting > 1 ? waiting - 1 : nil }
+        if handedOn || reusable && ViewFactoryHolder.kept[key, default: []].count < ViewFactoryHolder.mostKept, let onReset {
             onReset(view)
-            ViewFactoryHolder.kept[site, default: []].append((view, onRelease))
+            ViewFactoryHolder.kept[key, default: []].append((view, onRelease))
         } else { onRelease(view) }
     }
     func onAbandoned() { onForgotten() }
+    /// The lazy layout left: nothing of its is used again.
+    static func releaseKept(of owner: ObjectIdentifier) {
+        for key in Array(kept.keys) where key.owner == owner { kept.removeValue(forKey: key)?.forEach { $0.release($0.view) } }
+    }
     /// The content ends: nothing is used again, and the views belong to an activity that goes.
     static func releaseKept() {
         let k = kept; kept = [:]

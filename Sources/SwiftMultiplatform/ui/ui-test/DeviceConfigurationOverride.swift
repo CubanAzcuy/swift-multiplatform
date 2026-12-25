@@ -60,6 +60,13 @@ public struct DeviceConfigurationOverride {
                         $0.orientation = size.width <= size.height ? .portrait : .landscape
                         $0.horizontalSizeClass = size.width < 600 ? .compact : .regular
                         $0.verticalSizeClass = size.height < 480 ? .compact : .regular
+                        #if os(Android)
+                        let short = Int(min(size.width, size.height).rounded()), long = Int(max(size.width, size.height).rounded())
+                        $0.smallestScreenWidthDp = short
+                        // Compose's calculateScreenLayout: the size (1 small to 4 extra large) and whether it is long (32) or not (16).
+                        let layout = long < 470 ? 1 : long >= 960 && short >= 720 ? 4 : long >= 640 && short >= 480 ? 3 : 2
+                        $0.screenLayout = ($0.screenLayout & ~0x3f) | layout | (long >= 470 && long * 3 / 5 >= short - 1 ? 32 : 16)
+                        #endif
                     }, content)
                 }
             }

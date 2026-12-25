@@ -373,12 +373,18 @@ final class PointerTarget {
 
     var bounds: CGSize { layoutNode?.elementRect(index).size ?? .zero }
 
-    func dispatch(_ event: PointerEvent, _ pass: PointerEventPass) {
-        let local = PointerEvent(changes: event.changes.map { $0.local(localPoint) }, type: event.type,
-                                 platformEvent: event.platformEvent, buttons: event.buttons)
+    func dispatch(_ event: PointerEvent, _ pass: PointerEventPass) { dispatch(local: localized(event), bounds: nil, pass) }
+
+    /// The event in this handler's coordinates, its consumption shared.
+    func localized(_ event: PointerEvent) -> PointerEvent {
+        PointerEvent(changes: event.changes.map { $0.local(localPoint) }, type: event.type,
+                     platformEvent: event.platformEvent, buttons: event.buttons)
+    }
+
+    func dispatch(local: PointerEvent, bounds made: CGSize?, _ pass: PointerEventPass) {
         switch kind {
         case .node(let n):
-            n.onPointerEvent(local, pass: pass, bounds: bounds)
+            n.onPointerEvent(local, pass: pass, bounds: made ?? bounds)
         case let .clickable(cb, enabled):
             if pass == .final { cancelIfTaken(local) { cb.setPressed(false, cancelled: true) } }
             guard enabled, pass == .main else { return }
@@ -439,10 +445,11 @@ final class PointerTarget {
         #endif
     }
 
+    private lazy var least = layoutNode.map { LocalViewConfiguration.value(in: $0.compositionLocals).minimumTouchTargetSize } ?? ViewConfiguration().minimumTouchTargetSize
     /// How far beside it a finger may be (Compose's extendedTouchPadding; on Apple's systems at least 16 pt).
     private func reach(_ c: PointerInputChange) -> CGSize {
         guard c.type != .mouse else { return .zero }
-        let least = ViewConfiguration().minimumTouchTargetSize, b = bounds
+        let least = self.least, b = bounds
         #if os(Android) || os(Linux)
         let floor: CGFloat = 0
         #else
@@ -549,10 +556,11 @@ extension LayoutNode {
     /// `inside`: only what is within this node, the innermost one that is touched directly.
     func nearbyTarget(_ p: CGPoint, inside: LayoutNode?, active: Bool = false) -> (path: [PointerTarget], distance: CGFloat)? {
         let active = active || inside == nil
-        let least = ViewConfiguration().minimumTouchTargetSize, elems = modifier.elements
+        let elems = modifier.elements
         let base = transformLayer.map { $0.untransform(p) } ?? p
         var cut = transformLayer?.props.clip == true && !frame.contains(p) || transformLayer?.clipsOut(base) == true
-        if active {
+        if active, !elems.isEmpty {
+            let least = LocalViewConfiguration.value(in: compositionLocals).minimumTouchTargetSize
             var own: [PointerTarget] = [], nearest = CGFloat.infinity
             for k in 0..<elems.count where k <= unplacedAt ?? .max {
                 let q = mapThroughLayers(base, upTo: k)
@@ -942,6 +950,7 @@ final class PointerInputDispatcher {
                                               pressure: t.pressure, previousUptimeMillis: t.uptime, previousPosition: t.position,
                                               previousPressed: true, type: t.type, altitudeAngle: nil, azimuthAngle: nil))
         }
+        changes.sort { $0.id.value < $1.id.value }      // as Compose: the same pointer is first from event to event
         let type: PointerEventType = changes.contains { $0.changedToDownIgnoreConsumed } ? .press
             : changes.contains { $0.changedToUpIgnoreConsumed } ? .release : .move
         #if os(Android) || os(Linux)
@@ -968,13 +977,15 @@ final class PointerInputDispatcher {
         var children: [HitNode] = []
         /// What the event is to this handler: a held mouse that comes or goes is an Enter or Exit.
         var type: PointerEventType = .move
+        /// The event and size in the handler's coordinates, made once and given in all three passes (Node.buildCache).
+        var local: (event: PointerEvent, bounds: CGSize)?
         init(_ target: PointerTarget) { self.target = target }
     }
 
     private func hitTree(_ changes: [PointerInputChange]) -> HitNode {
         let root = HitNode(PointerTarget.none)
         // In the order the pointers came, as Compose's tree grows.
-        for c in changes.sorted(by: { $0.id.value < $1.id.value }) {
+        for c in changes {
             var parent = root
             for t in tracked[c.id]?.path ?? [] where t.isAttached {
                 let node = parent.children.first { $0.target.key == t.key } ?? {
@@ -993,12 +1004,19 @@ final class PointerInputDispatcher {
         func event(_ node: HitNode) -> PointerEvent {
             PointerEvent(changes: changes.filter { node.ids.contains($0.id) }, type: node.type, platformEvent: platform, buttons: buttons)
         }
+        func give(_ node: HitNode, _ pass: PointerEventPass) {
+            let made = node.local ?? (node.target.localized(event(node)), node.target.bounds)
+            node.local = made
+            node.target.dispatch(local: made.event, bounds: made.bounds, pass)
+        }
         func send(_ node: HitNode, _ pass: PointerEventPass) {
-            guard traced else { return node.target.dispatch(event(node), pass) }
+            guard traced else { return give(node, pass) }
             let before = changes.map(\.isConsumed)
-            node.target.dispatch(event(node), pass)
+            give(node, pass)
             if changes.map(\.isConsumed) != before { NSLog("MCGESTURE consumed by %@ in %@", "\(node.target.kind)", "\(pass)") }
         }
+        // A handler that is not placed any more, and what is inside it, hears nothing (Node.dispatchIfNeeded).
+        func live(_ n: HitNode) -> Bool { n.target.isAttached && n.target.layoutNode?.isPlaced != false }
         // Initial on the way down and Main on the way back, one branch after the other; then Final the same way down.
         func main(_ node: HitNode) {
             node.type = type
@@ -1014,7 +1032,7 @@ final class PointerInputDispatcher {
                 t.wasIn = isIn
             }
             send(node, .initial)
-            if node.target.isAttached { for child in node.children where child.target.isAttached { main(child) } }
+            if node.target.isAttached { for child in node.children where live(child) { main(child) } }
             // The scroll container's turn: what is outside it (and the node's own outer modifiers) sees the finger consumed.
             if let s = scrolled?.node, let n = node.target.layoutNode,
                n === s || !n.isAttached(to: s) { consumeScrolled(changes) }
@@ -1022,12 +1040,12 @@ final class PointerInputDispatcher {
         }
         func final(_ node: HitNode) {
             send(node, .final)
-            if node.target.isAttached { for child in node.children where child.target.isAttached { final(child) } }
+            if node.target.isAttached { for child in node.children where live(child) { final(child) } }
         }
         dispatching = true
-        for child in root.children where child.target.isAttached { main(child) }
+        for child in root.children where live(child) { main(child) }
         consumeScrolled(changes)
-        for child in root.children where child.target.isAttached { final(child) }
+        for child in root.children where live(child) { final(child) }
         dispatching = false
         // What left is taken off the paths and told.
         if !removed.isEmpty {
@@ -1035,10 +1053,9 @@ final class PointerInputDispatcher {
             removed = []
             gone.forEach(remove)
         }
-        for id in Array(tracked.keys) {
-            guard let path = tracked[id]?.path else { continue }
-            for t in path where !t.isAttached { t.cancel() }
-            tracked[id]?.path = path.filter(\.isAttached)
+        for (id, state) in tracked where state.path.contains(where: { !$0.isAttached }) {
+            for t in state.path where !t.isAttached { t.cancel() }
+            tracked[id]?.path = state.path.filter(\.isAttached)
         }
     }
 
@@ -1055,9 +1072,10 @@ final class PointerInputDispatcher {
         #else
         let e = PointerEvent(changes: [c], type: .scroll)
         #endif
-        for t in path { t.dispatch(e, .initial) }
-        for t in path.reversed() { t.dispatch(e, .main) }
-        for t in path { t.dispatch(e, .final) }
+        // One that a handler before it took out of the content hears no more.
+        for t in path where t.isAttached { t.dispatch(e, .initial) }
+        for t in path.reversed() where t.isAttached { t.dispatch(e, .main) }
+        for t in path where t.isAttached { t.dispatch(e, .final) }
         return c.isConsumed
     }
 
@@ -1074,9 +1092,10 @@ final class PointerInputDispatcher {
         c.panOffset = pan; c.scaleFactor = scale
         if consumed { c.consume() }
         let e = PointerEvent(changes: [c], type: type, platformEvent: platform)
-        for t in path { t.dispatch(e, .initial) }
-        for t in path.reversed() { t.dispatch(e, .main) }
-        for t in path { t.dispatch(e, .final) }
+        // One that a handler before it took out of the content hears no more.
+        for t in path where t.isAttached { t.dispatch(e, .initial) }
+        for t in path.reversed() where t.isAttached { t.dispatch(e, .main) }
+        for t in path where t.isAttached { t.dispatch(e, .final) }
         return c.isConsumed
     }
 
@@ -1114,7 +1133,7 @@ final class PointerInputDispatcher {
         run(hoverPath.filter { new[$0.identity] == nil }.map { ($0, event(.exit)) })
         run(newPath.map { ($0, event(old[$0.identity] == nil ? .enter : .move)) })
         listen(newPath)
-        hoverPath = newPath
+        hoverPath = newPath.filter(\.isAttached)
         hoverPosition = pos
     }
 
@@ -1126,20 +1145,29 @@ final class PointerInputDispatcher {
         hover(at: hoverPosition, uptime: uptime, type: hoverKind, id: hoverId)
     }
     #endif
+    #if !(os(Android) || os(Linux))
+    /// After a layout, what has come under a pointer that lies still is told (iPad and Mac, as Android).
+    func resendHover(uptime: Int64) {
+        guard !hoverPath.isEmpty, tracked.isEmpty else { return }
+        hover(at: hoverPosition, uptime: uptime)
+    }
+    #endif
 
     /// A node on a path has left the content: it is told that the gesture is over and hears no more of it
     /// (HitPathTracker.removePointerInputModifierNode). During a dispatch it is taken off afterwards.
     private func remove(_ node: ModifierNode) {
         if dispatching { removed.append(node); return }
-        var gone: PointerTarget?
-        func matches(_ t: PointerTarget) -> Bool {
-            guard case .node(let n) = t.kind, n === node else { return false }
-            gone = t
-            return true
+        // As NodeParent.removePointerInputModifierNode: what was inside it leaves the gesture with it, told innermost first.
+        var gone: [PointerTarget] = []
+        func cut(_ path: inout [PointerTarget]) {
+            guard let i = path.firstIndex(where: { if case .node(let n) = $0.kind { return n === node }; return false }) else { return }
+            gone += path[i...]
+            path.removeSubrange(i...)
         }
-        for id in Array(tracked.keys) { tracked[id]?.path.removeAll(where: matches) }
-        hoverPath.removeAll(where: matches)
-        gone?.cancel()
+        for id in Array(tracked.keys) { if var p = tracked[id]?.path { cut(&p); tracked[id]?.path = p } }
+        cut(&hoverPath)
+        var told = Set<TargetKey>()
+        for t in gone.reversed() where told.insert(t.key).inserted { t.cancel() }
     }
     private var dispatching = false
     private var removed: [ModifierNode] = []

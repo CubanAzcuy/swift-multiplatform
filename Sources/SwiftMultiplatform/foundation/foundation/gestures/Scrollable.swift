@@ -566,6 +566,7 @@ final class NodeScrollable: TakesTurns {
     var canScrollForward: Bool { (flips ? s?.canScrollBackward : s?.canScrollForward) ?? false }
     var canScrollBackward: Bool { (flips ? s?.canScrollForward : s?.canScrollBackward) ?? false }
     func setScrollInProgress(_ active: Bool) { s?.setScrollInProgress(active) }
+    var isScrollInProgress: Bool { s?.isScrollInProgress ?? false }
 }
 
 public extension Modifier {
@@ -802,7 +803,7 @@ final class ScrollChain: ScrollScope {
                 guard !Task.isCancelled else { return left }
                 let consumedV = vertical ? Velocity(0, -(v - left)) : Velocity(-(v - left), 0)
                 let availV = vertical ? Velocity(0, -left) : Velocity(-left, 0)
-                let post = await ScrollChainEntry.postFling(parents, consumed: consumedV, available: availV)
+                let post = await ScrollChainEntry.postFling(parents, consumed: consumedV, available: availV, clock: clock)
                 return left + (vertical ? post.y : post.x)
             }
             if let overscroll = activeOverscroll {

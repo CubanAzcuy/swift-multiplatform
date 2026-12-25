@@ -156,6 +156,7 @@ func TextFieldsSection() {
     let code = rememberTextFieldState("")
     let legacy = remember { mutableStateOf("legacy value") }
     let firstFocus = remember { FocusRequester() }
+    let codeFocus = remember { FocusRequester() }
     let tint = Theme.colors.tint
     LaunchedEffect("type") { _ in
         guard let text = ProcessInfo.processInfo.environment["MC_TYPE"] else { return }
@@ -178,10 +179,11 @@ func TextFieldsSection() {
         next.insertText("!")
         print("MC_TYPE after Next notes=\(notes.text.debugDescription)")
         password.edit { $0.append("hunter2") }
-        code.edit { $0.append("ab") }
-        // Through the input path the transformation applies: lowercase -> caps, max 6.
-        let ctl = code
-        _ = ctl
+        // Through the input path, where the transformation applies: lowercase -> caps, max 6. `edit` goes past it.
+        codeFocus.requestFocus()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        if let field = responder(window) as? UIKeyInput { for ch in "abcdefgh" { field.insertText(String(ch)) } }
+        try? await Task.sleep(nanoseconds: 100_000_000)
         print("MC_TYPE password=\(password.text) code=\(code.text)")
     }
     let field: (TextFieldState, String, Modifier) -> Void = { _, _, _ in }
@@ -210,7 +212,7 @@ func TextFieldsSection() {
                                  inner()
                              }
                          })
-    BasicTextField(state: code, modifier: Modifier.fillMaxWidth(),
+    BasicTextField(state: code, modifier: Modifier.fillMaxWidth().focusRequester(codeFocus),
                    inputTransformation: InputTransformations.maxLength(6).allCaps(),
                    textStyle: TextStyle(color: tint, fontSize: 22.sp, fontFamily: .Monospace, letterSpacing: 0.3.em),
                    keyboardOptions: KeyboardOptions(keyboardType: .ascii, imeAction: .done, textContentType: .oneTimeCode),

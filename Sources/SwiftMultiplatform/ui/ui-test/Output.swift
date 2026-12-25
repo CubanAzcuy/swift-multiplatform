@@ -106,7 +106,7 @@ private func appendConfig(_ config: SemanticsConfiguration, _ indent: String, _ 
 
 private func printValue(_ value: Any) -> String {
     switch value {
-    case let s as AnnotatedString: return s.spanStyles.isEmpty && s.paragraphStyles.isEmpty ? s.text : "\(s)"
+    case let s as AnnotatedString: return s.spanStyles.isEmpty && s.paragraphStyles.isEmpty && s.stringAnnotations.isEmpty ? s.text : "\(s)"
     case let list as [Any]: return "[" + list.map(printValue).joined(separator: ", ") + "]"
     case let axis as ScrollAxisRange: return "ScrollAxisRange(value=\(axis.value()), maxValue=\(axis.maxValue()), reverseScrolling=\(axis.reverseScrolling))"
     case let custom as CustomAccessibilityAction: return custom.label

@@ -61,6 +61,18 @@ public final class IndirectPointerInputChange {
         self.previousUptimeMillis = previousUptimeMillis; self.previousPosition = previousPosition; self.previousPressed = previousPressed
     }
     public func consume() { isConsumed = true }
+    /// Compose's `copy`: what is consumed stays so.
+    public func copy(id: PointerId? = nil, uptimeMillis: Int64? = nil, position: CGPoint? = nil, pressed: Bool? = nil, pressure: CGFloat? = nil,
+                     previousUptimeMillis: Int64? = nil, previousPosition: CGPoint? = nil, previousPressed: Bool? = nil,
+                     historical: [HistoricalChange]? = nil) -> IndirectPointerInputChange {
+        let c = IndirectPointerInputChange(id: id ?? self.id, uptimeMillis: uptimeMillis ?? self.uptimeMillis, position: position ?? self.position,
+                                           pressed: pressed ?? self.pressed, pressure: pressure ?? self.pressure,
+                                           previousUptimeMillis: previousUptimeMillis ?? self.previousUptimeMillis,
+                                           previousPosition: previousPosition ?? self.previousPosition, previousPressed: previousPressed ?? self.previousPressed)
+        c.historical = historical ?? self.historical
+        if isConsumed { c.consume() }
+        return c
+    }
     var changedToDownIgnoreConsumed: Bool { !previousPressed && pressed }
     var changedToUpIgnoreConsumed: Bool { previousPressed && !pressed }
     var changedToUp: Bool { !isConsumed && changedToUpIgnoreConsumed }

@@ -156,22 +156,25 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
     let track: CGFloat = l.style == .cosmic ? 4 : l.style == .mintY ? 5 : 6
     let thumb = l.style == .adwaita ? CGSize(width: 24, height: 18) : l.style == .breeze ? CGSize(width: 18, height: 18) : l.style == .cosmic ? CGSize(width: 26, height: 26) : CGSize(width: 15, height: 15)
     let span = range.upperBound - range.lowerBound, at = span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
-    let rtl = LocalLayoutDirection.current == .rtl      // the thumb's offset mirrors, so the pointer and the arrows do
+    // Right to left the track, the thumb and the Left and Right keys are mirrored.
+    let rtl = LocalLayoutDirection.current == .rtl
     let set: (CGFloat) -> Void = { x in
-        let w = CGFloat(width.value) - thumb.width, from = rtl ? CGFloat(width.value) - x : x
-        if w > 0 { onChange(range.lowerBound + span * Double(min(max((from - thumb.width / 2) / w, 0), 1))) }
+        let w = CGFloat(width.value) - thumb.width
+        if w > 0 { let f = Double(min(max((x - thumb.width / 2) / w, 0), 1)); onChange(range.lowerBound + span * (rtl ? 1 - f : f)) }
     }
+    // The gesture blocks live on from one composition to the next: they call the newest callback.
+    let latest = rememberUpdatedState(set)
     Box(modifier.fillMaxWidth().height(max(thumb.height, l.controlHeight)).onSizeChanged { width.value = Float($0.width) }
         .onKeyEvent { e in
-            let key: Key = !rtl ? e.key : e.key == .DirectionLeft ? .DirectionRight : e.key == .DirectionRight ? .DirectionLeft : e.key
+            let key = !rtl ? e.key : e.key == .DirectionLeft ? Key.DirectionRight : e.key == .DirectionRight ? .DirectionLeft : e.key
             guard e.type == .keyDown, let next = stepped(value, key, range, step: span / 100, page: span / 10) else { return false }
             onChange(next)
             return true
         }
         .hoverable(i.source).focusable(true, interactionSource: i.source)
-        .pointerInput(range.lowerBound, range.upperBound, rtl) { scope in try await scope.detectTapGestures(onTap: { set($0.x) }) }
-        .pointerInput(range.lowerBound, range.upperBound, rtl, 1) { scope in
-            try await scope.detectHorizontalDragGestures(onDragStart: { set($0.x) }, onHorizontalDrag: { change, _ in set(change.position.x) })
+        .pointerInput(range.lowerBound, range.upperBound) { scope in try await scope.detectTapGestures(onTap: { latest.value($0.x) }) }
+        .pointerInput(range.lowerBound, range.upperBound, 1) { scope in
+            try await scope.detectHorizontalDragGestures(onDragStart: { latest.value($0.x) }, onHorizontalDrag: { change, _ in latest.value(change.position.x) })
         }
         .semantics {
             $0.contentDescription = label
@@ -183,7 +186,7 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
         if ticks > 0 {
             Canvas(Modifier.empty.fillMaxWidth().height(max(thumb.height, l.controlHeight))) { d in
                 for n in 0...ticks {
-                    let at = thumb.width / 2 + (d.size.width - thumb.width) * CGFloat(n) / CGFloat(ticks)
+                    let along = thumb.width / 2 + (d.size.width - thumb.width) * CGFloat(n) / CGFloat(ticks), at = rtl ? d.size.width - along : along
                     d.drawLine(l.trough, start: CGPoint(x: at, y: d.size.height / 2 + thumb.height / 2), end: CGPoint(x: at, y: d.size.height / 2 + thumb.height / 2 + 5), strokeWidth: 1)
                 }
             }
@@ -233,7 +236,7 @@ public func LinuxSearchField(_ state: TextFieldState, placeholder: String = "Sea
 @Composable
 public func LinuxNumberField(_ value: Int, in range: ClosedRange<Int>, label: String, digits: Int = 1, page: Int = 10, modifier: Modifier = .empty, onChange: @escaping (Int) -> Void) {
     let l = LocalLinuxLook.current
-    func shown(_ v: Int) -> String { let s = String(v); return String(repeating: "0", count: max(0, digits - s.count)) + s }
+    func shown(_ v: Int) -> String { let s = String(v.magnitude); return (v < 0 ? "-" : "") + String(repeating: "0", count: max(0, digits - s.count)) + s }
     let text = remember { TextFieldState(initialText: shown(value)) }, focused = remember { mutableStateOf(false) }
     LaunchedEffect(value, focused.value) { _ in if Int(text.text) != value || !focused.value { text.setTextAndPlaceCursorAtEnd(shown(value)) } }
     LaunchedEffect(text.text) { _ in if focused.value, let v = Int(text.text), range.contains(v), v != value { onChange(v) } }
@@ -299,7 +302,7 @@ public func LinuxMenu(_ title: String, width: CGFloat = 180, items: [String], op
         LinuxButton(title, kind: .flat) { shown.value.toggle() }
         if shown.value {
             LinuxPopover(onDismiss: { shown.value = false }) {
-                Column(Modifier.empty.width(width).padding(6)) { for n in items.indices { key(n) { LinuxMenuItem(items[n]) { shown.value = false; onPick(n) } } } }
+                Column(Modifier.empty.width(width).padding(6).verticalScroll(rememberScrollState())) { for n in items.indices { key(n) { LinuxMenuItem(items[n]) { shown.value = false; onPick(n) } } } }
             }
         }
     }
@@ -320,7 +323,7 @@ public func LinuxDropDown(_ items: [String], selected: Int, label: String, width
         }
         if shown.value {
             LinuxPopover(onDismiss: { shown.value = false }) {
-                Column(Modifier.empty.width(width).padding(6).selectableGroup()) {
+                Column(Modifier.empty.width(width).padding(6).selectableGroup().verticalScroll(rememberScrollState())) {
                     for n in items.indices { key(n) { LinuxMenuItem(items[n], checked: n == selected) { shown.value = false; onSelect(n) } } }
                 }
             }
@@ -576,12 +579,13 @@ public func LinuxTable(_ columns: [String], count: Int, checked: @escaping (Int)
 @Composable
 public func LinuxTooltip(_ text: String, shown: Bool = false, content: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction(), after = remember { mutableStateOf(false) }, under = remember { BelowAnchor(6) }
-    LaunchedEffect(i.hovered) { _ in
-        if !i.hovered { after.value = false; return }
+    let focused = remember { mutableStateOf(false) }
+    LaunchedEffect(i.hovered || focused.value) { _ in
+        if !(i.hovered || focused.value) { after.value = false; return }
         try? await Task.sleep(nanoseconds: 500_000_000)
         if !Task.isCancelled { after.value = true }
     }
-    Box(Modifier.empty.hoverable(i.source)) {
+    Box(Modifier.empty.hoverable(i.source).onFocusChanged { focused.value = $0.hasFocus }) {
         content()
         if after.value || shown {
             Popup(popupPositionProvider: under) {
@@ -597,9 +601,10 @@ public func LinuxTooltip(_ text: String, shown: Bool = false, content: @escaping
 @Composable
 public func LinuxProgressBar(_ progress: Double, modifier: Modifier = .empty) {
     let l = LocalLinuxLook.current, thick: CGFloat = l.style == .cosmic ? 4 : l.style == .adwaita ? 8 : 6, shape = Shape.rounded(thick / 2)
+    let rtl = LocalLayoutDirection.current == .rtl
     Canvas(modifier.fillMaxWidth().height(thick).clip(shape).background(l.trough).semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(progress)) }) { d in
-        d.drawRoundRect(l.accent, size: CGSize(width: d.size.width * CGFloat(min(max(progress, 0), 1)), height: d.size.height),
-                        cornerRadius: d.size.height / 2)
+        let w = d.size.width * CGFloat(min(max(progress, 0), 1))
+        d.drawRoundRect(l.accent, topLeft: CGPoint(x: rtl ? d.size.width - w : 0, y: 0), size: CGSize(width: w, height: d.size.height), cornerRadius: d.size.height / 2)
     }
 }
 #endif

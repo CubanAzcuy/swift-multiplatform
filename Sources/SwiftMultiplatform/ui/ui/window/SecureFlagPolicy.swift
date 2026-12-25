@@ -24,7 +24,8 @@ import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-/// Compose's SecureFlagPolicy: whether a popup or dialog can be in screenshots and recordings. Android only.
+/// Compose's SecureFlagPolicy: whether a popup or dialog can be in screenshots and recordings. On Apple's platforms only
+/// `secureOn` does something: the whole window is secure while it is open.
 public enum SecureFlagPolicy: Equatable {
     /// As the window it is in.
     case inherit

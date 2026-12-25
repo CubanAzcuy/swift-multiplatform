@@ -27,33 +27,42 @@ import SwiftMultiplatformRuntime
 /// A key of a keyboard, a remote or the device itself.
 public struct Key: Hashable, CustomStringConvertible {
     public let keyCode: Int
-    public init(_ keyCode: Int) { self.keyCode = keyCode }
+    /// A key by its HID usage number (`keyCode`), as the constants are.
+    init(usage: Int) { keyCode = usage }
+    /// Compose's `Key(nativeKeyCode)`: the platform's own number, on Android and Linux android.view.KeyEvent's KEYCODE_.
+    public init(_ nativeKeyCode: Int) {
+        #if os(Android) || os(Linux)
+        self = nativeKeyCode < 0 ? Key(usage: nativeKeyCode) : Key.android(Int32(truncatingIfNeeded: nativeKeyCode))
+        #else
+        keyCode = nativeKeyCode
+        #endif
+    }
     init(_ hid: UIKeyboardHIDUsage) { keyCode = hid.rawValue }
     private init(android code: Int) { keyCode = 0x10000 + code }
     public var description: String { "Key(\(keyCode))" }
 
     public static let Unknown = Key(android: 0), SoftLeft = Key(android: 1), SoftRight = Key(android: 2), SystemHome = Key(android: 3)
-    public static let Back = Key(android: 4), Help = Key(117), NavigatePrevious = Key(android: 260), NavigateNext = Key(android: 261)
+    public static let Back = Key(android: 4), Help = Key(usage: 117), NavigatePrevious = Key(android: 260), NavigateNext = Key(android: 261)
     public static let NavigateIn = Key(android: 262), NavigateOut = Key(android: 263), SystemNavigationUp = Key(android: 280)
     public static let SystemNavigationDown = Key(android: 281), SystemNavigationLeft = Key(android: 282), SystemNavigationRight = Key(android: 283)
-    public static let Call = Key(android: 5), EndCall = Key(android: 6), DirectionUp = Key(82), DirectionDown = Key(81), DirectionLeft = Key(80)
-    public static let DirectionRight = Key(79), DirectionCenter = Key(android: 23), DirectionUpLeft = Key(android: 268)
+    public static let Call = Key(android: 5), EndCall = Key(android: 6), DirectionUp = Key(usage: 82), DirectionDown = Key(usage: 81), DirectionLeft = Key(usage: 80)
+    public static let DirectionRight = Key(usage: 79), DirectionCenter = Key(android: 23), DirectionUpLeft = Key(android: 268)
     public static let DirectionDownLeft = Key(android: 269), DirectionUpRight = Key(android: 270), DirectionDownRight = Key(android: 271)
-    public static let VolumeUp = Key(128), VolumeDown = Key(129), Power = Key(android: 26), Camera = Key(android: 27), Clear = Key(android: 28)
-    public static let Zero = Key(39), One = Key(30), Two = Key(31), Three = Key(32), Four = Key(33), Five = Key(34), Six = Key(35), Seven = Key(36)
-    public static let Eight = Key(37), Nine = Key(38), Plus = Key(android: 81), Minus = Key(45), Multiply = Key(android: 17), Equals = Key(46)
-    public static let Pound = Key(android: 18), A = Key(4), B = Key(5), C = Key(6), D = Key(7), E = Key(8), F = Key(9), G = Key(10), H = Key(11)
-    public static let I = Key(12), J = Key(13), K = Key(14), L = Key(15), M = Key(16), N = Key(17), O = Key(18), P = Key(19), Q = Key(20)
-    public static let R = Key(21), S = Key(22), T = Key(23), U = Key(24), V = Key(25), W = Key(26), X = Key(27), Y = Key(28), Z = Key(29)
-    public static let Comma = Key(54), Period = Key(55), AltLeft = Key(226), AltRight = Key(230), ShiftLeft = Key(225), ShiftRight = Key(229)
-    public static let Tab = Key(43), Spacebar = Key(44), Symbol = Key(android: 63), Browser = Key(android: 64), Envelope = Key(android: 65)
-    public static let Enter = Key(40), Backspace = Key(42), Delete = Key(76), Escape = Key(41), CtrlLeft = Key(224), CtrlRight = Key(228)
-    public static let CapsLock = Key(57), ScrollLock = Key(71), MetaLeft = Key(227), MetaRight = Key(231), Function = Key(android: 119)
-    public static let PrintScreen = Key(70), Break = Key(72), MoveHome = Key(74), MoveEnd = Key(77), Insert = Key(73), Cut = Key(123)
-    public static let Copy = Key(124), Paste = Key(125), Grave = Key(53), LeftBracket = Key(47), RightBracket = Key(48), Slash = Key(56)
-    public static let Backslash = Key(49), Semicolon = Key(51), Apostrophe = Key(52), At = Key(android: 77), Number = Key(android: 78)
-    public static let HeadsetHook = Key(android: 79), Focus = Key(android: 80), Menu = Key(101), Notification = Key(android: 83)
-    public static let Search = Key(android: 84), PageUp = Key(75), PageDown = Key(78), PictureSymbols = Key(android: 94)
+    public static let VolumeUp = Key(usage: 128), VolumeDown = Key(usage: 129), Power = Key(android: 26), Camera = Key(android: 27), Clear = Key(android: 28)
+    public static let Zero = Key(usage: 39), One = Key(usage: 30), Two = Key(usage: 31), Three = Key(usage: 32), Four = Key(usage: 33), Five = Key(usage: 34), Six = Key(usage: 35), Seven = Key(usage: 36)
+    public static let Eight = Key(usage: 37), Nine = Key(usage: 38), Plus = Key(android: 81), Minus = Key(usage: 45), Multiply = Key(android: 17), Equals = Key(usage: 46)
+    public static let Pound = Key(android: 18), A = Key(usage: 4), B = Key(usage: 5), C = Key(usage: 6), D = Key(usage: 7), E = Key(usage: 8), F = Key(usage: 9), G = Key(usage: 10), H = Key(usage: 11)
+    public static let I = Key(usage: 12), J = Key(usage: 13), K = Key(usage: 14), L = Key(usage: 15), M = Key(usage: 16), N = Key(usage: 17), O = Key(usage: 18), P = Key(usage: 19), Q = Key(usage: 20)
+    public static let R = Key(usage: 21), S = Key(usage: 22), T = Key(usage: 23), U = Key(usage: 24), V = Key(usage: 25), W = Key(usage: 26), X = Key(usage: 27), Y = Key(usage: 28), Z = Key(usage: 29)
+    public static let Comma = Key(usage: 54), Period = Key(usage: 55), AltLeft = Key(usage: 226), AltRight = Key(usage: 230), ShiftLeft = Key(usage: 225), ShiftRight = Key(usage: 229)
+    public static let Tab = Key(usage: 43), Spacebar = Key(usage: 44), Symbol = Key(android: 63), Browser = Key(android: 64), Envelope = Key(android: 65)
+    public static let Enter = Key(usage: 40), Backspace = Key(usage: 42), Delete = Key(usage: 76), Escape = Key(usage: 41), CtrlLeft = Key(usage: 224), CtrlRight = Key(usage: 228)
+    public static let CapsLock = Key(usage: 57), ScrollLock = Key(usage: 71), MetaLeft = Key(usage: 227), MetaRight = Key(usage: 231), Function = Key(android: 119)
+    public static let PrintScreen = Key(usage: 70), Break = Key(usage: 72), MoveHome = Key(usage: 74), MoveEnd = Key(usage: 77), Insert = Key(usage: 73), Cut = Key(usage: 123)
+    public static let Copy = Key(usage: 124), Paste = Key(usage: 125), Grave = Key(usage: 53), LeftBracket = Key(usage: 47), RightBracket = Key(usage: 48), Slash = Key(usage: 56)
+    public static let Backslash = Key(usage: 49), Semicolon = Key(usage: 51), Apostrophe = Key(usage: 52), At = Key(android: 77), Number = Key(android: 78)
+    public static let HeadsetHook = Key(android: 79), Focus = Key(android: 80), Menu = Key(usage: 101), Notification = Key(android: 83)
+    public static let Search = Key(android: 84), PageUp = Key(usage: 75), PageDown = Key(usage: 78), PictureSymbols = Key(android: 94)
     public static let SwitchCharset = Key(android: 95), ButtonA = Key(android: 96), ButtonB = Key(android: 97), ButtonC = Key(android: 98)
     public static let ButtonX = Key(android: 99), ButtonY = Key(android: 100), ButtonZ = Key(android: 101), ButtonL1 = Key(android: 102)
     public static let ButtonR1 = Key(android: 103), ButtonL2 = Key(android: 104), ButtonR2 = Key(android: 105), ButtonThumbLeft = Key(android: 106)
@@ -62,18 +71,18 @@ public struct Key: Hashable, CustomStringConvertible {
     public static let Button4 = Key(android: 191), Button5 = Key(android: 192), Button6 = Key(android: 193), Button7 = Key(android: 194)
     public static let Button8 = Key(android: 195), Button9 = Key(android: 196), Button10 = Key(android: 197), Button11 = Key(android: 198)
     public static let Button12 = Key(android: 199), Button13 = Key(android: 200), Button14 = Key(android: 201), Button15 = Key(android: 202)
-    public static let Button16 = Key(android: 203), Forward = Key(android: 125), F1 = Key(58), F2 = Key(59), F3 = Key(60), F4 = Key(61), F5 = Key(62)
-    public static let F6 = Key(63), F7 = Key(64), F8 = Key(65), F9 = Key(66), F10 = Key(67), F11 = Key(68), F12 = Key(69), NumLock = Key(83)
-    public static let NumPad0 = Key(98), NumPad1 = Key(89), NumPad2 = Key(90), NumPad3 = Key(91), NumPad4 = Key(92), NumPad5 = Key(93)
-    public static let NumPad6 = Key(94), NumPad7 = Key(95), NumPad8 = Key(96), NumPad9 = Key(97), NumPadDivide = Key(84), NumPadMultiply = Key(85)
-    public static let NumPadSubtract = Key(86), NumPadAdd = Key(87), NumPadDot = Key(99), NumPadComma = Key(133), NumPadEnter = Key(88)
-    public static let NumPadEquals = Key(103), NumPadLeftParenthesis = Key(android: 162), NumPadRightParenthesis = Key(android: 163)
+    public static let Button16 = Key(android: 203), Forward = Key(android: 125), F1 = Key(usage: 58), F2 = Key(usage: 59), F3 = Key(usage: 60), F4 = Key(usage: 61), F5 = Key(usage: 62)
+    public static let F6 = Key(usage: 63), F7 = Key(usage: 64), F8 = Key(usage: 65), F9 = Key(usage: 66), F10 = Key(usage: 67), F11 = Key(usage: 68), F12 = Key(usage: 69), NumLock = Key(usage: 83)
+    public static let NumPad0 = Key(usage: 98), NumPad1 = Key(usage: 89), NumPad2 = Key(usage: 90), NumPad3 = Key(usage: 91), NumPad4 = Key(usage: 92), NumPad5 = Key(usage: 93)
+    public static let NumPad6 = Key(usage: 94), NumPad7 = Key(usage: 95), NumPad8 = Key(usage: 96), NumPad9 = Key(usage: 97), NumPadDivide = Key(usage: 84), NumPadMultiply = Key(usage: 85)
+    public static let NumPadSubtract = Key(usage: 86), NumPadAdd = Key(usage: 87), NumPadDot = Key(usage: 99), NumPadComma = Key(usage: 133), NumPadEnter = Key(usage: 88)
+    public static let NumPadEquals = Key(usage: 103), NumPadLeftParenthesis = Key(android: 162), NumPadRightParenthesis = Key(android: 163)
     public static let MediaPlay = Key(android: 126), MediaPause = Key(android: 127), MediaPlayPause = Key(android: 85), MediaStop = Key(android: 86)
     public static let MediaRecord = Key(android: 130), MediaNext = Key(android: 87), MediaPrevious = Key(android: 88), MediaRewind = Key(android: 89)
     public static let MediaFastForward = Key(android: 90), MediaClose = Key(android: 128), MediaAudioTrack = Key(android: 222)
     public static let MediaEject = Key(android: 129), MediaTopMenu = Key(android: 226), MediaSkipForward = Key(android: 272)
     public static let MediaSkipBackward = Key(android: 273), MediaStepForward = Key(android: 274), MediaStepBackward = Key(android: 275)
-    public static let MicrophoneMute = Key(android: 91), VolumeMute = Key(127), Info = Key(android: 165), ChannelUp = Key(android: 166)
+    public static let MicrophoneMute = Key(android: 91), VolumeMute = Key(usage: 127), Info = Key(android: 165), ChannelUp = Key(android: 166)
     public static let ChannelDown = Key(android: 167), ZoomIn = Key(android: 168), ZoomOut = Key(android: 169), Tv = Key(android: 170)
     public static let Window = Key(android: 171), Guide = Key(android: 172), Dvr = Key(android: 173), Bookmark = Key(android: 174)
     public static let Captions = Key(android: 175), Settings = Key(android: 176), TvPower = Key(android: 177), TvInput = Key(android: 178)
@@ -98,10 +107,10 @@ public struct Key: Hashable, CustomStringConvertible {
     public static let TvMediaContextMenu = Key(android: 257), TvTimerProgramming = Key(android: 258), StemPrimary = Key(android: 264)
     public static let Stem1 = Key(android: 265), Stem2 = Key(android: 266), Stem3 = Key(android: 267), AllApps = Key(android: 284)
     public static let Refresh = Key(android: 285), ThumbsUp = Key(android: 286), ThumbsDown = Key(android: 287), ProfileSwitch = Key(android: 288)
-    public static let NumPadDirectionUp = Key(-1000000001), NumPadDirectionDown = Key(-1000000002), NumPadDirectionLeft = Key(-1000000003)
-    public static let NumPadDirectionRight = Key(-1000000004), NumPadMoveHome = Key(-1000000005), NumPadMoveEnd = Key(-1000000006)
-    public static let NumPadPageUp = Key(-1000000007), NumPadPageDown = Key(-1000000008), NumPadInsert = Key(-1000000009)
-    public static let NumPadDelete = Key(-1000000010)
+    public static let NumPadDirectionUp = Key(usage: -1000000001), NumPadDirectionDown = Key(usage: -1000000002), NumPadDirectionLeft = Key(usage: -1000000003)
+    public static let NumPadDirectionRight = Key(usage: -1000000004), NumPadMoveHome = Key(usage: -1000000005), NumPadMoveEnd = Key(usage: -1000000006)
+    public static let NumPadPageUp = Key(usage: -1000000007), NumPadPageDown = Key(usage: -1000000008), NumPadInsert = Key(usage: -1000000009)
+    public static let NumPadDelete = Key(usage: -1000000010)
 
     #if os(Android) || os(Linux)
     /// Compose's `Key.nativeKeyCode`: android.view.KeyEvent's KEYCODE_ number.
@@ -113,7 +122,7 @@ public struct Key: Hashable, CustomStringConvertible {
     #endif
 
     /// Android's key code as a Key.
-    static func android(_ code: Int32) -> Key { hidOfAndroid[code].map { Key($0) } ?? Key(android: Int(code)) }
+    static func android(_ code: Int32) -> Key { hidOfAndroid[code].map { Key(usage: $0) } ?? Key(android: Int(code)) }
     private static let hidOfAndroid: [Int32: Int] = [
         259: 117, 19: 82, 20: 81, 21: 80, 22: 79, 24: 128, 25: 129, 7: 39, 8: 30, 9: 31, 10: 32, 11: 33, 12: 34, 13: 35, 14: 36, 15: 37,
         16: 38, 69: 45, 70: 46, 29: 4, 30: 5, 31: 6, 32: 7, 33: 8, 34: 9, 35: 10, 36: 11, 37: 12, 38: 13, 39: 14, 40: 15, 41: 16,

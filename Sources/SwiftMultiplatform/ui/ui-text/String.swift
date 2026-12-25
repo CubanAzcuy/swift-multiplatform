@@ -76,6 +76,7 @@ public extension AnnotatedString {
                                   stringAnnotations: move(stringAnnotations), linkAnnotations: move(linkAnnotations),
                                   bulletAnnotations: move(bulletAnnotations), ttsAnnotations: move(ttsAnnotations))
         new.placeholders = move(placeholders)
+        new.annotationOrder = annotationOrder
         return new
     }
 }

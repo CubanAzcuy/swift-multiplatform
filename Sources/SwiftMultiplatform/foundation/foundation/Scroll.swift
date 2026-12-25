@@ -18,6 +18,8 @@ public protocol Scrollable: AnyObject {
     func stopFling()
     var canScrollForward: Bool { get }
     var canScrollBackward: Bool { get }
+    /// Compose's `isScrollInProgress`: a drag, a fling or an animated scroll is running.
+    var isScrollInProgress: Bool { get }
     /// The host reports drags; flings and animated scrolls report themselves.
     func setScrollInProgress(_ active: Bool)
     /// Compose's `dispatchRawDelta`: consumes `delta` (positive = toward the end) without nested
@@ -29,6 +31,7 @@ public protocol Scrollable: AnyObject {
 }
 
 public extension Scrollable {
+    var isScrollInProgress: Bool { false }
     var lastScrolledForward: Bool { false }
     var lastScrolledBackward: Bool { false }
     /// Default: everything is consumed if the scrollable can move that way.
@@ -68,6 +71,7 @@ final class MirroredScrollable: TakesTurns {
     var lastScrolledForward: Bool { base.lastScrolledBackward }
     var lastScrolledBackward: Bool { base.lastScrolledForward }
     func setScrollInProgress(_ active: Bool) { base.setScrollInProgress(active) }
+    var isScrollInProgress: Bool { base.isScrollInProgress }
 }
 
 extension Scrollable {

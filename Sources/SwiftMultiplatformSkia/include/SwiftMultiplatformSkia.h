@@ -41,10 +41,14 @@ void sc_glass_shaders(const char *glass, const char *rim);
 // Ascent and descent in whole pixels of the default font that is really there, read from the font itself. For tests.
 float sc_font_line_height(float size);
 void sc_font_face(int32_t code, const char *spec);
-// `spans` has nine words each, as Kotlin's styled(). Returns the paragraph's number.
+// `spans` has nine words each, as Kotlin's styled(); `extra` is what Bridge.kt's Extra reads. Returns the paragraph's number.
 int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_t weight, bool italic, int32_t width, int32_t max_lines, bool ellipsis,
-                        int32_t face, const int32_t *spans, int32_t span_count, int32_t min_width, float letter_spacing, float line_height, int32_t look, float font_scale);
-// Fills width, whether it was cut, and seven numbers for each line (left, width, top, baseline, bottom, start, end). Returns the number of lines.
+                        int32_t face, const int32_t *spans, int32_t span_count, int32_t min_width, float letter_spacing, float line_height, int32_t look, float font_scale,
+                        const int32_t *extra, int32_t extra_count);
+// Five numbers for each inline content, in the order given: shown (0 when cut off), left, top, right, bottom. Returns how many.
+int32_t sc_text_placeholders(int32_t id, float *out, int32_t capacity);
+// Fills width, whether it was cut, and eight numbers for each line (left, width, top, baseline, bottom, start, end, flags: 1 ellipsized,
+// 2 right to left). Returns the number of lines.
 int32_t sc_text_lines(int32_t id, float *width, bool *cut, float *lines, int32_t capacity);
 float sc_text_query(int32_t id, int32_t what, int32_t a, float x);
 // Three numbers for each rectangle: line, left, right. Returns how many.

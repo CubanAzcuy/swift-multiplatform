@@ -63,7 +63,7 @@ func GlassScreen() {
                             SwiftMultiplatform.Box(.size(64).glassEffect(), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
                         }
                     }
-                } native: { NativeGlassPairView(gap: d, spacing: 40) }
+                } native: { NativeGlassPairView(gap: d, spacing: 40, interactive: false) }
             }
         }
         GlassPair("glassEffectUnion") {
@@ -178,12 +178,13 @@ private extension View {
 private struct NativeGlassPairView: View {
     var gap: Double
     var spacing: CGFloat = 24
+    var interactive = true
     var body: some View {
         if #available(iOS 26, *) {
             SwiftUI.GlassEffectContainer(spacing: spacing) {
                 HStack(spacing: gap) {
-                    Image(systemName: "scribble.variable").font(.system(size: 26)).frame(width: 64, height: 64).glassEffect(.regular.tint(.pink).interactive())
-                    Image(systemName: "eraser.fill").font(.system(size: 26)).frame(width: 64, height: 64).glassEffect(.regular.interactive())
+                    Image(systemName: "scribble.variable").font(.system(size: 26)).frame(width: 64, height: 64).glassEffect(.regular.tint(.pink).interactive(interactive))
+                    Image(systemName: "eraser.fill").font(.system(size: 26)).frame(width: 64, height: 64).glassEffect(.regular.interactive(interactive))
                 }
             }
         }

@@ -67,6 +67,7 @@ final class NativeScrollMatchView: UIScrollView, UIScrollViewDelegate {
         super.init(frame: frame)
         backgroundColor = .black
         alwaysBounceVertical = true
+        contentInsetAdjustmentBehavior = .never      // the Compose column has no bottom inset either
         for i in 0..<ScrollTrace.rows {
             let l = UILabel(frame: CGRect(x: 20, y: CGFloat(i) * 60 + 18, width: 300, height: 24))
             l.text = "Row \(i)"; l.textColor = .white; l.font = .systemFont(ofSize: 17)

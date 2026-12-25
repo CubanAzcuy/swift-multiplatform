@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; positions are points. The pan and scale gestures are not here yet.
+// Modified for SwiftMultiplatform: translated to Swift; positions are points.
 #if canImport(UIKit) || os(Android)
 #if os(Android)
 import SwiftMultiplatformFoundation

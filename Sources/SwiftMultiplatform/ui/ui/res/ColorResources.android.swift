@@ -18,6 +18,11 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-/// A colour of `res/values/colors.xml`, or with `android:name` one of the system's; unspecified when there is none.
-public func colorResource(_ name: String) -> Color { androidResource("color", name).flatMap(Int32.init).map(androidColor) ?? .unspecified }
+/// A colour of `res/values/colors.xml`, or with `android:name` one of the system's. A name of the app's that does not exist
+/// stops here, as Compose's `Resources.NotFoundException`; a system colour this Android has not got is transparent.
+public func colorResource(_ name: String) -> Color {
+    if let v = androidResource("color", name).flatMap(Int32.init) { return androidColor(v) }
+    if !name.hasPrefix("android:") { preconditionFailure("No colour resource named \(name)") }
+    return .transparent
+}
 #endif

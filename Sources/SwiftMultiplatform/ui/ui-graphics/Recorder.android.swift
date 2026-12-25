@@ -211,23 +211,32 @@ final class Recorder {
             return
         }
         switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
-        let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
-        // A gradient with a colour that sRGB doesn't hold also sends every colour's parts, for Android's ColorLongs.
-        let wide = st.contains { (colorFilter?.apply($0.color) ?? $0.color).isWideGamut }
-        put(Op.gradient); put(wide ? kind | 16 : kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
+        // Two colours without stops are read straight from the brush: no list is made at each draw.
+        let st = b.stops, count = st?.count ?? 2
+        put(Op.gradient); let head = words.count; put(kind); put(Int32(b.tileMode.rawValue)); put(Int32(count))
         func at(_ p: SIMD2<Float>) {
             if b.absolute { put((CGFloat(p.x) + dx) * scale); put((CGFloat(p.y) + dy) * scale); return }
             put((r.minX + dx + CGFloat(p.x) * r.width) * scale); put((r.minY + dy + CGFloat(p.y) * r.height) * scale)
         }
         at(b.from)
         if b.kind == .linear { at(b.to) } else { put((b.to.x > 0 ? CGFloat(b.to.x) : min(r.width, r.height) / 2) * scale); put(CGFloat(0)) }
-        for s in st { put(argb(s.color)) }
-        for s in st { put(CGFloat(s.offset)) }
-        if wide {
-            for s in st {
-                let c = colorFilter?.apply(s.color) ?? s.color
-                for v in [c.r, c.g, c.b, c.a * alphaMultiplier] { put(Int32(bitPattern: v.bitPattern)) }
-            }
+        // A gradient with a colour that sRGB doesn't hold also sends every colour's parts, for Android's ColorLongs.
+        var wide = false
+        for i in 0..<count {
+            var c = st?[i].color ?? (i == 0 ? b.start : b.end)
+            if let colorFilter { c = colorFilter.apply(c) }
+            if c.isWideGamut { wide = true }
+            c.a *= alphaMultiplier
+            put(Int32(bitPattern: c.toArgb()))
+        }
+        for i in 0..<count { put(CGFloat(st?[i].offset ?? Float(i))) }
+        guard wide else { return }
+        words[head] = kind | 16
+        for i in 0..<count {
+            var c = st?[i].color ?? (i == 0 ? b.start : b.end)
+            if let colorFilter { c = colorFilter.apply(c) }
+            put(Int32(bitPattern: c.r.bitPattern)); put(Int32(bitPattern: c.g.bitPattern)); put(Int32(bitPattern: c.b.bitPattern))
+            put(Int32(bitPattern: (c.a * alphaMultiplier).bitPattern))
         }
     }
     #if os(Android)

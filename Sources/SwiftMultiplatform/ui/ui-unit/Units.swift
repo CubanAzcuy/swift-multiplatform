@@ -519,7 +519,8 @@ public final class VelocityTracker1D {
                 + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
         }
         let d = det(m)
-        guard abs(d) > 1e-9 else { return data.count >= 2 ? CGFloat((Double(data[0]) - Double(data[1])) / max(1e-6, time[0] - time[1])) : 0 }
+        // Two samples of one time say nothing about a speed (Compose's fit gives NaN, which becomes 0).
+        guard abs(d) > 1e-9 else { return data.count >= 2 && time[0] != time[1] ? CGFloat((Double(data[0]) - Double(data[1])) / (time[0] - time[1])) : 0 }
         var mb = m
         for r in 0..<3 { mb[r][1] = [y0, y1, y2][r] }
         return CGFloat(det(mb) / d)

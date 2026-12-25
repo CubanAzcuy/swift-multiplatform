@@ -40,6 +40,12 @@ func locallyAdjustedWeights(_ text: AnnotatedString, _ style: TextStyle) -> (Ann
         item.fontWeight = adjusted(w)
         return AnnotatedString.Range(item, start: r.start, end: r.end, tag: r.tag)
     }
+    text.linkAnnotations = text.linkAnnotations.map { r in
+        guard var styles = r.item.styles else { return r }
+        func shift(_ s: inout SpanStyle?) { if let w = s?.fontWeight { s?.fontWeight = adjusted(w) } }
+        shift(&styles.style); shift(&styles.focusedStyle); shift(&styles.hoveredStyle); shift(&styles.pressedStyle)
+        return AnnotatedString.Range(r.item.copy(styles: styles), start: r.start, end: r.end, tag: r.tag)
+    }
     return (text, style)
 }
 #endif

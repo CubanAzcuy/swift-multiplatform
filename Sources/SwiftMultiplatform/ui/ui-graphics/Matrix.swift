@@ -204,6 +204,9 @@ public extension Path {
     func transform(_ matrix: Matrix) { transform(matrix.affine) }
 }
 public extension DrawTransform {
-    mutating func transform(_ matrix: Matrix) { transform(matrix.affine) }
+    mutating func transform(_ matrix: Matrix) {
+        if matrix.hasPerspective, let end = recorder.beginProjected(matrix, at: origin) { ends.append(end); return }
+        transform(matrix.affine)
+    }
 }
 #endif

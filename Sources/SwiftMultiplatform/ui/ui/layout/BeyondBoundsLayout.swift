@@ -45,6 +45,11 @@ public enum BeyondBoundsLayoutDirection: Equatable {
     public static let Before = Self.before, After = Self.after, Left = Self.left, Right = Self.right, Above = Self.above, Below = Self.below
 }
 
+public extension ModifierNode {
+    /// Compose's findNearestBeyondBoundsLayoutAncestor: for a focus or keyboard component that wants more items composed.
+    func findNearestBeyondBoundsLayoutAncestor() -> BeyondBoundsLayout? { owner?.findNearestBeyondBoundsLayoutAncestor() }
+}
+
 extension LayoutNode {
     /// The nearest layout around this node that can lay out beyond its bounds (Compose's findNearestBeyondBoundsLayoutAncestor).
     func findNearestBeyondBoundsLayoutAncestor() -> BeyondBoundsLayout? {
