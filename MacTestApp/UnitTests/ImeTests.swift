@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 /// Typing with an input method (Japanese, Chinese, Korean, dictation): the same calls UIKit's keyboard makes, on UITextView and on our
@@ -7,6 +11,7 @@ import UIKit
 @MainActor
 final class ImeTests: XCTestCase {
     private func R(_ a: Int, _ b: Int) -> NSRange { NSRange(location: a, length: b) }
+#if canImport(UIKit)
     private func at(_ v: UITextInput, _ a: Int, _ b: Int) -> UITextRange {
         v.textRange(from: v.position(from: v.beginningOfDocument, offset: a)!, to: v.position(from: v.beginningOfDocument, offset: b)!)!
     }
@@ -66,7 +71,9 @@ final class ImeTests: XCTestCase {
         }
         #endif
     }
+#endif
 
+#if canImport(UIKit)
     /// One undo takes back the whole word, not the kana it was made from; while composing it takes back what is there so far.
     func testUndo() throws {
         try field { _, state, host in
@@ -121,7 +128,9 @@ final class ImeTests: XCTestCase {
             XCTAssertNil(host.markedTextRange); XCTAssertEqual(state.text, "new")
         }
     }
+#endif
 
+#if canImport(UIKit)
     /// The arrows, Tab and Escape choose candidates while composing and work as usual again afterwards.
     func testKeysBelongToTheInputMethod() throws {
         try field { _, _, host in
@@ -158,4 +167,5 @@ final class ImeTests: XCTestCase {
             XCTAssertEqual(try blue(), 0)
         }
     }
+#endif
 }

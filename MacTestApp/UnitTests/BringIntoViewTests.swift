@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
 
@@ -17,12 +21,14 @@ final class BringIntoViewTests: XCTestCase {
         try t.waitForIdle()
     }
 
+#if canImport(UIKit)
     private func snapKeyboard(_ t: ComposeUiTest, _ height: CGFloat) throws {
         let h = t.view!.windowInsets
         h.imeTarget.value = height
         h.imeAnimation.snapTo(Float(height))
         try t.waitForIdle()
     }
+#endif
 
     private func page(_ s: ScrollState, _ r: [Int: BringIntoViewRequester], reverse: Bool = false) {
         Column(Modifier.fillMaxWidth().height(400).verticalScroll(s, reverseScrolling: reverse).testTag("page")) {
@@ -152,6 +158,7 @@ final class BringIntoViewTests: XCTestCase {
         try t.waitForIdle()
     }
 
+#if canImport(UIKit)
     func testFocusedFieldEndsAboveKeyboard() throws {
         let s = ScrollState(), f = FocusRequester()
         try runComposeUiTest(size: size) { t in
@@ -162,7 +169,9 @@ final class BringIntoViewTests: XCTestCase {
             XCTAssertEqual(try bounds(t, "field").maxY, 844 - 300, accuracy: 0.5)
         }
     }
+#endif
 
+#if canImport(UIKit)
     /// The page has no scroll room until imePadding() shrinks it, along the keyboard's animation.
     func testFocusedFieldFollowsAnimatingKeyboardWithImePadding() throws {
         let s = ScrollState(), f = FocusRequester(), state = TextFieldState(initialText: "Hi")
@@ -198,7 +207,9 @@ final class BringIntoViewTests: XCTestCase {
             v.imeTask?.cancel()
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testMultiLineCaretOnLastLineScrollsIntoView() throws {
         let s = ScrollState(), f = FocusRequester()
         let state = TextFieldState(initialText: (1...60).map { "line \($0)" }.joined(separator: "\n"), initialSelection: TextRange(0))
@@ -213,7 +224,9 @@ final class BringIntoViewTests: XCTestCase {
             XCTAssertEqual(try bounds(t, "field").maxY, 844 - 300, accuracy: 0.5)
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testUserScrollIsNotUndoneUntilTyping() throws {
         let s = ScrollState(), f = FocusRequester(), state = TextFieldState(initialText: "Hi")
         try runComposeUiTest(size: size) { t in
@@ -247,4 +260,5 @@ final class BringIntoViewTests: XCTestCase {
             XCTAssertEqual(s.value, left, accuracy: 0.5)
         }
     }
+#endif
 }

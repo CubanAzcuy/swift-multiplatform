@@ -27,6 +27,7 @@ final class SharedTransitionTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testSharedElementAnimatesInOverlay() throws {
         let big = mutableStateOf(false)
         var scope: SharedTransitionScope?
@@ -54,6 +55,7 @@ final class SharedTransitionTests: XCTestCase {
             XCTAssertGreaterThan(try XCTUnwrap(pixel(done, 120, 70)).g, 0.7, "after the transition it draws in place again (under the bar)")
         }
     }
+#endif
 
     func testSharedBoundsScalesBothContents() throws {
         let big = mutableStateOf(false)
@@ -100,6 +102,7 @@ final class SharedTransitionTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     private func pixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
         guard let cg = img.cgImage else { return nil }
         var data = [UInt8](repeating: 0, count: 4)
@@ -120,4 +123,5 @@ final class SharedTransitionTests: XCTestCase {
         for i in stride(from: 0, to: data.count, by: 4) where data[i] > 150 && data[i + 1] < 90 && data[i + 2] < 90 { return true }
         return false
     }
+#endif
 }

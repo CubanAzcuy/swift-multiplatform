@@ -557,6 +557,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3fff_ffff))
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
+        if focusOwner.runShortcut(for: e) { return true }
         if focusOwner.dispatchKeyEvent(e, onFocusedItem: { selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true }) { return true }
         if focusOwner.navigate(e) {
             // AndroidComposeViewNavigationSoundEffect: a key that moved the focus sounds as it does between Android's views.

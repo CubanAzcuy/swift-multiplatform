@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 /// Underlined misspellings, and the replacements a tap on one offers.
@@ -14,6 +18,7 @@ final class SpellingTests: XCTestCase {
         init(_ text: String) { state = TextFieldState(initialText: text) }
     }
 
+#if canImport(UIKit)
     private final class Animator: NSObject, UIEditMenuInteractionAnimating {
         func addAnimations(_ animations: @escaping () -> Void) {}
         func addCompletion(_ completion: @escaping () -> Void) {}
@@ -22,6 +27,7 @@ final class SpellingTests: XCTestCase {
     private func host(_ t: ComposeUiTest) throws -> TextInputHostView {
         try XCTUnwrap(t.view?.subviews.compactMap { $0 as? TextInputHostView }.first)
     }
+#endif
 
     private func run(_ f: Field, options: KeyboardOptions = .Default, secure: Bool = false, focused: Bool = true,
                      _ body: (ComposeUiTest) throws -> Void) throws {
@@ -41,12 +47,15 @@ final class SpellingTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     /// The word's rects in the field (it has no padding: its text starts at its origin).
     private func rects(_ t: ComposeUiTest, _ f: Field, _ word: String) throws -> [CGRect] {
         let r = (f.state.text as NSString).range(of: word)
         return try XCTUnwrap(f.layout).getSelectionRects(r.location, NSMaxRange(r))
     }
+#endif
 
+#if canImport(UIKit)
     private func tap(_ t: ComposeUiTest, _ f: Field, _ word: String, times: Int = 1) throws {
         let r = try XCTUnwrap(rects(t, f, word).first)
         let origin = try t.onNodeWithTag("field").fetchSemanticsNode().boundsInRoot.origin
@@ -56,7 +65,9 @@ final class SpellingTests: XCTestCase {
         }
         try t.waitForIdle()
     }
+#endif
 
+#if canImport(UIKit)
     private func selected(_ f: Field) -> String {
         (f.state.text as NSString).substring(with: NSRange(location: f.state.selection.min, length: f.state.selection.length))
     }
@@ -80,7 +91,9 @@ final class SpellingTests: XCTestCase {
         }) { out.append(CGFloat(x) * width / CGFloat(w)) }
         return out
     }
+#endif
 
+#if canImport(UIKit)
     private func assertUnderlined(_ t: ComposeUiTest, _ f: Field, _ words: [String], line: UInt = #line) throws {
         let red = try redColumns(t)
         var spans: [CGRect] = []
@@ -92,12 +105,16 @@ final class SpellingTests: XCTestCase {
         let stray = red.filter { x in !spans.contains { x >= $0.minX - 2 && x <= $0.maxX + 2 } }
         XCTAssertTrue(stray.isEmpty, "red outside \(words) at \(stray)", line: line)
     }
+#endif
 
+#if canImport(UIKit)
     func testUnderlinesOnlyTheMisspelledWords() throws {
         let f = Field(sentence)
         try run(f) { t in try assertUnderlined(t, f, ["recieve", "teh"]) }
     }
+#endif
 
+#if canImport(UIKit)
     func testTypedWordIsUnderlinedOnceTheCaretLeavesIt() throws {
         let f = Field(sentence)
         try run(f) { t in
@@ -108,7 +125,9 @@ final class SpellingTests: XCTestCase {
             try assertUnderlined(t, f, ["recieve", "teh", "adress"])
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testTapSelectsTheWordAndOffersReplacements() throws {
         let f = Field(sentence)
         try run(f) { t in
@@ -126,7 +145,9 @@ final class SpellingTests: XCTestCase {
             XCTAssertGreaterThan(Int(px[i]), Int(px[i + 2]) + 20, "red highlight")
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testOnlyTheReplacementMenuClosingEndsTheCorrection() throws {
         let f = Field(sentence)
         try run(f) { t in
@@ -217,4 +238,5 @@ final class SpellingTests: XCTestCase {
             XCTAssertFalse(try menu(t).map(\.title).contains("the"))
         }
     }
+#endif
 }

@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "UiTests", dependencies: ["XCTest"] + ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]
             .map { .product(name: $0, package: "swift-multiplatform") }, path: "runner",
                 // As Xcode builds tests. The library stays optimized, as an app has it.
-                swiftSettings: [.unsafeFlags(["-Onone"])]),
+                swiftSettings: [.unsafeFlags(["-Onone"]), .define("DEBUG")]),
     ],
     swiftLanguageModes: [.v5]
 )

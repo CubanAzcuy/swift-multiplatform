@@ -10,6 +10,7 @@ final class TextLayoutStrategyTests: XCTestCase {
                                                           constraints: Constraints(maxW: width)))
     }
 
+#if canImport(UIKit)
     func testHyphensAutoBreaksInsideLongWords() {
         let text = "Hello internationalization world"
         let plain = layout(text, width: 175, ParagraphStyle(hyphens: .none))
@@ -29,6 +30,7 @@ final class TextLayoutStrategyTests: XCTestCase {
         XCTAssertEqual(hyph.getLineForOffset(o), 0)
         XCTAssertGreaterThan(hyph.getHorizontalPosition(o), 0)
     }
+#endif
 
     func testHeadingIsBalanced() {
         let text = "A reasonably long heading that wraps onto exactly two lines here"
@@ -42,6 +44,7 @@ final class TextLayoutStrategyTests: XCTestCase {
         XCTAssertLessThan(spread(balanced), spread(greedy), "lines are closer in width")
     }
 
+#if canImport(UIKit)
     func testParagraphAvoidsSingleWordLastLine() {
         // Width chosen so the greedy break leaves "end." alone on the last line.
         let text = "The quick brown fox jumps over the lazy dog and then it is the end."
@@ -58,4 +61,5 @@ final class TextLayoutStrategyTests: XCTestCase {
         let lastHQ = (text as NSString).substring(from: hq.getLineStart(hq.lineCount - 1))
         XCTAssertGreaterThan(lastHQ.split(separator: " ").count, 1, lastHQ)
     }
+#endif
 }

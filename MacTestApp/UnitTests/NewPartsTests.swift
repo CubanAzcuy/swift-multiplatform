@@ -5,6 +5,7 @@ import XCTest
 final class NewPartsTests: XCTestCase {
     private let size = CGSize(width: 402, height: 874)
 
+#if canImport(UIKit)
     /// Against a film of SwiftUI's: the cell at 207,262 (179 x 120); width of the page and where its left edge and top are.
     func testZoomFrame() {
         let cell = CGRect(x: 207, y: 262, width: 179, height: 120), page = CGRect(x: 0, y: 0, width: 402, height: 874)
@@ -138,12 +139,15 @@ final class NewPartsTests: XCTestCase {
         item.children[0].action(); XCTAssertEqual(chosen.value, "a")
         XCTAssertFalse(MenuItem.rows([item], whole: false).contains { $0.kind == .palette })
     }
+#endif
 
     #if !os(tvOS)
+#if canImport(UIKit)
     func testExportedFile() throws {
         let url = try ExportDelegate.write(Data("x".utf8), name: "Note", type: .plainText)
         XCTAssertEqual(url.lastPathComponent, "Note.txt"); XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "x")
         try FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
+#endif
     #endif
 }

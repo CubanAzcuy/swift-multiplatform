@@ -1,10 +1,15 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import SwiftMultiplatform
 
 /// RenderEffect passes on real Metal: blur edge treatments, offsets, chains, color filters, RuntimeShaders,
 /// and outsets (content drawn past the layer bounds).
 final class RenderEffectTests: XCTestCase {
+#if canImport(UIKit)
     /// White 200×100 root, a 40×40 red box at (80, 30) with `mod` applied; returns the root image.
     private func render(_ mod: Modifier) throws -> UIImage {
         var img: UIImage?
@@ -18,7 +23,9 @@ final class RenderEffectTests: XCTestCase {
         }
         return try XCTUnwrap(img)
     }
+#endif
 
+#if canImport(UIKit)
     func testBlurRectangleStaysInBounds() throws {
         let img = try render(Modifier.blur(6))
         let outside = try XCTUnwrap(pixel(img, 76, 50))
@@ -92,7 +99,9 @@ final class RenderEffectTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(pixel(img, 90, 50)).g, 0, accuracy: 0.02)
         XCTAssertEqual(try XCTUnwrap(pixel(img, 110, 50)).g, 1, accuracy: 0.02)
     }
+#endif
 
+#if canImport(UIKit)        // Metal Shading Language's layout of uniforms
     func testUniformLayoutFollowsMSLRules() {
         let s = RuntimeShader("struct Uniforms { float a; float2 b; float3 c; int d; float e[3]; };\nfloat4 effect(float2 p, Content c, constant Uniforms& u) { return 0; }")
         XCTAssertEqual(s.uniformOffset("a"), 0)
@@ -102,7 +111,9 @@ final class RenderEffectTests: XCTestCase {
         XCTAssertEqual(s.uniformOffset("e"), 36)
         XCTAssertEqual(s.uniformSize, 48)
     }
+#endif
 
+#if canImport(UIKit)
     /// 60×60 parent centred at (100, 50) with `parent` applied (it clips); its child layer is a 200×200 red
     /// square that overflows it. Only the parent's clip shape may show red.
     private func renderClipped(_ parent: Modifier) throws -> UIImage {
@@ -122,7 +133,9 @@ final class RenderEffectTests: XCTestCase {
         }
         return try XCTUnwrap(img)
     }
+#endif
 
+#if canImport(UIKit)
     func testRotatedAncestorClipIsExactForChildLayers() throws {
         let img = try renderClipped(Modifier.graphicsLayer { $0.rotationZ = 45; $0.clip = true })
         XCTAssertEqual(try XCTUnwrap(pixel(img, 100, 50)).g, 0, accuracy: 0.02, "centre is inside")
@@ -138,7 +151,9 @@ final class RenderEffectTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(pixel(img, 100, 22)).g, 0, accuracy: 0.02, "edge midpoint is inside")
         XCTAssertEqual(try XCTUnwrap(pixel(img, 100, 50)).g, 0, accuracy: 0.02)
     }
+#endif
 
+#if canImport(UIKit)
     /// Counts partially covered pixels across the diamond's edge (child layer content at a rotated clip).
     private func edgeRamp(stencilOnly: Bool) throws -> Int {
         if stencilOnly { setenv("MC_STENCIL_CLIPS", "1", 1) } else { unsetenv("MC_STENCIL_CLIPS") }
@@ -160,7 +175,9 @@ final class RenderEffectTests: XCTestCase {
         }
         return partial
     }
+#endif
 
+#if canImport(UIKit)
     func testAncestorClipEdgesAreAntialiased() throws {
         let aa = try edgeRamp(stencilOnly: false)
         let stencil = try edgeRamp(stencilOnly: true)
@@ -168,7 +185,9 @@ final class RenderEffectTests: XCTestCase {
         XCTAssertGreaterThan(aa, 20, "antialiased ancestor clip gives partially covered edge pixels")
         XCTAssertLessThan(stencil, aa / 4, "stencil-only edges are hard (control)")
     }
+#endif
 
+#if canImport(UIKit)
     func testNestedStencilClipsPopCorrectly() throws {
         // A rotated clip inside a rounded clip, then a sibling after both: the sibling must draw normally.
         var img: UIImage?
@@ -307,6 +326,7 @@ final class RenderEffectTests: XCTestCase {
         XCTAssertGreaterThan(under.r, under.g + 0.01, "spot colour tints it")
         XCTAssertEqual(try XCTUnwrap(pixel(i, 145, 66)).g, 1, accuracy: 0.01, "alpha 0 layer has no shadow")
     }
+#endif
 
     func testOutsets() {
         XCTAssertEqual(BlurEffect(10, 10, .clamp).outsets, .zero)
@@ -317,6 +337,7 @@ final class RenderEffectTests: XCTestCase {
         XCTAssertEqual(off, LayerOutsets(left: 0, top: 7, right: 5, bottom: 0))
     }
 
+#if canImport(UIKit)
     private func pixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
         guard let cg = img.cgImage else { return nil }
         var data = [UInt8](repeating: 0, count: 4)
@@ -326,4 +347,5 @@ final class RenderEffectTests: XCTestCase {
         ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
         return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
     }
+#endif
 }

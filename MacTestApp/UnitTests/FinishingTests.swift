@@ -6,6 +6,7 @@ import XCTest
 final class FinishingTests: XCTestCase {
     private let size = CGSize(width: 402, height: 874)
 
+#if canImport(UIKit)
     func testAPathZooms() throws {
         try runComposeUiTest(size: size) { t in
             var nav: NavigationController?
@@ -61,9 +62,13 @@ final class FinishingTests: XCTestCase {
         XCTAssertEqual(try pinch(by: -60), 1, "spreading does nothing")
         XCTAssertEqual(try pinch(by: 100) { List { ForEachRows() } }, 0, "over a list too")
     }
+#endif
+#if canImport(UIKit)
     func testAPictureThatZoomsKeepsItsPinch() throws {
         XCTAssertEqual(try pinch(by: 100) { ZoomableBox(minScale: 1, maxScale: 4) { Box(Modifier.size(300, 300)) {} } }, 1)
     }
+#endif
+#if canImport(UIKit)
     func testPinchedStaysBetweenTheFingers() {
         let s = CGSize(width: 400, height: 800), at = CGPoint(x: 100, y: 300)
         let r = ZoomMotion.pinched(s, pull: ZoomMotion.pull(scale: 0.6, height: 800), at: at)
@@ -97,6 +102,8 @@ final class FinishingTests: XCTestCase {
             try open(); try press(.Escape); XCTAssertFalse(isOpen()); XCTAssertEqual(done().count, 3)
         }
     }
+#endif
+#if canImport(UIKit)
     func testOnePressChoosesFromAMacMenu() throws {
         try menu { t, _, r, done, isOpen in
             let from = CGPoint(x: r.midX, y: r.midY)
@@ -109,7 +116,9 @@ final class FinishingTests: XCTestCase {
             try drag(to: CGPoint(x: from.x + 3, y: from.y + 1)); XCTAssertTrue(isOpen(), "let go on the button")
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testAListWithoutABarStartsBelowTheStatusBar() throws {
         try runComposeUiTest(size: size) { t in
             let holder = WindowInsetsHolder(); holder.safeArea.value = WindowInsets(top: 62); holder.statusBar.value = WindowInsets(top: 62)
@@ -199,6 +208,7 @@ final class FinishingTests: XCTestCase {
         }
         XCTAssertEqual(y[0] - 54, 22 + 10, accuracy: 1.5); XCTAssertEqual(y[1] - 54 - CupertinoMetrics.largeTitleHeight, 10, accuracy: 1.5)
     }
+#endif
 }
 
 private func ForEachRows() { for i in 0..<40 { key(i) { Text("Row \(i)") } } }

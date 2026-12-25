@@ -15,7 +15,7 @@ stretch of up to 75 s, for a phone that others use too.
 The exit status is 1 if a test failed or crashed, or fewer ran than were selected. `.build/results.txt` has a line per test.
 A test that stops the app is marked crashed and the run goes on after it.
 
-The library is built optimized, the tests are not (as Xcode builds them).
+The library is built optimized, the tests are not and have `DEBUG` set (as Xcode builds them).
 
 - `generate.py` lists the tests: there is no Objective-C runtime to find them. A test inside `#if canImport(UIKit)` is
   reported as skipped, with the condition.

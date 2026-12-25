@@ -5,6 +5,13 @@ import XCTest
 @MainActor
 final class PressReentryTests: XCTestCase {
     private func check(_ button: @escaping (MutableInteractionSource, @escaping () -> Void) -> Void, type: PointerType = .mouse) throws {
+        #if os(Android)
+        // Clickable.kt, handleNonUpEventIfNeeded: `isOutOfBounds` cancels the input, and nothing brings it back.
+        let comesBack = false
+        #else
+        let comesBack = true
+        #endif
+        let once = comesBack ? 1 : 0
         let source = MutableInteractionSource()
         var clicks = 0, pressed: MutableState<Bool>?
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
@@ -23,18 +30,18 @@ final class PressReentryTests: XCTestCase {
             }
             try send(on, true); XCTAssertEqual(pressed?.value, true)
             try send(off, true); XCTAssertEqual(pressed?.value, false)
-            try send(on, true); XCTAssertEqual(pressed?.value, true, "back on it")
+            try send(on, true); XCTAssertEqual(pressed?.value, comesBack, "back on it")
             try send(on, false); XCTAssertEqual(pressed?.value, false)
-            XCTAssertEqual(clicks, 1)
+            XCTAssertEqual(clicks, once)
 
             try send(on, true, after: 1000); try send(off, true); try send(off, false)
-            XCTAssertEqual(clicks, 1, "let go beside it")
+            XCTAssertEqual(clicks, once, "let go beside it")
             XCTAssertEqual(pressed?.value, false)
 
             try send(off, true, after: 1000); try send(on, true)
             XCTAssertEqual(pressed?.value, false, "the press began elsewhere")
             try send(on, false)
-            XCTAssertEqual(clicks, 1)
+            XCTAssertEqual(clicks, once)
         }
     }
 

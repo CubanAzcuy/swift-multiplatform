@@ -3,6 +3,7 @@ import XCTest
 @testable import SwiftMultiplatform
 
 final class TextInputBridgeTests: XCTestCase {
+#if canImport(UIKit)
     /// Shake to undo and the three-finger gestures use the first responder's UndoManager.
     func testUndoManagerForwardsToTextFieldUndo() throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
@@ -29,6 +30,7 @@ final class TextInputBridgeTests: XCTestCase {
             XCTAssertEqual(state?.text, "hello")
         }
     }
+#endif
 
     struct PhoneFormat: OutputTransformation {
         func transformOutput(_ buffer: TextFieldBuffer) {
@@ -36,6 +38,7 @@ final class TextInputBridgeTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testOutputTransformationOffsetMapping() throws {
         let b = TextFieldBuffer(text: "1234567", selection: TextRange(7))
         PhoneFormat().transformOutput(b)
@@ -66,6 +69,7 @@ final class TextInputBridgeTests: XCTestCase {
             XCTAssertEqual(caret.minX - expected.minX, host.client!.inputTextOrigin.x, accuracy: 1)
         }
     }
+#endif
 
     func testFontVariationSettings() {
         let f = Font("SF Pro", variationSettings: FontVariation.Settings(FontVariation.weight(650), FontVariation.width(80),
@@ -76,6 +80,7 @@ final class TextInputBridgeTests: XCTestCase {
         XCTAssertEqual(g.settings.map(\.value), [700, 1])
     }
 
+#if canImport(UIKit)
     func testSuggestionsHaveTheirOwnSwitch() {
         final class Field: PlatformTextInputClient {
             var inputText = "", inputSelection = NSRange(), inputMarked: NSRange?, inputEditable = true, inputSecure = false, inputSingleLine = true
@@ -123,5 +128,6 @@ final class TextInputBridgeTests: XCTestCase {
             XCTAssertGreaterThan(red, 10, "red spell-check dots drawn")
         }
     }
+#endif
 }
 #endif

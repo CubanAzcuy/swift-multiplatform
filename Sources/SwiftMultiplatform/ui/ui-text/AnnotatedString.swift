@@ -86,7 +86,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     }
 
     public let text: String
-    public let spanStyles: [Range<SpanStyle>]
+    public internal(set) var spanStyles: [Range<SpanStyle>]
     public let paragraphStyles: [Range<ParagraphStyle>]
     public let stringAnnotations: [Range<String>]
     public let linkAnnotations: [Range<LinkAnnotation>]

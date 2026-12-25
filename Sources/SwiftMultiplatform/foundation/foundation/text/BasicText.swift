@@ -83,6 +83,9 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
             return
         }
     }
+    #if os(Android) || os(Linux)
+    let (text, style) = locallyAdjustedWeights(text, style)
+    #endif
     let drawColor = style.color ?? LocalContentColor.current      // `color` is asked while drawing
     var mod = modifier
     var callback = onTextLayout

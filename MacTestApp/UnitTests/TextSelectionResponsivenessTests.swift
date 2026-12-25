@@ -1,6 +1,10 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 // T01: text selection responsiveness. Single taps place the caret on the frame the finger lifts (no
@@ -177,6 +181,7 @@ final class TextSelectionResponsivenessTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     /// The handles' 44 pt touch targets are bigger than a line of text: they must not make the text or the field taller.
     func testSelectingDoesNotChangeSize() throws {
         let text = mutableStateOf("Hello brave world")
@@ -225,9 +230,11 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             XCTAssertEqual(m.selectedText(), "Hello brave world")
         }
     }
+#endif
 
     // MARK: Glyph layers stay recorded
 
+#if canImport(UIKit)
     func testHandleDragDoesNotReRecordTextLayers() throws {
         var manager: SelectionManager?
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
@@ -289,5 +296,6 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             XCTAssertEqual(view.lastFrameRecordedLayers, 1, "a blink tick re-records only the 1 caret overlay layer, never glyphs")
         }
     }
+#endif
 }
 #endif

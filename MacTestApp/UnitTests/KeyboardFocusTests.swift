@@ -4,6 +4,7 @@ import XCTest
 /// Everything clickable is reached and pressed with a hardware keyboard, as in Compose; a touch ends that.
 @MainActor
 final class KeyboardFocusTests: XCTestCase {
+#if canImport(UIKit)
     private func press(_ t: ComposeUiTest, _ k: Key, shift: Bool = false) throws {
         let o = try XCTUnwrap(t.view).focusOwner
         _ = o.dispatchKey(KeyEvent(key: k, type: .keyDown, shift: shift)); _ = o.dispatchKey(KeyEvent(key: k, type: .keyUp, shift: shift))
@@ -116,4 +117,5 @@ final class KeyboardFocusTests: XCTestCase {
             }
         }
     }
+#endif
 }
