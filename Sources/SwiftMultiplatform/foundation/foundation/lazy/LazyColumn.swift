@@ -76,6 +76,9 @@ public final class LazyListState: Scrollable, TakesTurns {
     public var canScrollForward: Bool { listCanForward }
     public var canScrollBackward: Bool { listCanBackward }
     private let lastScrolled = LastScrolled()
+    /// What a finger drags the list with (Compose's interactionSource: DragInteraction.Start/Stop/Cancel).
+    let internalInteractionSource = MutableInteractionSource()
+    public var interactionSource: InteractionSource { internalInteractionSource }
     public var lastScrolledForward: Bool { lastScrolled.forward.value }
     public var lastScrolledBackward: Bool { lastScrolled.backward.value }
     /// The first item is at the bottom or the right.
@@ -207,6 +210,27 @@ public final class LazyListState: Scrollable, TakesTurns {
         pendingScroll += delta
         node?.requestLayout()
     }
+
+    #if os(Android) || os(Linux)
+    /// Compose's onScroll: what reaches past an end is not taken, so that it goes on to a nested parent or the overscroll effect in
+    /// the same step. The end is known once the first or the last item is in the last layout.
+    public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
+        guard delta != 0, delta > 0 ? listCanForward : listCanBackward else { return 0 }
+        var used = delta
+        if delta < 0 {
+            if index == 0 { used = max(delta, min(0, -(offset + pendingScroll))) }
+        } else {
+            let info = layoutInfoState.untrackedValue
+            if info.visibleItemsInfo.last?.index == info.totalItemsCount - 1 {
+                var end: CGFloat = 0
+                for item in info.visibleItemsInfo { end = max(end, item.offset + item.size) }
+                used = min(delta, max(0, end - (info.viewportEndOffset - info.afterContentPadding) - pendingScroll))
+            }
+        }
+        if used != 0 { scrollBy(used) }
+        return used
+    }
+    #endif
 
     /// Ends a fling or an animation; does nothing while a finger scrolls.
     public func scrollToItem(_ index: Int, scrollOffset: CGFloat = 0) {

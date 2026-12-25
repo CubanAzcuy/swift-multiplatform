@@ -222,3 +222,22 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // LazyListState.interactionSource: a finger's drag is told there.
+    func testAListTellsItsDrags() throws {
+        let state = LazyListState()
+        var dragged = false
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                dragged = dragged || state.interactionSource.collectIsDraggedAsState().value
+                LazyColumn(Modifier.fillMaxSize().testTag("list"), state: state) { list in
+                    list.items(count: 100) { _ in Box(Modifier.size(100, 40)) {} }
+                }
+            }
+            try t.onNodeWithTag("list").performTouchInput { $0.swipeUp() }
+            try t.waitForIdle()
+            XCTAssertTrue(dragged)
+        }
+    }
+}

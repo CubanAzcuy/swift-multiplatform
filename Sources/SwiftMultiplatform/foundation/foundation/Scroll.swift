@@ -232,6 +232,9 @@ public final class ScrollState: Scrollable, TakesTurns {
     /// Set by `verticalScroll/horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
     var scrollEnabled = true
     var flingBehavior: FlingBehavior?
+    /// What a finger drags the content with (Compose's interactionSource).
+    let internalInteractionSource = MutableInteractionSource()
+    public var interactionSource: InteractionSource { internalInteractionSource }
     var reverseScrolling = false
     /// iOS rubber band, applied in placement.
     var overscroll: IOSOverscrollEffect { ends.bounce }

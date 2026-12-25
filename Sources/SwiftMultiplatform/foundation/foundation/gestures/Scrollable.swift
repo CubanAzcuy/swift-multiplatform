@@ -593,8 +593,8 @@ final class ScrollChain: ScrollScope {
     private static func options(for s: Scrollable) -> (overscroll: OverscrollEffect?, fling: FlingBehavior?, source: MutableInteractionSource?) {
         let s = (s as? MirroredScrollable)?.base ?? s
         if let r = s as? NodeScrollable { return (r.node.overscroll, r.node.flingBehavior, r.node.interactionSource) }
-        if let st = s as? ScrollState { return (st.activeOverscroll, st.flingBehavior, nil) }
-        if let l = s as? LazyListState { return (l.activeOverscroll, l.flingBehavior, nil) }
+        if let st = s as? ScrollState { return (st.activeOverscroll, st.flingBehavior, st.internalInteractionSource) }
+        if let l = s as? LazyListState { return (l.activeOverscroll, l.flingBehavior, l.internalInteractionSource) }
         return (nil, nil, nil)
     }
 

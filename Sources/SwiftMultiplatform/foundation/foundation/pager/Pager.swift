@@ -16,6 +16,8 @@ import SwiftMultiplatformFoundation
 /// Compose's PagerState: page-level view over a LazyListState.
 public final class PagerState {
     public let listState: LazyListState
+    /// What a finger drags the pager with.
+    public var interactionSource: InteractionSource { listState.interactionSource }
     var pageCountProvider: () -> Int
     var lastSettled: Int
     /// Where a page rests in the viewport.
