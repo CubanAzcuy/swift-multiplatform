@@ -45,6 +45,7 @@ public class ShaderActivity extends Activity {
                 else if (s instanceof android.text.style.SuperscriptSpan || s instanceof android.text.style.SubscriptSpan) m = 64;
                 else if (s instanceof android.text.style.ForegroundColorSpan) m = 128;
                 else if (s instanceof android.text.Annotation) m = 256;
+                else if (s instanceof android.text.style.BackgroundColorSpan) m = 512;
                 for (int k = t.getSpanStart(s); k < t.getSpanEnd(s); k++) mask[k] |= m;
             }
             StringBuilder a = new StringBuilder(), b = new StringBuilder();

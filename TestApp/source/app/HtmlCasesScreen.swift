@@ -151,6 +151,26 @@ private let htmlCases: [String] = [
     "<p>1<del>2</p>3<p>4</del>5",
     "<annotation k=v>1<del>2<p>3</p>4</del>5</annotation>6",
     "<del>1<blockquote>2<p>3</p>4</blockquote>5</del>6",
+    "<p style=\"color:red\">1</p>2",
+    "<p style=\"text-decoration:line-through\">1</p>2",
+    "<p style=\"background:red\">1</p>2",
+    "<p style=\"background-color:#00ff00;color:blue\">1<b>2</b></p>3",
+    "<div style=\"color:red\">1</div>2",
+    "<h1 style=\"color:red\">1</h1>2",
+    "<blockquote style=\"color:red\">1</blockquote>2",
+    "<del>1<p style=\"text-decoration:line-through\">2</p>3</del>4",
+    "<del>1<p>2</p><p>3</p>4</del>5<del>6</del>",
+    "<span style=\"background:red\">1</span>2",
+    "<span style=\"text-decoration:line-through\">1</span>2",
+    "<span style=\"text-decoration:underline\">1</span>2",
+    "<span style=\"color : red ; x\">1</span>2",
+    "<span style=\"COLOR:RED\">1</span>2",
+    "<p style=\"text-align:center\">1</p>2",
+    "<b style=\"color:red\">1</b>2",
+    "<div><del>1<p>2</p>3</div>4</del>5",
+    "<font color=\"nope\">1</font>2",
+    "<font color=\"#12\">1</font>2",
+    "<span style=\"color:rgb(1,2,3)\">1</span>2",
 ]
 
 @Composable
@@ -168,6 +188,7 @@ public func HtmlCasesScreen() {
                 if s.fontSize.isSpecified { m |= 32 }
                 if s.baselineShift != nil { m |= 64 }
                 if s.color != nil { m |= 128 }
+                if s.background != nil { m |= 512 }
                 for k in r.start..<r.end { mask[k] |= m }
             }
             for a in t.getStringAnnotations(start: 0, end: units.count) where a.tag == "k" { for k in a.start..<a.end { mask[k] |= 256 } }

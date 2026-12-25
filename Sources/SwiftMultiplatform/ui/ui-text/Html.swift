@@ -41,7 +41,8 @@ private struct HtmlReader {
     private var units = 0
     private var last: Character = "\n"
     /// Elements still open: what each does when it ends, given where the text then is.
-    private typealias Element = (tag: String, start: Int, end: (inout HtmlReader, Int) -> Void)
+    /// `isEnded`: still open for the markup, its style already set (a `del`, see closeBlock).
+    private typealias Element = (tag: String, start: Int, end: (inout HtmlReader, Int) -> Void, isEnded: Bool)
     private var open: [Element] = []
     private var bulletIndentation = 0
     private var bulletStart: (level: Int, start: Int)?
@@ -176,7 +177,7 @@ private struct HtmlReader {
         if selfClosing || name == "br" || name == "img" { end(name) }
     }
 
-    private mutating func push(_ tag: String, _ end: @escaping (inout HtmlReader, Int) -> Void) { open.append((tag, units, end)) }
+    private mutating func push(_ tag: String, _ end: @escaping (inout HtmlReader, Int) -> Void) { open.append((tag, units, end, false)) }
     private mutating func span(_ tag: String, _ style: SpanStyle) {
         push(tag) { r, start in if start < r.units { r.builder.addStyle(style, start: start, end: r.units) } }
     }
@@ -208,7 +209,11 @@ private struct HtmlReader {
         if name == "a" { endOpen { $0 == "a" } }        // no link in a link
         switch name {
         case "br": push(name) { r, _ in r.put("\n") }
-        case "p", "div", "blockquote": block(name, css)
+        case "p":
+            let style = cssStyle(css)
+            block(name, css, style)
+            if style?.textDecoration != nil { paragraphStrikes.insert(open.count - 1) }
+        case "div", "blockquote": block(name, css)
         case "h1", "h2", "h3", "h4", "h5", "h6":
             let sizes: [CGFloat] = [1.5, 1.4, 1.3, 1.2, 1.1, 1]
             let level = Int(name.dropFirst()) ?? 1
@@ -226,11 +231,7 @@ private struct HtmlReader {
             var style = SpanStyle(color: attribute("color").flatMap(htmlColor))
             if let face = attribute("face"), !face.isEmpty { style.fontFamily = htmlFontFamily(face) }
             span(name, style)
-        case "span":
-            let decoration: TextDecoration? = css["text-decoration"] == "line-through" ? TextDecoration.lineThrough : nil
-            span(name, SpanStyle(color: (css["color"] ?? css["foreground"]).flatMap(htmlColor),
-                                 background: (css["background-color"] ?? css["background"]).flatMap(htmlColor),
-                                 textDecoration: decoration))
+        case "span": span(name, cssStyle(css) ?? SpanStyle())
         case "a":
             let url = attribute("href"), styles = linkStyles, listener = linkInteractionListener
             push(name) { r, start in
@@ -246,6 +247,14 @@ private struct HtmlReader {
         case "li": commitBullet(); bulletStart = (bulletIndentation, units)
         default: break
         }
+    }
+
+    /// Html.startCssStyle, of a `span` and a `p`.
+    private func cssStyle(_ css: [String: String]) -> SpanStyle? {
+        let color = (css["color"] ?? css["foreground"]).flatMap(htmlColor), background = (css["background-color"] ?? css["background"]).flatMap(htmlColor)
+        let decoration: TextDecoration? = css["text-decoration"] == "line-through" ? TextDecoration.lineThrough : nil
+        if color == nil && background == nil && decoration == nil { return nil }
+        return SpanStyle(color: color, background: background, textDecoration: decoration)
     }
 
     private mutating func end(_ name: String) {
@@ -274,16 +283,24 @@ private struct HtmlReader {
         return ended
     }
     private mutating func begin(_ elements: [Element]) {
-        for e in elements { open.append((e.tag, units, e.end)) }
+        for e in elements { open.append((e.tag, units, e.end, false)) }
     }
     private mutating func close(_ i: Int) {
         let element = open.remove(at: i)
-        element.end(&self, element.start)
+        if !element.isEnded { element.end(&self, element.start) }
     }
-    /// A paragraph takes a `del` around it along, before its line end: that is how Android reads it.
+    /// Html.endCssStyle: a paragraph's end sets the last strikethrough that is open, whoever began it: its own, or that of a `del`
+    /// around it.
     private mutating func closeBlock(_ i: Int) {
-        if i > 0, open[i].tag == "p", open[i - 1].tag == "del" { close(i - 1); close(i - 1) } else { close(i) }
+        if open[i].tag == "p", !paragraphStrikes.contains(i), let del = open[..<i].lastIndex(where: { $0.tag == "del" && !$0.isEnded }) {
+            open[del].end(&self, open[del].start)
+            open[del].isEnded = true
+        }
+        paragraphStrikes.remove(i)
+        close(i)
     }
+    /// The places in `open` of paragraphs with a strikethrough of their own.
+    private var paragraphStrikes: Set<Int> = []
     /// Ends what matches, up to the innermost element that may hold blocks.
     private mutating func endOpen(_ matches: (String) -> Bool) {
         while let i = open.lastIndex(where: { matches($0.tag) || holdsBlocks($0.tag) }), matches(open[i].tag) { closeBlock(i) }
