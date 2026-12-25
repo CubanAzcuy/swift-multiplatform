@@ -98,7 +98,7 @@ extension ComposeView {
         let ctx = measureContextForSizing()
         ownLayoutRequest = true
         defer { ownLayoutRequest = false }
-        for b in relayoutBoundaries { b.value?.markParentsDirty() }
+        for b in relayoutBoundaries { b.markParentsDirty() }
         var size = CGSize.zero
         for ch in rootNode.layoutChildren {
             let s = ch.measure(c, ctx)

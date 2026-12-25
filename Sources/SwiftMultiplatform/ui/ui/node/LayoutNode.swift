@@ -134,9 +134,16 @@ final class ChainSlot {
 /// Ownership: parent -> children strong, child -> parent weak.
 public final class LayoutNode {
     public private(set) var kind: NodeKind
-    public internal(set) weak var parent: LayoutNode?
+    public internal(set) weak var parent: LayoutNode? { didSet { LayoutNode.treeVersion &+= 1 } }
     public private(set) var children: [LayoutNode] = []
-    weak var owner: LayoutOwner?
+    weak var owner: LayoutOwner? { didSet { LayoutNode.treeVersion &+= 1 } }
+
+    /// Counts the changes of parents and owners. `rootOwner` and `depth` hold as long as it is the same, so that they don't climb the
+    /// tree each time (Compose's nodes are told theirs when they are attached).
+    nonisolated(unsafe) private static var treeVersion = 0
+    private var knownIn = -1, knownDepth = 0
+    private weak var knownOwner: LayoutOwner?
+    deinit { LayoutNode.treeVersion &+= 1 }
 
     private(set) var modifier = Modifier.empty
     var slots: [ChainSlot?] = []
@@ -362,12 +369,23 @@ public final class LayoutNode {
     }
 
     var rootOwner: LayoutOwner? {
-        var n: LayoutNode? = self
-        while let x = n {
-            if x.parent == nil { return x.owner ?? (LayoutNode.leaving?.node === x ? LayoutNode.leaving?.owner : nil) }
-            n = x.parent
+        lookUp()
+        if let o = knownOwner { return o }
+        guard let leaving = LayoutNode.leaving, isAttached(to: leaving.node), leaving.node.parent == nil else { return nil }
+        return leaving.owner
+    }
+    /// How many nodes are above it.
+    var depth: Int { lookUp(); return knownDepth }
+
+    private func lookUp() {
+        let version = LayoutNode.treeVersion
+        if knownIn == version { return }
+        var x = self, steps = 0
+        while let p = x.parent {
+            x = p; steps += 1
+            if x.knownIn == version { knownDepth = x.knownDepth + steps; knownOwner = x.knownOwner; knownIn = version; return }
         }
-        return nil
+        knownDepth = steps; knownOwner = x.owner; knownIn = version
     }
 
     /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.
@@ -961,12 +979,12 @@ public final class LayoutNode {
     }
 
     /// Measures what asked for it, shallowest first, and the parents of what changed its size. `pending` hands over the requests.
-    static func remeasureBoundaries(under root: LayoutNode, _ ctx: MeasureContext, pending: () -> [Weak<LayoutNode>], root pass: () -> Void) {
+    static func remeasureBoundaries(under root: LayoutNode, _ ctx: MeasureContext, pending: () -> [LayoutNode], root pass: () -> Void) {
         var list = pending()
         for _ in 0..<64 {
             pass()
             var grew = false
-            for b in list.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) {
+            for b in list.count < 2 ? list : list.map({ ($0, $0.depth) }).sorted(by: { $0.1 < $1.1 }).map(\.0) {
                 if b.isAttached(to: root) { if b.remeasureAsBoundary(ctx) { grew = true } }
                 else { b.markParentsDirty() }      // measured when it is back
             }

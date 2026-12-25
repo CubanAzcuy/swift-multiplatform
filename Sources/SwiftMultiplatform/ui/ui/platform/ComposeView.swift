@@ -730,7 +730,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if intrinsicAskedWidth != nil, !ownLayoutRequest, !isLayingOut { invalidateIntrinsicContentSize() }
     }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) {
-        relayoutBoundaries.append(Weak(node))
+        relayoutBoundaries.append(node)
         needsLayout = true
         wake()
         contentSizeMayHaveChanged()
@@ -754,7 +754,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         set { objc_setAssociatedObject(self, &largeContentKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
     }
     #endif
-    var relayoutBoundaries: [Weak<LayoutNode>] = []
+    var relayoutBoundaries: [LayoutNode] = []
     /// The width the last `intrinsicContentSize` was made with; nil until Auto Layout asks, and nothing is measured for it till then.
     var intrinsicAskedWidth: CGFloat?
     /// Set while this view asks for layouts of its own accord, which says nothing about the content's size.

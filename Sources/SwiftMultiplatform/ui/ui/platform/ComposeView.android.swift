@@ -181,7 +181,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// AndroidComposeView.onMeasure: the constraints of MeasureSpecs that leave a side open (`wrap_content`, a ScrollView),
     /// and the size Android was last told; nil while both sides are given.
     private var wrapping: Constraints?, wrapped = CGSize.zero
-    private var boundaries: [Weak<LayoutNode>] = []
+    private var boundaries: [LayoutNode] = []
     private(set) var size = CGSize.zero, scale: CGFloat = 1
     private let platformState: MutableState<PlatformValues>
     /// Back actions of the content (`BackHandler`), asked after an open popup or dialog.
@@ -496,7 +496,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     func onDrawRequested() { needsDraw = true; requestFrame() }
     private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
     private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
-    func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(Weak(node)); needsLayout = true; requestFrame() }
+    func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(node); needsLayout = true; requestFrame() }
     func onSemanticsChanged() {}
     /// Until the changes of this frame are in: movable content may still be put in somewhere else.
     private var removedNodes: [LayoutNode] = []

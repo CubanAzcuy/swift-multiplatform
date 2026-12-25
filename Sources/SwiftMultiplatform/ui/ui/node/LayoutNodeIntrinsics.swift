@@ -309,7 +309,6 @@ extension LayoutNode {
 }
 
 extension LayoutNode {
-    var depth: Int { var d = 0; var n = parent; while let x = n { d += 1; n = x.parent }; return d }
     func isAttached(to root: LayoutNode) -> Bool {
         var n: LayoutNode? = self
         while let x = n { if x === root { return true }; n = x.parent }
