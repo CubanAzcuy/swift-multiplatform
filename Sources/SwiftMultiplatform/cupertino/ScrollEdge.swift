@@ -11,8 +11,8 @@ let LocalScrollIndicatorInsets = compositionLocalOf { EdgeInsets() }
 final class NodeAnchor {
     final class Node: ModifierNode {}
     fileprivate weak var node: Node?
-    /// Its bounds in the root.
-    var frame: CGRect? { node?.coordinates?.layoutRect }
+    /// The bounds of its whole element in the root, with the padding around it.
+    var frame: CGRect? { node.flatMap { n in n.owner.map { $0.coordinates(upTo: $0.chainIndex(of: n)).layoutRect } } }
     var layoutNode: LayoutNode? { node?.owner }
     struct Element: ModifierNodeElement {
         let anchor: NodeAnchor
