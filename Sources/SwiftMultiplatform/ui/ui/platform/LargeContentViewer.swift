@@ -40,7 +40,7 @@ final class LargeContentViewerBridge: NSObject, UILargeContentViewerInteractionD
                                        at point: CGPoint) {
         guard let item = item as? LargeContentItem, item.node.shownBounds.contains(point) else { return }
         let node = item.node
-        _ = node.config.onClick?.action()
+        _ = node.config.onClick?.action?()
     }
 }
 

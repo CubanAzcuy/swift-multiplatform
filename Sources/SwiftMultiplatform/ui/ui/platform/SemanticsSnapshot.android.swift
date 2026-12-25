@@ -21,8 +21,6 @@ struct AndroidSemantics {
     /// Chain position whose size the node takes; nil when only a shape was declared.
     var boundsIndex: Int?
     var hasShape = false
-    var vertical: (value: CGFloat, max: CGFloat, reverse: Bool)?
-    var horizontal: (value: CGFloat, max: CGFloat, reverse: Bool)?
     var viewport: CGFloat = -1
     var nativeView: Int32 = -1
     /// A text's links: services get them as spans in the text (AnnotatedString.toAccessibilitySpannableString).
@@ -34,14 +32,14 @@ extension LayoutNode {
     /// and clips declare a shape, scroll containers a range.
     func androidSemantics() -> AndroidSemantics? {
         // From the inside out: what an outer modifier says counts.
-        var c = SemanticsPropertyReceiver()
+        var c = SemanticsConfiguration()
         var out = AndroidSemantics(config: c), any = false, mergingIndex: Int?
         func bounds(_ k: Int, merges: Bool = false) {
             out.boundsIndex = k
             if merges { mergingIndex = k }
             any = true
         }
-        if case .text = kind, let t = text { bounds(modifier.elements.count); c.text.append(t.string); out.links = t.text.linkAnnotations.filter { $0.start != $0.end } }
+        if case .text = kind, let t = text { bounds(modifier.elements.count); c.set(SemanticsProperties.Text, [t.text]); out.links = t.text.linkAnnotations.filter { $0.start != $0.end } }
         if case .lazyColumn = kind, let host = lazyHost, let s = host.state {
             bounds(modifier.elements.count); c.isTraversalGroup = true
             c.collectionInfo = host.collectionInfo
@@ -49,8 +47,8 @@ extension LayoutNode {
             var v = CGFloat(s.index) * 500 + s.offset, max = v + (s.canScrollForward ? 100 : 0)
             // A pager knows where it is (Compose's LazyLayoutSemanticState of a pager).
             if host.isPager { (v, max) = host.pagerScrollRange }
-            let r = (v, max, s.reverseLayout)
-            if host.vertical { out.vertical = r } else { out.horizontal = r }
+            let r = ScrollAxisRange(value: { Float(v) }, maxValue: { Float(max) }, reverseScrolling: s.reverseLayout)
+            if host.vertical { c.verticalScrollAxisRange = r } else { c.horizontalScrollAxisRange = r }
             out.viewport = host.viewportLength
             let vertical = host.vertical
             let count = host.itemCount
@@ -75,14 +73,15 @@ extension LayoutNode {
             case .graphicsLayerBlock: if slots[k]?.layer?.resolvedProps().clip == true { out.hasShape = true; any = true }
             case let .scroll(state, vertical):
                 bounds(k); c.isTraversalGroup = true
-                let r = (state.value, state.maxValue, state.reverseScrolling), s = elementRect(k).size
-                if vertical { out.vertical = r } else { out.horizontal = r }
+                let r = ScrollAxisRange(value: { Float(state.value) }, maxValue: { Float(state.maxValue) }, reverseScrolling: state.reverseScrolling)
+                let s = elementRect(k).size
+                if vertical { c.verticalScrollAxisRange = r } else { c.horizontalScrollAxisRange = r }
                 out.viewport = vertical ? s.height : s.width
                 c.scrollBy { dx, dy in Task { @MainActor in await state.animateScrollBy(vertical ? dy : dx) }; return true }     // semanticsScrollBy animates
             case .node:
                 for m in (slots[k]?.custom?.flattened ?? []).reversed() {
                     if let s = m as? SemanticsModifierNode {
-                        if s.shouldClearDescendantSemantics { c = SemanticsPropertyReceiver(); c.isClearingSemantics = true; out = AndroidSemantics(config: c); mergingIndex = nil }
+                        if s.shouldClearDescendantSemantics { c = SemanticsConfiguration(); c.isClearingSemantics = true; out = AndroidSemantics(config: c); mergingIndex = nil }
                         bounds(k, merges: s.shouldMergeDescendantSemantics)
                         s.applySemantics(c)
 #if os(Android)   // Android only
@@ -95,18 +94,12 @@ extension LayoutNode {
             default: break
             }
         }
-        // combinedClickable declares its click through semantics; it merges and is focusable like clickable.
-        if c.onClick != nil && !c.isMergingSemanticsOfDescendants && !c.isClearingSemantics { c.isMergingSemanticsOfDescendants = true; mergingIndex = mergingIndex ?? out.boundsIndex }
         if c.onClick != nil && !c.isDisabled && c.focused == nil { c.focused = false }
         if c.isInsideField { c.text = []; out.links = [] }
         if c.isMergingSemanticsOfDescendants, let m = mergingIndex { out.boundsIndex = m }
         return any ? out : nil
     }
 }
-
-/// What lies between a node and the root, outermost first: clips, and layers that move, scale or turn their content.
-/// Clips are in the coordinates inside the transforms before them.
-enum SemanticsStep { case clip(CGRect), transform(CGAffineTransform) }
 
 final class SemanticsSnapshot {
     private(set) var words: [Int32] = []
@@ -128,63 +121,10 @@ final class SemanticsSnapshot {
         else { let c = clips + own(n); for ch in n.drawOrder { visit(ch, parent: parent, clips: c, tagsAreIds: tagsAreIds) } }
     }
     /// The rectangles this node clips its contents to, outermost first.
-    static func clips(_ n: LayoutNode) -> [CGRect] { own(n).compactMap { if case .clip(let r) = $0 { return r }; return nil } }
-    private func own(_ n: LayoutNode, before limit: Int = .max) -> [SemanticsStep] { Self.own(n, before: limit) }
-    static func own(_ n: LayoutNode, before limit: Int = .max) -> [SemanticsStep] {
-        var out: [SemanticsStep] = []
-        func layer(_ p: GraphicsLayerScope, _ r: CGRect) {
-            if p.scaleX != 1 || p.scaleY != 1 || p.rotationZ != 0 || p.translationX != 0 || p.translationY != 0 {
-                let x = r.minX + r.width * p.transformOrigin.pivotFractionX, y = r.minY + r.height * p.transformOrigin.pivotFractionY
-                out.append(.transform(CGAffineTransform(translationX: -x, y: -y).concatenating(CGAffineTransform(scaleX: p.scaleX, y: p.scaleY))
-                    .concatenating(CGAffineTransform(rotationAngle: p.rotationZ * .pi / 180)).concatenating(CGAffineTransform(translationX: x + p.translationX, y: y + p.translationY))))
-            }
-            if p.clip { out.append(.clip(r)) }
-        }
-        for (k, e) in n.modifier.elements.enumerated() where k < limit {
-            switch e {
-            case .graphicsLayer(let p): layer(p, n.elementRect(k))
-            case .graphicsLayerBlock: if let p = n.slots[k]?.layer?.resolvedProps() { layer(p, n.elementRect(k)) }
-            case .layout, .node: if let p = n.placementLayer(at: k)?.resolvedProps() { layer(p, n.elementRect(k + 1)) }
-            case .scroll: out.append(.clip(n.elementRect(k)))
-            default: break
-            }
-        }
-        if limit == .max, case .lazyColumn = n.kind { out.append(.clip(n.contentRect)) }
-        return out
-    }
-    /// NodeCoordinator.touchBoundsInRoot: grown to 48 dp, then clipped by ancestors, which leave small targets some room.
+    static func clips(_ n: LayoutNode) -> [CGRect] { SemanticsGeometry.steps(n).compactMap { if case .clip(let r) = $0 { return r }; return nil } }
+    private func own(_ n: LayoutNode, before limit: Int = .max) -> [SemanticsStep] { SemanticsGeometry.steps(n, before: limit) }
     private func touchBounds(_ r: CGRect, _ clips: [SemanticsStep], grow: Bool) -> CGRect {
-        let m = Self.minTouch
-        var b = grow ? r.insetBy(dx: -max(0, (m - r.width) / 2), dy: -max(0, (m - r.height) / 2)) : r
-        for step in clips.reversed() {
-            guard case let .clip(c) = step else { if case let .transform(t) = step { b = b.applying(t) }; continue }
-            guard grow else { b = b.intersection(c); if b.isNull || b.isEmpty { return .zero }; continue }
-            func range(_ lo: CGFloat, _ hi: CGFloat, _ size: CGFloat) -> (CGFloat, CGFloat) {
-                if hi < 0 || lo > size { return (0, min(size + m, max(size, m))) }
-                let under = (m - (hi - lo)) / 2, start = under > 0 ? lo - under : max(lo, -m / 2)
-                return (start, min(size + m, max(size, start + m)))
-            }
-            let x = range(b.minX - c.minX, b.maxX - c.minX, c.width), y = range(b.minY - c.minY, b.maxY - c.minY, c.height)
-            b = b.intersection(CGRect(x: c.minX + x.0, y: c.minY + y.0, width: x.1 - x.0, height: y.1 - y.0))
-            if b.isNull || b.isEmpty { return .zero }
-        }
-        return b
-    }
-
-    private func isTransparent(_ n: LayoutNode) -> Bool {
-        var p: LayoutNode? = n
-        while let x = p {
-            for (k, e) in x.modifier.elements.enumerated() {
-                switch e {
-                case .graphicsLayer(let g): if g.alpha <= 0 { return true }
-                case .graphicsLayerBlock: if let a = x.slots[k]?.layer?.resolvedProps().alpha, a <= 0 { return true }
-                case .layout, .node: if let a = x.placementLayer(at: k)?.resolvedProps().alpha, a <= 0 { return true }
-                default: break
-                }
-            }
-            p = x.parent
-        }
-        return false
+        SemanticsGeometry.touchBounds(r, clips, grow: grow, minimum: Self.minTouch)
     }
     private func put(_ s: String?) {
         guard let s else { words.append(-1); return }
@@ -204,10 +144,9 @@ final class SemanticsSnapshot {
         var f = 0
         if c.isMergingSemanticsOfDescendants { f |= B.merging }; if c.isClearingSemantics { f |= B.clearing }; if s.hasShape { f |= B.hasShape }
         if c.isHeading { f |= B.heading }; if c.isDisabled { f |= B.disabled }; if c.isPassword { f |= B.password }
-        if c.isHiddenFromAccessibility || isTransparent(n) { f |= B.hidden }; if c.isSelectableGroup { f |= B.selectableGroup }
+        if c.isHiddenFromAccessibility || n.isTransparentSemantics { f |= B.hidden }; if c.isSelectableGroup { f |= B.selectableGroup }
         if tagsAreIds && c.testTag != nil { f |= B.testTagAsResourceId }
-        if s.boundsIndex != nil && !(c.isEmptyForAccessibility && c.liveRegion == nil && c.error == nil && !c.isTraversalGroup && c.focused == nil && !c.isDisabled && !c.isHiddenFromAccessibility)
-            && !c.hasOnlyTestTag { f |= B.important }
+        if c.isMergingSemanticsOfDescendants || c.containsImportantForAccessibility() { f |= B.important }
         words.append(Int32(f))
         put(touchBounds(rect, outer, grow: s.boundsIndex == nil || c.onClick != nil))
         put(c.onClick != nil ? touchBounds(rect, outer, grow: true) : rect)
@@ -221,8 +160,8 @@ final class SemanticsSnapshot {
         if let p = c.progressBarRangeInfo { words.append(1); put(p.current); put(p.range.lowerBound); put(p.range.upperBound); words.append(Int32(p.steps)) } else { words += [0, 0, 0, 0, 0] }
         if let i = c.collectionInfo { words += [1, Int32(clamping: i.rowCount), Int32(clamping: i.columnCount)] } else { words += [0, 0, 0] }
         if let i = c.collectionItemInfo { words += [1, Int32(i.rowIndex), Int32(i.rowSpan), Int32(i.columnIndex), Int32(i.columnSpan)] } else { words += [0, 0, 0, 0, 0] }
-        for a in [s.horizontal, s.vertical] {
-            if let a { words.append(1); put(Float(a.value * scale)); put(Float(a.max * scale)); words.append(a.reverse ? 1 : 0) } else { words += [0, 0, 0, 0] }
+        for a in [c.horizontalScrollAxisRange, c.verticalScrollAxisRange] {
+            if let a { words.append(1); put(a.value() * Float(scale)); put(a.maxValue() * Float(scale)); words.append(a.reverseScrolling ? 1 : 0) } else { words += [0, 0, 0, 0] }
         }
         put(Float(s.viewport < 0 ? -1 : s.viewport * scale))
         words.append(Int32(c.textSelectionRange?.lowerBound ?? -1)); words.append(Int32(c.textSelectionRange?.upperBound ?? -1))
@@ -266,24 +205,24 @@ final class SemanticsSnapshot {
         }
         if action >= 1000 { let i = Int(action) - 1000; return i < c.customActions.count && c.customActions[i].action() }
         switch Int(action) {
-        case B.click: return c.onClick?.action() ?? false
-        case B.longClick: return c.onLongClick?.action() ?? false
-        case B.expand: return c.expand?.action() ?? false
-        case B.collapse: return c.collapse?.action() ?? false
-        case B.dismiss: return c.dismiss?.action() ?? false
-        case B.setText: return c.setText?.action(text ?? "") ?? false
-        case B.setProgress: return c.setProgress?.action(x) ?? false
-        case B.scrollBy: return c.scrollBy?.action(CGFloat(x) / scale, CGFloat(y) / scale) ?? false
-        case B.setSelection: return c.setSelection?.action(Int(x), Int(y), true) ?? false
-        case B.requestFocus: return c.requestFocus?.action() ?? false
-        case B.imeEnter: return c.onImeAction?.action() ?? false
-        case B.copy: return c.copyText?.action() ?? false
-        case B.cut: return c.cutText?.action() ?? false
-        case B.paste: return c.pasteText?.action() ?? false
-        case B.pageUp: return c.pageUp?.action() ?? false
-        case B.pageDown: return c.pageDown?.action() ?? false
-        case B.pageLeft: return c.pageLeft?.action() ?? false
-        case B.pageRight: return c.pageRight?.action() ?? false
+        case B.click: return c.onClick?.action?() ?? false
+        case B.longClick: return c.onLongClick?.action?() ?? false
+        case B.expand: return c.expand?.action?() ?? false
+        case B.collapse: return c.collapse?.action?() ?? false
+        case B.dismiss: return c.dismiss?.action?() ?? false
+        case B.setText: return c.setText?.action?(text ?? "") ?? false
+        case B.setProgress: return c.setProgress?.action?(x) ?? false
+        case B.scrollBy: return c.scrollBy?.action?(CGFloat(x) / scale, CGFloat(y) / scale) ?? false
+        case B.setSelection: return c.setSelection?.action?(Int(x), Int(y), true) ?? false
+        case B.requestFocus: return c.requestFocus?.action?() ?? false
+        case B.imeEnter: return c.onImeAction?.action?() ?? false
+        case B.copy: return c.copyText?.action?() ?? false
+        case B.cut: return c.cutText?.action?() ?? false
+        case B.paste: return c.pasteText?.action?() ?? false
+        case B.pageUp: return c.pageUp?.action?() ?? false
+        case B.pageDown: return c.pageDown?.action?() ?? false
+        case B.pageLeft: return c.pageLeft?.action?() ?? false
+        case B.pageRight: return c.pageRight?.action?() ?? false
         case B.fillData:       // x: View.AUTOFILL_TYPE_*
             var d = FillableData()
             switch Int(x) {
@@ -292,19 +231,11 @@ final class SemanticsSnapshot {
             case 4: d.dateMillisValue = text.flatMap { Int64($0) }
             default: d.textValue = text ?? ""
             }
-            let filled = d.textValue.flatMap { t in c.onAutofillText?.action(t) } ?? false
-            return (c.onFillData?.action(d) ?? false) || filled
+            let filled = d.textValue.flatMap { t in c.onAutofillText?.action?(t) } ?? false
+            return (c.onFillData?.action?(d) ?? false) || filled
         default: return false
         }
     }
 }
 
-extension SemanticsPropertyReceiver {
-    /// A test tag alone doesn't make a node matter to services.
-    var hasOnlyTestTag: Bool {
-        guard let t = testTag else { return false }
-        testTag = nil; defer { testTag = t }
-        return isEmptyForAccessibility && liveRegion == nil && error == nil && !isTraversalGroup && focused == nil
-    }
-}
 #endif

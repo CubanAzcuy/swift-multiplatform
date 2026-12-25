@@ -185,7 +185,7 @@ extension CompareGestureTests {
         let state = DefaultScrollableState { moved += $0; return $0 }
         try run({ Box(Modifier.size(300, 300).scrollable(state, orientation: .vertical).testTag("s")) {} }) { t in
             let scroll = try XCTUnwrap(t.onNodeWithTag("s").fetchSemanticsNode().config.scrollBy)
-            XCTAssertTrue(scroll.action(0, 50))
+            XCTAssertTrue(scroll.action?(0, 50) ?? false)
             XCTAssertEqual(moved, -50)       // reverseDirection false: the state counts the finger's way
         }
     }

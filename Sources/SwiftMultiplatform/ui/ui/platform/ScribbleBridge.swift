@@ -18,7 +18,7 @@ final class ScribbleBridge: NSObject, UIIndirectScribbleInteractionDelegate {
         var out: [ObjectIdentifier: SemanticsNode] = [:]
         func visit(_ n: SemanticsNode) {
             let c = n.config
-            if c.editableText != nil, !c.isDisabled, c.requestFocus != nil, !c.isHiddenFromAccessibility { out[n.id] = n }
+            if c.editableText != nil, !c.isDisabled, c.requestFocus != nil, !c.isHiddenFromAccessibility { if let l = n.layoutNode { out[ObjectIdentifier(l)] = n } }
             n.children.forEach(visit)
         }
         view.semanticsRoots.forEach(visit)
@@ -45,7 +45,7 @@ final class ScribbleBridge: NSObject, UIIndirectScribbleInteractionDelegate {
                                      referencePoint focusReferencePoint: CGPoint,
                                      completion: @escaping ((UIResponder & UITextInput)?) -> Void) {
         guard let field = fields()[elementIdentifier] else { completion(nil); return }
-        if field.config.focused != true { _ = field.config.requestFocus?.action() }
+        if field.config.focused != true { _ = field.config.requestFocus?.action?() }
         // onFocusChanged starts the field's input session synchronously.
         let host = view.textInputService.host
         completion(host.client != nil ? host : nil)

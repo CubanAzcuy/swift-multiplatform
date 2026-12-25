@@ -737,7 +737,7 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func performSemanticsAction(_ name: String = "OnClick", _ get: (SemanticsPropertyReceiver) -> AccessibilityAction<() -> Bool>? = { $0.onClick }) throws -> Self {
         let n = try fetchSemanticsNode()
         guard let a = get(n.config) else { throw ComposeTestAssertionError("Failed to perform \(name): not defined on\n" + describe(n)) }
-        _ = a.action()
+        _ = a.action?()
         return self
     }
     /// Compose's performTouchInput: gestures in the node's local coordinates (points), on virtual time.
@@ -775,7 +775,7 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func performScrollToIndex(_ index: Int) throws -> Self {
         let n = try fetchSemanticsNode()
         guard let a = n.config.scrollToIndex else { throw ComposeTestAssertionError("Failed: ScrollToIndex not defined on\n" + describe(n)) }
-        _ = a.action(index)
+        _ = a.action?(index)
         return self
     }
     @discardableResult public func performScrollToKey(_ key: AnyHashable) throws -> Self {
@@ -804,7 +804,7 @@ public final class SemanticsNodeInteraction {
         let n = try fetchSemanticsNode()
         guard n.config.scrollBy != nil else { throw ComposeTestAssertionError("Failed: ScrollBy not defined on\n" + describe(n)) }
         guard let toIndex = n.config.scrollToIndex else { throw missing(n) }
-        _ = toIndex.action(0)
+        _ = toIndex.action?(0)
         /// What is in the list and where: the same after a step, the list is at its end.
         func places(_ n: TestSemanticsNode) -> [String] { n.descendants.map { "\($0.unclippedBoundsInRoot) \($0.config.text) \($0.config.testTag ?? "")" } }
         var before: [String]?
@@ -813,7 +813,7 @@ public final class SemanticsNodeInteraction {
             let n = try fetchSemanticsNode(), size = n.unclippedBoundsInRoot.size, now = places(n)
             guard now != before, let s = n.config.scrollBy else { throw missing(n) }
             before = now
-            _ = s.action(size.width, size.height)       // it takes the one along its axis
+            _ = s.action?(size.width, size.height)       // it takes the one along its axis
         }
     }
 
@@ -823,36 +823,36 @@ public final class SemanticsNodeInteraction {
         func need(_ m: SemanticsMatcher) throws { if !m.matches(n) { throw ComposeTestAssertionError("\(failure)\nFailed to assert the following: (\(m.description))\n" + describe(n)) } }
         try need(.isEnabled()); try need(.hasRequestFocusAction())
         if editable { try need(.hasSetTextAction()); try need(.hasInsertTextAtCursorAction()) }
-        if n.config.focused != true { _ = n.config.requestFocus?.action(); return try fetchSemanticsNode(failure) }
+        if n.config.focused != true { _ = n.config.requestFocus?.action?(); return try fetchSemanticsNode(failure) }
         return n
     }
     /// Types `text` where the caret is, or over what is selected.
     @discardableResult public func performTextInput(_ text: String) throws -> Self {
-        _ = try focused("Failed to perform text input.").config.insertTextAtCursor?.action(text)
+        _ = try focused("Failed to perform text input.").config.insertTextAtCursor?.action?(text)
         return self
     }
     @discardableResult public func performTextReplacement(_ text: String) throws -> Self {
-        _ = try focused("Failed to perform text input.").config.setText?.action(text)
+        _ = try focused("Failed to perform text input.").config.setText?.action?(text)
         return self
     }
     @discardableResult public func performTextClearance() throws -> Self { try performTextReplacement("") }
     @discardableResult public func performTextInputSelection(_ start: Int, _ end: Int, relativeToOriginalText: Bool = true) throws -> Self {
         let n = try focused("Failed to perform text input selection.", editable: false)
         guard let a = n.config.setSelection else { throw ComposeTestAssertionError("Failed: SetSelection not defined on\n" + describe(n)) }
-        _ = a.action(min(start, end), max(start, end), relativeToOriginalText)
+        _ = a.action?(min(start, end), max(start, end), relativeToOriginalText)
         return self
     }
     /// The keyboard's action button.
     @discardableResult public func performImeAction() throws -> Self {
         let n = try focused("Failed to perform IME action.", editable: false)
         guard let a = n.config.onImeAction else { throw ComposeTestAssertionError("Failed to perform IME action: OnImeAction not defined on\n" + describe(n)) }
-        if !a.action() { throw ComposeTestAssertionError("Failed to perform IME action, handler returned false.\n" + describe(n)) }
+        if !(a.action?() ?? false) { throw ComposeTestAssertionError("Failed to perform IME action, handler returned false.\n" + describe(n)) }
         return self
     }
     @discardableResult public func requestFocus() throws -> Self {
         let n = try fetchSemanticsNode()
         guard let a = n.config.requestFocus else { throw ComposeTestAssertionError("Failed: RequestFocus not defined on\n" + describe(n)) }
-        _ = a.action()
+        _ = a.action?()
         return self
     }
     @discardableResult public func performCustomAccessibilityActionWithLabel(_ label: String) throws -> Self {

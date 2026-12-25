@@ -685,7 +685,7 @@ public extension Modifier {
         let double = memoLambda(file, line, column, onDoubleClick)
         let hasLong = onLongClick != nil, hasDouble = onDoubleClick != nil
         var m = self
-            .semantics(file: file, line: line, column: column) { s in
+            .semantics(mergeDescendants: true, file: file, line: line, column: column) { s in
                 if let role { s.role = role }
                 if !enabled { s.disabled() }
                 s.onClick(label: onClickLabel) { click.fn(); return true }
