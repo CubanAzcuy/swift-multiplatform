@@ -171,12 +171,8 @@ public final class PlacementScope {
     func place(_ p: Placeable, at position: CGPoint, zIndex: CGFloat,
                layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool, graphics: GraphicsLayer? = nil) {
         var pos = position
-        // Compose doesn't mirror in a parent without width. Apple keeps doing so.
-        #if os(Android) || os(Linux)
+        // As Compose: not in a parent without width.
         let mirrors = mirror && layoutDirection == .rtl && parentWidth != 0
-        #else
-        let mirrors = mirror && layoutDirection == .rtl
-        #endif
         if mirrors { pos.x = parentWidth - p.width - position.x }
         switch p.target {
         case .node(let n)?:

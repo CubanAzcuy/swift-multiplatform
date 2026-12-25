@@ -1037,7 +1037,8 @@ private func MenuControlGroup(items: [MenuItem], sizes: MenuSizes, onHeight: @es
 private func centeredAt(_ x: CGFloat) -> Modifier {
     Modifier.layout { m, c in
         let p = m.measure(Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: c.maxH))
-        return layout(0, p.height) { _ in p.placeRelative(x: x - p.width / 2, y: 0) }
+        // `placeRelative` mirrors nothing in a parent without width: mirrored by hand, about the leading edge.
+        return layout(0, p.height) { scope in p.place(x: (scope.layoutDirection == .rtl ? -x : x) - p.width / 2, y: 0) }
     }
 }
 
