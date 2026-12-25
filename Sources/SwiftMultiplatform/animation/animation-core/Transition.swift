@@ -901,6 +901,11 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         seekInitial = initial; seekTarget = target
         #if os(Android) || os(Linux)
         goal = target
+        // Compose's first animation is a spring from the initial value to itself, which takes no time: a spec's own length (a
+        // keyframes' 300 ms) counts only once there is somewhere to go.
+        if converter.toVector(initial) == converter.toVector(target) {
+            animation = TargetBasedAnimation(animationSpec: .spring(), typeConverter: converter, initialValue: initial, targetValue: target)
+        }
         #endif
         isFinished = converter.toVector(initial) == converter.toVector(target)
     }
