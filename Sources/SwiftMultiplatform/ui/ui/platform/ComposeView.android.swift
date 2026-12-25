@@ -460,10 +460,21 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         requestFrame()
     }
     /// Focus search from an embedded view (AndroidComposeView.focusSearch): the next target in the content.
-    public func moveFocusFromView(_ direction: Int32) -> Bool {
+    /// `other`: an embedded view found by Android, and `focused` the view that has the focus, both in pixels of this view. Up,
+    /// down, left and right take the content's target only if it is the better of the two.
+    public func moveFocusFromView(_ direction: Int32, focused: CGRect? = nil, other: CGRect? = nil) -> Bool {
         guard let d = FocusOwner.direction(android: direction) else { return false }
         defer { requestFrame() }
-        return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false)
+        guard let focused, let other, !d.is1dFocusSearch else { return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false) }
+        func points(_ r: CGRect) -> CGRect { CGRect(x: r.minX / scale, y: r.minY / scale, width: r.width / scale, height: r.height / scale) }
+        var taken = false
+        _ = focusOwner.focusSearch(d, points(focused)) { target in
+            // The other view wins: the search ends here and nothing moves.
+            if isBetterCandidate(points(other), target.focusRect, points(focused), d) { return true }
+            taken = target.requestFocus(d)
+            return taken
+        }
+        return taken
     }
 
     /// A key, in AndroidComposeView's order: previews, the text field, the modifiers from the focus up, then the focus moves.
@@ -477,7 +488,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3fff_ffff))
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
-        if focusOwner.dispatchKeyEvent(e, onFocusedItem: { selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true }) || focusOwner.navigate(e) { return true }
+        if focusOwner.dispatchKeyEvent(e, onFocusedItem: { selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true }) { return true }
+        if focusOwner.navigate(e) {
+            // AndroidComposeViewNavigationSoundEffect: a key that moved the focus sounds as it does between Android's views.
+            if let to = FocusOwner.navigationDirection(e.key, shift: e.isShiftPressed), case let a = FocusOwner.androidDirection(to), a != 0 {
+                ime(.navigationSound, Int(a))
+            }
+            return true
+        }
         // DialogWrapper.onKeyUp and PopupLayout.dispatchKeyEvent: Escape closes the window in front, as long as Back would.
         guard e.key == .Escape, let w = focusedWindow, w.dismissOnBackPress, w.onDismissRequest != nil else { return false }
         if !down { w.onDismissRequest?() }

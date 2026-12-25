@@ -288,25 +288,27 @@ final class FocusOwner: FocusManager {
     #if os(Android) || os(Linux)
     /// What AndroidComposeView does with a key nothing else wanted.
     func navigate(_ e: KeyEvent) -> Bool {
-        guard e.type == .keyDown else { return false }
-        let direction: FocusDirection
-        switch e.key {
-        case .Tab: direction = e.isShiftPressed ? .previous : .next
-        case .NavigateNext: direction = .next
-        case .NavigatePrevious: direction = .previous
-        case .DirectionRight: direction = .right
-        case .DirectionLeft: direction = .left
-        case .DirectionUp, .PageUp: direction = .up
-        case .DirectionDown, .PageDown: direction = .down
-        case .DirectionCenter, .Enter, .NumPadEnter: direction = .enter
-        case .Escape: direction = .exit
-        default: return false
-        }
+        guard e.type == .keyDown, let direction = Self.navigationDirection(e.key, shift: e.isShiftPressed) else { return false }
         // AndroidComposeView: at the end of the content Tab goes on to the view after it, and comes around only if there is none.
         guard direction.is1dFocusSearch else { return moveFocus(direction) }
         if moveFocus(direction, wrapAroundForOneDimensionalFocus: false) { return true }
         if leaveView(direction) { return true }
         return moveFocus(direction)
+    }
+    /// Compose's `KeyEvent.toFocusDirection`.
+    static func navigationDirection(_ key: Key, shift: Bool) -> FocusDirection? {
+        switch key {
+        case .Tab: shift ? .previous : .next
+        case .NavigateNext: .next
+        case .NavigatePrevious: .previous
+        case .DirectionRight: .right
+        case .DirectionLeft: .left
+        case .DirectionUp, .PageUp: .up
+        case .DirectionDown, .PageDown: .down
+        case .DirectionCenter, .Enter, .NumPadEnter: .enter
+        case .Escape: .exit
+        default: nil
+        }
     }
     /// Android's FOCUS_* of a direction; 0 where it has none.
     static func androidDirection(_ d: FocusDirection) -> Int32 {

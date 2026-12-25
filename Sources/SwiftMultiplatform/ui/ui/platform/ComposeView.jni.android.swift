@@ -653,8 +653,11 @@ public func enterFocus(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ 
     MainActor.assumeIsolated { host?.enterFocus(direction, from: rect) }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocusFromView")
-public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint) -> jboolean {
-    MainActor.assumeIsolated { host?.moveFocusFromView(direction) == true ? 1 : 0 }
+public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ hasOther: jboolean, _ fl: jint, _ ft: jint, _ fr: jint, _ fb: jint,
+                              _ ol: jint, _ ot: jint, _ or: jint, _ ob: jint) -> jboolean {
+    func rect(_ l: jint, _ t: jint, _ r: jint, _ b: jint) -> CGRect { CGRect(x: CGFloat(l), y: CGFloat(t), width: CGFloat(r - l), height: CGFloat(b - t)) }
+    let focused = hasOther != 0 ? rect(fl, ft, fr, fb) : nil, other = hasOther != 0 ? rect(ol, ot, or, ob) : nil
+    return MainActor.assumeIsolated { host?.moveFocusFromView(direction, focused: focused, other: other) == true ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
