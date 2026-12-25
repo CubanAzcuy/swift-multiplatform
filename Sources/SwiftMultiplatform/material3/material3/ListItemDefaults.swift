@@ -23,6 +23,10 @@ public enum ListItemDefaults {
     static var topPadding: CGFloat { shouldUsePrecisionPointerComponentSizing ? 12 : ListTokens.itemTopSpace }
     static var bottomPadding: CGFloat { shouldUsePrecisionPointerComponentSizing ? 12 : ListTokens.itemBottomSpace }
     public static let SegmentedGap = ListTokens.segmentedGap
+    public static var Elevation: CGFloat { ListTokens.itemContainerElevation }
+    public static var shape: Shape { ListTokens.itemContainerShape(LocalMaterialShapes.current) }
+    public static var containerColor: Color { ListTokens.itemContainerColor(LocalMaterialColorScheme.current) }
+    public static var contentColor: Color { ListTokens.itemLabelTextColor(LocalMaterialColorScheme.current) }
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, leadingContentColor: Color? = nil, trailingContentColor: Color? = nil,
         overlineContentColor: Color? = nil, supportingContentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil,
         disabledLeadingContentColor: Color? = nil, disabledTrailingContentColor: Color? = nil, disabledOverlineContentColor: Color? = nil, disabledSupportingContentColor: Color? = nil,
@@ -115,6 +119,12 @@ public struct ListItemColors: Equatable {
     func trailing(_ enabled: Bool, _ selected: Bool, _ dragged: Bool) -> Color { !enabled ? disabledTrailingContentColor : dragged ? draggedTrailingContentColor : selected ? selectedTrailingContentColor : trailingContentColor }
     func overline(_ enabled: Bool, _ selected: Bool, _ dragged: Bool) -> Color { !enabled ? disabledOverlineContentColor : dragged ? draggedOverlineContentColor : selected ? selectedOverlineContentColor : overlineContentColor }
     func supporting(_ enabled: Bool, _ selected: Bool, _ dragged: Bool) -> Color { !enabled ? disabledSupportingContentColor : dragged ? draggedSupportingContentColor : selected ? selectedSupportingContentColor : supportingContentColor }
+    public func containerColor(enabled: Bool, selected: Bool, dragged: Bool) -> Color { container(enabled, selected, dragged) }
+    public func contentColor(enabled: Bool, selected: Bool, dragged: Bool) -> Color { content(enabled, selected, dragged) }
+    public func leadingContentColor(enabled: Bool, selected: Bool, dragged: Bool) -> Color { leading(enabled, selected, dragged) }
+    public func trailingContentColor(enabled: Bool, selected: Bool, dragged: Bool) -> Color { trailing(enabled, selected, dragged) }
+    public func overlineContentColor(enabled: Bool, selected: Bool, dragged: Bool) -> Color { overline(enabled, selected, dragged) }
+    public func supportingContentColor(enabled: Bool, selected: Bool, dragged: Bool) -> Color { supporting(enabled, selected, dragged) }
     public init(containerColor: Color, contentColor: Color, leadingContentColor: Color, trailingContentColor: Color, overlineContentColor: Color, supportingContentColor: Color, disabledContainerColor: Color, disabledContentColor: Color, disabledLeadingContentColor: Color, disabledTrailingContentColor: Color, disabledOverlineContentColor: Color, disabledSupportingContentColor: Color, selectedContainerColor: Color, selectedContentColor: Color, selectedLeadingContentColor: Color, selectedTrailingContentColor: Color, selectedOverlineContentColor: Color, selectedSupportingContentColor: Color, draggedContainerColor: Color, draggedContentColor: Color, draggedLeadingContentColor: Color, draggedTrailingContentColor: Color, draggedOverlineContentColor: Color, draggedSupportingContentColor: Color) {
         self.containerColor = containerColor
         self.contentColor = contentColor

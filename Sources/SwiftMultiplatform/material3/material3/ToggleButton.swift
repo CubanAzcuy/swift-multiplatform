@@ -175,6 +175,46 @@ public enum OutlinedToggleButtonDefaults {
     public static func border(enabled: Bool, checked: Bool) -> BorderStroke? { checked ? nil : ButtonDefaults.outlinedButtonBorder(enabled: enabled) }
 }
 
+public extension ElevatedToggleButtonDefaults {
+    static var size: ToggleButtonSize { ToggleButtonDefaults.size }
+    static var MinHeight: CGFloat { ToggleButtonDefaults.MinHeight }
+    static var IconSpacing: CGFloat { ToggleButtonDefaults.IconSpacing }
+    static var IconSize: CGFloat { ToggleButtonDefaults.IconSize }
+    static var shape: Shape { ToggleButtonDefaults.shape }
+    static var pressedShape: Shape { ToggleButtonDefaults.pressedShape }
+    static var checkedShape: Shape { ToggleButtonDefaults.checkedShape }
+    static func shapesFor(_ size: ToggleButtonSize) -> ToggleButtonShapes { ToggleButtonDefaults.shapesFor(size) }
+    static func shapesFor(_ height: CGFloat) -> ToggleButtonShapes { ToggleButtonDefaults.shapesFor(height) }
+    static func contentPaddingFor(_ height: CGFloat, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets { ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon) }
+    static func contentPaddingFor(_ size: ToggleButtonSize, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets { ToggleButtonDefaults.contentPaddingFor(size, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon) }
+}
+public extension FilledTonalToggleButtonDefaults {
+    static var size: ToggleButtonSize { ToggleButtonDefaults.size }
+    static var MinHeight: CGFloat { ToggleButtonDefaults.MinHeight }
+    static var IconSpacing: CGFloat { ToggleButtonDefaults.IconSpacing }
+    static var IconSize: CGFloat { ToggleButtonDefaults.IconSize }
+    static var shape: Shape { ToggleButtonDefaults.shape }
+    static var pressedShape: Shape { ToggleButtonDefaults.pressedShape }
+    static var checkedShape: Shape { ToggleButtonDefaults.checkedShape }
+    static func shapesFor(_ size: ToggleButtonSize) -> ToggleButtonShapes { ToggleButtonDefaults.shapesFor(size) }
+    static func shapesFor(_ height: CGFloat) -> ToggleButtonShapes { ToggleButtonDefaults.shapesFor(height) }
+    static func contentPaddingFor(_ height: CGFloat, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets { ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon) }
+    static func contentPaddingFor(_ size: ToggleButtonSize, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets { ToggleButtonDefaults.contentPaddingFor(size, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon) }
+}
+public extension OutlinedToggleButtonDefaults {
+    static var size: ToggleButtonSize { ToggleButtonDefaults.size }
+    static var MinHeight: CGFloat { ToggleButtonDefaults.MinHeight }
+    static var IconSpacing: CGFloat { ToggleButtonDefaults.IconSpacing }
+    static var IconSize: CGFloat { ToggleButtonDefaults.IconSize }
+    static var shape: Shape { ToggleButtonDefaults.shape }
+    static var pressedShape: Shape { ToggleButtonDefaults.pressedShape }
+    static var checkedShape: Shape { ToggleButtonDefaults.checkedShape }
+    static func shapesFor(_ size: ToggleButtonSize) -> ToggleButtonShapes { ToggleButtonDefaults.shapesFor(size) }
+    static func shapesFor(_ height: CGFloat) -> ToggleButtonShapes { ToggleButtonDefaults.shapesFor(height) }
+    static func contentPaddingFor(_ height: CGFloat, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets { ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon) }
+    static func contentPaddingFor(_ size: ToggleButtonSize, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets { ToggleButtonDefaults.contentPaddingFor(size, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon) }
+}
+
 public struct ToggleButtonColors: Equatable {
     public var containerColor, contentColor, disabledContainerColor, disabledContentColor, checkedContainerColor, checkedContentColor: Color
     public init(containerColor: Color, contentColor: Color, disabledContainerColor: Color, disabledContentColor: Color, checkedContainerColor: Color, checkedContentColor: Color) {

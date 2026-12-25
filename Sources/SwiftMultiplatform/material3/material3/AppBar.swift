@@ -341,6 +341,16 @@ public enum TopAppBarDefaults {
         if let isScrollingContentAtStart { s.isScrollingContentAtStart = isScrollingContentAtStart }
         return remember(ObjectIdentifier(s), file: file, line: line, column: column) { PinnedScrollBehavior(s, canScroll) }.with(canScroll)
     }
+    /// The same, knowing from `scrollableState` whether the content is at its start.
+    public static func pinnedScrollBehavior(scrollableState: ScrollableState, _ state: TopAppBarState? = nil, canScroll: @escaping () -> Bool = { true },
+                                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarScrollBehavior {
+        pinnedScrollBehavior(state, canScroll: canScroll, isScrollingContentAtStart: { !scrollableState.canScrollBackward }, file: file, line: line, column: column)
+    }
+    public static func enterAlwaysScrollBehavior(scrollableState: ScrollableState, _ state: TopAppBarState? = nil, canScroll: @escaping () -> Bool = { true }, snapAnimationSpec: AnimationSpec? = TopAppBarDefaults.snapAnimationSpec,
+                                                 flingAnimationSpec: DecayAnimationSpec? = TopAppBarDefaults.flingAnimationSpec, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarScrollBehavior {
+        enterAlwaysScrollBehavior(state, canScroll: canScroll, snapAnimationSpec: snapAnimationSpec, flingAnimationSpec: flingAnimationSpec, isScrollingContentAtStart: { !scrollableState.canScrollBackward },
+                                  file: file, line: line, column: column)
+    }
     /// Leaves as the content goes up, comes back as soon as it goes down.
     public static func enterAlwaysScrollBehavior(_ state: TopAppBarState? = nil, canScroll: @escaping () -> Bool = { true }, snapAnimationSpec: AnimationSpec? = TopAppBarDefaults.snapAnimationSpec, flingAnimationSpec: DecayAnimationSpec? = TopAppBarDefaults.flingAnimationSpec, isScrollingContentAtStart: (() -> Bool)? = nil,
                                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarScrollBehavior {
@@ -356,11 +366,12 @@ public enum TopAppBarDefaults {
     }
 }
 
-public func rememberTopAppBarState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarState {
+public func rememberTopAppBarState(initialHeightOffsetLimit: CGFloat = -.greatestFiniteMagnitude, initialHeightOffset: CGFloat = 0, initialContentOffset: CGFloat = 0,
+                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarState {
     rememberSaveable(saver: Saver<TopAppBarState, [Double]>(
         save: { [Double($0.heightOffsetLimit), Double($0.heightOffset), Double($0.contentOffset)] },
         restore: { TopAppBarState(heightOffsetLimit: CGFloat($0[0]), heightOffset: CGFloat($0[1]), contentOffset: CGFloat($0[2])) }),
-        file: file, line: line, column: column) { TopAppBarState() }
+        file: file, line: line, column: column) { TopAppBarState(heightOffsetLimit: initialHeightOffsetLimit, heightOffset: initialHeightOffset, contentOffset: initialContentOffset) }
 }
 
 public final class TopAppBarState {

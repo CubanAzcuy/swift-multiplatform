@@ -83,7 +83,7 @@ private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float)
         }) {
             if let thumb { thumb(state) } else { SliderDefaults.Thumb(interactionSource: source, isVertical: vertical, colors: c, enabled: enabled) }
         }
-        Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, colors: c, enabled: enabled) } }
+        Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, trackCornerSize: vertical ? .some(nil) : .none, colors: c, enabled: enabled) } }
     }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
         let thumb = parts.first { $0.layoutId == AnyHashable("thumb") }!.measure(k), bar = parts.first { $0.layoutId == AnyHashable("track") }!, f = CGFloat(state.coercedValueAsFraction), half = PixelGrid.halved
         let track = bar.measure(vertical ? Constraints(minW: 0, maxW: k.maxW, minH: max(0, k.minH - thumb.height), maxH: max(0, k.maxH - thumb.height))
@@ -222,10 +222,14 @@ private extension PointerInputScope {
 
 public func rememberRangeSliderState(startValue: Float = 0, endValue: Float = 1, steps: Int = 0, trackRange: ClosedRange<Float> = 0...1, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> RangeSliderState {
     let a = rememberSaveable(file: file, line: line, column: column) { mutableStateOf(startValue) }, b = rememberSaveable(file: file, line: line, column: column &+ 1) { mutableStateOf(endValue) }
-    return remember(steps, trackRange, file: file, line: line, column: column) { RangeSliderState(a, b, steps, trackRange) }
+    // As in Compose, the state keeps the steps and range it was first given.
+    return remember(file: file, line: line, column: column) { RangeSliderState(a, b, steps, trackRange) }
 }
 
 public final class RangeSliderState {
+    public static func Saver(steps: Int, trackRange: ClosedRange<Float>) -> SwiftMultiplatformRuntime.Saver<RangeSliderState, [Float]> {
+        SwiftMultiplatformRuntime.Saver(save: { [$0.startValue, $0.endValue] }, restore: { RangeSliderState(startValue: $0[0], endValue: $0[1], steps: steps, trackRange: trackRange) })
+    }
     public let steps: Int, trackRange: ClosedRange<Float>
     let tickFractions: [Float]
     private let start: MutableState<Float>, end: MutableState<Float>
@@ -277,6 +281,18 @@ public final class RangeSliderState {
     }
 }
 
+/// As AbsSeekBar in Compose: the later of two equally near steps.
+func nearestStepForProgress(_ target: Float, _ steps: Int, _ range: ClosedRange<Float>) -> Float {
+    var new = target
+    if steps > 0 {
+        var distance = target
+        for i in 0...(steps + 1) {
+            let step = range.lowerBound + (range.upperBound - range.lowerBound) * (Float(i) / Float(steps + 1))
+            if abs(step - target) <= distance { distance = abs(step - target); new = step }
+        }
+    }
+    return new
+}
 private func stepsToTickFractions(_ steps: Int) -> [Float] { steps == 0 ? [] : (0...(steps + 1)).map { Float($0) / Float(steps + 1) } }
 private func calcFraction(_ a: Float, _ b: Float, _ at: Float) -> Float { b - a == 0 ? 0 : min(max((at - a) / (b - a), 0), 1) }
 private func snapValueToTick(_ v: Float, _ ticks: [Float], _ range: ClosedRange<Float>) -> Float {
@@ -290,10 +306,14 @@ let CornerSizeAlignmentLine = VerticalAlignmentLine(merger: min)
 
 public func rememberSliderState(value: Float = 0, steps: Int = 0, trackRange: ClosedRange<Float> = 0...1, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SliderState {
     let kept = rememberSaveable(file: file, line: line, column: column) { mutableStateOf(value) }
-    return remember(steps, trackRange, file: file, line: line, column: column) { SliderState(kept, steps, trackRange) }
+    return remember(file: file, line: line, column: column) { SliderState(kept, steps, trackRange) }
 }
 
-public final class SliderState {
+public final class SliderState: DraggableState {
+    public static func Saver(steps: Int, trackRange: ClosedRange<Float>) -> SwiftMultiplatformRuntime.Saver<SliderState, Float> {
+        SwiftMultiplatformRuntime.Saver(save: { $0.value }, restore: { SliderState(value: $0, steps: steps, trackRange: trackRange) })
+    }
+    public func dispatchRawDelta(_ delta: CGFloat) { dispatchRawDelta(delta, nil) }
     public let steps: Int, trackRange: ClosedRange<Float>
     /// Whether a value goes to the nearest step.
     public var shouldAutoSnap = true
@@ -363,7 +383,7 @@ public enum SliderDefaults {
             let c = colors ?? SliderDefaults.colors()
             let thumbSize = thumbSize ?? (isVertical ? CGSize(width: SliderTokens.handleHeight, height: SliderTokens.handleWidth) : CGSize(width: SliderTokens.handleWidth, height: SliderTokens.handleHeight))
             let held = interactionSource.collectIsPressedAsState().value || interactionSource.collectIsDraggedAsState().value || interactionSource.collectIsFocusedAsState().value
-            Box(modifier.size(thumbSize).hoverable(interactionSource), contentAlignment: .center, file: file, line: line, column: column) {
+            Box(modifier.size(thumbSize).hoverable(interactionSource).pointerHoverIcon(.Hand), contentAlignment: .center, file: file, line: line, column: column) {
                 Spacer(Modifier.empty.size(CGSize(width: held && !isVertical ? thumbSize.width / 2 : thumbSize.width, height: held && isVertical ? thumbSize.height / 2 : thumbSize.height)).background(c.thumb(enabled), shape: SliderTokens.handleShape(LocalMaterialShapes.current)))
             }
         }
@@ -375,10 +395,13 @@ public enum SliderDefaults {
     public static func drawStopIndicator(_ s: DrawScope, offset: CGPoint, size: CGFloat, color: Color) { s.drawCircle(color, radius: size / 2, center: offset) }
 
     /// The two parts of the track with a gap for the thumb, a dot for each step and one at the end.
-    public static func Track(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
+    /// Giving `trackCornerSize`, even as nil, also shrinks the outer corners near an end, as Compose's second overload.
+    public static func Track(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat?? = .none, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
                              drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        restartable(siteKey(file, line, column), [sliderState, modifier, trackCornerSize as Any, colors as Any, enabled, drawStopIndicator.map { SameFunction($0) } as Any, SameFunction(drawTick), thumbTrackGapSize, trackInsideCornerSize]) {
-            TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: trackCornerSize != nil || sliderState.orientation == .vertical,
+        let shrinks: Bool, corner: CGFloat?
+        if case .some(let given) = trackCornerSize { shrinks = true; corner = given } else { shrinks = false; corner = nil }
+        restartable(siteKey(file, line, column), [sliderState, modifier, corner as Any, shrinks, colors as Any, enabled, drawStopIndicator.map { SameFunction($0) } as Any, SameFunction(drawTick), thumbTrackGapSize, trackInsideCornerSize]) {
+            TrackImpl(sliderState, modifier, corner, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: shrinks,
                       centered: false, file, line, column)
         }
     }
@@ -494,7 +517,7 @@ private extension Modifier {
             if !enabled { s.disabled() }
             s.stateDescription = "\(Float(Int((value * 100).rounded())) / 100)"
             s.setProgress { target in
-                let new = snapValueToTick(target.clamped(range), stepsToTickFractions(steps), range)
+                let new = nearestStepForProgress(target.clamped(range), steps, range)
                 if new == value { return false }
                 onValueChange(isStart ? new...b : a...new); finished()
                 return true
@@ -509,11 +532,7 @@ private extension Modifier {
             let hundredths = Int((value * 100).rounded())
             s.stateDescription = "\(Float(hundredths) / 100)"
             s.setProgress { target in
-                var new = min(max(target, range.lowerBound), range.upperBound)
-                if state.steps > 0 {
-                    let wanted = new
-                    new = state.tickFractions.map { range.lowerBound + (range.upperBound - range.lowerBound) * $0 }.min { abs($0 - wanted) < abs($1 - wanted) } ?? new
-                }
+                let new = nearestStepForProgress(min(max(target, range.lowerBound), range.upperBound), state.steps, range)
                 if new == state.value { return false }
                 onValueChange(new); finished()
                 return true

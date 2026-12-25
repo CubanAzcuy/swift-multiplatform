@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The items learn from their column, not from a ruler, when it is their turn; moving in with a keyboard is not here yet.
+// Modified for SwiftMultiplatform: translated to Swift. The items learn from their column, not from a ruler, when it is their turn.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -23,9 +23,15 @@ public func FloatingActionButtonMenu(expanded: Bool, button: @escaping () -> Voi
                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (FloatingActionButtonMenuScope) -> Void) {
     restartable(siteKey(file, line, column), [expanded, SameClosure(f: button), modifier, horizontalAlignment, SameFunction(content)]) {
         let buttonHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
+        let requester = remember(file: file, line: line, column: column &+ 1) { FocusRequester() }
         Layout(modifier.padding(horizontal: 16), file: file, line: line, column: column, content: {
-            itemColumn(expanded, horizontalAlignment, buttonHeight, content)
-            Box(content: button)
+            itemColumn(Modifier.empty.focusRequester(requester), expanded, horizontalAlignment, buttonHeight, content)
+            // With a keyboard the focus goes from the menu button on to the first item at the top.
+            Box(Modifier.empty.onKeyEvent { e in
+                guard expanded, e.type == .keyDown, (e.key == .Tab && !e.isShiftPressed) || e.key == .DirectionDown || e.key == .NumPadDirectionDown else { return false }
+                _ = requester.requestFocus()
+                return true
+            }, content: button)
         }) { (scope: MeasureScope, m: [Measurable], c: Constraints) in
             // The button first here: the column leaves room for it.
             let b = m[1].measure(c), below = PixelGrid.dimension(FabMenuButtonPaddingBottom)
@@ -41,10 +47,13 @@ public func FloatingActionButtonMenu(expanded: Bool, button: @escaping () -> Voi
     }
 }
 
-private func itemColumn(_ expanded: Bool, _ alignment: HAlign, _ buttonHeight: MutableState<CGFloat>, _ content: @escaping (FloatingActionButtonMenuScope) -> Void) {
+private func itemColumn(_ modifier: Modifier, _ expanded: Bool, _ alignment: HAlign, _ buttonHeight: MutableState<CGFloat>, _ content: @escaping (FloatingActionButtonMenuScope) -> Void) {
     let scrolls = remember { mutableStateOf(false) }, limit = remember { Box_(CGFloat.infinity) }
     let shown = remember { ShownItems() }, tasks = rememberCoroutineScope(), scope = remember(EqualKey(alignment)) { FloatingActionButtonMenuScope(horizontalAlignment: alignment) }
-    var m = Modifier.empty.clipToBounds().semantics { $0.isTraversalGroup = true; $0.traversalIndex = -0.9 }.layout { measurable, c in
+    var stagger = MotionSchemeKeyTokens.slowEffects
+    // A small threshold, so that the last item doesn't come late.
+    if case let .spring(damping, stiffness, _) = stagger { stagger = .spring(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: 1) }
+    var m = modifier.clipToBounds().semantics { $0.isTraversalGroup = true; $0.traversalIndex = -0.9 }.layout { measurable, c in
         limit.value = c.maxH
         let p = measurable.measure(c)
         return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
@@ -52,7 +61,7 @@ private func itemColumn(_ expanded: Bool, _ alignment: HAlign, _ buttonHeight: M
     let scroll = rememberScrollState()
     if scrolls.value { m = m.verticalScroll(scroll, enabled: expanded) }
     Layout(m, content: { content(scope) }) { (measure: MeasureScope, items: [Measurable], c: Constraints) in
-        let target: Float = expanded ? Float(items.count) : 0, now = shown.count(target, tasks)
+        let target: Float = expanded ? Float(items.count) : 0, now = shown.count(target, stagger, tasks)
         let placed = items.map { $0.measure(c) }, gap = PixelGrid.dimension(FabMenuBaselineTokens.listItemBetweenSpace), width = placed.map(\.width).max() ?? 0
         let nodes = items.map { $0.parentData as? MenuItemNode }
         let button = buttonHeight.value, bottom = button > 0 ? button + PixelGrid.dimension(FabMenuButtonPaddingBottom) + PixelGrid.dimension(FabMenuBaselineTokens.closeButtonBetweenSpace) : 0
@@ -71,11 +80,10 @@ private final class Box_<T> { var value: T; init(_ v: T) { value = v } }
 /// How many items have had their turn.
 private final class ShownItems {
     private var anim: Animatable<Float>?
-    func count(_ target: Float, _ tasks: TaskScope) -> Int {
+    func count(_ target: Float, _ spec: AnimationSpec, _ tasks: TaskScope) -> Int {
         guard let anim else { let a = Animatable<Float>(target, converter: .float); self.anim = a; return Int(a.value) }
         if anim.targetValue != target {
-            typealias T = StandardMotionTokens
-            tasks.launch { await anim.animateTo(target, animationSpec: .spring(dampingRatio: T.springSlowEffectsDamping, stiffness: T.springSlowEffectsStiffness, visibilityThreshold: 1)) }
+            tasks.launch { await anim.animateTo(target, animationSpec: spec) }
         }
         return Int(anim.value)
     }
@@ -122,11 +130,14 @@ private struct MenuItemElement: ModifierNodeElement {
     func create() -> MenuItemNode { MenuItemNode(state, effects, spatial) }
     func update(_ n: MenuItemNode) { n.state = state; n.effects = effects; n.spatial = spatial }
 }
-private final class MenuItemNode: ModifierNode, ParentDataModifierNode {
+private final class MenuItemNode: ModifierNode, ParentDataModifierNode, SemanticsModifierNode {
     var state: MenuItemState, effects: AnimationSpec, spatial: AnimationSpec
     init(_ s: MenuItemState, _ e: AnimationSpec, _ m: AnimationSpec) { state = s; effects = e; spatial = m }
     func modifyParentData(_ d: Any?) -> Any? { self }
     var isVisible: Bool { state.alpha.value != 0 }
+    // A hidden item can't be reached.
+    var shouldClearDescendantSemantics: Bool { !isVisible }
+    func applySemantics(_ receiver: SemanticsPropertyReceiver) {}
     func show(_ on: Bool) {
         let target: Float = on ? 1 : 0, s = state, effects = effects, spatial = spatial
         if !s.known { s.known = true; if on { MainActor.assumeIsolated { s.alpha.snapTo(1); s.width.snapTo(1) } }; return }

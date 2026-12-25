@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, strings in English. Not here yet: keyboard focus moving to an opened drawer.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -39,6 +39,9 @@ public final class DrawerState {
     }
 
     public var currentValue: DrawerValue { anchoredDraggableState.settledValue }
+    public static func Saver(confirmStateChange: @escaping (DrawerValue) -> Bool = { _ in true }) -> SwiftMultiplatformRuntime.Saver<DrawerState, String> {
+        SwiftMultiplatformRuntime.Saver(save: { $0.currentValue.rawValue }, restore: { DrawerValue(rawValue: $0).map { DrawerState(initialValue: $0, confirmStateChange: confirmStateChange) } })
+    }
     public var isOpen: Bool { currentValue == .open }
     public var isClosed: Bool { currentValue == .closed }
     public var isAnimationRunning: Bool { anchoredDraggableState.isAnimationRunning }
@@ -54,9 +57,7 @@ public final class DrawerState {
 /// Kept over rotation, as in Compose.
 public func rememberDrawerState(_ initialValue: DrawerValue, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                 confirmStateChange: @escaping (DrawerValue) -> Bool = { _ in true }) -> DrawerState {
-    rememberSaveable(saver: Saver<DrawerState, String>(
-        save: { $0.currentValue.rawValue },
-        restore: { DrawerValue(rawValue: $0).map { DrawerState(initialValue: $0, confirmStateChange: confirmStateChange) } }),
+    rememberSaveable(saver: DrawerState.Saver(confirmStateChange: confirmStateChange),
         file: file, line: line, column: column) { DrawerState(initialValue: initialValue, confirmStateChange: confirmStateChange) }
 }
 
@@ -65,11 +66,12 @@ private func calculateFraction(_ a: CGFloat, _ b: CGFloat, _ pos: CGFloat) -> CG
 }
 
 /// A drawer that slides over `content` with a scrim behind it; opens with a swipe or `drawerState.open()`.
-public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty, drawerState: DrawerState,
+public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty, drawerState: DrawerState? = nil,
                                   gesturesEnabled: Bool = true, scrimColor: Color? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                   content: @escaping () -> Void) {
-    restartable(siteKey(file, line, column), [SameClosure(f: drawerContent), modifier, drawerState, gesturesEnabled, scrimColor as Any, SameClosure(f: content)]) {
+    restartable(siteKey(file, line, column), [SameClosure(f: drawerContent), modifier, drawerState as Any, gesturesEnabled, scrimColor as Any, SameClosure(f: content)]) {
+        let own = rememberDrawerState(.closed, file: file, line: line, column: column), drawerState = drawerState ?? own
         let spatial = MotionSchemeKeyTokens.defaultSpatial, effects = MotionSchemeKeyTokens.fastEffects
         drawerState.openDrawerMotionSpec = spatial
         drawerState.closeDrawerMotionSpec = effects
@@ -79,9 +81,7 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
         let scrim = scrimColor ?? DrawerDefaults.scrimColor
         let requester = focusWhenOpen(drawerState, file, line, column)
         let close = { if drawerState.confirmStateChange(.closed) { Task { @MainActor in await drawerState.close() } } }
-        // Registered before the content, so a sheet given the state (and anything inside) takes Back first.
-        BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column, onBack: close)
-
+        // Back closes it through the sheet that is given the state, as in Compose.
         Box(modifier.fillMaxSize().anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: isRtl),
             file: file, line: line, column: column) {
             Box { content() }
@@ -115,35 +115,12 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
 
 /// The sheet inside a modal drawer. Given the state it stretches when the opening spring overshoots, so no gap shows.
 public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifier = .empty, drawerShape: Shape = DrawerDefaults.shape,
-                             drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil, windowInsets: WindowInsets? = nil,
-                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    restartable(siteKey(file, line, column), [drawerState as Any, modifier, drawerShape, drawerContainerColor as Any, drawerContentColor as Any, windowInsets as Any, SameClosure(f: content)]) {
-        let colors = LocalMaterialColorScheme.current
-        let maxWidth = NavigationDrawerTokens.containerWidth, isRtl = LocalLayoutDirection.current == .rtl
-        let offset: () -> CGFloat = { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }
-        let insets = windowInsets ?? DrawerDefaults.windowInsets
+                             drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil, drawerTonalElevation: CGFloat = DrawerDefaults.ModalDrawerElevation,
+                             windowInsets: WindowInsets? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    restartable(siteKey(file, line, column), [drawerState as Any, modifier, drawerShape, drawerContainerColor as Any, drawerContentColor as Any, drawerTonalElevation, windowInsets as Any, SameClosure(f: content)]) {
         let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
-        Box(modifier.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
-                .graphicsLayer { g in
-                    let o = offset()
-                    g.scaleX = o > 0 ? 1 + o / maxWidth : 1
-                    g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0.5)
-                }
-                .predictiveBackDrawerContainer(back, isRtl)
-                .fillMaxHeight().measured(back?.outer ?? LayerSize()).clip(drawerShape).background(drawerContainerColor ?? DrawerDefaults.modalContainerColor)
-                .pointerInput("sheet") { scope in try await scope.detectTapGestures(onTap: { _ in }) },       // a Surface keeps taps
-            file: file, line: line, column: column) {
-            CompositionLocalProvider(LocalContentColor.provides(drawerContentColor ?? contentColorFor(drawerContainerColor ?? DrawerDefaults.modalContainerColor))) {
-                Column(Modifier.empty.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
-                    .graphicsLayer { g in
-                        let o = offset()
-                        g.scaleX = o > 0 ? 1 / (1 + o / maxWidth) : 1
-                        g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
-                    }
-                    .predictiveBackDrawerChild(back, isRtl).measured(back?.inner ?? LayerSize())
-                    .windowInsetsPadding(insets), content: content)
-            }
-        }
+        DrawerSheet(back, modifier, drawerShape, drawerContainerColor ?? DrawerDefaults.modalContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+                    { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }, file, line, column, content)
     }
 }
 
@@ -357,13 +334,14 @@ public enum NavigationDrawerItemDefaults {
     public static let shape = NavigationDrawerTokens.activeIndicatorShape
     /// Horizontal padding for a row in a drawer.
     public static let ItemPadding = EdgeInsets(horizontal: 12, vertical: 0)
-    public static func colors() -> NavigationDrawerItemColors {
+    public static func colors(selectedContainerColor: Color? = nil, unselectedContainerColor: Color? = nil, selectedIconColor: Color? = nil, unselectedIconColor: Color? = nil,
+                              selectedTextColor: Color? = nil, unselectedTextColor: Color? = nil, selectedBadgeColor: Color? = nil, unselectedBadgeColor: Color? = nil) -> NavigationDrawerItemColors {
         let c = LocalMaterialColorScheme.current, t = NavigationDrawerTokens.self
         return NavigationDrawerItemColors(
-            selectedIconColor: t.activeIconColor(c), unselectedIconColor: t.inactiveIconColor(c),
-            selectedTextColor: t.activeLabelTextColor(c), unselectedTextColor: t.inactiveLabelTextColor(c),
-            selectedContainerColor: t.activeIndicatorColor(c), unselectedContainerColor: Color(0, 0, 0, 0),
-            selectedBadgeColor: t.activeLabelTextColor(c), unselectedBadgeColor: t.inactiveLabelTextColor(c))
+            selectedIconColor: selectedIconColor ?? t.activeIconColor(c), unselectedIconColor: unselectedIconColor ?? t.inactiveIconColor(c),
+            selectedTextColor: selectedTextColor ?? t.activeLabelTextColor(c), unselectedTextColor: unselectedTextColor ?? t.inactiveLabelTextColor(c),
+            selectedContainerColor: selectedContainerColor ?? t.activeIndicatorColor(c), unselectedContainerColor: unselectedContainerColor ?? Color(0, 0, 0, 0),
+            selectedBadgeColor: selectedBadgeColor ?? selectedTextColor ?? t.activeLabelTextColor(c), unselectedBadgeColor: unselectedBadgeColor ?? unselectedTextColor ?? t.inactiveLabelTextColor(c))
     }
 }
 #endif
