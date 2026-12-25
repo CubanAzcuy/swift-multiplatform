@@ -147,10 +147,17 @@ final class LinuxInput {
         // The input method also says "nothing is being composed" when the caret or the selection moved. Without a composition that
         // changes nothing: put in as text, it would replace what is selected, and selecting with the mouse deleted it.
         case let .text(text):
+            if view.textField == nil { _ = connection()?.commitText(text, 1); return }      // an editor of the app's own
             guard let f = view.textField, !text.isEmpty || f.state.composition != nil else { return }
             f.commands.commitText(text, 1)
             placeInput()
         case let .editing(composing):
+            if view.textField == nil {
+                guard let c = connection() else { return }
+                _ = c.setComposingText(composing, 1)
+                if composing.isEmpty { _ = c.finishComposingText() }
+                return
+            }
             guard let f = view.textField, !composing.isEmpty || f.state.composition != nil else { return }
             f.commands.setComposingText(composing, 1)
             if composing.isEmpty { f.commands.finishComposingText() }
@@ -162,6 +169,11 @@ final class LinuxInput {
         case let .minimized(on): minimized = on; lifecycle()
         case let .hidden(on): hidden = on; lifecycle()
         }
+    }
+    /// The connection of an `establishTextInputSession`, made when the first text comes, as Android's bridge does.
+    private func connection() -> (any InputConnection)? {
+        if view.inputConnection == nil { view.inputConnection = view.inputRequest?.createInputConnection(EditorInfo()) }
+        return view.inputConnection
     }
 }
 
