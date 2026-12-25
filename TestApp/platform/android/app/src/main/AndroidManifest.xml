@@ -18,5 +18,6 @@
             </intent-filter>
         </activity>
         <activity android:name=".TwoViewsActivity" android:exported="true" />
+        <activity android:name=".ShaderActivity" android:exported="true" />
     </application>
 </manifest>

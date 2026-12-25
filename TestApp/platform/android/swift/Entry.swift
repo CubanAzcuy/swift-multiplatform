@@ -7,4 +7,5 @@ public func composeMain() {
     ComposeApp.setContent { App() }
     ComposeApp.setContent("left") { OneOfTwo("Left") }
     ComposeApp.setContent("right") { OneOfTwo("Right") }
+    ComposeApp.setContent("shaders") { ShaderScreen() }
 }
