@@ -251,6 +251,23 @@ public final class AndroidTextField {
         else if !state.text.sameCharacters(sentText) { host?.ime(.textChanged) }
         sent = (sel, comp); sentText = state.text
     }
+    /// What the keyboard's session was started for.
+    private var inputFor: (state: ObjectIdentifier, options: KeyboardOptions, editable: Bool)?
+    /// After a composition: a focused field that is another one now, or may no longer be edited (TextFieldDecoratorModifierNode.updateNode).
+    func inputSettingsChanged() {
+        let now = (state: ObjectIdentifier(state), options: options, editable: editable)
+        let old = inputFor
+        inputFor = now
+        guard focused, let old, old != now else { return }
+        if editable {
+            sent = nil; host?.textField = self
+            startInput(showKeyboard: !old.editable)
+        } else if host?.textField === self {
+            inputTask?.cancel(); inputTask = nil
+            host?.textField = nil; host?.inputRequest = nil; host?.ime(.stop)
+            commands.closeConnection()
+        }
+    }
     func focusChanged(_ on: Bool, showKeyboard: Bool) {
         focused = on
         if on { host?.selectionField = self } else if host?.selectionField === self { host?.selectionField = nil }
@@ -582,6 +599,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         let colors = LocalTextSelectionColors.current
         c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
+        SideEffect { c.inputSettingsChanged() }
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
         c.valueBased = onValueChange != nil
         if c.valueBased {

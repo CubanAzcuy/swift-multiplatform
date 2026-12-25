@@ -295,6 +295,92 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    /// 012-15
+    func testAListKeepsItsPlaceUntilItsItemsCome() throws {
+        let count = mutableStateOf(0), state = LazyListState(firstVisibleItemIndex: 20)
+        try run { t in
+            try t.setContent { LazyColumn(Modifier.size(100), state: state) { scope in scope.items(count: count.value) { _ in Box(Modifier.size(20)) } } }
+            try t.waitForIdle()
+            count.value = 100
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 20)
+            count.value = 0; try t.waitForIdle()
+            count.value = 100; try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 0, "it lost its items, so it starts over, as in Compose")
+        }
+    }
+
+    /// 012-3
+    func testAScaleBeyondItsBoundsGoesHomeWhicheverFingerLeavesFirst() {
+        let s = ZoomableState(minScale: 1, maxScale: 4, bouncesZoom: false)
+        s.rawScale = 6
+        s.endPanGesture(velocity: .zero)
+        XCTAssertEqual(s.rawScale, 4)
+    }
+
+    /// 012-9
+    func testAPressThatRecomposesIsReleased() throws {
+        let source = MutableInteractionSource(), runs = Runs()
+        try run { t in
+            try t.setContent {
+                let pressed = source.collectIsPressedAsState().value
+                runs.at = pressed ? 1 : 0
+                Box(Modifier.size(pressed ? 60 : 50).testTag("b").clickable(interactionSource: source, indication: nil) { runs.placed += 1 })
+            }
+            try t.waitForIdle()
+            try t.onNodeWithTag("b").performTouchInput { $0.down(CGPoint(x: 20, y: 20)); $0.advanceEventTime(300) }
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 1)
+            try t.onNodeWithTag("b").performTouchInput { $0.up() }
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 0)
+            XCTAssertEqual(runs.placed, 1)
+        }
+    }
+
+    /// 029-15
+    func testTwoFingersOnAButtonAreOnePress() throws {
+        let source = MutableInteractionSource(), runs = Runs()
+        try run { t in
+            try t.setContent {
+                runs.at = source.collectIsPressedAsState().value ? 1 : 0
+                Box(Modifier.size(80).testTag("b").clickable(interactionSource: source, indication: nil) { runs.placed += 1 })
+            }
+            try t.waitForIdle()
+            try t.onNodeWithTag("b").performTouchInput {
+                $0.down(0, CGPoint(x: 20, y: 20)); $0.down(1, CGPoint(x: 60, y: 60)); $0.up(0); $0.up(1)
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 0)
+            XCTAssertEqual(runs.placed, 1)
+        }
+    }
+
+    /// 026-7
+    func testTwoFingersScrollAList() throws {
+        let state = LazyListState()
+        try run { t in
+            try t.setContent { LazyColumn(Modifier.size(200).testTag("l"), state: state) { scope in scope.items(count: 100) { _ in Box(Modifier.size(40)) } } }
+            try t.waitForIdle()
+            try t.onNodeWithTag("l").performTouchInput { s in
+                s.multiTouchSwipe([{ CGPoint(x: 50, y: 180 - CGFloat($0) * 0.8) }, { CGPoint(x: 150, y: 180 - CGFloat($0) * 0.8) }], durationMillis: 200)
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(state.firstVisibleItemIndex, 0)
+        }
+    }
+
+    /// 024-28
+    func testAGradientFromClearIsDrawn() throws {
+        try run { t in
+            try t.setContent {
+                Box(Modifier.size(100).testTag("g").background(Brush.verticalGradient([Color(1, 0, 0, 0), Color(1, 0, 0)])))
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(Self.red(try t.onNodeWithTag("g").captureToImage()), 0)
+        }
+    }
+
     /// 031-30, 031-31
     func testReadersOfAStateAreCountedOnceAndForgotten() {
         final class Reader {}

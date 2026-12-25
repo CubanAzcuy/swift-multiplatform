@@ -228,6 +228,8 @@ public final class ZoomableState: @unchecked Sendable {
     /// Release of a single-finger pan: `velocity` is the finger velocity in points/s.
     func endPanGesture(velocity: CGPoint) {
         panningState.value = false
+        // The last finger of a pinch, or a touch that stopped the spring back: the scale still has to go home.
+        if rawScale < minScaleState.untrackedValue || rawScale > maxScaleState.untrackedValue { return endZoomGesture() }
         let s = effectiveScale(rawScale)
         // Raw-space velocity: the offset moves against the finger.
         let v = CGPoint(x: -velocity.x, y: -velocity.y)
@@ -247,28 +249,30 @@ public final class ZoomableState: @unchecked Sendable {
     /// spring; a release while stretched bounces straight back on the release spring.
     @MainActor private func settlePan(velocity: CGPoint, scale: CGFloat, token: Int) async {
         let vp = viewportState.value, cs = contentState.value
-        let axes: [(horizontal: Bool, velocity: CGFloat, content: CGFloat, viewport: CGFloat)] = [
-            (true, velocity.x, cs.width, vp.width), (false, velocity.y, cs.height, vp.height)]
-        for axis in axes {
-            guard token == animationToken, !Task.isCancelled else { return }
-            let raw = axis.horizontal ? rawOffset.x : rawOffset.y
-            let maxO = maxOffset(scale * axis.content, axis.viewport)
-            let bounced = bounceable(axis: axis.content, viewport: axis.viewport, scale: scale)
-            if raw < -0.5 || raw > maxO + 0.5 {
-                await bounce(axis: axis.horizontal, velocity: axis.velocity, spring: IOSOverscrollEffect.releaseSpring, token: token)
-                continue
-            }
-            guard bounced, abs(axis.velocity) > 50 else { snapAxis(axis.horizontal); continue }
-            let left = await DecayFlingBehavior().performFling(AxisScope(state: self, horizontal: axis.horizontal),
-                                                               initialVelocity: axis.velocity, clock: clock)
-            guard token == animationToken, !Task.isCancelled else { return }
-            if abs(left) > 50, bounced {
-                await bounce(axis: axis.horizontal, velocity: left, spring: IOSOverscrollEffect.edgeSpring, token: token)
-            } else {
-                snapAxis(axis.horizontal)
-            }
-        }
+        // Side by side: a slanted flick goes on slanted.
+        async let x: Void = settleAxis(true, velocity: velocity.x, content: cs.width, viewport: vp.width, scale: scale, token: token)
+        async let y: Void = settleAxis(false, velocity: velocity.y, content: cs.height, viewport: vp.height, scale: scale, token: token)
+        _ = await (x, y)
+        guard token == animationToken else { return }
+        panningState.value = false
         publish()
+    }
+
+    @MainActor private func settleAxis(_ horizontal: Bool, velocity: CGFloat, content: CGFloat, viewport: CGFloat, scale: CGFloat, token: Int) async {
+        guard token == animationToken, !Task.isCancelled else { return }
+        let raw = horizontal ? rawOffset.x : rawOffset.y
+        if raw < -0.5 || raw > maxOffset(scale * content, viewport) + 0.5 {
+            await bounce(axis: horizontal, velocity: velocity, spring: IOSOverscrollEffect.releaseSpring, token: token)
+            return
+        }
+        guard bounceable(axis: content, viewport: viewport, scale: scale), abs(velocity) > 50 else { snapAxis(horizontal); return }
+        let left = await DecayFlingBehavior().performFling(AxisScope(state: self, horizontal: horizontal), initialVelocity: velocity, clock: clock)
+        guard token == animationToken, !Task.isCancelled else { return }
+        if abs(left) > 50 {
+            await bounce(axis: horizontal, velocity: left, spring: IOSOverscrollEffect.edgeSpring, token: token)
+        } else {
+            snapAxis(horizontal)
+        }
     }
 
     /// Moves the raw offset by `pixels` (positive = toward the end = offset increasing), consuming
@@ -307,7 +311,6 @@ public final class ZoomableState: @unchecked Sendable {
     /// Damped spring on one axis from the current raw position toward the clamped bound.
     @MainActor private func bounce(axis horizontal: Bool, velocity: CGFloat, spring: DampedSpring, token: Int) async {
         panningState.value = true
-        defer { if token == animationToken { panningState.value = false } }
         let before = horizontal ? rawOffset.x : rawOffset.y
         snapAxis(horizontal)
         let target = horizontal ? rawOffset.x : rawOffset.y

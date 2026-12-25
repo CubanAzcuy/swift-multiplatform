@@ -891,6 +891,13 @@ final class PointerInputDispatcher {
         return root.pointerHitPath(p, pen: pen)
     }
 
+    /// A handler hears all fingers on it, as one node does in Compose: a finger that joins gets the target the others have.
+    private func shared(_ path: [PointerTarget]) -> [PointerTarget] {
+        if tracked.isEmpty { return path }
+        let held = tracked.values.flatMap(\.path)
+        return path.map { t in held.first { $0.key == t.key } ?? t }
+    }
+
     struct Input {
         let id: PointerId
         let position: CGPoint
@@ -911,7 +918,7 @@ final class PointerInputDispatcher {
             var t = tracked[i.id]
             if t == nil {
                 guard i.pressed else { continue }
-                t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position, finger: i.type == .touch, pen: i.type == .stylus || i.type == .eraser))
+                t = Tracked(position: i.position, pressed: false, uptime: uptime, path: shared(hitPath(i.position, finger: i.type == .touch, pen: i.type == .stylus || i.type == .eraser)))
                 listen(t!.path)
             }
             guard var state = t else { continue }

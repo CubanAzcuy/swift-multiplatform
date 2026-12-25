@@ -698,12 +698,8 @@ public extension Modifier {
         bridge.attach(cb, source)
         // T12: gate press highlights inside scroll containers (delaysContentTouches); the source's
         // indication node provides the LayoutNode at attach.
-        #if os(Android) || os(Linux)
         // Kept: a component that recomposes while pressed (its shadow changes) would lose the release with a new gate.
         if bridge.gate == nil { bridge.gate = ScrollPressGate() }
-        #else
-        bridge.gate = ScrollPressGate()
-        #endif
         let inComposition = Composer.current != nil
         let shown = self.indication(source, enabled ? indication.map { inComposition ? captureInteractionVisuals($0) : $0 } : nil)
         #if os(Android) || os(Linux)

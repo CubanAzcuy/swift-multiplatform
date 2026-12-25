@@ -74,6 +74,8 @@ public final class LazyListState: Scrollable, TakesTurns {
     var index: Int
     var offset: CGFloat
     var anchorKey: AnyHashable?
+    /// It has shown items: from then on an empty list is one that lost them.
+    var hadItems = false
     /// Pagers: the item whose key is followed through data changes is the current page (Compose's PagerScrollPosition), this many
     /// after the first one; `anchorItem` says which it is.
     var anchorShift = 0
@@ -1302,10 +1304,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
 
         guard n > 0, viewport > 0 else {
-            let size = finish([], index: 0, offset: 0, reachedEnd: true, bottom: mainStartPad)
+            let at = state.placeWhileEmpty(n)
+            let size = finish([], index: at.index, offset: at.offset, reachedEnd: true, bottom: mainStartPad)
             if !isApproach { notifyPrefetch(state, 0) }
             return size
         }
+        state.hadItems = true
 
         var line = lineOf(min(max(state.index, 0), max(0, provider.count - 1)))
         if let k = state.anchorKey, let found = provider.index(of: k, near: state.index + state.anchorShift) {
@@ -1510,9 +1514,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         lastSize = sized(0)
         guard n > 0, viewport > 0 else {
-            commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport, pass: commitPass)
+            let at = state.placeWhileEmpty(n)
+            commit(state, index: at.index, offset: at.offset, placed: [], reachedEnd: true, bottom: 0, viewport: viewport, pass: commitPass)
             return lastSize
         }
+        state.hadItems = true
         // The scroll bar's lengths follow the data by key.
         var estimatePosition = sgLanes != L
         if sgLanes != L { sgLengths.reset(n) }
@@ -1696,8 +1702,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         state.index = index
         state.offset = offset
-        state.anchorKey = provider.count > 0 ? provider.key(index) : nil
-        state.listCanBackward = index > 0 || offset > 0
+        state.anchorKey = index < provider.count ? provider.key(index) : nil
+        state.listCanBackward = provider.count > 0 && (index > 0 || offset > 0)
         state.listCanForward = !(reachedEnd && bottom + mainEndPad <= viewport + 0.5)
         if state.indexState.untrackedValue != index { state.indexState.value = index }
         if state.offsetState.untrackedValue != offset { state.offsetState.value = offset }
@@ -2584,6 +2590,12 @@ final class AssistiveTechStatus {
         }
     }
     private func refresh() { running = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
+}
+
+extension LazyListState {
+    /// Where the list stands while it shows nothing: the place it was given waits for the first items, and for room to show them
+    /// (LazyListScrollPosition.updateFromMeasureResult). A list whose items have all gone starts over.
+    func placeWhileEmpty(_ count: Int) -> (index: Int, offset: CGFloat) { count > 0 || !hadItems ? (index, offset) : (0, 0) }
 }
 
 /// Pins every lazy list item around `node`; nil when there is none.

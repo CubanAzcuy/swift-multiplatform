@@ -258,9 +258,8 @@ public final class TouchInjectionScope: InjectionScope {
                     moveTo(0, curves[0](t), delayMillis: t - last)
                 } else {
                     // All fingers in one event.
-                    test.mainClock.advanceTimeBy(t - last, ignoreFrameDuration: true)
-                    for (i, c) in curves.enumerated() { state.pointers[i] = toRoot(c(t)) }
-                    send(); test.pump()
+                    for (i, c) in curves.enumerated() { updatePointerTo(i, c(t)) }
+                    move(delayMillis: t - last)
                 }
                 last = t
             }

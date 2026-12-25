@@ -130,6 +130,7 @@ private final class ThemeAwareRipple {
     func ring() -> RippleFocusRing? {
         guard ripple.enabled.focus, let configuration = current(LocalRippleConfiguration),
               case let .insetRing(oi, ow, ii, iw) = current(LocalRippleThemeConfiguration).focus else { return nil }
+        let motion = current(LocalMotionScheme)
         let shape = ripple.focusRingShape ?? ripple.radius.map { Shape.rounded($0) } ?? .rectangle
         return RippleFocusRing(shape: shape, outerStrokeInset: oi, outerStrokeWidth: ow, outerStrokeColor: { [self] in
             if case let .insetRing(outer, _) = current(LocalRippleConfiguration)?.focus { return outer }
@@ -137,7 +138,7 @@ private final class ThemeAwareRipple {
         }, innerStrokeInset: ii, innerStrokeWidth: iw, innerStrokeColor: { [self] in
             if case let .insetRing(_, inner) = current(LocalRippleConfiguration)?.focus { return inner }
             return current(LocalMaterialColorScheme).onSecondary
-        }, focusingAnimationSpec: MotionSchemeKeyTokens.fastSpatial, unfocusingAnimationSpec: MotionSchemeKeyTokens.fastEffects)
+        }, focusingAnimationSpec: motion.fastSpatialSpec, unfocusingAnimationSpec: motion.fastEffectsSpec)
     }
 }
 #endif
