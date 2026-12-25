@@ -54,6 +54,8 @@ enum Segment {
     /// A child layer under a transform of the drawing around it. `own`: a GraphicsLayer, which starts at the transform's origin
     /// wherever it was recorded.
     case placed(RenderNode, CGAffineTransform, own: Bool)
+    /// `drawVertices`: triangles with a colour at each corner.
+    case mesh(MeshDraw)
     /// Blend mode (BlendMode.gpuCode) for the segments that follow, until the next marker.
     case blend(Int)
     /// Liquid Glass: refracts and blurs what is already drawn beneath (a backdrop pass in the main target).
@@ -142,6 +144,23 @@ public struct GlassSpec: Equatable {
         self.highContrast = highContrast
         self.contentScale = contentScale; self.rimWidth = rimWidth
     }
+}
+
+struct MeshVertex {
+    var position: SIMD2<Float>      // layer points
+    var texture: SIMD2<Float>       // 0...1 across the shader's area
+    var color: SIMD4<Float>         // premultiplied
+}
+struct MeshUniforms {
+    var color: SIMD4<Float>, color2: SIMD4<Float>, gradient: SIMD4<Float>
+    var params: SIMD4<Float>        // gradient code (0 none), its area's size, alpha
+    var clip: SIMD4<Float>
+}
+final class MeshDraw {
+    let buffer: MTLBuffer
+    let count: Int
+    let uniforms: MeshUniforms
+    init(_ buffer: MTLBuffer, _ count: Int, _ uniforms: MeshUniforms) { self.buffer = buffer; self.count = count; self.uniforms = uniforms }
 }
 
 final class Recorder {
@@ -401,6 +420,54 @@ final class Recorder {
             params: SIMD4(0, cf == nil ? 0 : 1, nearest ? 1 : 0, 0),
             cm0: cm.row(0), cm1: cm.row(1), cm2: cm.row(2), cm3: cm.row(3), cmOff: cm.offsets, m: m, t: t)
         append(inst, texture)
+    }
+
+    /// A list, strip or fan of triangles. `shader` is read at the texture coordinates and multiplies the corner colours.
+    func addVertices(_ v: Vertices, origin: CGPoint, shader: Brush?, alpha: Float) {
+        let n = v.colors.count
+        let order: [Int] = v.indices.isEmpty ? Array(0..<n) : v.indices.map { Int(UInt16(bitPattern: $0)) }
+        var corners: [Int] = []
+        if v.vertexMode == .Triangles {
+            corners = Array(order.prefix(order.count / 3 * 3))
+        } else if order.count >= 3 {
+            for i in 0..<order.count - 2 {
+                corners += v.vertexMode == .TriangleStrip ? [order[i], order[i + 1], order[i + 2]] : [order[0], order[i + 1], order[i + 2]]
+            }
+        }
+        guard !corners.isEmpty else { return }
+        func tex(_ i: Int) -> CGPoint { CGPoint(x: origin.x + CGFloat(v.textureCoordinates[2 * i]), y: origin.y + CGFloat(v.textureCoordinates[2 * i + 1])) }
+        var area = CGRect.null
+        for i in corners { area = area.union(CGRect(origin: tex(i), size: .zero)) }
+        area.size = CGSize(width: max(area.width, 0.001), height: max(area.height, 0.001))
+        var brush = shader.map { $0.fractions(of: area) }
+        if brush?.kind == .shader { brush = nil }       // a RuntimeShader does not reach a mesh here
+        let verts = corners.map { i -> MeshVertex in
+            let p = CGPoint(x: origin.x + CGFloat(v.positions[2 * i]), y: origin.y + CGFloat(v.positions[2 * i + 1])).applying(transform)
+            let c = UInt32(bitPattern: v.colors[i])
+            var color = Color(Float(c >> 16 & 255) / 255, Float(c >> 8 & 255) / 255, Float(c & 255) / 255, Float(c >> 24) / 255)
+            if let colorFilter, brush == nil { color = colorFilter.apply(color) }
+            let t = tex(i)
+            return MeshVertex(position: SIMD2(Float(p.x), Float(p.y)),
+                              texture: SIMD2(Float((t.x - area.minX) / area.width), Float((t.y - area.minY) / area.height)),
+                              color: SIMD4(color.r * color.a, color.g * color.a, color.b * color.a, color.a))
+        }
+        guard let buffer = verts.withUnsafeBytes({ atlas.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { return }
+        var uniforms = MeshUniforms(color: .zero, color2: .zero, gradient: .zero,
+                                    params: SIMD4(0, Float(area.width), Float(area.height), alpha * alphaMultiplier), clip: clip)
+        if let b = brush {
+            if b.kind == .solid {
+                uniforms.params.w = alpha * alphaMultiplier
+            } else {
+                let kept = alphaMultiplier
+                alphaMultiplier = 1
+                uniforms.color = filtered(b.start); uniforms.color2 = filtered(b.end)
+                uniforms.gradient = SIMD4(b.from.x, b.from.y, b.to.x, b.to.y)
+                uniforms.params.x = gradientCode(b)
+                alphaMultiplier = kept
+            }
+        }
+        syncBlend()
+        segments.append(.mesh(MeshDraw(buffer, verts.count, uniforms)))
     }
 
     /// R8 coverage `texture` covering `rect` (layer points), filled with `brush` (gradient in unit space

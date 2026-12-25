@@ -13,7 +13,10 @@ import SwiftMultiplatformFoundation
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 public extension Path {
-    enum Direction: Hashable { case clockwise, counterClockwise }
+    enum Direction: Hashable {
+        case clockwise, counterClockwise
+        public static let Clockwise = Direction.clockwise, CounterClockwise = Direction.counterClockwise
+    }
 
     /// Which way the first contour goes round.
     func computeDirection() -> Direction {

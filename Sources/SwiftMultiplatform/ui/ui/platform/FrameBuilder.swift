@@ -61,6 +61,7 @@ enum DrawCommand {
     case rects(LayerUniforms, MTLBuffer, Range<Int>, MTLScissorRect)
     case glyphs(LayerUniforms, MTLBuffer, Range<Int>, MTLTexture, MTLScissorRect)
     case images(LayerUniforms, MTLBuffer, Range<Int>, MTLTexture, MTLScissorRect)
+    case mesh(LayerUniforms, MeshDraw, MTLScissorRect)
     /// Offscreen layer; the optional R8 mask clips it to a generic shape (rect in `clipRadii`, params.w = 1).
     case composite(LayerUniforms, MTLTexture, SIMD4<Float>, MTLScissorRect, MTLTexture?)
     /// Stencil clip for child layers (exact under rotation / rounded corners): push intersects the layer's
@@ -153,6 +154,8 @@ struct EffectPass {
         /// 2× box downsample (dst is half the size).
         case downsample
         /// Color matrix on unpremultiplied color: rows and offset (0...1).
+        /// One direction of a blur whose radius is read per pixel (`ProgU`), and the mask when it is a texture.
+        case progressive([Float], mask: MTLTexture?)
         case colorMatrix(SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
         /// Moves the content by `delta` (uv).
         case shift(SIMD2<Float>)
@@ -287,7 +290,11 @@ final class FrameBuilder {
         var world = parentWorld * translation4(Float(rel.x), Float(rel.y), 0) * p.matrix(size: size)
         snapTranslation(&world)
 
-        let pad = p.renderEffect?.outsets ?? .zero          // offscreen texture padding (effects only)
+        var pad = p.renderEffect?.outsets ?? .zero          // offscreen texture padding (effects and `outsets`)
+        if !p.outsets.isZero {
+            let o = p.outsets
+            pad = LayerOutsets(left: pad.left + o.left, top: pad.top + o.top, right: pad.right + o.right, bottom: pad.bottom + o.bottom)
+        }
         let e = p.shadowElevation
         let reach = e > 0 ? pad.union(LayerOutsets(left: 2.7 * e, top: 2.7 * e, right: 2.7 * e, bottom: 3.2 * e)) : pad
         let bounds = aabb(world, CGRect(x: -reach.left, y: -reach.top, width: size.width + reach.left + reach.right,
@@ -366,6 +373,8 @@ final class FrameBuilder {
                 }
             case let .images(tex, r):
                 if let b = layer.imageBuffer { commands.append(.images(u, b, r, tex, sc)) }
+            case .mesh(let m):
+                commands.append(.mesh(u, m, sc))
             case .blend(let code):
                 u.viewport.z = Float(code)
             case .backdrop(let g):
@@ -439,7 +448,9 @@ final class FrameBuilder {
         let format: MTLPixelFormat = wide ? .rgba16Float : .bgra8Unorm
         subSig.combine(format.rawValue)
         subSig.combine(w); subSig.combine(h)
-        p.renderEffect?.hash(into: &subSig)
+        // The colour filter is the last pass over the layer (Compose's layer paint).
+        let effect = p.colorFilter.map { f in p.renderEffect.map { RenderEffect.chain(outer: .colorFilter(f), inner: $0) } ?? .colorFilter(f) } ?? p.renderEffect
+        effect?.hash(into: &subSig)
         let contentSignature = subSig.finalize()
 
         var fresh = false
@@ -450,8 +461,8 @@ final class FrameBuilder {
             fresh = true
         }
         guard let tex = layer.offscreen else { return }
-        let (passes, output, trailing, newTextures) = planEffects(p.renderEffect, layer: layer, content: tex,
-                                                                    size: size, pad: pad)
+        let (passes, output, trailing, newTextures) = planEffects(effect, layer: layer, content: tex,
+                                                                    size: size, pad: pad, outsets: p.outsets)
         if newTextures { fresh = true }
         let needsRender = fresh || layer.offscreenSignature != contentSignature
         layer.offscreenSignature = contentSignature
@@ -461,7 +472,7 @@ final class FrameBuilder {
 
         var u = LayerUniforms(matrix: world, clipRect: .zero, clipRadii: .zero,
                               params: SIMD4(alpha * Float(p.alpha), 0, 0, 0),
-                              viewport: SIMD4(Float(target.width), Float(target.height), 0, 0))
+                              viewport: SIMD4(Float(target.width), Float(target.height), Float(p.blendMode.gpuCode), 0))
         u.apply(currentAA)
         var mask: MTLTexture?
         if p.clip, let path = p.shape.genericPath(size: size, layoutDirection: layer.node?.layoutDirection ?? .ltr) {
@@ -482,6 +493,7 @@ final class FrameBuilder {
         let quad = SIMD4(Float(-pad.left + trailing.x), Float(-pad.top + trailing.y), Float(fullW), Float(fullH))
         commands.append(.composite(u, output, quad, scissorRect(scissor, target), mask))
         signature.combine(contentSignature)
+        signature.combine(p.blendMode.gpuCode)
         combine(world, alpha * Float(p.alpha), into: &signature)
     }
 
@@ -490,7 +502,7 @@ final class FrameBuilder {
     /// effects always re-render together). Offsets after the last other effect only move the composite quad.
     /// A large final blur first downsamples (2× steps) so sigma stays ≤ 10 texels; the composite upsamples.
     private func planEffects(_ effect: RenderEffect?, layer: RenderNode, content: MTLTexture, size: CGSize,
-                             pad: LayerOutsets) -> ([EffectPass], MTLTexture, CGPoint, Bool) {
+                             pad: LayerOutsets, outsets: LayerOutsets = .zero) -> ([EffectPass], MTLTexture, CGPoint, Bool) {
         guard let effect else {
             if !layer.effectTextures.isEmpty { layer.effectTextures.forEach { textures.recycle($0) }; layer.effectTextures = [] }
             return ([], content, .zero, false)
@@ -504,8 +516,9 @@ final class FrameBuilder {
         var allocated = false
         var src = content
         let fullW = size.width + pad.left + pad.right, fullH = size.height + pad.top + pad.bottom
-        let rect = SIMD4(Float(pad.left / fullW), Float(pad.top / fullH),
-                         Float((pad.left + size.width) / fullW), Float((pad.top + size.height) / fullH))
+        // Edge treatments work on the layer's own bounds, which `outsets` enlarge.
+        let rect = SIMD4(Float((pad.left - outsets.left) / fullW), Float((pad.top - outsets.top) / fullH),
+                         Float((pad.left + size.width + outsets.right) / fullW), Float((pad.top + size.height + outsets.bottom) / fullH))
         var pxPerPt = Float(scale)
 
         func target(_ w: Int, _ h: Int) -> MTLTexture? {
@@ -551,6 +564,25 @@ final class FrameBuilder {
                 let sx = Float(src.width) / Float(fullW), sy = Float(src.height) / Float(fullH)
                 add(.shader(s, s.uniformBytes, SIMD4(Float(pad.left) * sx, Float(pad.top) * sy, sx, 0),
                             SIMD4(Float(size.width), Float(size.height), 0, 0), brush: name == RuntimeShader.brushCoverage))
+            case let .progressiveBlur(p):
+                guard let m = p.mask else { continue }
+                let sx = Float(src.width) / Float(fullW), sy = Float(src.height) / Float(fullH)
+                var maskTexture: MTLTexture?
+                if case let .brush(b) = m.source, b.kind == .shader, let shader = b.shader {
+                    // A RuntimeShader as the mask: drawn once into a texture of its own.
+                    let content = src
+                    if let dst = makeTarget(src.width, src.height, src.pixelFormat) {
+                        allocated = true
+                        passes.append(EffectPass(kind: .shader(shader, shader.uniformBytes, SIMD4(Float(pad.left) * sx, Float(pad.top) * sy, sx, 0),
+                                                               SIMD4(Float(size.width), Float(size.height), 0, 0), brush: false), src: content, dst: dst))
+                        maskTexture = dst
+                    }
+                }
+                let origin = SIMD2(Float(pad.left) * sx, Float(pad.top) * sy), extent = SIMD2(Float(size.width) * sx, Float(size.height) * sy)
+                for dir in [SIMD2<Float>(1, 0), SIMD2<Float>(0, 1)] {
+                    let u = Self.progressiveUniforms(p, m, origin: origin, size: extent, dir: dir, pxPerPt: sx, mask: maskTexture != nil)
+                    add(.progressive(u, mask: maskTexture))
+                }
             case .chain:
                 break
             }
@@ -558,6 +590,49 @@ final class FrameBuilder {
         available.forEach { textures.recycle($0) }       // sizes no longer used
         layer.effectTextures = used
         return (passes, src, trailing, allocated)
+    }
+
+    /// `ProgU` of `fxProgressiveBlur`: origin, size, direction, radius, unbounded, kind, tile mode, start, end, then 16 intensities
+    /// and 16 positions. Lengths in pixels of the texture.
+    static func progressiveUniforms(_ e: ProgressiveBlurEffect, _ m: ProgressiveBlurMask, origin: SIMD2<Float>, size: SIMD2<Float>,
+                                    dir: SIMD2<Float>, pxPerPt: Float, mask: Bool) -> [Float] {
+        var kind: Int32 = 0, tile: Int32 = 0
+        var start = SIMD2<Float>.zero, end = SIMD2<Float>.zero
+        var intensities = m.intensities, positions = m.positions
+        func px(_ p: CGPoint) -> SIMD2<Float> { SIMD2(Float(p.x), Float(p.y)) * pxPerPt }
+        switch m.source {
+        case let .linear(a, b): start = px(a); end = px(b)
+        case let .radial(c, r): kind = 1; start = px(c); end = SIMD2(Float(r) * pxPerPt, 0)
+        case let .brush(brush):
+            if mask { kind = 3; break }
+            // A gradient's alpha is the share of the radius.
+            let b = brush.placed(in: CGRect(origin: .zero, size: e.size))
+            var stops = b.kind == .solid || b.kind == .shader ? [ColorStop(0, b.start), ColorStop(1, b.start)] : b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
+            if stops.count > 16 {       // sampled evenly
+                let all = stops
+                stops = (0..<16).map { i in
+                    let t = Float(i) / 15
+                    let j = all.lastIndex { $0.offset <= t } ?? 0, k = min(j + 1, all.count - 1)
+                    let f = all[k].offset > all[j].offset ? max(0, min(1, (t - all[j].offset) / (all[k].offset - all[j].offset))) : 0
+                    var c = all[j].color; c.a += (all[k].color.a - c.a) * f
+                    return ColorStop(t, c)
+                }
+            }
+            intensities = stops.map { $0.color.a }; positions = stops.map(\.offset)
+            while positions.count < 16 { positions.append(1); intensities.append(intensities[intensities.count - 1]) }
+            tile = Int32(b.tileMode.rawValue)
+            switch b.kind {
+            case .radial: kind = 1; start = SIMD2(b.from.x, b.from.y) * pxPerPt; end = SIMD2(b.to.x * pxPerPt, 0)
+            case .sweep: kind = 2; start = SIMD2(b.from.x, b.from.y) * pxPerPt
+            case .linear: start = SIMD2(b.from.x, b.from.y) * pxPerPt; end = SIMD2(b.to.x, b.to.y) * pxPerPt
+            default: break
+            }
+        }
+        var u: [Float] = [origin.x, origin.y, size.x, size.y, dir.x, dir.y, min(Float(m.maxRadius) * pxPerPt, 150), e.isDecal ? 1 : 0,
+                          Float(bitPattern: UInt32(bitPattern: kind)), Float(bitPattern: UInt32(bitPattern: tile)), start.x, start.y, end.x, end.y, 0, 0]
+        for i in 0..<16 { u.append(i < intensities.count ? intensities[i] : 0) }
+        for i in 0..<16 { u.append(i < positions.count ? positions[i] : 1) }
+        return u
     }
 
     /// Gaussian weights for `sigma` (texels) folded into linear-filtered taps: each tap samples between two

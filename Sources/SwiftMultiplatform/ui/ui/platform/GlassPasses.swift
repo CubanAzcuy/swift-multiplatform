@@ -76,6 +76,7 @@ struct GlassPasses {
         case let .rects(u, b, r, s): return bounds(u, b, r, s) { (i: RectInstance) in (i.rect, i.params.z, i.m, i.t) }
         case let .glyphs(u, b, r, _, s): return bounds(u, b, r, s) { (i: GlyphInstance) in (i.rect, 0, i.m, i.t) }
         case let .images(u, b, r, _, s): return bounds(u, b, r, s) { (i: ImageInstance) in (i.rect, 0, i.m, i.t) }
+        case let .mesh(_, _, s): return rect(s)
         case let .composite(u, _, q, s, _), let .shadow(u, q, _, s): return corners(u, q, s)
         case let .stencilClip(_, _, _, s, _): return rect(s)
         case let .glass(g, s):

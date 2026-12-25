@@ -76,10 +76,10 @@ public final class GraphicsCanvas {
     public func save() { stack.append(Saved(transform: r.transform, clip: r.clip, ends: ends)); ends = [] }
 
     /// Compose's `saveLayer(bounds, paint)`: until `restore`, drawing is composited as one group with the
-    /// paint's alpha and colour filter.
+    /// paint's alpha, colour filter and blend mode.
     public func saveLayer(_ bounds: CGRect? = nil, _ paint: Paint) {
         save()
-        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter) { ends.append(end) }
+        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter, blendMode: paint.blendMode) { ends.append(end) }
         if let bounds { clipRect(bounds) }
     }
 
@@ -106,6 +106,20 @@ public final class GraphicsCanvas {
     public func scale(_ sx: CGFloat, _ sy: CGFloat? = nil) { concat(CGAffineTransform(scaleX: sx, y: sy ?? sx)) }
     public func rotate(_ degrees: CGFloat) { concat(CGAffineTransform(rotationAngle: degrees * .pi / 180)) }
     public func skew(_ sx: CGFloat, _ sy: CGFloat) { concat(CGAffineTransform(a: 1, b: tan(sy), c: tan(sx), d: 1, tx: 0, ty: 0)) }
+
+    /// The skew by angles (`skew` here takes radians as well).
+    public func skewRad(_ sxRad: CGFloat, _ syRad: CGFloat) { skew(sxRad, syRad) }
+    public func rotate(_ degrees: CGFloat, pivotX: CGFloat, pivotY: CGFloat) {
+        translate(pivotX, pivotY); rotate(degrees); translate(-pivotX, -pivotY)
+    }
+    public func rotateRad(_ radians: CGFloat, pivotX: CGFloat = 0, pivotY: CGFloat = 0) {
+        rotate(radians * 180 / .pi, pivotX: pivotX, pivotY: pivotY)
+    }
+    public func scale(_ sx: CGFloat, _ sy: CGFloat? = nil, pivotX: CGFloat, pivotY: CGFloat) {
+        translate(pivotX, pivotY); scale(sx, sy); translate(-pivotX, -pivotY)
+    }
+    public func withSave(_ block: () -> Void) { save(); block(); restore() }
+    public func withSaveLayer(_ bounds: CGRect, _ paint: Paint, _ block: () -> Void) { saveLayer(bounds, paint); block(); restore() }
 
     // MARK: Clips (last until restore)
 
@@ -185,6 +199,12 @@ public final class GraphicsCanvas {
             }
         }
     }
+    public func drawArcRad(_ rect: CGRect, startAngleRad: CGFloat, sweepAngleRad: CGFloat, useCenter: Bool, _ paint: Paint) {
+        drawArc(rect, startAngle: startAngleRad * 180 / .pi, sweepAngle: sweepAngleRad * 180 / .pi, useCenter: useCenter, paint)
+    }
+    public func drawOval(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, _ paint: Paint) {
+        drawOval(CGRect(x: left, y: top, width: right - left, height: bottom - top), paint)
+    }
     public func drawLine(_ p1: CGPoint, _ p2: CGPoint, _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
             if let brush = paint.shader {
@@ -211,6 +231,23 @@ public final class GraphicsCanvas {
                              pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
         }
     }
+    /// Compose's `drawVertices`. As on Android, `blendMode` changes nothing: the colours of the corners are multiplied by the
+    /// paint's shader (sampled at the texture coordinates) where it has one, and the paint's alpha and blend mode apply.
+    public func drawVertices(_ vertices: Vertices, _ blendMode: BlendMode, _ paint: Paint) {
+        scope.faded(1, paint.colorFilter) {
+            r.blendMode = paint.blendMode
+            r.addVertices(vertices, origin: scope.origin, shader: paint.shader, alpha: Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a))
+            r.blendMode = .srcOver
+        }
+    }
+    /// The points as x, y, x, y ….
+    public func drawRawPoints(_ pointMode: PointMode, _ points: [Float], _ paint: Paint) {
+        precondition(points.count % 2 == 0, "points must have an even number of values")
+        drawPoints(pointMode, stride(from: 0, to: points.count, by: 2).map { CGPoint(x: CGFloat(points[$0]), y: CGFloat(points[$0 + 1])) }, paint)
+    }
+    /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation here, so there is nothing to switch.
+    public func enableZ() {}
+    public func disableZ() {}
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
                         filterQuality: paint.filterQuality, blendMode: paint.blendMode)

@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * Modified for SwiftMultiplatform: translated to Swift; no shadowContext.
+ * Modified for SwiftMultiplatform: translated to Swift.
  */
 #if canImport(UIKit)
 import UIKit
@@ -17,9 +17,13 @@ import SwiftMultiplatformRuntime
 public protocol GraphicsContext {
     func createGraphicsLayer() -> GraphicsLayer
     func releaseGraphicsLayer(_ layer: GraphicsLayer)
+    var shadowContext: ShadowContext { get }
 }
 
 struct LayerGraphicsContext: GraphicsContext {
+    /// One for the app, as Android's GraphicsContext has one per view.
+    nonisolated(unsafe) static let shadows = ShadowContext()
+    var shadowContext: ShadowContext { Self.shadows }
     func createGraphicsLayer() -> GraphicsLayer { GraphicsLayer() }
     func releaseGraphicsLayer(_ layer: GraphicsLayer) { layer.release() }
 }

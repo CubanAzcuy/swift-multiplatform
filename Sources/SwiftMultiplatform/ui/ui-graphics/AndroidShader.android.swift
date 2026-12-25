@@ -25,5 +25,4 @@ public func ImageShader(_ image: ImageBitmap, _ tileModeX: TileMode = .clamp, _ 
     b.tileModeY = tileModeY
     return b
 }
-public func ShaderBrush(_ shader: Brush) -> Brush { shader }
 #endif

@@ -24,7 +24,11 @@ import SwiftMultiplatformRuntime
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's `androidx.compose.ui.graphics.shadow.Shadow`, of a style's drop and inner shadows (`Shadow` is the text one).
-public struct GraphicsShadow: Equatable {
+public struct GraphicsShadow: Equatable, Interpolatable {
+    public func lerp(_ other: Any?, _ t: Float) -> Any? {
+        guard other == nil || other is GraphicsShadow else { return nil }
+        return SwiftMultiplatform.lerp(self, other as? GraphicsShadow, t)
+    }
     public var radius: Dp
     public var color: Color
     public var spread: Dp
@@ -34,7 +38,8 @@ public struct GraphicsShadow: Equatable {
     public var brush: Brush?
     public var blendMode: BlendMode
     public init(radius: Dp, color: Color = .black, spread: Dp = 0, offset: DpOffset = .zero, alpha: Float = 1, brush: Brush? = nil, blendMode: BlendMode = .srcOver) {
-        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = alpha; self.brush = brush; self.blendMode = blendMode
+        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = max(0, min(1, alpha)); self.brush = brush; self.blendMode = blendMode
+        if let brush, brush.kind == .solid { self.color = brush.start; self.brush = nil }     // SolidColor is a colour
     }
 }
 

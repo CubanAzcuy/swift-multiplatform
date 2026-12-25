@@ -604,9 +604,9 @@ public final class MetalRenderer {
         }
         var boundBlend = 0
         func setState(_ kind: Bound, _ u: LayerUniforms, _ sc: MTLScissorRect, _ tex: MTLTexture?) {
-            let blend = kind == .composite ? 0 : Int(u.viewport.z + 0.5)
+            let blend = Int(u.viewport.z + 0.5)
             if bound != kind || boundBlend != blend {
-                if blend != 0, let p = pipes.blends.pipeline(kind == .rect ? 0 : kind == .glyph ? 1 : 2, blend) {
+                if blend != 0, let p = pipes.blends.pipeline(kind == .rect ? 0 : kind == .glyph ? 1 : kind == .composite ? 3 : 2, blend) {
                     enc.setRenderPipelineState(p)
                 } else {
                     switch kind {
@@ -674,6 +674,23 @@ public final class MetalRenderer {
             case let .images(u, buf, range, tex, sc):
                 guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
                 queue(.image, u, buf, range, tex, sc)
+            case let .mesh(u, mesh, sc):
+                guard sc.width > 0, sc.height > 0 else { continue }
+                flush()
+                guard let pipe = pipes.blends.pipeline(4, Int(u.viewport.z + 0.5)) else { continue }
+                enc.setRenderPipelineState(pipe)
+                bound = .none
+                if !sameScissor(scissor, sc) { enc.setScissorRect(sc); scissor = sc }
+                var uu = u
+                enc.setVertexBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 1)
+                enc.setFragmentBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+                uniforms = nil
+                var mu = mesh.uniforms
+                enc.setFragmentBytes(&mu, length: MemoryLayout<MeshUniforms>.stride, index: 1)
+                enc.setVertexBuffer(mesh.buffer, offset: 0, index: 0)
+                buffer = nil; bufferOffset = -1
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: mesh.count)
+                calls += 1
             case let .composite(u, tex, rect, sc, mask):
                 guard sc.width > 0, sc.height > 0 else { continue }
                 flush()
@@ -1013,6 +1030,7 @@ public final class MetalRenderer {
         switch fx.kind {
         case .blur: pso = fxp.builtin("fxBlur", f)
         case .downsample: pso = fxp.builtin("fxDownsample", f)
+        case .progressive: pso = fxp.builtin("fxProgressiveBlur", f)
         case .colorMatrix: pso = fxp.builtin("fxColorMatrix", f)
         case .shift: pso = fxp.builtin("fxShift", f)
         case let .shader(s, _, _, _, brush): pso = fxp.runtime(s, f, brush: brush)
@@ -1042,6 +1060,9 @@ public final class MetalRenderer {
         case let .colorMatrix(r0, r1, r2, r3, off):
             var u = [r0, r1, r2, r3, off, SIMD4(dstSize.x, dstSize.y, 0, 0)]
             enc.setFragmentBytes(&u, length: u.count * 16, index: 0)
+        case let .progressive(u, mask):
+            enc.setFragmentBytes(u, length: u.count * 4, index: 0)
+            enc.setFragmentTexture(mask ?? fx.src, index: 1)
         case let .shift(delta):
             var u = SIMD4(delta.x, delta.y, dstSize.x, dstSize.y)
             enc.setFragmentBytes(&u, length: 16, index: 0)
@@ -1190,7 +1211,7 @@ final class BlendPipelines {
         self.device = device; self.library = library; self.pixelFormat = pixelFormat
     }
 
-    /// kind: 0 rect, 1 glyph, 2 image.
+    /// kind: 0 rect, 1 glyph, 2 image, 3 offscreen layer, 4 mesh (which has no pipeline of its own: code 0 is here too).
     func pipeline(_ kind: Int, _ code: Int) -> MTLRenderPipelineState? {
         let key = kind * 64 + code
         lock.lock(); defer { lock.unlock() }
@@ -1201,8 +1222,11 @@ final class BlendPipelines {
     }
 
     private func make(_ kind: Int, _ code: Int) -> MTLRenderPipelineState? {
-        let names = [("rectVertex", "rectFragment"), ("glyphVertex", "glyphFragment"), ("imageVertex", "imageFragment")][kind]
-        if code >= 15, let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
+        let names = [("rectVertex", "rectFragment"), ("glyphVertex", "glyphFragment"), ("imageVertex", "imageFragment"),
+                     ("compositeVertex", "compositeFragment"),
+                     ("meshVertex", "meshFragment")][kind]
+        // A layer is blended in the shader: its clip must cut the result, not the source (dstIn would erase outside the shape).
+        if code >= 15 || kind == 3, let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
         return build(names.0, code >= 29 ? names.1 + "V" : names.1, blending: Self.factors(code))
     }
 

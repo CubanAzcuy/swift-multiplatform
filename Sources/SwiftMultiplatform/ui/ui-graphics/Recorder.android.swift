@@ -8,10 +8,13 @@ enum Op {
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
     static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
-    /// Join, miter and path effect of what is drawn next; and a layer's turn in depth and whether it is drawn on its own first.
+    /// Join, miter and path effect of what is drawn next; and a layer's turn in depth, how and whether it is drawn on its own first
+    /// (blend mode, outsets, colour filter). `depth` comes before the layer's `props`, which place it by the outsets.
     static let stroke: Int32 = 29, depth: Int32 = 11
     /// Android only: stroke width (-1 fills) and cap of the next text, which also takes the gradient and join sent before it.
     static let textStyle: Int32 = 30
+    /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
+    static let maskBlur: Int32 = 32, vertices: Int32 = 31
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -26,6 +29,7 @@ final class RenderNode {
     /// `props` or the result of `propsBlock`, kept until a state it read changes.
     var resolved: GraphicsLayerScope?
     var bounds: CGRect = .zero { didSet { if bounds.size != oldValue.size, propsBlock != nil { resolved = nil }; if bounds != oldValue, movesWithBounds { moved() } } }
+    var matrixCache: LayerMatrix?
     var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil; moved() } }
     var isDirty = true
     /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
@@ -33,7 +37,8 @@ final class RenderNode {
     var words: [Int32] = []
     var children: [RenderNode] = []
     var sentEffect: RenderEffect?
-    var sentDepth = SIMD4<Int32>(0, 0, Int32(bitPattern: Float(8).bitPattern), 0)      // rotationX, rotationY, cameraDistance, compositing strategy
+    /// Op.depth as last written: rotationX, rotationY, cameraDistance, compositing strategy, then the layer's paint and outsets.
+    var sentDepth: [Int32] = [0, 0, Int32(bitPattern: Float(8).bitPattern), 0, -1, 0, 0, 0, 0, 0, 0]
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
 
     init(role: Role, node: LayoutNode) { self.role = role; self.node = node; isRecorded = false; id = RenderNode.nextID; RenderNode.nextID += 1 }
@@ -117,6 +122,32 @@ final class Recorder {
         body(plain ? t.tx : 0, plain ? t.ty : 0)
         put(Op.restore)
         drain()
+    }
+    /// Android's Canvas.drawVertices: mode, corners, indices, paint alpha, then x y, u v, the colours and the indices.
+    func addVertices(_ v: Vertices, origin: CGPoint, shader: Brush?, alpha: Float) {
+        let n = v.colors.count
+        guard n > 0 else { return }
+        with { dx, dy in
+            let x = origin.x + dx, y = origin.y + dy
+            var textured = false
+            if let shader, shader.kind != .solid {
+                var box = CGRect.null
+                for i in 0..<n { box = box.union(CGRect(x: x + CGFloat(v.textureCoordinates[2 * i]), y: y + CGFloat(v.textureCoordinates[2 * i + 1]), width: 0, height: 0)) }
+                putGradient(shader, box, 0, 0)
+                textured = true
+            }
+            put(Op.vertices); put(v.vertexMode.value); put(Int32(n)); put(Int32(v.indices.count)); put(textured ? 1 : Int32(0))
+            put(CGFloat(max(0, min(1, alpha * alphaMultiplier))))
+            for i in 0..<n { put((x + CGFloat(v.positions[2 * i])) * scale); put((y + CGFloat(v.positions[2 * i + 1])) * scale) }
+            for i in 0..<n { put((x + CGFloat(v.textureCoordinates[2 * i])) * scale); put((y + CGFloat(v.textureCoordinates[2 * i + 1])) * scale) }
+            for c in v.colors {
+                guard let colorFilter else { put(c); continue }
+                let u = UInt32(bitPattern: c)
+                let color = Color(Float(u >> 16 & 255) / 255, Float(u >> 8 & 255) / 255, Float(u & 255) / 255, Float(u >> 24) / 255)
+                put(Vertices.argb(colorFilter.apply(color)))
+            }
+            for i in v.indices { put(Int32(UInt16(bitPattern: i))) }
+        }
     }
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
@@ -272,7 +303,18 @@ final class Recorder {
         open += 1
         return { [self] in put(Op.restore); open -= 1; drain() }
     }
-    func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); open += 1; return { [self] in put(Op.restore); open -= 1; drain() } }
+    func beginLayer(alpha: CGFloat, blendMode: BlendMode = .srcOver) -> () -> Void {
+        put(Op.saveLayer); put(alpha); put(blendMode == .srcOver ? -1 : Int32(BlendMode.allCases.firstIndex(of: blendMode)!)); open += 1
+        return { [self] in put(Op.restore); open -= 1; drain() }
+    }
+    func maskBlur(_ radius: CGFloat, shrink: CGFloat = 0, _ draw: () -> Void) {
+        guard radius > 0 || shrink > 0 else { draw(); return }
+        open += 1
+        put(Op.maskBlur); put(radius * scale); put(shrink * scale)
+        draw()
+        put(Op.maskBlur); put(CGFloat(0)); put(CGFloat(0))
+        open -= 1; drain()
+    }
     /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
     func addLayer(_ l: RenderNode) {
         let was = transform; transform = base.inverted().concatenating(was); defer { transform = was }
@@ -433,6 +475,18 @@ final class FrameWriter {
                 l.resolved = p
             }
             l.sent = rect
+            var depth: [Int32] = [f(p.rotationX), f(p.rotationY), f(p.cameraDistance), p.compositingStrategy == .offscreen ? 1 : p.compositingStrategy == .modulateAlpha ? 2 : 0,
+                                  p.blendMode == .srcOver ? -1 : Int32(BlendMode.allCases.firstIndex(of: p.blendMode)!),
+                                  px(p.outsets.left), px(p.outsets.top), px(p.outsets.right), px(p.outsets.bottom)]
+            if let filter = p.colorFilter, let t = filter.tint {
+                depth += [1, 2, Int32(bitPattern: t.toArgb()), Int32(BlendMode.allCases.firstIndex(of: filter.blendMode)!)]
+            } else if let filter = p.colorFilter {
+                depth += [2, 20] + filter.matrix.values.map { Int32(bitPattern: $0.bitPattern) }
+            } else { depth += [0, 0] }
+            if depth != l.sentDepth {
+                l.sentDepth = depth
+                out.append(Op.depth); out.append(l.id); out += depth
+            }
             // A free-form outline goes ahead of the layer it is for.
             if let free {
                 let r = Recorder(atlas: atlas, scale: s)
@@ -458,11 +512,6 @@ final class FrameWriter {
                 l.sentEffect = p.renderEffect
                 let r = Recorder(atlas: atlas, scale: s); r.putEffect(p.renderEffect)
                 out.append(Op.effect); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
-            }
-            let depth = SIMD4<Int32>(f(p.rotationX), f(p.rotationY), f(p.cameraDistance), p.compositingStrategy == .offscreen ? 1 : p.compositingStrategy == .modulateAlpha ? 2 : 0)
-            if depth != l.sentDepth {
-                l.sentDepth = depth
-                out.append(Op.depth); out.append(l.id); for i in 0..<4 { out.append(depth[i]) }
             }
             propsWritten += 1
         }

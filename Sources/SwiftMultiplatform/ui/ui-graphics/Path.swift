@@ -103,8 +103,37 @@ public final class Path {
     public func rewind() { reset() }
 
     // Shapes
+    // Unlike Compose, what is added without a `Direction` winds clockwise.
     public func addRect(_ rect: CGRect) { cgPath.addRect(rect); last = rect.origin; changed() }
+    public func addRect(_ rect: CGRect, _ direction: Direction) {
+        if direction == .clockwise { addRect(rect); return }
+        cgPath.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        cgPath.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        cgPath.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        cgPath.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        cgPath.closeSubpath()
+        last = rect.origin; changed()
+    }
     public func addOval(_ oval: CGRect) { cgPath.addEllipse(in: oval); last = cgPath.currentPoint; changed() }
+    public func addOval(_ oval: CGRect, _ direction: Direction) {
+        if direction == .clockwise { addOval(oval); return }
+        addMirrored(oval) { $0.addOval(oval) }
+    }
+    public func addRoundRect(_ roundRect: RoundRect, _ direction: Direction) {
+        if direction == .clockwise { addRoundRect(roundRect); return }
+        let r = roundRect.boundingRect       // mirrored: what is left goes right
+        addMirrored(r) {
+            $0.addRoundRect(r, topLeft: roundRect.topRightCornerRadius.x, topRight: roundRect.topLeftCornerRadius.x,
+                            bottomRight: roundRect.bottomLeftCornerRadius.x, bottomLeft: roundRect.bottomRightCornerRadius.x)
+        }
+    }
+    /// Adds what `build` makes, flipped left to right within `rect`, which turns it the other way round.
+    private func addMirrored(_ rect: CGRect, _ build: (Path) -> Void) {
+        let turned = Path()
+        build(turned)
+        cgPath.addPath(turned.cgPath, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0))
+        last = cgPath.currentPoint; changed()
+    }
     public func addRoundRect(_ rect: CGRect, cornerRadius: CGFloat) {
         addRoundRect(rect, topLeft: cornerRadius, topRight: cornerRadius, bottomRight: cornerRadius, bottomLeft: cornerRadius)
     }

@@ -509,10 +509,18 @@ public struct GraphicsLayerScope: Equatable {
     public static let spotShadowAlpha: Float = 0.19
     public var compositingStrategy: CompositingStrategy = .auto
     public var renderEffect: RenderEffect?
+    /// How the layer is blended with what is behind it. Anything but `srcOver` draws the layer offscreen first.
+    public var blendMode: BlendMode = .srcOver
+    /// Applied to the layer as a whole, after `renderEffect`. Draws the layer offscreen first.
+    public var colorFilter: ColorFilter?
+    /// How far the offscreen buffer of the layer reaches beyond its bounds, so that what is drawn there isn't cut off when the layer is
+    /// composited offscreen (alpha, blend mode, colour filter, render effect). Does not move or enlarge the layout or the clip.
+    public var outsets: LayerOutsets = .zero
     public init() {}
 
     var needsOffscreen: Bool {
         if clip, case .generic = shape.kind { return true }   // exact generic clip = mask at composite
+        if blendMode != .srcOver || colorFilter != nil { return true }
         switch compositingStrategy {
         case .offscreen: return true
         case .modulateAlpha: return renderEffect != nil

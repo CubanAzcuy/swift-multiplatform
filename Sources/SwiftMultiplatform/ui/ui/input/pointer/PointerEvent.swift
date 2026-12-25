@@ -572,11 +572,22 @@ extension LayoutNode {
 }
 
 extension RenderNode {
+    /// The layer's own transform and its inverse (nil: scaled to nothing), kept until what they are made of changes
+    /// (GraphicsLayerOwnerLayer's matrixCache and inverseMatrixCache).
+    func layerMatrix(_ props: GraphicsLayerScope) -> LayerMatrix {
+        if let c = matrixCache, c.size == bounds.size, !props.movesDifferently(from: c.props) { return c }
+        let m = props.matrix(size: bounds.size)
+        let made = LayerMatrix(props: props, size: bounds.size, matrix: m, inverse: abs(m.determinant) < 1e-12 ? nil : m.inverse)
+        matrixCache = made
+        return made
+    }
+
     /// Where a point of the layer's content shows.
     func transform(_ p: CGPoint) -> CGPoint {
         let props = resolvedProps()
         if !props.moves { return p }
-        var r = props.matrix(size: bounds.size) * SIMD4<Float>(Float(p.x - bounds.minX), Float(p.y - bounds.minY), 0, 1)
+        guard p.x.isFinite, p.y.isFinite else { return CGPoint(x: CGFloat.infinity, y: CGFloat.infinity) }
+        var r = layerMatrix(props).matrix * SIMD4<Float>(Float(p.x - bounds.minX), Float(p.y - bounds.minY), 0, 1)
         if abs(r.w) > 1e-6 { r /= r.w }
         return CGPoint(x: CGFloat(r.x) + bounds.minX, y: CGFloat(r.y) + bounds.minY)
     }
@@ -609,14 +620,16 @@ extension RenderNode {
     func untransform(_ p: CGPoint) -> CGPoint {
         let props = resolvedProps()
         if !props.moves { return p }
-        let m = props.matrix(size: bounds.size)
-        if abs(m.determinant) < 1e-12 { return CGPoint(x: CGFloat.infinity, y: CGFloat.infinity) }
-        let inv = m.inverse
+        guard p.x.isFinite, p.y.isFinite, let inv = layerMatrix(props).inverse else { return CGPoint(x: CGFloat.infinity, y: CGFloat.infinity) }
         let local = SIMD4<Float>(Float(p.x - bounds.minX), Float(p.y - bounds.minY), 0, 1)
         var r = inv * local
         if abs(r.w) > 1e-6 { r /= r.w }
         return CGPoint(x: CGFloat(r.x) + bounds.minX, y: CGFloat(r.y) + bounds.minY)
     }
+}
+
+struct LayerMatrix {
+    let props: GraphicsLayerScope, size: CGSize, matrix: simd_float4x4, inverse: simd_float4x4?
 }
 
 /// Node with a hover pointer icon (Compose's PointerHoverIconModifierNode).
