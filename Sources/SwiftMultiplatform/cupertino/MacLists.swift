@@ -55,7 +55,11 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
             else if press.isPressed { s.drawContinuousRect(Mac.ink(dark, 0.05), topLeft: box.origin, size: box.size, cornerRadius: corner) }
         }
     if onClick != nil, enabled { m = m.clickable(press, role: role) }
-    Row(m.semantics(mergeDescendants: true) { if selected { $0.selected = true } }.padding(horizontal: metrics.pad, vertical: style.hasCard ? 10 : 4), spacing: sidebar ? 5 : 7, verticalAlignment: .center) {
+    let isButton = onClick != nil, rtl = LocalLayoutDirection.current == .rtl
+    Row(m.semantics(mergeDescendants: true) {
+            if selected { $0.selected = true }
+            if isButton, !enabled { $0.disabled(); if let role { $0.role = role } }
+        }.padding(horizontal: metrics.pad, vertical: style.hasCard ? 10 : 4), spacing: sidebar ? 5 : 7, verticalAlignment: .center) {
         if let systemImage {
             Box(.width(sidebar ? 25 : 15), contentAlignment: .center) {
                 Icon(systemName: systemImage, contentDescription: nil, pointSize: 13, tint: lit ? Color(1, 1, 1) : iconColor ?? iconInk)
@@ -70,7 +74,7 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
         }
         if let value { Text(value, style: Mac.text(), color: gray, maxLines: 1) }
         if let trailing { trailing() }
-        if showsChevron, style.hasCard { Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 10, weight: .semibold, tint: gray) }
+        if showsChevron, style.hasCard { Icon(systemName: rtl ? "chevron.left" : "chevron.right", contentDescription: nil, pointSize: 10, weight: .semibold, tint: gray) }
     }
 }
 

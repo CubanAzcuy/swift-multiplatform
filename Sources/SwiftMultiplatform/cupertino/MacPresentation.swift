@@ -141,9 +141,11 @@ func MacPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, modifier: Modif
         FullWindowOverlay(onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
             Box(Modifier.fillMaxSize().onTap { _ in b.wrappedValue = false }.layout { measurable, constraints in
                 // The card has room for the arrow above and below it.
-                let p = measurable.measure(Constraints(minW: 0, maxW: max(0, min(maxWidth, constraints.maxW - 10)), minH: 0, maxH: max(0, constraints.maxH - 10)))
                 let r = node.frame ?? .zero, h = MacPopoverLook.arrow
-                let below = r.minY - p.height + h < 5 && r.maxY + p.height - h <= constraints.maxH - 5
+                // As tall as the larger side holds, so that it never leaves the window.
+                let above = max(0, r.minY + h - 5), under = max(0, constraints.maxH - r.maxY + h - 5)
+                let p = measurable.measure(Constraints(minW: 0, maxW: max(0, min(maxWidth, constraints.maxW - 10)), minH: 0, maxH: max(above, under)))
+                let below = p.height > above && under >= p.height
                 let x = max(5, min(r.midX - p.width / 2, constraints.maxW - 5 - p.width))
                 place.value = (r.midX - x, below, p.width)
                 return SwiftMultiplatform.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: x, y: below ? r.maxY : r.minY - p.height) }

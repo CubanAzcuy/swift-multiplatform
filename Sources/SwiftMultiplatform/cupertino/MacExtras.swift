@@ -100,6 +100,7 @@ func MacTable<Item: Identifiable>(_ rows: [Item], selection: Binding<Set<Item.ID
                     let press = rememberCallback {
                         if let s = sortOrder, let k = c.comparator { s.wrappedValue = TableLook.sorted(s.wrappedValue, by: k) }
                     }
+                    let rtl = LocalLayoutDirection.current == .rtl      // the columns run from the right
                     let drag = rememberDraggableState { d in
                         let w = widths.value[i] ?? seen.value[i] ?? 100
                         widths.value[i] = max(40, w + d)
@@ -114,7 +115,7 @@ func MacTable<Item: Identifiable>(_ rows: [Item], selection: Binding<Set<Item.ID
                             if sorted { Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Ascending" : "Descending", pointSize: 8, weight: .semibold, tint: Mac.ink(dark, 0.5)) }
                         }
                         // The edge between two columns.
-                        if i < columns.count - 1 { Box(Modifier.align(.centerEnd).width(8).fillMaxHeight().draggable(drag, orientation: .horizontal, startDragImmediately: true)) {} }
+                        if i < columns.count - 1 { Box(Modifier.align(.centerEnd).width(8).fillMaxHeight().draggable(drag, orientation: .horizontal, startDragImmediately: true, reverseDirection: rtl)) {} }
                     }
                 }
             }
@@ -187,13 +188,14 @@ public func VSplitView(_ panes: [SplitPane], modifier: Modifier = .empty, file: 
 private func SplitPanes(_ panes: [SplitPane], vertical: Bool, modifier: Modifier, file: StaticString, line: UInt, column: UInt) {
     let dark = LocalColorScheme.current.isDark, minimum = panes.map(\.minimum)
     let weights = remember(panes.count, file: file, line: line, column: column) { mutableStateOf(panes.map(\.ideal)) }, total = remember(file: file, line: line, column: column) { Ref(CGFloat(0)) }
+    let rtl = LocalLayoutDirection.current == .rtl
     // Read while measuring: dragging lays out again but composes nothing.
     Layout(modifier.fillMaxSize(), file: file, line: line, column: column, content: {
         for (i, p) in panes.enumerated() { key(i) { Box(Modifier.clipToBounds(), content: p.content) } }
         for i in 0..<max(0, panes.count - 1) {
             key(1000 + i) {
                 let drag = rememberDraggableState { d in weights.value = SplitPane.move(SplitPane.fit(weights.value, minimum: minimum, total: total.value), minimum: minimum, divider: i, by: d) }
-                Box(Modifier.draggable(drag, orientation: vertical ? .vertical : .horizontal, startDragImmediately: true).semantics { $0.contentDescription = "Divider" }
+                Box(Modifier.draggable(drag, orientation: vertical ? .vertical : .horizontal, startDragImmediately: true, reverseDirection: rtl && !vertical).semantics { $0.contentDescription = "Divider" }
                         .drawBehind { s in
                             if vertical { s.drawRect((dark ? Color(0, 0, 0) : Mac.ink(false, 0.12)), topLeft: CGPoint(x: 0, y: 4), size: CGSize(width: s.size.width, height: 1)) }
                             else { s.drawRect((dark ? Color(0, 0, 0) : Mac.ink(false, 0.12)), topLeft: CGPoint(x: 4, y: 0), size: CGSize(width: 1, height: s.size.height)) }
@@ -252,6 +254,11 @@ struct DateFieldParts {
         parts = all
     }
     var isTwelve: Bool { parts.contains(.half) }
+    /// What VoiceOver calls a part, which shows only a number.
+    func name(_ p: Part) -> String {
+        guard case .field(let c, _) = p else { return "AM/PM" }
+        switch c { case .year: return "Year"; case .month: return "Month"; case .day: return "Day"; case .hour: return "Hour"; default: return "Minute" }
+    }
 
     func text(_ p: Part, _ d: Date, _ calendar: Calendar) -> String {
         switch p {
@@ -325,6 +332,8 @@ private func MacDateField(_ value: Date, date: Bool, time: Bool, onChange: @esca
         default:
             guard let c = e.characters.first, c.isNumber, case .field(let part, _) = model.parts[at.value] else { return false }
             typed.value = String((typed.value + String(c)).suffix(part == .year ? 4 : 2))
+            // A year once it is whole: its first digits are years of their own, and a range would move the day for them.
+            if part == .year, typed.value.count < 4 { return true }
             if let v = Int(typed.value), let d = model.set(model.parts[at.value], now.value, to: v, calendar) { onChange(d) } else if typed.value.count > 1 { typed.value = String(c) }
         }
         return true
@@ -338,7 +347,7 @@ private func MacDateField(_ value: Date, date: Bool, time: Bool, onChange: @esca
                     let on = at.value == i && focused.value, text = model.text(p, value, calendar)
                     if case .sign = p { Text(text, style: Mac.text(.regular), color: Mac.label(dark), maxLines: 1) } else {
                         let press = rememberCallback { focus.requestFocus(); at.value = i; typed.value = "" }
-                        Box(Modifier.clickable(press).background(on ? Mac.accent(currentTint, dark: dark, enabled: true, active: true) : Color(0, 0, 0, 0), shape: .continuous(3)).padding(horizontal: 1, vertical: 1)) {
+                        Box(Modifier.clickable(press).semantics { $0.contentDescription = "\(model.name(p)) \(text)" }.background(on ? Mac.accent(currentTint, dark: dark, enabled: true, active: true) : Color(0, 0, 0, 0), shape: .continuous(3)).padding(horizontal: 1, vertical: 1)) {
                             Text(text, style: Mac.text(.regular), color: on ? Color(1, 1, 1) : Mac.label(dark), maxLines: 1)
                         }
                     }
@@ -355,10 +364,12 @@ private func MacCalendar(_ value: Date, range: ClosedRange<Date>?, onPick: @esca
     let month = remember(value, file: file, line: line, column: column) { mutableStateOf(value) }, days = MonthGrid.days(month.value, calendar)
     let names = calendar.shortWeekdaySymbols, short = (0..<7).map { String(names[($0 + calendar.firstWeekday - 1) % 7].prefix(2)) }
     func turn(_ n: Int) { month.value = calendar.date(byAdding: .month, value: n, to: month.value) ?? month.value }
+    let rtl = LocalLayoutDirection.current == .rtl      // the arrows point the way their side lies
     Column(Modifier.width(137).background(Mac.ink(dark, dark ? 0.05 : 0)).border(0.5, Mac.ink(dark, 0.12), shape: .rectangle).padding(horizontal: 2, vertical: 1)) {
         Row(Modifier.fillMaxWidth().height(18), spacing: 5, verticalAlignment: .center) {
             Text(month.value.formatted(.dateTime.month(.abbreviated).year()), modifier: .weight(1), style: TextStyle(size: 13), fontWeight: .bold, color: Mac.label(dark), maxLines: 1)
-            for (s, what, n) in [("arrowtriangle.left.fill", "Previous month", -1), ("circle.fill", "Today", 0), ("arrowtriangle.right.fill", "Next month", 1)] {
+            let back = rtl ? "arrowtriangle.right.fill" : "arrowtriangle.left.fill", forth = rtl ? "arrowtriangle.left.fill" : "arrowtriangle.right.fill"
+            for (s, what, n) in [(back, "Previous month", -1), ("circle.fill", "Today", 0), (forth, "Next month", 1)] {
                 key(n) { Box(Modifier.size(11, 16).clickable { if n == 0 { month.value = Date() } else { turn(n) } }.semantics { $0.contentDescription = what }, contentAlignment: .center) {
                     Icon(systemName: s, contentDescription: nil, pointSize: 7, tint: Mac.ink(dark, 0.5))
                 } }
@@ -430,11 +441,11 @@ public func TokenField(tokens: some BindingConvertible<[String]>, placeholder: S
 
 /// AppKit's `NSPathControl`: the folders of a file, one after the other; a click tells which.
 public func PathControl(_ url: URL, modifier: Modifier = .empty, onClick: ((URL) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let dark = LocalColorScheme.current.isDark, steps = PathSteps.of(url)
+    let dark = LocalColorScheme.current.isDark, steps = PathSteps.of(url), rtl = LocalLayoutDirection.current == .rtl
     Row(modifier.height(22), spacing: 4, verticalAlignment: .center) {
         for (i, u) in steps.enumerated() {
             key(i) {
-                if i > 0 { Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 7, weight: .bold, tint: Mac.ink(dark, 0.5)) }
+                if i > 0 { Icon(systemName: rtl ? "chevron.left" : "chevron.right", contentDescription: nil, pointSize: 7, weight: .bold, tint: Mac.ink(dark, 0.5)) }
                 let m = Modifier.semantics(mergeDescendants: true) { _ in }
                 Row(onClick.map { f in m.clickable { f(u) } } ?? m, spacing: 4, verticalAlignment: .center) {
                     Icon(systemName: i == 0 ? "internaldrive.fill" : i < steps.count - 1 || u.hasDirectoryPath ? "folder.fill" : "doc", contentDescription: nil, pointSize: 12, tint: i == 0 ? Mac.ink(dark, 0.5) : currentTint)
@@ -463,17 +474,17 @@ public func LevelIndicator(value: Double, in range: ClosedRange<Double> = 0...1,
     if style == .rating {
         return Row(base, spacing: 0, verticalAlignment: .center) {
             for i in 0..<count { key(i) {
-                Box(onRate.map { f in Modifier.clickable { f(Double(i + 1)) } } ?? .empty) { Icon(systemName: "star.fill", contentDescription: nil, pointSize: 10, tint: Mac.ink(dark, Double(i) < value ? 0.5 : 0.1)) }
+                Box(onRate.map { f in Modifier.clickable { f(Double(i + 1)) }.semantics { $0.contentDescription = "\(i + 1) of \(count)"; $0.selected = Double(i) < value } } ?? .empty) { Icon(systemName: "star.fill", contentDescription: nil, pointSize: 10, tint: Mac.ink(dark, Double(i) < value ? 0.5 : 0.1)) }
             } }
         }
     }
     Box(base.defaultMinSize(minWidth: 60, minHeight: 16).height(16).drawBehind { s in
-        let n = style == .discreteCapacity ? count : 1, w = s.size.width / CGFloat(n)
+        let n = style == .discreteCapacity ? max(1, Int((range.upperBound - range.lowerBound).rounded())) : 1, w = s.size.width / CGFloat(n)
         for i in 0..<n {
             let r = CGRect(x: CGFloat(i) * w, y: 0, width: w - (n > 1 ? 0.5 : 0), height: s.size.height)
             s.drawContinuousRect(Mac.ink(dark, 0.075), topLeft: r.origin, size: r.size, cornerRadius: 2)
             s.drawContinuousRing(Mac.ink(dark, 0.12), topLeft: r.origin, size: r.size, radii: SIMD4(repeating: 2), width: 0.5)
-            let full = n > 1 ? (Double(i) < value ? 1 : 0) : part
+            let full = n > 1 ? (Double(i) < value - range.lowerBound ? 1 : 0) : part
             if full > 0 { s.drawContinuousRect(fill, topLeft: r.origin, size: CGSize(width: r.width * full, height: r.height), cornerRadius: 2) }
         }
     }) {}

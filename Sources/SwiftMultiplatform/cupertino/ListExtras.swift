@@ -82,12 +82,14 @@ public func OutlineGroup<T>(_ data: [T], id: @escaping (T) -> AnyHashable, child
     OutlineRows(data, id: id, children: children, level: 0, visible: true, content: content)
 }
 
-private func OutlineRows<T>(_ data: [T], id: @escaping (T) -> AnyHashable, children: @escaping (T) -> [T]?, level: Int, visible: Bool, content: @escaping (T) -> Void) {
+/// `entering`: the branch is being opened for the first time, so its rows start hidden and fold out.
+private func OutlineRows<T>(_ data: [T], id: @escaping (T) -> AnyHashable, children: @escaping (T) -> [T]?, level: Int, visible: Bool, entering: Bool = false, content: @escaping (T) -> Void) {
     let pad = CupertinoMetrics.listPadding, colors = LocalColorScheme.current
     for item in data {
         key(id(item)) {
             let below = children(item), open = remember { mutableStateOf(false) }
             let turn = animateValueAsState(Float(open.value ? 90 : 0), converter: .float, animationSpec: CupertinoMotion.snappy)
+            let side: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
             let inset = pad + 20 * CGFloat(level)
             func row() {
                 ListRow(modifier: Modifier.semantics { s in
@@ -95,17 +97,23 @@ private func OutlineRows<T>(_ data: [T], id: @escaping (T) -> AnyHashable, child
                     s.stateDescription = open.value ? "expanded" : "collapsed"
                     if open.value { s.collapse { open.value = false; return true } } else { s.expand { open.value = true; return true } }
                 }, onClick: below == nil ? nil : { open.value.toggle() }, trailing: below == nil ? nil : {
-                    RowChevron(tint: colors.label, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(turn.value) })
+                    RowChevron(tint: colors.label, modifier: Modifier.graphicsLayer { $0.rotationZ = side * CGFloat(turn.value) })
                 }) { Box(Modifier.padding(start: 20 * CGFloat(level))) { content(item) } }
             }
             // Rows of the list themselves, so that every line starts at its own text.
             if level == 0 { Box(Modifier.layoutId(ListRowInfo(fullBleed: true, separatorInset: inset)).fillMaxWidth()) { row() } }
             else {
-                AnimatedVisibility(visible, modifier: Modifier.layoutId(ListRowInfo(fullBleed: true, separatorInset: inset)).fillMaxWidth(),
+                let shown = remember { MutableTransitionState(visible && !entering) }
+                shown.targetState = visible
+                AnimatedVisibility(visibleState: shown, modifier: Modifier.layoutId(ListRowInfo(fullBleed: true, separatorInset: inset)).fillMaxWidth(),
                                    enter: fadeIn(animationSpec: CupertinoMotion.snappy) + expandVertically(animationSpec: CupertinoMotion.snappy, expandFrom: .top),
                                    exit: shrinkVertically(animationSpec: CupertinoMotion.snappy, shrinkTowards: .top) + fadeOut(animationSpec: CupertinoMotion.snappy)) { _ in row() }
             }
-            if let below { OutlineRows(below, id: id, children: children, level: level + 1, visible: visible && open.value, content: content) }
+            // A branch that was never opened is not composed: a big tree costs what of it has been seen.
+            let opened = remember { Ref(false) }
+            let first = open.value && !opened.value
+            if open.value { opened.value = true }
+            if let below, opened.value { OutlineRows(below, id: id, children: children, level: level + 1, visible: visible && open.value, entering: first, content: content) }
         }
     }
 }
