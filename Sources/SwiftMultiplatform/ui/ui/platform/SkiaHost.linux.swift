@@ -215,14 +215,15 @@ enum SkiaPlayer {
         let id = sc_text_measure(text, Int32(text.count), size * scale, weight, italic, width, maxLines, ellipsis, code, spans, Int32(spans.count / 9),
                                  Int32(look.minWidth), look.bits & 16 != 0 ? look.letterSpacing : look.letterSpacing * scale, look.lineHeight * scale, Int32(look.bits), scale,
                                  look.extra, Int32(look.extra.count))
-        var widest: Float = 0, cut = false, out = [Float](repeating: 0, count: 7 * 64)
+        var widest: Float = 0, cut = false, out = [Float](repeating: 0, count: 8 * 64)
         var n = sc_text_lines(id, &widest, &cut, &out, 64)
-        if n > 64 { out = [Float](repeating: 0, count: 7 * Int(n)); n = sc_text_lines(id, &widest, &cut, &out, n) }
+        if n > 64 { out = [Float](repeating: 0, count: 8 * Int(n)); n = sc_text_lines(id, &widest, &cut, &out, n) }
         let lines = (0..<Int(n)).map { i in
-            let o = i * 7
+            let o = i * 8
             return (left: out[o], width: out[o + 1], top: out[o + 2], baseline: out[o + 3], bottom: out[o + 4], start: Int(out[o + 5]), end: Int(out[o + 6]))
         }
         var measured = MeasuredText(id: id, width: widest, lines: lines, exceeded: cut)
+        measured.flags = (0..<Int(n)).map { Int32(out[$0 * 8 + 7]) }
         if !look.extra.isEmpty {
             var places = [Float](repeating: 0, count: 5 * 64)
             var count = sc_text_placeholders(id, &places, 64)

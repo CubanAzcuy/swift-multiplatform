@@ -73,6 +73,7 @@ struct Text {
     std::vector<Line> lines;
     bool styled = false;      // the paragraph has the paint of a brush or stroke
     std::vector<int32_t> extra;      // Bridge.kt's Extra: a header of 11 words, then records (kind, start, end, values)
+    bool rtl = false;                // the paragraph's direction
 };
 std::map<int32_t, Text> texts;
 // The fonts and paragraphs of Skia aren't safe on two threads, and the player draws texts while others are measured.
@@ -400,7 +401,8 @@ int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_
     int spaced = letter_spacing != 0 && length > 0 ? 1 : 0;
     float desired = 0;
     // Lines that stand at the right are laid out in the width the text will have, or they would be drawn beside it (Bridge.kt's `aligned`).
-    bool placed = align > 1 || rightToLeft(t);
+    t.rtl = rightToLeft(t);
+    bool placed = align > 1 || t.rtl;
     if (width < 0 || placed) { t.paragraph->layout(1e7f); desired = std::ceil(t.paragraph->getMaxIntrinsicWidth()); }
     float w;
     if (placed) { w = std::max(desired + spaced, (float)min_width); if (width >= 0) w = std::min(w, (float)width); }
@@ -479,8 +481,10 @@ int32_t sc_text_lines(int32_t id, float *width, bool *cut, float *lines, int32_t
     int32_t n = (int32_t)t.lines.size();
     for (int32_t i = 0; i < n && i < capacity; i++) {
         const Line &l = t.lines[i];
-        float v[7] = {l.left, l.width, l.top, l.baseline, l.bottom, (float)l.start, (float)l.end};
-        std::memcpy(lines + i * 7, v, sizeof(v));
+        // The eighth as Bridge.kt's `keep`: 1 ellipsized, 2 a right-to-left paragraph.
+        int flags = (t.cut && t.ellipsis && i + 1 == n ? 1 : 0) | (t.rtl ? 2 : 0);
+        float v[8] = {l.left, l.width, l.top, l.baseline, l.bottom, (float)l.start, (float)l.end, (float)flags};
+        std::memcpy(lines + i * 8, v, sizeof(v));
     }
     return n;
 }
