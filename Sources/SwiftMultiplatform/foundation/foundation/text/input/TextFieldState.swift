@@ -37,6 +37,7 @@ public final class TextFieldState {
         undoState.owner = self
     }
 
+    private var isEditing = false
     /// The text and selection an input method began to compose in.
     private var composedFrom: (String, TextRange)?
 
@@ -53,6 +54,9 @@ public final class TextFieldState {
 
     /// Compose's `edit { }`: changes are applied together, then the undo history records them.
     public func edit(_ block: (TextFieldBuffer) -> Void) {
+        precondition(!isEditing, "TextFieldState does not support concurrent or nested editing.")
+        isEditing = true
+        defer { isEditing = false }
         let b = TextFieldBuffer(text: text, selection: selection, composition: composition)
         b.seedStyles(styleBuffer)
         let old = b.text, was = b.selection
