@@ -161,6 +161,7 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         entry.gestured = false
         entry.targetRemoved = false
         entry.momentum = nil
+        entry.momentumOffset = .zero; entry.momentumSize = .zero
         entry.lastStep = -1
         updateActive()
         for n in entry.liveElements { n.requestLayout(approachOnly: true) }
@@ -297,22 +298,33 @@ public final class SharedContentState {
 }
 
 extension SharedMutableTransformState {
-    /// Compose's `calculatePivot` and `Offset.transform`: `rect` (in the scope's coordinates) as the content around it is moved.
-    func transformed(_ rect: CGRect, scale: Float, offset: CGPoint, _ root: LayoutNode?) -> CGRect {
-        guard let parent = parentLayoutCoordinates, parent.isAttached, let root else { return rect }
+    /// Compose's `calculatePivot`: what the gesture's scale turns about, in the scope's coordinates.
+    private func pivot(_ root: LayoutNode?) -> CGPoint? {
+        guard let parent = parentLayoutCoordinates, parent.isAttached, let root else { return nil }
         let at = parent.positionInRoot, base = root.insideCoordinates.positionInRoot, origin = activeOrigin
-        let pivot = CGPoint(x: at.x - base.x + parent.size.width * origin.pivotFractionX,
-                            y: at.y - base.y + parent.size.height * origin.pivotFractionY)
+        return CGPoint(x: at.x - base.x + parent.size.width * origin.pivotFractionX,
+                       y: at.y - base.y + parent.size.height * origin.pivotFractionY)
+    }
+    /// Compose's `Offset.transform`: `rect` (in the scope's coordinates) as the content around it is moved.
+    func transformed(_ rect: CGRect, scale: Float, offset: CGPoint, _ root: LayoutNode?) -> CGRect {
+        guard let pivot = pivot(root) else { return rect }
         let s = CGFloat(scale)
         return CGRect(x: (rect.minX - pivot.x) * s + pivot.x + offset.x, y: (rect.minY - pivot.y) * s + pivot.y + offset.y,
                       width: rect.width * s, height: rect.height * s)
     }
     private var activeOrigin: TransformOrigin { isHandoffActive ? lastTransformOrigin : activeTransformOrigin }
 
-    /// Where the gesture left `rect`, and how fast it moved.
-    func handedOff(_ rect: CGRect, _ root: LayoutNode?) -> (from: CGRect, velocity: CGPoint) {
-        let v = slideHandoffVelocity ?? [0, 0]
-        return (transformed(rect, scale: lastManualScale, offset: lastManualSlide, root), CGPoint(x: CGFloat(v[0]), y: CGFloat(v[1])))
+    /// Where the gesture left `rect`, and how fast its corner and its size moved (updateDeferredHandoffValues).
+    func handedOff(_ rect: CGRect, _ root: LayoutNode?) -> (from: CGRect, velocity: CGPoint, sizeVelocity: CGSize) {
+        let slide = slideHandoffVelocity ?? [0, 0]
+        let scaling = CGFloat(scaleHandoffVelocity?.first ?? 0)
+        var velocity = CGPoint(x: CGFloat(slide[0]), y: CGFloat(slide[1]))
+        if let pivot = pivot(root) {
+            velocity.x += (rect.minX - pivot.x) * scaling
+            velocity.y += (rect.minY - pivot.y) * scaling
+        }
+        return (transformed(rect, scale: lastManualScale, offset: lastManualSlide, root), velocity,
+                CGSize(width: rect.width * scaling, height: rect.height * scaling))
     }
 }
 
@@ -346,22 +358,30 @@ final class SharedElementEntry {
     /// The exit velocity of a gesture, as a spring of its own added to the bounds.
     struct Momentum {
         let velocity: CGPoint
+        /// Of the width and the height: a gesture that was scaling.
+        var sizeVelocity = CGSize.zero
         var run: TargetBasedAnimation<CGPoint>?
+        var sizeRun: TargetBasedAnimation<CGSize>?
         var start: CFTimeInterval = 0
     }
     var momentum: Momentum?
     var momentumOffset = CGPoint.zero
+    var momentumSize = CGSize.zero
     /// Set while the transition is sought: the bounds follow it, not the frame clock.
     var seek: SharedSeek?
 
     /// The animating bounds where they are drawn: with what has been scrolled since, and the momentum.
     var drawnBounds: CGRect? {
-        currentBounds?.offsetBy(dx: motion.x - initialMotion.x + momentumOffset.x, dy: motion.y - initialMotion.y + momentumOffset.y)
+        currentBounds.map {
+            CGRect(x: $0.minX + motion.x - initialMotion.x + momentumOffset.x, y: $0.minY + motion.y - initialMotion.y + momentumOffset.y,
+                   width: max(0, $0.width + momentumSize.width), height: max(0, $0.height + momentumSize.height))
+        }
     }
     func stopSeeking() { seek?.detach(); seek = nil }
 
     func stepMomentum(now: CFTimeInterval) {
         momentumOffset = .zero
+        momentumSize = .zero
         guard var m = momentum else { return }
         if m.run == nil {
             var spec = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow, visibilityThreshold: 1)
@@ -370,11 +390,18 @@ final class SharedElementEntry {
             }
             m.run = TargetBasedAnimation(animationSpec: spec, typeConverter: .point, initialValue: .zero, targetValue: .zero,
                                          initialVelocityVector: TwoWayConverter<CGPoint>.point.toVector(m.velocity))
+            if m.sizeVelocity != .zero {
+                m.sizeRun = TargetBasedAnimation(animationSpec: spec, typeConverter: .size, initialValue: .zero, targetValue: .zero,
+                                                 initialVelocityVector: TwoWayConverter<CGSize>.size.toVector(m.sizeVelocity))
+            }
             m.start = now
             momentum = m
         }
         let play = Int64(max(0, now - m.start) * 1e9)
-        if m.run!.isFinishedFromNanos(play) { momentum = nil } else { momentumOffset = m.run!.getValueFromNanos(play) }
+        let sizing = m.sizeRun.map { !$0.isFinishedFromNanos(play) } ?? false
+        if m.run!.isFinishedFromNanos(play) && !sizing { momentum = nil; return }
+        if !m.run!.isFinishedFromNanos(play) { momentumOffset = m.run!.getValueFromNanos(play) }
+        if sizing { momentumSize = m.sizeRun!.getValueFromNanos(play) }
     }
 
     init(key: AnyHashable) { self.key = key }
@@ -388,6 +415,15 @@ final class SharedElementEntry {
     }
     func unregister(_ n: LayoutNode) { elements.removeAll { $0.value === n || $0.value == nil } }
     func isRegistered(_ n: LayoutNode) -> Bool { elements.contains { $0.value === n } }
+    /// An element other than `node` that has been placed, where it is in the scope.
+    func placedElsewhere(than node: LayoutNode, in scope: SharedTransitionScope) -> CGRect? {
+        guard let base = scope.root?.insideCoordinates.positionInRoot else { return nil }
+        for n in liveElements where n !== node && n.isPlaced && n.sharedRender == .normal && n.frame.size != .zero {
+            let at = n.coordinates(upTo: 0)
+            return CGRect(x: at.positionInRoot.x - base.x, y: at.positionInRoot.y - base.y, width: at.size.width, height: at.size.height)
+        }
+        return nil
+    }
     var currentBounds: CGRect? {
         guard let p = anim.position, let s = anim.size else { return nil }
         return CGRect(origin: p, size: s)
@@ -481,6 +517,7 @@ public final class SharedElementSpec: Equatable {
     weak var transition: Transition<EnterExitState>?
     /// What a gesture does to the content of its AnimatedVisibility, while the transition is deferred.
     weak var mutableTransformState: SharedMutableTransformState?
+    var cropsInPlace = false
     /// CustomizedLookaheadAnimationVisualDebugging's colour.
     var debugColor: Color?
 
@@ -722,7 +759,7 @@ extension LayoutNode {
             return measureChain(k + 1, c, ctx)
         }
         // A deferred transition: what the gesture moves, and what it has left to go on from.
-        var handedOff: (from: CGRect, velocity: CGPoint)?
+        var handedOff: (from: CGRect, velocity: CGPoint, sizeVelocity: CGSize)?
         if spec.visible(), let gesture = config.permitTransformDuringDeferredTransition ? spec.mutableTransformState : nil {
             if gesture.isMutating { entry.gesture = gesture }
         }
@@ -748,9 +785,12 @@ extension LayoutNode {
                 let removed = entry.targetRemoved ? entry.drawnBounds : nil
                 entry.target = self
                 entry.targetRemoved = false
-                let from = handedOff?.from ?? (previous?.rootOwner != nil ? entry.lastBounds : removed)
+                var from = handedOff?.from ?? (previous?.rootOwner != nil ? entry.lastBounds : removed)
                 // A seekable transition that is at rest has been snapped there.
                 let snapped = spec.transition.map { $0.isSeekable && $0.isSettled } ?? false
+                // Compose's obtainBoundsFromLastTarget: with no element visible before, from where the other one is laid out,
+                // drawn or not.
+                if from == nil && previous == nil && !entry.animating { from = entry.placedElsewhere(than: self, in: scope) }
                 if snapped {
                     if entry.animating { scope.finish(entry) }
                 } else if let from, from != la || handedOff != nil {
@@ -767,7 +807,9 @@ extension LayoutNode {
                     // As Compose, the bounds are a value of the transition: currentState waits for them.
                     if let t = spec.transition, !t.isSeekable { SharedBoundsHold.hold(t, entry) }
                     #endif
-                    if let velocity = handedOff?.velocity, velocity != .zero { entry.momentum = SharedElementEntry.Momentum(velocity: velocity) }
+                    if let h = handedOff, h.velocity != .zero || h.sizeVelocity != .zero {
+                        entry.momentum = SharedElementEntry.Momentum(velocity: h.velocity, sizeVelocity: h.sizeVelocity)
+                    }
                     entry.stopSeeking()
                     if let t = spec.transition, t.isSeekable {
                         entry.seek = SharedSeek(entry, t, from: from, to: la, spec: spec.boundsTransform.transform(from, la))
@@ -810,7 +852,8 @@ extension LayoutNode {
         scope.setRender(self, spec.renderInOverlay ? .overlay(spec.zIndexInOverlay) : .normal)
         switch spec.resizeMode {
         case .remeasureToBounds:
-            _ = measureChain(k + 1, Constraints.fixed(width: bounds.width, height: bounds.height), ctx)
+            _ = measureChain(k + 1, Constraints.fixed(width: max(0, bounds.width + entry.momentumSize.width),
+                                                      height: max(0, bounds.height + entry.momentumSize.height)), ctx)
         case .scaleToBounds:
             _ = measureChain(k + 1, Constraints.fixed(width: la.width, height: la.height), ctx)
         }
@@ -824,6 +867,7 @@ extension LayoutNode {
         guard entry.isRegistered(self) else { return .zero }
         let isTarget = entry.target === self
         guard entry.animating, sharedRender != .hidden, lookaheadScopeNode != nil else {
+            setSharedCrop(spec, nil)
             if isTarget, entry.gestured, let gesture = entry.gesture, gesture.isMutating, let rest = entry.lastBounds {
                 // Drawn in the overlay, outside the layer that the gesture moves: it gets the same transform itself.
                 let to = gesture.transformed(rest, scale: gesture.activeScale, offset: gesture.activeOffset, spec.state.scope.root)
@@ -840,6 +884,7 @@ extension LayoutNode {
             return .zero
         }
         // One step per frame, by whichever element of the entry is placed first.
+        if sharedRender != .normal { setSharedCrop(spec, nil) }
         let now = animationTime
         if entry.seek == nil, entry.lastStep != now {
             entry.lastStep = now
@@ -865,6 +910,11 @@ extension LayoutNode {
             let scaled = CGSize(width: src.width * f.scaleX, height: src.height * f.scaleY)
             let at = alignment.align(scaled, b.size)
             setSharedScale((f, CGPoint(x: b.minX + at.x - current.x, y: b.minY + at.y - current.y)))
+            // ContentScale.Crop outside the overlay: the layer itself cuts off what reaches past the bounds (the overlay clips
+            // by cropPath).
+            if contentScale == .crop && sharedRender == .normal && f.scaleX > 0 && f.scaleY > 0 {
+                setSharedCrop(spec, CGRect(x: -at.x / f.scaleX, y: -at.y / f.scaleY, width: b.width / f.scaleX, height: b.height / f.scaleY))
+            }
             return .zero
         }
     }
@@ -889,6 +939,17 @@ extension LayoutNode {
             up = x.parent
         }
         return o
+    }
+
+    /// Clips the isolation layer to `rect` while a Crop draws in place; nil takes the clip back.
+    private func setSharedCrop(_ spec: SharedElementSpec, _ rect: CGRect?) {
+        guard rect != nil || spec.cropsInPlace, let iso = isolationLayer ?? { if rect != nil { isolate() }; return isolationLayer }() else { return }
+        spec.cropsInPlace = rect != nil
+        var p = iso.props
+        p.clip = rect != nil
+        p.shape = rect.map { r in GenericShape { path, _, _ in path.addRect(r) } } ?? .rectangle
+        iso.props = p
+        requestDraw()
     }
 
     /// ScaleToBounds: scale + translation on the node's isolation layer (nil resets it).
