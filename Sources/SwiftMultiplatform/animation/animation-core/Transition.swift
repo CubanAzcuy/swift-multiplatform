@@ -795,9 +795,14 @@ public extension Transition {
                          targetValueByState: (S) -> T) -> TransitionAnimationState<T> {
         guard let c = Composer.current else { preconditionFailure("Transition.animate* outside composition") }
         let site = siteKey(file, line, column)
-        let initial = targetValueByState(currentState)
+        // As Compose: the current state is read once and unobserved (seeking apart), so that its change at the end of a run
+        // composes nobody who did not read it.
+        let initialState = isSeekable ? currentState
+            : c.rememberImpl(site &+ 2, keys: [ObjectIdentifier(self)]) { state.currentBox.untrackedValue }
+        let initial = targetValueByState(initialState)
         let target = targetValueByState(targetState)
-        let spec = transitionSpec(segment)
+        let spec = transitionSpec(isSeekable ? segment
+            : TransitionSegment(initialState: state.currentBox.untrackedValue, targetState: targetState))
         // Keyed by the transition, as Compose's `remember(this)`: another transition at this place has its own.
         let anim = c.rememberImpl(site, keys: [ObjectIdentifier(self)]) {
             let anim = TransitionAnimationState(initial: initial, target: target, spec: spec, converter: typeConverter, label: label)

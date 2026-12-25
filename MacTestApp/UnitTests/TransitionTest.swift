@@ -14,11 +14,19 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's TransitionTest.kt.
+import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 
 #if canImport(UIKit) || os(Android)
 private let MillisToNanos: Int64 = 1_000_000
+/// Compose's Color is packed into 16-bit floats, so there two ways to the same colour are equal; ours are Floats.
+/// A colour as text, without the last bits of a Float.
+private func shown(_ c: Color) -> String { String(format: "%.3f %.3f %.3f", Double(c.red), Double(c.green), Double(c.blue)) }
+private func assertColor(_ a: Color, _ b: Color, line: UInt = #line) {
+    XCTAssertEqual(a.red, b.red, accuracy: 0.001, line: line); XCTAssertEqual(a.green, b.green, accuracy: 0.001, line: line)
+    XCTAssertEqual(a.blue, b.blue, accuracy: 0.001, line: line); XCTAssertEqual(a.alpha, b.alpha, accuracy: 0.001, line: line)
+}
 private let pureRed = Color(1, 0, 0), pureGreen = Color(0, 1, 0), pureBlue = Color(0, 0, 1), pureYellow = Color(1, 1, 0)
 
 private enum AnimStates { case From, To }
@@ -62,13 +70,13 @@ final class TransitionTest: XCTestCase {
             if transition.isRunning {
                 if transition.targetState == .To {
                     XCTAssertEqual(floatAnim1.getValueFromNanos(transition.playTimeNanos), animFloat.value, accuracy: 0.00001)
-                    XCTAssertEqual(colorAnim1.getValueFromNanos(transition.playTimeNanos), animColor.value)
+                    assertColor(colorAnim1.getValueFromNanos(transition.playTimeNanos), animColor.value)
                     XCTAssertEqual(keyframesAnim1.getValueFromNanos(transition.playTimeNanos), animFloatWithKeyframes.value, accuracy: 0.00001)
                     XCTAssertEqual(AnimStates.To, transition.segment.targetState)
                     XCTAssertEqual(AnimStates.From, transition.segment.initialState)
                 } else {
                     XCTAssertEqual(floatAnim2.getValueFromNanos(transition.playTimeNanos), animFloat.value, accuracy: 0.00001)
-                    XCTAssertEqual(colorAnim2.getValueFromNanos(transition.playTimeNanos), animColor.value)
+                    assertColor(colorAnim2.getValueFromNanos(transition.playTimeNanos), animColor.value)
                     XCTAssertEqual(keyframesAnim2.getValueFromNanos(transition.playTimeNanos), animFloatWithKeyframes.value, accuracy: 0.00001)
                     XCTAssertEqual(AnimStates.From, transition.segment.targetState)
                     XCTAssertEqual(AnimStates.To, transition.segment.initialState)
@@ -464,12 +472,12 @@ final class TransitionTest: XCTestCase {
                     keyframes(converter: .color) { $0.atFraction(0, pureYellow) }
                 }) { $0 ? pureRed : pureBlue }
                 Column {
-                    Text("\(color.value)", modifier: Modifier.testTag("animatedColor"))
+                    Text(shown(color.value), modifier: Modifier.testTag("animatedColor"))
                     Text("\(transitionState.currentState)", modifier: Modifier.testTag("currentStateText"))
                 }
             }
             try t.waitForIdle()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureBlue)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))
             try t.onNodeWithTag("currentStateText").assertTextEquals("0")
 
             t.mainClock.autoAdvance = false
@@ -477,33 +485,33 @@ final class TransitionTest: XCTestCase {
             transitionState.targetState = 1
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureBlue)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))
             try t.onNodeWithTag("currentStateText").assertTextEquals("1")
 
             // The first animated target state change (true in the child transition)
             transitionState.targetState = 2
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureYellow)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureYellow))
             try t.onNodeWithTag("currentStateText").assertTextEquals("1")
 
             t.mainClock.autoAdvance = true
             try t.waitForIdle()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureRed)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureRed))
             try t.onNodeWithTag("currentStateText").assertTextEquals("2")
 
             t.mainClock.autoAdvance = false
             transitionState.targetState = 3
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureRed)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureRed))
             try t.onNodeWithTag("currentStateText").assertTextEquals("3")
 
             // This change starts an animation, no interruption expected
             transitionState.targetState = 1
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureYellow)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureYellow))
             try t.onNodeWithTag("currentStateText").assertTextEquals("3")
         }
     }
@@ -520,12 +528,12 @@ final class TransitionTest: XCTestCase {
                     keyframes(converter: .color) { $0.atFraction(0, pureYellow) }
                 }) { $0 ? pureRed : pureBlue }
                 Column {
-                    Text("\(color.value)", modifier: Modifier.testTag("animatedColor"))
+                    Text(shown(color.value), modifier: Modifier.testTag("animatedColor"))
                     Text("\(transitionState.currentState)", modifier: Modifier.testTag("currentStateText"))
                 }
             }
             try t.waitForIdle()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureBlue)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))
             try t.onNodeWithTag("currentStateText").assertTextEquals("0")
 
             t.mainClock.autoAdvance = false
@@ -533,7 +541,7 @@ final class TransitionTest: XCTestCase {
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureBlue)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))
             try t.onNodeWithTag("currentStateText").assertTextEquals("1")
 
             t.runOnUiThread {
@@ -544,12 +552,12 @@ final class TransitionTest: XCTestCase {
             }
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureYellow)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureYellow))
             try t.onNodeWithTag("currentStateText").assertTextEquals("1")
 
             t.mainClock.autoAdvance = true
             try t.waitForIdle()
-            try t.onNodeWithTag("animatedColor").assertTextEquals("\(pureRed)")
+            try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureRed))
             try t.onNodeWithTag("currentStateText").assertTextEquals("2")
         }
     }
