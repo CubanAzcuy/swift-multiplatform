@@ -212,4 +212,21 @@ final class ComparePointerTests: XCTestCase {
             XCTAssertGreaterThan(moved, 0)
         }
     }
+
+    // AnchoredDraggable's flingBehavior and overscrollEffect parameters, lastVelocity and Saver.
+    func testAnchoredDraggableTakesAFlingBehaviorAndKeepsItsValue() throws {
+        let state = AnchoredDraggableState(initialValue: 0, anchors: DraggableAnchors { $0.at(0, 0); $0.at(1, 100) })
+        try run({
+            Box(Modifier.size(100, 100).testTag("box").anchoredDraggable(state, orientation: .horizontal,
+                                                                        flingBehavior: AnchoredDraggableDefaults.flingBehavior(state))) {}
+        }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 5, y: 50)); $0.moveTo(CGPoint(x: 95, y: 50)); $0.up() }
+            try t.waitForIdle()
+            XCTAssertEqual(state.currentValue, 1)
+            XCTAssertEqual(state.offset, 100)
+        }
+        let saver = AnchoredDraggableState<Int>.Saver()
+        XCTAssertEqual(saver.save(state), 1)
+        XCTAssertEqual(saver.restore(1)?.currentValue, 1)
+    }
 }
