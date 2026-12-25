@@ -256,6 +256,7 @@ extension AnimationSpec {
     func prepared(threshold: Float) -> VectorizedAnimationSpec? {
         switch self {
         case .floatSpec(let value): return VectorizedFloatSpec(spec: value.spec)
+        case .vectorized(let value): return value.spec
         case .delayedSpring: return vectorize(visibilityThreshold: threshold)
         case let .arc(mode, d, delay, easing):
             return VectorizedArcKeyframesSpec(durationMillis: d, delayMillis: delay, frames: [], defaultEasing: easing, initialArcMode: mode)
