@@ -600,8 +600,11 @@ final class FrameBuilder {
         return (passes, src, trailing, allocated)
     }
 
-    /// `ProgU` of `fxProgressiveBlur`: origin, size, direction, radius, unbounded, kind, tile mode, start, end, then 16 intensities
-    /// and 16 positions. Lengths in pixels of the texture.
+    /// As many stops as `setFragmentBytes` takes (4 KB).
+    private static let mostStops = 512
+
+    /// `ProgU` of `fxProgressiveBlur`: origin, size, direction, radius, unbounded, kind, tile mode, start, end, how many stops;
+    /// then each stop's position and share of the radius. Lengths in pixels of the texture.
     static func progressiveUniforms(_ e: ProgressiveBlurEffect, _ m: ProgressiveBlurMask, origin: SIMD2<Float>, size: SIMD2<Float>,
                                     dir: SIMD2<Float>, pxPerPt: Float, mask: Bool) -> [Float] {
         var kind: Int32 = 0, tile: Int32 = 0
@@ -625,10 +628,10 @@ final class FrameBuilder {
             // A gradient's alpha is the share of the radius.
             let b = brush.placed(in: CGRect(origin: .zero, size: e.size))
             var stops = b.kind == .solid || b.kind == .shader ? [ColorStop(0, b.start), ColorStop(1, b.start)] : b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
-            if stops.count > 16 {       // sampled evenly
+            if stops.count > Self.mostStops {       // more than fits in the buffer: sampled evenly
                 let all = stops
-                stops = (0..<16).map { i in
-                    let t = Float(i) / 15
+                stops = (0..<Self.mostStops).map { i in
+                    let t = Float(i) / Float(Self.mostStops - 1)
                     let j = all.lastIndex { $0.offset <= t } ?? 0, k = min(j + 1, all.count - 1)
                     let f = all[k].offset > all[j].offset ? max(0, min(1, (t - all[j].offset) / (all[k].offset - all[j].offset))) : 0
                     var c = all[j].color; c.a += (all[k].color.a - c.a) * f
@@ -636,7 +639,6 @@ final class FrameBuilder {
                 }
             }
             intensities = stops.map { $0.color.a }; positions = stops.map(\.offset)
-            while positions.count < 16 { positions.append(1); intensities.append(intensities[intensities.count - 1]) }
             tile = Int32(b.tileMode.rawValue)
             switch b.kind {
             case .radial: kind = 1; start = SIMD2(b.from.x, b.from.y) * pxPerPt; end = SIMD2(b.to.x * pxPerPt, 0)
@@ -645,10 +647,12 @@ final class FrameBuilder {
             default: break
             }
         }
+        // A mask that is a texture has no stops; the buffer is never empty.
+        if intensities.isEmpty { intensities = [0]; positions = [0] }
         var u: [Float] = [origin.x, origin.y, size.x, size.y, dir.x, dir.y, min(Float(m.maxRadius) * pxPerPt, 150), e.isDecal ? 1 : 0,
-                          Float(bitPattern: UInt32(bitPattern: kind)), Float(bitPattern: UInt32(bitPattern: tile)), start.x, start.y, end.x, end.y, 0, 0]
-        for i in 0..<16 { u.append(i < intensities.count ? intensities[i] : 0) }
-        for i in 0..<16 { u.append(i < positions.count ? positions[i] : 1) }
+                          Float(bitPattern: UInt32(bitPattern: kind)), Float(bitPattern: UInt32(bitPattern: tile)), start.x, start.y, end.x, end.y,
+                          Float(bitPattern: UInt32(intensities.count)), 0]
+        for i in intensities.indices { u.append(positions[i]); u.append(intensities[i]) }
         return u
     }
 
