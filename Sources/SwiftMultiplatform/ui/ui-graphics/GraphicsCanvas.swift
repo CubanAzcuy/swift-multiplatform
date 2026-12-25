@@ -76,10 +76,10 @@ public final class GraphicsCanvas {
     public func save() { stack.append(Saved(transform: r.transform, clip: r.clip, ends: ends)); ends = [] }
 
     /// Compose's `saveLayer(bounds, paint)`: until `restore`, drawing is composited as one group with the
-    /// paint's alpha and colour filter.
+    /// paint's alpha, colour filter and blend mode.
     public func saveLayer(_ bounds: CGRect? = nil, _ paint: Paint) {
         save()
-        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter) { ends.append(end) }
+        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter, blendMode: paint.blendMode) { ends.append(end) }
         if let bounds { clipRect(bounds) }
     }
 
@@ -220,6 +220,14 @@ public final class GraphicsCanvas {
             r.blendMode = .srcOver
         }
     }
+    /// The points as x, y, x, y ….
+    public func drawRawPoints(_ pointMode: PointMode, _ points: [Float], _ paint: Paint) {
+        precondition(points.count % 2 == 0, "points must have an even number of values")
+        drawPoints(pointMode, stride(from: 0, to: points.count, by: 2).map { CGPoint(x: CGFloat(points[$0]), y: CGFloat(points[$0 + 1])) }, paint)
+    }
+    /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation here, so there is nothing to switch.
+    public func enableZ() {}
+    public func disableZ() {}
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
                         filterQuality: paint.filterQuality, blendMode: paint.blendMode)

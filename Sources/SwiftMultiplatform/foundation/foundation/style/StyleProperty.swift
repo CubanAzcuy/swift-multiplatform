@@ -24,7 +24,11 @@ import SwiftMultiplatformRuntime
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's `androidx.compose.ui.graphics.shadow.Shadow`, of a style's drop and inner shadows (`Shadow` is the text one).
-public struct GraphicsShadow: Equatable {
+public struct GraphicsShadow: Equatable, Interpolatable {
+    public func lerp(_ other: Any?, _ t: Float) -> Any? {
+        guard other == nil || other is GraphicsShadow else { return nil }
+        return SwiftMultiplatform.lerp(self, other as? GraphicsShadow, t)
+    }
     public var radius: Dp
     public var color: Color
     public var spread: Dp

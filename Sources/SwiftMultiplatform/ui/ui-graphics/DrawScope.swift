@@ -534,7 +534,9 @@ public class DrawScope {
 #endif
     }
 #if os(Android) || os(Linux)
-    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?) -> (() -> Void)? { recorder.beginLayer(alpha: alpha) }
+    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
+        recorder.beginLayer(alpha: alpha, blendMode: blendMode)
+    }
 #else
 
     /// Records what follows into `child` (swapping the recorder's buffers) until the returned closure runs.
@@ -552,7 +554,7 @@ public class DrawScope {
 
     /// Compose's `saveLayer`: what follows (until the returned closure) is composited as a group with
     /// `alpha` / `colorFilter`. nil when not recording a layer.
-    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?) -> (() -> Void)? {
+    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
         let r = recorder
         guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
         let child: RenderNode
@@ -569,6 +571,7 @@ public class DrawScope {
         var props = GraphicsLayerScope()
         props.alpha = alpha
         props.compositingStrategy = .offscreen
+        props.blendMode = blendMode
         if let colorFilter { props.renderEffect = .colorFilter(colorFilter) }
         child.props = props
         child.propsBlock = nil
