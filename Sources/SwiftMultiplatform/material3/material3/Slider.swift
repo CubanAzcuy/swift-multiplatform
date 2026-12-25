@@ -72,8 +72,8 @@ private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float)
     let ring = isInsetFocusRingTheme, focused = source.collectIsFocusedAsState().value
     state.isFocused = focused
     let pad: CGFloat = ring && focused ? InsetFocusRingPadding : 0
-    let drag = rememberDraggableState { state.dispatchRawDelta($0, changed.value) }
-    input = input.draggable(drag, orientation: state.orientation, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.isDragging = true },
+    state.gestureChange = { changed.value($0) }
+    input = input.draggable(state.turns, orientation: state.orientation, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.isDragging = true },
                             onDragStopped: { _ in state.isDragging = false; finished.value?() }, reverseDirection: reversed)
     Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: vertical ? SliderTokens.inactiveTrackHeight : SliderTokens.handleWidth, minHeight: vertical ? SliderTokens.handleWidth : SliderTokens.inactiveTrackHeight)
             .sliderSemantics(state, enabled, { changed.value($0) }, { finished.value?() }).focusable(enabled, interactionSource: source)
@@ -328,6 +328,17 @@ public final class SliderState: DraggableState {
         SwiftMultiplatformRuntime.Saver(save: { $0.value }, restore: { SliderState(value: $0, steps: steps, trackRange: trackRange) })
     }
     public func dispatchRawDelta(_ delta: CGFloat) { dispatchRawDelta(delta, nil) }
+    /// The finger's deltas and `drag`'s take turns here: a finger stops a drag of the app's.
+    private(set) lazy var turns = DefaultDraggableState { [weak self] d in self?.dispatchRawDelta(d, self?.gestureChange) }
+    var gestureChange: ((Float) -> Void)?
+    /// Kotlin's `drag(dragPriority) { dragBy(pixels) }`: moves the value while `isDragging` is true.
+    @MainActor public func drag(_ dragPriority: MutatePriority = .default, _ block: @escaping @MainActor ((CGFloat) -> Void) async -> Void) async {
+        await turns.drag(dragPriority) { [self] _ in
+            isDragging = true
+            defer { if !Task.isCancelled { isDragging = false } }
+            await block { [weak self] d in if !Task.isCancelled { self?.dispatchRawDelta(d, nil) } }
+        }
+    }
     public let steps: Int, trackRange: ClosedRange<Float>
     /// Whether a value goes to the nearest step.
     public var shouldAutoSnap = true

@@ -115,7 +115,17 @@ public func ListItem(headlineContent: @escaping () -> Void, modifier: Modifier =
                 styled(c.supportingContentColor, ListTokens.itemSupportingTextFont(t), EdgeInsets(), supportingContent),
                 leadingContent.map { l in { Box(Modifier.empty.padding(end: 16)) { CompositionLocalProvider(LocalContentColor.provides(c.leadingContentColor), content: l) } } } ?? {},
                 trailingContent.map { l in { Box(Modifier.empty.padding(start: 16)) { CompositionLocalProvider(LocalContentColor.provides(c.trailingContentColor), LocalTextStyle.provides(LocalTextStyle.current.merge(ListTokens.itemTrailingSupportingTextFont(t))), content: l) } } } ?? {},
-            ]) { scope, parts, k in
+            ], measurePolicy: ListItemPolicy(width: { parts, of in
+                func size(_ i: Int) -> CGFloat { parts[i].first.map(of) ?? 0 }
+                return PixelGrid.round(32) + size(3) + max(size(0), max(size(1), size(2))) + size(4)
+            }, height: { parts, width, of in
+                var remaining = width == .infinity ? width : max(0, width - PixelGrid.round(32))
+                let leading = sideHeight(parts[3].first, &remaining, of), trailing = sideHeight(parts[4].first, &remaining, of)
+                func size(_ i: Int) -> CGFloat { parts[i].first.map { of($0, remaining) } ?? 0 }
+                let headline = size(0), overline = size(1), supporting = size(2)
+                let lines = lineCount(overline > 0, supporting > 0, supporting > PixelGrid.round(30 * fontScale))
+                return max(PixelGrid.round(leastHeight(lines)), PixelGrid.round(lines == 3 ? 24 : 16) + max(leading, max(headline + overline + supporting, trailing)))
+            }) { scope, parts, k in
                 let side = PixelGrid.round(32), start = PixelGrid.round(16)
                 // How tall the text below will be decides the padding, before anything is measured.
                 let ends = (parts[3].first?.minIntrinsicWidth(k.maxH) ?? 0) + (parts[4].first?.minIntrinsicWidth(k.maxH) ?? 0)
@@ -139,7 +149,7 @@ public func ListItem(headlineContent: @escaping () -> Void, modifier: Modifier =
                     supporting?.placeRelative(x: left, y: y)
                     trailing?.placeRelative(x: width - start - trailing!.width, y: at(trailing!.height))
                 }
-            }
+            })
         }
     }
 }
@@ -171,7 +181,7 @@ private func interactiveListItem(_ modifier: Modifier, _ content: @escaping () -
     let below = change.animateColor(transitionSpec: { _ in spec }) { colors.supporting($0.enabled, $0.selected, $0.dragged) }.value
     let lift = animateFloatState(Float(dragged ? elevation.draggedElevation : elevation.elevation), animationSpec: moving, file: file, line: line, column: column)
     let raised = remember(file: file, line: line, column: column) { derivedStateOf { lift.value > 0 } }.value
-    let t = LocalMaterialTypography.current, gap = ListTokens.itemBetweenSpace, least = LocalMinimumInteractiveComponentSize.current
+    let t = LocalMaterialTypography.current, gap = ListTokens.itemBetweenSpace, least = LocalMinimumInteractiveComponentSize.current, fontScale = LocalDensity.current.fontScale
     func part(_ ink: Color, _ style: TextStyle, _ inset: EdgeInsets, _ side: CGFloat?, _ content: (() -> Void)?) -> () -> Void {
         guard let content else { return {} }
         return {
@@ -192,7 +202,17 @@ private func interactiveListItem(_ modifier: Modifier, _ content: @escaping () -
         Layout(m.paddingRelative(padding), contents: [
             part(before, ListTokens.itemLeadingAvatarLabelFont(t), EdgeInsets(right: gap), padding.left, leading), part(after, ListTokens.itemTrailingSupportingTextFont(t), EdgeInsets(left: gap), padding.right, trailing),
             part(above, ListTokens.itemOverlineFont(t), EdgeInsets(), nil, overline), part(below, ListTokens.itemSupportingTextFont(t), EdgeInsets(), nil, supporting), part(main, ListTokens.itemLabelTextFont(t), EdgeInsets(), nil, content),
-        ], file: file, line: line, column: column) { scope, parts, k in
+        ], measurePolicy: ListItemPolicy(width: { parts, of in
+            func size(_ i: Int) -> CGFloat { parts[i].first.map(of) ?? 0 }
+            return size(0) + max(size(4), max(size(2), size(3))) + size(1)
+        }, height: { parts, width, of in
+            var remaining = width
+            let leading = sideHeight(parts[0].first, &remaining, of), trailing = sideHeight(parts[1].first, &remaining, of)
+            func size(_ i: Int) -> CGFloat { parts[i].first.map { of($0, remaining) } ?? 0 }
+            let overline = size(2), supporting = size(3), content = size(4)
+            let lines = lineCount(overline > 0, supporting > 0, supporting > PixelGrid.round(30 * fontScale))
+            return max(PixelGrid.round(max(0, leastHeight(lines) - vertical)), max(leading, max(content + overline + supporting, trailing)))
+        }) { scope, parts, k in
             let room = Constraints(maxW: k.maxW, maxH: k.maxH)
             let leading = parts[0].first?.measure(room); var x = leading?.width ?? 0
             let trailing = parts[1].first?.measure(room.less(x, 0)); x += trailing?.width ?? 0
@@ -213,7 +233,28 @@ private func interactiveListItem(_ modifier: Modifier, _ content: @escaping () -
                 supporting?.placeRelative(x: left, y: at)
                 trailing?.placeRelative(x: width - trailing!.width, y: align.offset(height - trailing!.height))
             }
-        }
+        }, file: file, line: line, column: column)
     }
+}
+
+/// The height of the leading or trailing content, which then takes its width from what is left for the texts.
+private func sideHeight(_ part: Measurable?, _ remaining: inout CGFloat, _ of: (Measurable, CGFloat) -> CGFloat) -> CGFloat {
+    guard let part else { return 0 }
+    let height = of(part, remaining)
+    if remaining != .infinity { remaining = max(0, remaining - part.maxIntrinsicWidth(.infinity)) }
+    return height
+}
+
+/// The two rows' measure policies, with Compose's intrinsic sizes.
+private struct ListItemPolicy: MultiContentMeasurePolicy {
+    let width: ([[Measurable]], (Measurable) -> CGFloat) -> CGFloat
+    let height: ([[Measurable]], CGFloat, (Measurable, CGFloat) -> CGFloat) -> CGFloat
+    let block: (MeasureScope, [[Measurable]], Constraints) -> MeasureResult
+
+    func measure(_ scope: MeasureScope, _ measurables: [[Measurable]], _ constraints: Constraints) -> MeasureResult { block(scope, measurables, constraints) }
+    func minIntrinsicWidth(_ scope: IntrinsicMeasureScope, _ m: [[Measurable]], _ h: CGFloat) -> CGFloat? { width(m) { $0.minIntrinsicWidth(h) } }
+    func maxIntrinsicWidth(_ scope: IntrinsicMeasureScope, _ m: [[Measurable]], _ h: CGFloat) -> CGFloat? { width(m) { $0.maxIntrinsicWidth(h) } }
+    func minIntrinsicHeight(_ scope: IntrinsicMeasureScope, _ m: [[Measurable]], _ w: CGFloat) -> CGFloat? { height(m, w) { $0.minIntrinsicHeight($1) } }
+    func maxIntrinsicHeight(_ scope: IntrinsicMeasureScope, _ m: [[Measurable]], _ w: CGFloat) -> CGFloat? { height(m, w) { $0.maxIntrinsicHeight($1) } }
 }
 #endif
