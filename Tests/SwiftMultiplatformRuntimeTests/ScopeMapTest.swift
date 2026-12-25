@@ -18,7 +18,7 @@
 import XCTest
 @testable import SwiftMultiplatformRuntime
 
-final class ScopeMapTests: XCTestCase {
+final class ScopeMapTest: XCTestCase {
     private final class Scope { let item: Int; init(_ item: Int) { self.item = item } }
     private final class Value { let s: String; init(_ s: String) { self.s = s } }
 
