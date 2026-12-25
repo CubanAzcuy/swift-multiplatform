@@ -8,7 +8,7 @@ import SwiftMultiplatformRuntime
     private final class Log { var lines: [String] = [] }
 
     private func scrim(_ n: Int) -> () -> Void { { _ = n } }
-    // One place each that wraps the closure: an unoptimized build makes a wrapper of its own for every place, never found equal.
+    // One place each that hands the closure over: every place may wrap it in its own way.
     private func levitate(_ n: Int) -> AdaptStrategy { .Levitate(scrim: scrim(n)) }
     private func levitated(_ n: Int) -> PaneAdaptedValue { .levitated(alignment: .center, scrim: scrim(n)) }
 

@@ -26,6 +26,7 @@ public func closuresEqual<F>(_ a: F, _ b: F) -> Bool {
 }
 
 /// The same for structs that hold one closure (or an optional one) and nothing else: a struct keeps it without a wrapper.
+/// Not for a bare optional closure: each argument would get a wrapper of its own and be found different (use `SameClosure`).
 public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
     #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
     return withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in
