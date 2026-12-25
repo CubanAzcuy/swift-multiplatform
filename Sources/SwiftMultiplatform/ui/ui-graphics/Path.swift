@@ -506,7 +506,8 @@ func flatten(_ path: CGPath, tolerance: CGFloat = 0.25) -> [FlatSubpath] {
     var subs: [FlatSubpath] = []
     var cur = FlatSubpath(points: [], closed: false)
     var p0 = CGPoint.zero
-    func steps(_ chord: CGFloat) -> Int { max(2, min(256, Int((chord / max(tolerance, 0.01)).squareRoot() * 2))) }
+    // A NaN or infinite point must not trap the conversion.
+    func steps(_ chord: CGFloat) -> Int { let n = (chord / max(tolerance, 0.01)).squareRoot() * 2; return n.isFinite ? max(2, Int(min(n, 256))) : 2 }
     path.applyWithBlock { e in
         let pts = e.pointee.points
         switch e.pointee.type {

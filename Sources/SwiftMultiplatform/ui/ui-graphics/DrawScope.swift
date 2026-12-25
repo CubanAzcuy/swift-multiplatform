@@ -777,6 +777,7 @@ extension DrawStyle {
     }
     /// Strokes the SDF rect path can draw exactly (plain width, no caps/joins/effects that matter).
     var isSimple: Bool {
+        if case .stroke(let w) = self { return w > 0 }      // width 0 is a hairline, which the quad reads as a fill
         if case .styled(let s) = self { return s.pathEffect == nil && s.join == .miter && s.width > 0 }
         return true
     }

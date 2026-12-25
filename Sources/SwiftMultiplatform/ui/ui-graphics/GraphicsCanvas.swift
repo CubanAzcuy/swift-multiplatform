@@ -198,8 +198,7 @@ public final class GraphicsCanvas {
     public func drawRect(_ rect: CGRect, _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
             if let brush = paint.shader {
-                if paint.alpha < 1 { drawPath(Path(CGPath(rect: rect, transform: nil)), paint); return }
-                scope.drawRect(brush, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawRect(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
                 scope.drawRect(paint.color, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
             }
@@ -211,11 +210,11 @@ public final class GraphicsCanvas {
     public func drawRoundRect(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, radiusX: CGFloat, radiusY: CGFloat,
                               _ paint: Paint) {
         let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top)
-        if abs(radiusX - radiusY) > 0.01 || (paint.shader != nil && paint.alpha < 1) {
+        if abs(radiusX - radiusY) > 0.01 {
             drawPath(Path(CGPath(roundedRect: rect, cornerWidth: min(radiusX, rect.width / 2), cornerHeight: min(radiusY, rect.height / 2),
                                  transform: nil)), paint)
         } else if let brush = paint.shader {
-            scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, style: paint.drawStyle,
+            scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, alpha: paint.alpha, style: paint.drawStyle,
                                 colorFilter: paint.colorFilter, blendMode: paint.blendMode)
         } else {
             scope.faded(1, paint.colorFilter) {
@@ -280,6 +279,11 @@ public final class GraphicsCanvas {
         }
     }
     public func drawPoints(_ pointMode: PointMode, _ points: [CGPoint], _ paint: Paint) {
+        if paint.shader != nil, pointMode != .points {      // segment by segment, each with the brush
+            var i = 0
+            while i + 1 < points.count { drawLine(points[i], points[i + 1], paint); i += pointMode == .lines ? 2 : 1 }
+            return
+        }
         scope.faded(1, paint.colorFilter) {
             scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
                              pathEffect: paint.pathEffect, blendMode: paint.blendMode)

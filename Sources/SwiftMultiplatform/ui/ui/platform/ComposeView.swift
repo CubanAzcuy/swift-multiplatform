@@ -701,6 +701,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private func detach() {
         link?.invalidate()
         link = nil
+        currentFrameRate = 0      // the next link is given the vote again
         purgeWork?.cancel()
         windowObservers.forEach(NotificationCenter.default.removeObserver)
         windowObservers.removeAll()

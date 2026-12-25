@@ -30,7 +30,7 @@ public final class PathParser {
     private var nodes: [PathNode] = []
     public init() {}
     public func clear() { nodes.removeAll(keepingCapacity: true) }
-    @discardableResult public func parsePathString(_ pathData: String) -> PathParser { nodes += Self.parse(pathData); return self }
+    @discardableResult public func parsePathString(_ pathData: String) -> PathParser { nodes = Self.parse(pathData); return self }
     @discardableResult public func addPathNodes(_ more: [PathNode]) -> PathParser { nodes += more; return self }
     public func toNodes() -> [PathNode] { nodes }
     public func toPath(_ target: Path = Path()) -> Path { nodes.toPath(target) }
@@ -53,6 +53,7 @@ public final class PathParser {
                 if c >= 48 && c <= 57 { sawDigit = true; i += 1 }
                 else if c == 46 && !sawDot { sawDot = true; i += 1 }
                 else if (c == 101 || c == 69) && sawDigit {
+                    sawDot = true      // a dot after the exponent starts the next number
                     i += 1; if i < chars.count, chars[i] == 43 || chars[i] == 45 { i += 1 }
                 } else { break }
             }

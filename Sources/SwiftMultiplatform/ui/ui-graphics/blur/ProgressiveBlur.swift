@@ -157,7 +157,7 @@ public struct ProgressiveBlurEffect: Equatable {
             v.map { ProgressiveBlurMask(maxRadius: $0.0, source: .linear(a, b), intensities: $0.1, positions: $0.2) }
         }
         func radial(_ v: (CGFloat, [Float], [Float])?, _ center: CGPoint?, _ fallOff: CGFloat?) -> ProgressiveBlurMask? {
-            let c = center ?? CGPoint(x: size.width / 2, y: size.height / 2)
+            let c = center.flatMap { $0.x.isNaN || $0.y.isNaN ? nil : $0 } ?? CGPoint(x: size.width / 2, y: size.height / 2)
             let r = fallOff.flatMap { $0.isFinite ? $0 : nil } ?? min(size.width, size.height) / 2
             return v.map { ProgressiveBlurMask(maxRadius: $0.0, source: .radial(c, r), intensities: $0.1, positions: $0.2) }
         }

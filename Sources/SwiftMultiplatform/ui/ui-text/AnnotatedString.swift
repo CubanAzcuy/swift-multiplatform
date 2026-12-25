@@ -271,7 +271,8 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         private func closed<T>(_ r: Range<T>) -> Range<T> { r.end == Self.open ? Range(r.item, start: r.start, end: length, tag: r.tag) : r }
 
         public func pop() {
-            guard let top = stack.popLast() else { return }
+            precondition(!stack.isEmpty, "Nothing to pop.")
+            let top = stack.removeLast()
             switch top {
             case .span(let i): spans[i] = closed(spans[i])
             case .paragraph(let i): paragraphs[i] = closed(paragraphs[i])
@@ -281,7 +282,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             case .tts(let i): tts[i] = closed(tts[i])
             }
         }
-        public func pop(_ index: Int) { while stack.count > index { pop() } }
+        public func pop(_ index: Int) {
+            precondition(index >= 0 && index < stack.count, "\(index) should be less than \(stack.count)")
+            while stack.count > index { pop() }
+        }
 
         public func withStyle(_ style: SpanStyle, _ block: (Builder) -> Void) { let i = pushStyle(style); block(self); pop(i) }
         public func withStyle(_ style: ParagraphStyle, _ block: (Builder) -> Void) { let i = pushStyle(style); block(self); pop(i) }

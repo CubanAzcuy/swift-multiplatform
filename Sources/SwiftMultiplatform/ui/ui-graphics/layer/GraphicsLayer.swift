@@ -70,10 +70,12 @@ public final class GraphicsLayer {
     // The outline a shadow falls from and `clip` cuts to.
     private var shape: Shape = .rectangle
     public func setRectOutline(topLeft: CGPoint = .zero, size: CGSize? = nil) {
+        let size = size.flatMap { $0.width.isNaN ? nil : $0 }      // Size.Unspecified: the layer's own
         if topLeft == .zero, size == nil { shape = .rectangle; update(); return }
         setPathOutline { own in let p = Path(); p.addRect(CGRect(origin: topLeft, size: size ?? own)); return p }
     }
     public func setRoundRectOutline(topLeft: CGPoint = .zero, size: CGSize? = nil, cornerRadius: CGFloat = 0) {
+        let size = size.flatMap { $0.width.isNaN ? nil : $0 }
         if topLeft == .zero, size == nil { shape = RoundedCornerShape(cornerRadius); update(); return }
         setPathOutline { own in
             let p = Path(); p.addRoundRect(CGRect(origin: topLeft, size: size ?? own), cornerRadius: cornerRadius); return p
@@ -89,7 +91,7 @@ public final class GraphicsLayer {
         var p = GraphicsLayerScope()
         p.alpha = alpha; p.scaleX = scaleX; p.scaleY = scaleY; p.rotationX = rotationX; p.rotationY = rotationY; p.rotationZ = rotationZ
         p.translationX = translationX; p.translationY = translationY; p.cameraDistance = cameraDistance
-        if let v = pivotOffset, size.width > 0, size.height > 0 { p.transformOrigin = TransformOrigin(v.x / size.width, v.y / size.height) }
+        if let v = pivotOffset, !v.x.isNaN, !v.y.isNaN, size.width > 0, size.height > 0 { p.transformOrigin = TransformOrigin(v.x / size.width, v.y / size.height) }
         p.clip = clip; p.shape = shape
         p.shadowElevation = shadowElevation; p.ambientShadowColor = ambientShadowColor; p.spotShadowColor = spotShadowColor
         p.compositingStrategy = compositingStrategy

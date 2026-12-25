@@ -256,7 +256,7 @@ final class OffscreenTexturePool {
             return t
         }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: w, height: h, mipmapped: false)
-        d.usage = [.renderTarget, .shaderRead, .shaderWrite]
+        d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .private
         let t = device.makeTexture(descriptor: d)
         t?.label = "RenderNode.offscreen"

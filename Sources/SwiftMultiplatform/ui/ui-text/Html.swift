@@ -254,7 +254,7 @@ private struct HtmlReader {
     }
 
     private mutating func end(_ name: String) {
-        if name == "ul" { commitBullet(); bulletIndentation -= 1; return }
+        if name == "ul" { if bulletIndentation > 0 { commitBullet(); bulletIndentation -= 1 }; return }      // a stray one closes nothing
         if name == "li" { commitBullet(); return }
         guard let i = open.lastIndex(where: { $0.tag == name }) else { return }
         guard isBlock(name) || holdsBlocks(name) else { close(i); return }

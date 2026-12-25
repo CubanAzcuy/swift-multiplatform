@@ -703,7 +703,7 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public static func isRoot() -> SemanticsMatcher { .init("isRoot") { $0.isRoot } }
     public static func hasText(_ text: String, substring: Bool = false, ignoreCase: Bool = false) -> SemanticsMatcher {
         .init("Text + EditableText \(substring ? "contains" : "=") '\(text)'") { n in
-            (n.config.text + [n.config.editableText].compactMap { $0 }).contains { strMatch($0, text, substring, ignoreCase) }
+            (n.config.text + [n.config.inputText?.text, n.config.editableText].compactMap { $0 }).contains { strMatch($0, text, substring, ignoreCase) }
         }
     }
     public static func hasTextExactly(_ texts: String..., includeEditableText: Bool = true) -> SemanticsMatcher {
@@ -735,7 +735,10 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public static func hasRequestFocusAction() -> SemanticsMatcher { .init("RequestFocus is defined") { $0.config.requestFocus != nil } }
     /// Compose's: a list by index, or anything that scrolls.
     public static func hasScrollToNodeAction() -> SemanticsMatcher {
-        .init("ScrollToIndex, or ScrollBy, is defined") { $0.config.scrollToIndex != nil || $0.config.scrollBy != nil }
+        .init("ScrollToIndex, ScrollBy and a scroll axis range are defined") {
+            $0.config.scrollToIndex != nil && $0.config.scrollBy != nil
+                && ($0.config.horizontalScrollAxisRange != nil || $0.config.verticalScrollAxisRange != nil)
+        }
     }
     public static func isNotFocusable() -> SemanticsMatcher { .init("is not focusable") { $0.config.focused == nil } }
     public static func isHiddenFromAccessibility() -> SemanticsMatcher { .init("is hidden from accessibility") { $0.config.isHiddenFromAccessibility } }
@@ -940,7 +943,9 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func assertIsNotDisplayed() throws -> Self {
         let found = try candidates()
         if found.count > 1 { try fetchSemanticsNode("Failed: assertIsNotDisplayed") }
-        if found.count == 1, let r = visibleRect(found[0]), !r.isEmpty {
+        // Partly off screen counts as not displayed too, as Google's (assertIsFullyVisible).
+        if found.count == 1, let r = visibleRect(found[0]), !r.isEmpty, let host = test.host(of: found[0]),
+           host.bounds.contains(found[0].boundsInRoot) {
             throw ComposeTestAssertionError("Failed: (\(selector.description)) is displayed at \(r)")
         }
         return self

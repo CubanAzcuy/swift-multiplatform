@@ -51,6 +51,6 @@ public struct KeyEvent {
         isAltPressed = alt; isMetaPressed = meta; nativeKeyEvent = nil
     }
     /// The character typed (Compose's `utf16CodePoint`).
-    public var utf16CodePoint: Int { Int(characters.utf16.first ?? 0) }
+    public var utf16CodePoint: Int { Int(characters.unicodeScalars.first?.value ?? 0) }
 }
 #endif

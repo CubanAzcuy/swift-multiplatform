@@ -38,7 +38,7 @@ final class LargeContentViewerBridge: NSObject, UILargeContentViewerInteractionD
 
     func largeContentViewerInteraction(_ interaction: UILargeContentViewerInteraction, didEndOn item: UILargeContentViewerItem?,
                                        at point: CGPoint) {
-        guard let item = item as? LargeContentItem, item.node.shownBounds.contains(point) else { return }
+        guard let item = item as? LargeContentItem, !item.node.config.isDisabled, item.node.shownBounds.contains(point) else { return }
         let node = item.node
         _ = node.config.onClick?.action?()
     }

@@ -24,7 +24,7 @@ public enum FrameRateCategory: Equatable {
 /// pulse at 30 fps saves ProMotion power; touch-driven scrolling always runs at the full rate. The
 /// highest vote among attached elements wins.
 public extension Modifier {
-    func preferredFrameRate(_ frameRate: Float) -> Modifier { then(FrameRateElement(fps: frameRate)) }
+    func preferredFrameRate(_ frameRate: Float) -> Modifier { frameRate > 0 ? then(FrameRateElement(fps: frameRate)) : self }
     func preferredFrameRate(_ category: FrameRateCategory) -> Modifier {
         guard let fps = category.fps else { return self }
         return then(FrameRateElement(fps: fps))

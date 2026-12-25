@@ -18,11 +18,17 @@ final class ScribbleBridge: NSObject, UIIndirectScribbleInteractionDelegate {
         var out: [ObjectIdentifier: SemanticsNode] = [:]
         func visit(_ n: SemanticsNode) {
             let c = n.config
-            if c.editableText != nil, !c.isDisabled, c.requestFocus != nil, !c.isHiddenFromAccessibility { if let l = n.layoutNode { out[ObjectIdentifier(l)] = n } }
+            if c.editableText != nil, c.setText != nil, !c.isDisabled, c.requestFocus != nil, !c.isHiddenFromAccessibility { if let l = n.layoutNode { out[ObjectIdentifier(l)] = n } }
             n.children.forEach(visit)
         }
-        view.semanticsRoots.forEach(visit)
-        for o in view.overlayNodes { o.semanticsNodes().forEach(visit) }
+        // Nothing behind a dialog is written on.
+        let overlays = view.overlayNodes
+        if let top = overlays.lastIndex(where: { if case .dialog? = $0.overlay?.kind { return true }; return false }) {
+            for o in overlays[top...] { o.semanticsNodes().forEach(visit) }
+        } else {
+            view.semanticsRoots.forEach(visit)
+            for o in overlays { o.semanticsNodes().forEach(visit) }
+        }
         return out
     }
 
