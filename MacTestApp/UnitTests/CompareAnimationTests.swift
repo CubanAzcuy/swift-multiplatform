@@ -248,4 +248,44 @@ final class CompareAnimationTests: XCTestCase {
             try t.onNodeWithTag("v").assertDoesNotExist()
         }
     }
+
+    func testAnimatableTakesAFloatAnimationSpec() throws {
+        let value = Animatable(Float(0))
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { Box(Modifier.size(10, 10)) {} }
+            t.mainClock.autoAdvance = false
+            var result: AnimationResult<Float>?
+            Task { @MainActor in result = await value.animateTo(100, animationSpec: FloatTweenSpec(duration: 160, easing: LinearEasing)) }
+            t.mainClock.advanceTimeBy(96)
+            XCTAssertGreaterThan(value.value, 20); XCTAssertLessThan(value.value, 80)
+            t.mainClock.advanceTimeBy(128)
+            XCTAssertEqual(value.value, 100)
+            XCTAssertTrue(result?.endReason == .finished)
+        }
+    }
+
+    func testIntOffsetAsStateAndInfiniteAnimations() throws {
+        let big = mutableStateOf(false)
+        try runComposeUiTest(size: size) { t in
+            var seen = IntOffset(0, 0)
+            var infinite: InfiniteTransition?
+            try t.setContent {
+                seen = animateIntOffsetAsState(big.value ? IntOffset(100, 50) : IntOffset(0, 0))
+                let i = rememberInfiniteTransition()
+                infinite = i
+                let _ = i.animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(tween()), label: "a")
+            }
+            XCTAssertEqual(infinite?.animations.map(\.label), ["a"])
+            big.value = true
+            t.mainClock.advanceTimeBy(2000)
+            XCTAssertEqual(seen, IntOffset(100, 50))
+        }
+    }
+
+    func testVectorizedDecayStopsWhereTheFloatsDo() {
+        let decay = exponentialDecay().vectorize(TwoWayConverter<Float>.float)
+        let d = decay.getDurationNanos(initialValue: [0], initialVelocity: [1000])
+        XCTAssertEqual(decay.getValueFromNanos(d, initialValue: [0], initialVelocity: [1000])[0],
+                       decay.getTargetValue(initialValue: [0], initialVelocity: [1000])[0], accuracy: 1)
+    }
 }

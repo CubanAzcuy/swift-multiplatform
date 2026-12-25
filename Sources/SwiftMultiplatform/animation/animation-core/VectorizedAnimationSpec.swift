@@ -314,7 +314,11 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
 
     public func getValueFromNanos(_ p: Int64) -> T {
         if isFinishedFromNanos(p) { return targetValue }
-        return typeConverter.fromVector(vectorized.getValueFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector))
+        let v = vectorized.getValueFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector)
+        #if os(Android) || os(Linux)
+        precondition(!v.contains { $0.isNaN }, "AnimationVector cannot contain a NaN. \(v). Animation: \(animationSpec), from \(initialValue) to \(targetValue)")
+        #endif
+        return typeConverter.fromVector(v)
     }
     public func getVelocityVectorFromNanos(_ p: Int64) -> [Float] {
         if isFinishedFromNanos(p) {

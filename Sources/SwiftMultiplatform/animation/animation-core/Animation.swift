@@ -373,6 +373,41 @@ public final class Animatable<T> {
         } ?? interrupted(my)
     }
 
+    /// `animateTo` with a FloatAnimationSpec (a spec of your own too), applied to each dimension of the value.
+    @MainActor
+    @discardableResult
+    public func animateTo(_ target: T, animationSpec: FloatAnimationSpec, initialVelocity: T? = nil) async -> AnimationResult<T> {
+        token += 1
+        let my = token
+        targetValue = target
+        let start = converter.toVector(valueState.untrackedValue)
+        let end = converter.toVector(target)
+        var vel = initialVelocity.map(converter.toVector) ?? velocityVector
+        if vel.count != start.count { vel = start.map { _ in 0 } }
+        let durations = start.indices.map { animationSpec.getDurationNanos(initialValue: start[$0], targetValue: end[$0], initialVelocity: vel[$0]) }
+        let duration = durations.max() ?? 0
+        if !runningState.untrackedValue { runningState.value = true }
+        var startNanos = lastFrameNanos
+        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+            guard my == token else { return interrupted(my) }
+            if startNanos == nil { startNanos = now }
+            lastFrameNanos = now
+            let play = min(scaledPlayTime(now - startNanos!, total: duration), duration)
+            var x = end, v = end.map { _ in Float(0) }
+            for i in start.indices where play < durations[i] {
+                x[i] = animationSpec.getValueFromNanos(play, initialValue: start[i], targetValue: end[i], initialVelocity: vel[i])
+                v[i] = animationSpec.getVelocityFromNanos(play, initialValue: start[i], targetValue: end[i], initialVelocity: vel[i])
+            }
+            let (clamped, hit) = clamp(x)
+            velocityVector = hit ? v.map { _ in 0 } : v
+            valueState.value = converter.fromVector(clamped)
+            if !hit && play < duration { return nil }
+            if !hit { valueState.value = target }
+            ended()
+            return AnimationResult(endReason: hit ? .boundReached : .finished, endValue: valueState.untrackedValue)
+        } ?? interrupted(my)
+    }
+
     /// Decelerates from `initialVelocity` (units per second) until it stops (Compose's animateDecay).
     @MainActor
     @discardableResult
@@ -618,7 +653,11 @@ public func animateValueAsState<T>(_ target: T, converter: TwoWayConverter<T>, a
     }
     controller.spec = animationSpec
     controller.finishedListener = finishedListener
+    #if os(Android) || os(Linux)
+    SideEffect { [weak controller] in controller?.animate(to: target) }     // Compose: once the composition is applied
+    #else
     controller.animate(to: target)
+    #endif
     return controller.animatable.asState
 }
 
@@ -657,6 +696,20 @@ public func animateIntAsState(_ target: Int, animationSpec: AnimationSpec = .spr
                               finishedListener: ((Int) -> Void)? = nil,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Int {
     animateValueAsState(target, converter: .int, animationSpec: animationSpec, finishedListener: finishedListener,
+                        file: file, line: line, column: column).value
+}
+
+public func animateIntOffsetAsState(_ target: IntOffset, animationSpec: AnimationSpec = .spring(visibilityThreshold: 1),
+                                    label: String = "IntOffsetAnimation", finishedListener: ((IntOffset) -> Void)? = nil,
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> IntOffset {
+    animateValueAsState(target, converter: .intOffset, animationSpec: animationSpec, finishedListener: finishedListener,
+                        file: file, line: line, column: column).value
+}
+
+public func animateIntSizeAsState(_ target: IntSize, animationSpec: AnimationSpec = .spring(visibilityThreshold: 1),
+                                  label: String = "IntSizeAnimation", finishedListener: ((IntSize) -> Void)? = nil,
+                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> IntSize {
+    animateValueAsState(target, converter: .intSize, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
 }
 
