@@ -30,6 +30,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISplitViewContro
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
+        if let bench = SpeedPage.controller() {
+            SpeedPage.size(windowScene)
+            let window = UIWindow(windowScene: windowScene)
+            window.overrideUserInterfaceStyle = .light
+            window.rootViewController = bench
+            window.makeKeyAndVisible()
+            self.window = window
+            return
+        }
         #if targetEnvironment(macCatalyst)
         windowScene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 640)
         windowScene.titlebar?.titleVisibility = .visible

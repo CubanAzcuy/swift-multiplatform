@@ -16,6 +16,8 @@ targets:
       - AppKitShared
       # The same page as in the Android and Linux test apps.
       - path: ../TestApp/source/app/PhoneServicesScreen.swift
+      # The speed test's page, line for line the one written in Kotlin beside it.
+      - path: ../Platforms/Android/MiniApp/swift/Sources/Mini/Dashboard.swift
       # One clip for all test apps.
       - path: ../TestApp/assets/clip.mp4
         buildPhase: resources

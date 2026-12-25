@@ -1,5 +1,9 @@
-import SwiftMultiplatform
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#else
+import Foundation
+#endif
+import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 
 /// The Lab app's complex dashboard, as Dashboard.kt: about 70 elements a card and a chart that moves every frame.
