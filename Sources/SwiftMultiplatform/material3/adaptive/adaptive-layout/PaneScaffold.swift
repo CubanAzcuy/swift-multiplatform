@@ -57,6 +57,7 @@ public extension Modifier {
     func paneMargins(_ fixedMargins: EdgeInsets, _ insets: RectRulers...) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
     func paneMargins(_ fixedMargins: EdgeInsets, _ insets: [RectRulers]) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
     func paneMargins(_ insets: RectRulers...) -> Modifier { paneMargins(EdgeInsets(), insets) }
+    func paneMargins(_ insets: [RectRulers]) -> Modifier { paneMargins(EdgeInsets(), insets) }
 }
 
 /// Compose's PaneMarginsImpl: how far a pane's sides stay from the scaffold's.

@@ -191,6 +191,7 @@ public extension Modifier {
     static func paneMargins(_ fixedMargins: EdgeInsets, _ insets: RectRulers...) -> Modifier { empty.paneMargins(fixedMargins, insets) }
     static func paneMargins(_ fixedMargins: EdgeInsets, _ insets: [RectRulers]) -> Modifier { empty.paneMargins(fixedMargins, insets) }
     static func paneMargins(_ insets: RectRulers...) -> Modifier { empty.paneMargins(insets) }
+    static func paneMargins(_ insets: [RectRulers]) -> Modifier { empty.paneMargins(insets) }
 #if os(Android) || os(Linux)
     static func buttonGroupWeight(_ weight: Float) -> Modifier { empty.buttonGroupWeight(weight) }
     static func animateButtonGroupWidth(_ source: InteractionSource, compressionLimit: CGFloat = ButtonDefaults.ContentPadding.right) -> Modifier { empty.animateButtonGroupWidth(source, compressionLimit: compressionLimit) }
