@@ -198,6 +198,14 @@ public final class LayoutNode {
     public internal(set) var lookaheadPosition: CGPoint?
     var lookaheadElements: [Int: CGRect] = [:]
     var approachLookaheadConstraints: [Int: Constraints] = [:]
+    private var approachInner: [Int: Constraints] = [:]
+    /// The chain as the lookahead pass left it, and whether that pass runs now (on the scope's root).
+    var lookaheadOffsets: [CGPoint] = [], lookaheadSizes: [CGSize] = []
+    var isLookingAhead = false
+    /// Approach elements measured inside with the lookahead's constraints: they are where they go.
+    private var arrived: Set<Int> = []
+    /// The part of the chain to measure with the constraints of the lookahead pass.
+    private var forcedLookahead: Int?
     /// Shared transitions: drawn normally, hidden (the other element of a sharedElement pair is shown), or
     /// in the SharedTransitionLayout overlay.
     var sharedRender: SharedRender = .normal
@@ -842,6 +850,8 @@ public final class LayoutNode {
         guard approachInSubtree else { return }       // nothing animates: lookahead == approach
         var lc = ctx
         lc.lookahead = true
+        isLookingAhead = true
+        defer { isLookingAhead = false }
         let base = frame.origin
         measure(c, lc)
         needsPlacement = true
@@ -856,6 +866,7 @@ public final class LayoutNode {
         var any = modifier.elements.contains {
             switch $0 { case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize: return true; default: return false }
         }
+        if !any, modifier.kinds.contains(.node) { any = slots.contains { $0?.custom?.firstNode(ApproachLayoutModifierNode.self) != nil } }
         for ch in children where !(ch.isLookaheadRoot && ch !== self) { if ch.markScope(root) { any = true } }
         approachInSubtree = any
         return any
@@ -865,10 +876,13 @@ public final class LayoutNode {
         needsPlacement = true
         lookaheadSize = measured
         lookaheadPosition = CGPoint(x: frame.minX - base.x, y: frame.minY - base.y)
+        lookaheadOffsets = chainOffsets; lookaheadSizes = chainSizes
         if approachInSubtree {
             for (k, e) in modifier.elements.enumerated() {
                 switch e {
                 case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize:
+                    lookaheadElements[k] = elementRect(k).offsetBy(dx: -base.x, dy: -base.y)
+                case .node where slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self) != nil:
                     lookaheadElements[k] = elementRect(k).offsetBy(dx: -base.x, dy: -base.y)
                 default: break
                 }
@@ -953,7 +967,37 @@ public final class LayoutNode {
         childOffsets[k].x += half(size.width - r.width); childOffsets[k].y += half(size.height - r.height)
     }
 
-    func measureChain(_ k: Int, _ c: Constraints, _ ctx: MeasureContext) -> CGSize {
+    /// An element that approaches the lookahead's size (approachLayout, ApproachLayoutModifierNode), in the approach pass.
+    private func measureApproach(_ k: Int, _ c: Constraints, _ ctx: MeasureContext, _ lookahead: CGSize, inProgress: (CGSize) -> Bool,
+                                 _ block: (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> CGSize {
+        let theirs = approachLookaheadConstraints[k] ?? c, moving = inProgress(lookahead), needed = moving || c != theirs
+        if needed { arrived.remove(k) } else { arrived.insert(k); forcedLookahead = k + 1 }
+        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection),
+                      ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
+        forcedLookahead = nil
+        if !needed, lookaheadSizes.indices.contains(k + 1), chainSizes[k + 1] == lookaheadSizes[k + 1], CGSize(width: r.width, height: r.height) != lookahead {
+            r.width = lookahead.width; r.height = lookahead.height
+        }
+        keepLines(k, r)
+        childOffsets[k] = chainOffset(r, k)
+        let size = c.constrain(CGSize(width: r.width, height: r.height))
+        centreOversize(k, r, size)
+        if moving { requestApproachFrame() }
+        return size
+    }
+    /// Asked when an approach element is placed: whether it still moves. One that has arrived has its content where the lookahead put it.
+    private func placeApproach(_ k: Int, _ ctx: MeasureContext, _ placing: (PlacementScope, LayoutCoordinates) -> Bool) {
+        let scope = PlacementScope(origin: .zero, parentWidth: chainSizes[k].width, layoutDirection: layoutDirection, ctx: ctx, dryRun: true, parent: self, level: k)
+        if ctx.observer.layout(self, { placing(scope, levelCoordinates(k).lookahead) }) { requestApproachFrame(); return }
+        guard arrived.contains(k), lookaheadOffsets.indices.contains(k + 1), lookaheadSizes.indices.contains(k + 1), chainSizes.indices.contains(k + 1),
+              chainSizes[k] == lookaheadSizes[k], chainSizes[k + 1] == lookaheadSizes[k + 1] else { return }
+        childOffsets[k] = CGPoint(x: lookaheadOffsets[k + 1].x - lookaheadOffsets[k].x, y: lookaheadOffsets[k + 1].y - lookaheadOffsets[k].y)
+    }
+
+    func measureChain(_ k: Int, _ given: Constraints, _ ctx: MeasureContext) -> CGSize {
+        var c = given
+        if ctx.lookahead { if k > 0, approachInSubtree { approachInner[k] = given } }
+        else if forcedLookahead == k { forcedLookahead = nil; c = approachInner[k] ?? given }
         let elems = modifier.elements
         var size: CGSize
         if k == elems.count {
@@ -1059,20 +1103,9 @@ public final class LayoutNode {
                 approachLookaheadConstraints[k] = c
                 break
             }
-            let lookahead: CGSize
-            if lookaheadScopeNode != nil, let r = lookaheadElements[k] { lookahead = r.size }
-            else { lookahead = measureChain(k + 1, c, ctx) }
-            let scope = ApproachMeasureScope(lookaheadSize: lookahead,
-                                             lookaheadConstraints: approachLookaheadConstraints[k] ?? c,
-                                             layoutDirection: layoutDirection)
-            if spec.inProgress(lookahead) {
-                let r = spec.measure(scope, ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
-                childOffsets[k] = chainOffset(r, k)
-                size = c.constrain(CGSize(width: r.width, height: r.height))
-                requestApproachFrame()
-            } else {
-                size = lookaheadScopeNode != nil ? measureChain(k + 1, c, ctx) : lookahead
-            }
+            // Outside a LookaheadScope it does nothing, as in Compose.
+            if lookaheadScopeNode != nil, let r = lookaheadElements[k] { size = measureApproach(k, c, ctx, r.size, inProgress: spec.inProgress, spec.measure) }
+            else { size = measureChain(k + 1, c, ctx) }
         case let .sizeIn(minW, maxW, minH, maxH, enforce):
             var cc = c
             // Compose's SizeNode: a minimum gives way to the maximum; a required side that isn't given keeps the
@@ -1160,6 +1193,10 @@ public final class LayoutNode {
             size = c.constrain(CGSize(width: r.width, height: r.height))
             centreOversize(k, r, size)
         case .node:
+            if let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self), ctx.lookahead || lookaheadElements[k] != nil {
+                if !ctx.lookahead, lookaheadScopeNode != nil { size = measureApproach(k, c, ctx, lookaheadElements[k]!.size, inProgress: a.isMeasurementApproachInProgress, a.approachMeasure); break }
+                approachLookaheadConstraints[k] = c
+            }
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
                 let r = lm.measure(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
                 keepLines(k, r)
@@ -1192,7 +1229,7 @@ public final class LayoutNode {
         case .spacer:
             return .zero
         case .layout(let holder):
-            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale)
+            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
             let r: MeasureResult
             if let multi = holder.multi {
                 let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }
@@ -1315,6 +1352,10 @@ public final class LayoutNode {
             if placeLater != nil, let r = placeLater?[k] {
                 childOffsets[k] = ctx.observer.layout(self) { chainOffset(r, k, placing: ctx) }
                 centreOversize(k, r, chainSizes[k])
+            }
+            if approachInSubtree, !ctx.lookahead, lookaheadElements[k] != nil {
+                if case .approachLayout(let spec) = elems[k] { placeApproach(k, ctx, spec.placing) }
+                else if case .node = elems[k], let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self) { placeApproach(k, ctx, a.isPlacementApproachInProgress) }
             }
             o.x += childOffsets[k].x
             o.y += childOffsets[k].y

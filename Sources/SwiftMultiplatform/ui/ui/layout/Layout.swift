@@ -72,6 +72,8 @@ public struct MeasureScope {
     public let layoutDirection: LayoutDirection
     /// Pixels per point.
     public let density: CGFloat
+    /// In the lookahead pass of a `LookaheadScope`: a layout that animates goes straight to its end here.
+    public var isLookingAhead = false
     public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
         SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, placementBlock)
@@ -102,6 +104,8 @@ public final class PlacementScope {
     let level: Int
     /// The size is known, the place not yet: a block that asks for it runs again when it is placed.
     let isMeasuring: Bool
+    /// In the lookahead pass of a `LookaheadScope`.
+    public var isLookingAhead: Bool { ctx?.lookahead ?? parent?.lastMeasureContext?.lookahead ?? false }
     private(set) var askedForPosition = false
     func usesPosition() { askedForPosition = true; parent?.placesByPosition = true }
     /// How many children this block has placed: the later one is in front.
@@ -608,8 +612,9 @@ public struct ApproachMeasureScope {
 public final class ApproachSpec: Equatable {
     var measure: (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult
     var inProgress: (CGSize) -> Bool
+    var placing: (PlacementScope, LayoutCoordinates) -> Bool
     init(_ m: @escaping (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult,
-         _ p: @escaping (CGSize) -> Bool) { measure = m; inProgress = p }
+         _ p: @escaping (CGSize) -> Bool, _ q: @escaping (PlacementScope, LayoutCoordinates) -> Bool) { measure = m; inProgress = p; placing = q }
     public static func == (a: ApproachSpec, b: ApproachSpec) -> Bool { a === b }
 }
 
@@ -671,14 +676,16 @@ public extension Modifier {
     /// Compose's `Modifier.approachLayout`: measure toward the lookahead size over several frames.
     func approachLayout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                         isMeasurementApproachInProgress: @escaping (CGSize) -> Bool,
+                        isPlacementApproachInProgress: @escaping (PlacementScope, _ lookaheadCoordinates: LayoutCoordinates) -> Bool = { _, _ in false },
                         approachMeasure: @escaping (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> Modifier {
         let spec: ApproachSpec
         if let c = Composer.current {
-            spec = c.rememberImpl(siteKey(file, line, column), keys: []) { ApproachSpec(approachMeasure, isMeasurementApproachInProgress) }
+            spec = c.rememberImpl(siteKey(file, line, column), keys: []) { ApproachSpec(approachMeasure, isMeasurementApproachInProgress, isPlacementApproachInProgress) }
             spec.measure = approachMeasure
             spec.inProgress = isMeasurementApproachInProgress
+            spec.placing = isPlacementApproachInProgress
         } else {
-            spec = ApproachSpec(approachMeasure, isMeasurementApproachInProgress)
+            spec = ApproachSpec(approachMeasure, isMeasurementApproachInProgress, isPlacementApproachInProgress)
         }
         return adding(.approachLayout(spec))
     }

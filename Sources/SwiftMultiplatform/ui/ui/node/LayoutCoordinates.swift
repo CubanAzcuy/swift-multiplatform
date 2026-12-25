@@ -19,7 +19,8 @@ import SwiftMultiplatformFoundation
 /// While the element is attached, positions are read from it as it is now; afterwards they are where it was last laid out.
 public struct LayoutCoordinates: Equatable {
     /// Size of the element.
-    public let size: CGSize
+    public var size: CGSize { isLookahead ? rect(attachedNode).size : laidOutSize }
+    private let laidOutSize: CGSize
     /// Where layout put the element in the root, without layers: for what is drawn or compared inside those same layers.
     let layoutRect: CGRect
     private let parentOrigin: CGPoint
@@ -33,10 +34,13 @@ public struct LayoutCoordinates: Equatable {
     private let element: Int
     /// The rectangle is the whole node's, not the one at `element`.
     private let wholeNode: Bool
+    /// Where the lookahead pass put it (LookaheadLayoutCoordinates.swift).
+    private(set) var isLookahead = false
+    var lookahead: LayoutCoordinates { var c = self; c.isLookahead = true; return c }
 
     init(node: LayoutNode, element: Int, wholeNode: Bool = false, rect: CGRect, parentOrigin: CGPoint, rootOffsetInWindow: CGPoint) {
         self.node = node; self.element = element; self.wholeNode = wholeNode
-        size = rect.size; layoutRect = rect
+        laidOutSize = rect.size; layoutRect = rect
         self.parentOrigin = parentOrigin; self.rootOffsetInWindow = rootOffsetInWindow
     }
 
@@ -44,7 +48,7 @@ public struct LayoutCoordinates: Equatable {
         #if os(Android) || os(Linux)
         if a.parentSize != b.parentSize { return false }
         #endif
-        return a.node === b.node && a.element == b.element && a.wholeNode == b.wholeNode && a.layoutRect == b.layoutRect
+        return a.node === b.node && a.element == b.element && a.wholeNode == b.wholeNode && a.isLookahead == b.isLookahead && a.layoutRect == b.layoutRect
             && a.parentOrigin == b.parentOrigin && a.rootOffsetInWindow == b.rootOffsetInWindow
     }
 
@@ -55,26 +59,33 @@ public struct LayoutCoordinates: Equatable {
     public var isAttached: Bool { attachedNode != nil }
     private func rect(_ n: LayoutNode?) -> CGRect {
         guard let n else { return layoutRect }
+        if isLookahead { return n.lookaheadRect(wholeNode ? nil : element) }
         return wholeNode ? n.frame : n.elementRect(element)
     }
 
+    /// Whose layers move it, up to which part of its chain: for a lookahead those of its scope.
+    private var moving: (node: LayoutNode?, upTo: Int?) {
+        let n = attachedNode
+        if isLookahead, let root = n?.lookaheadScopeNode { return (root, nil) }
+        return (n, element)
+    }
     /// Where a point of the root, as laid out, shows. The same point when no layer moves it.
-    func shown(_ p: CGPoint) -> CGPoint { attachedNode?.shownPoint(p, upTo: element) ?? p }
+    func shown(_ p: CGPoint) -> CGPoint { let m = moving; return m.node?.shownPoint(p, upTo: m.upTo) ?? p }
     /// The box around where a rectangle of the root, as laid out, shows.
-    func shown(_ r: CGRect) -> CGRect { attachedNode?.shownRect(r, upTo: element) ?? r }
+    func shown(_ r: CGRect) -> CGRect { let m = moving; return m.node?.shownRect(r, upTo: m.upTo) ?? r }
     /// The point of the root, as laid out, that shows at `p`: `shown` backwards.
-    func unshown(_ p: CGPoint) -> CGPoint { attachedNode?.layoutPoint(p, upTo: element) ?? p }
+    func unshown(_ p: CGPoint) -> CGPoint { let m = moving; return m.node?.layoutPoint(p, upTo: m.upTo) ?? p }
     /// The box in root coordinates around a rectangle local to this element.
     func boxInRoot(local r: CGRect) -> CGRect {
-        let n = attachedNode, o = rect(n).origin, moved = r.offsetBy(dx: o.x, dy: o.y)
-        return n?.shownRect(moved, upTo: element) ?? moved
+        let o = rect(attachedNode).origin
+        return shown(r.offsetBy(dx: o.x, dy: o.y))
     }
 
     /// What can be seen of the element, in the root. Zero when it is all cut away.
     public var boundsInRoot: CGRect { boundsInRoot(clipBounds: true) }
     public func boundsInRoot(clipBounds: Bool) -> CGRect {
-        let n = attachedNode, r = rect(n)
-        return n?.shownRect(r, upTo: element, clipBounds: clipBounds) ?? r
+        let r = rect(attachedNode), m = moving
+        return m.node?.shownRect(r, upTo: m.upTo, clipBounds: clipBounds) ?? r
     }
     public var positionInRoot: CGPoint { localToRoot(CGPoint.zero) }
     public var positionInWindow: CGPoint { localToWindow(.zero) }
@@ -93,6 +104,7 @@ public struct LayoutCoordinates: Equatable {
     /// Where the parent's content starts, inside all its modifiers (Compose's `parentLayoutCoordinates`).
     private func insideParent(_ n: LayoutNode?) -> CGPoint {
         guard let q = n?.parent else { return parentOrigin }
+        if isLookahead { return q.lookaheadRect(q.modifier.elements.count).origin }
         let o = q.chainOffsets.last ?? .zero
         return CGPoint(x: q.frame.minX + o.x, y: q.frame.minY + o.y)
     }
@@ -100,13 +112,13 @@ public struct LayoutCoordinates: Equatable {
     public var positionInParent: CGPoint {
         let n = attachedNode, p = insideParent(n)
         var q = rect(n).origin
-        n?.forEachOwnLayer(upTo: element) { q = $0.transform(q) }
+        if !isLookahead { n?.forEachOwnLayer(upTo: element) { q = $0.transform(q) } }
         return CGPoint(x: q.x - p.x, y: q.y - p.y)
     }
     public var boundsInParent: CGRect {
         let n = attachedNode, p = insideParent(n)
         var r = rect(n)
-        if let n, n.ownLayersMove(upTo: element) {
+        if !isLookahead, let n, n.ownLayersMove(upTo: element) {
             var corners = r.corners
             n.forEachOwnLayer(upTo: element) { layer in corners = corners.map(layer.transform) }
             r = CGRect(boxing: corners)
@@ -116,12 +128,12 @@ public struct LayoutCoordinates: Equatable {
 
     /// Converts a point local to this element into root coordinates.
     public func localToRoot(_ p: CGPoint) -> CGPoint {
-        let n = attachedNode, o = rect(n).origin, q = CGPoint(x: p.x + o.x, y: p.y + o.y)
-        return n?.shownPoint(q, upTo: element) ?? q
+        let o = rect(attachedNode).origin
+        return shown(CGPoint(x: p.x + o.x, y: p.y + o.y))
     }
     /// Converts a root-coordinate point into this element's local coordinates.
     public func rootToLocal(_ p: CGPoint) -> CGPoint {
-        let n = attachedNode, o = rect(n).origin, q = n?.layoutPoint(p, upTo: element) ?? p
+        let o = rect(attachedNode).origin, q = unshown(p)
         return CGPoint(x: q.x - o.x, y: q.y - o.y)
     }
     public func localToWindow(_ p: CGPoint) -> CGPoint {
@@ -135,7 +147,7 @@ public struct LayoutCoordinates: Equatable {
     public func localPositionOf(_ source: LayoutCoordinates, _ p: CGPoint) -> CGPoint { rootToLocal(source.localToRoot(p)) }
     /// The box around `source`, in this element's local coordinates. With `clipBounds` it is cut to the containers between the two.
     public func localBoundingBoxOf(_ source: LayoutCoordinates, clipBounds: Bool = true) -> CGRect {
-        guard clipBounds, let to = attachedNode, let from = source.attachedNode else {
+        guard clipBounds, !isLookahead, !source.isLookahead, let to = attachedNode, let from = source.attachedNode else {
             return CGRect(boxing: CGRect(origin: .zero, size: source.size).corners.map { rootToLocal(source.localToRoot($0)) })
         }
         var own: [RenderNode] = [], theirs: [RenderNode] = []
