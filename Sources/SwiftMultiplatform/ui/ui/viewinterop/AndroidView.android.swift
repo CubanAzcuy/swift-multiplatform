@@ -39,8 +39,11 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         guard let c = Composer.current else { return }
         let site = siteKey(file, line, column), context = LocalContext.current, registry = LocalSaveableStateRegistry.current
         let saveKey = c.currentCompositeKeyHash &* 31 &+ site &+ 2
-        let holder = c.rememberImpl(site &+ 1, keys: []) { ViewFactoryHolder(site, saveKey, registry, factory, context) }
         let direction = LocalLayoutDirection.current, lifecycle = LocalLifecycle.current, pinnable = LocalPinnableContainer.current
+        let savedStateOwner = LocalSavedStateRegistryOwner.current
+        let holder = c.rememberImpl(site &+ 1, keys: []) {
+            ViewFactoryHolder(site, saveKey, registry, factory, context, lifecycle: lifecycle, savedStateOwner: savedStateOwner)
+        }
         // The view finds the lifecycle of this place in the content, a navigation entry's for example (setViewTreeLifecycleOwner).
         DisposableEffect(holder.id, ObjectIdentifier(lifecycle)) {
             var token: LifecycleObservation?
@@ -93,13 +96,19 @@ final class ViewFactoryHolder: RememberObserver {
     weak var node: AndroidViewNode?
     weak var focusNode: InteropFocusNode?
 
-    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject) {
+    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject,
+         lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil) {
         ViewFactoryHolder.last += 1
         id = ViewFactoryHolder.last
         self.site = site; self.saveKey = saveKey; self.registry = registry
-        view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? factory(context)
+        // Not observed: Compose runs `factory` when the node is made, so state read there recomposes nothing.
+        view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
         if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
         ViewFactoryHolder.all[id] = Weak(self)
+        // What the view finds on its way into the window: the owners of this place in the content.
+        let host = ComposeView.current
+        if let lifecycle, lifecycle !== host?.lifecycle { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewLifecycle", .int(Int32(lifecycle.currentStateUntracked.rawValue))) }
+        if let savedStateOwner, savedStateOwner !== host?.javaSavedStateOwner { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewSavedStateOwner", .object(savedStateOwner)) }
         AndroidViews.add(id, view)
         saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
     }
