@@ -207,7 +207,8 @@ final class AccessibilityBridge {
         // The focused field's element is the view that types into it: keyboard focus (XCUITest, VoiceOver) is its.
         var typing: (element: SemanticsAccessibilityElement, host: TextInputHostView)?
         func visit(_ n: SemanticsNode, _ out: inout [SemanticsAccessibilityElement], _ container: Any, field: SemanticsPropertyReceiver? = nil) {
-            if n.config.isHiddenFromAccessibility { return }
+            // A link's box is for the keyboard and tests; VoiceOver has the text (Compose's isAccessibilityIgnoredLink).
+            if n.config.isHiddenFromAccessibility || n.config.getOrNull(SemanticsProperties.LinkTestMarker) != nil { return }
             // The text a field draws (its own, or the placeholder) is not an element of its own.
             if let field, n.config.onClick == nil, n.config.editableText == nil, !n.config.text.isEmpty,
                n.config.text.allSatisfy({ $0 == field.editableText || $0 == field.textPlaceholder }) { return }

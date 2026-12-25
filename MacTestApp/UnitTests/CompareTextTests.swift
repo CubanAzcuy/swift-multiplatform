@@ -473,3 +473,38 @@ extension CompareTextTests {
         clipboard.setClip(before)
     }
 }
+
+/// Pass 8.
+@MainActor
+final class CompareTextLinkTests: XCTestCase {
+    // TextLinkScope.kt LinksComposables: a box for each link over its range, clickable, marked so that
+    // accessibility services pass it by.
+    func testEachLinkHasItsOwnNode() throws {
+        var opened: [String] = []
+        let text = AnnotatedString("go here or there", linkAnnotations: [
+            .init(LinkAnnotation.Url("a", linkInteractionListener: { _ in opened.append("a") }), start: 3, end: 7),
+            .init(LinkAnnotation.Url("b", linkInteractionListener: { _ in opened.append("b") }), start: 11, end: 16),
+        ])
+        try runComposeUiTest(size: CGSize(width: 300, height: 100)) { t in
+            try t.setContent { BasicText(text) }
+            try t.waitForIdle()
+            let links = t.onAllNodes(.keyIsDefined(SemanticsProperties.LinkTestMarker), useUnmergedTree: true)
+            try links.assertCountEquals(2)
+            let first = try links[0].fetchSemanticsNode(), second = try links[1].fetchSemanticsNode()
+            XCTAssertLessThan(first.boundsInRoot.maxX, second.boundsInRoot.minX)
+            XCTAssertGreaterThan(first.boundsInRoot.width, 10)
+            try links[1].performSemanticsAction()
+            XCTAssertEqual(opened, ["b"])
+        }
+    }
+
+    // LinkAnnotation.kt: a URL link with a listener is still a URL link, with and without styles of its own.
+    func testUrlLinkListener() {
+        let link = LinkAnnotation.Url("a", linkInteractionListener: { _ in })
+        guard case .url(let url, _) = link else { return XCTFail() }
+        XCTAssertEqual(url, "a")
+        XCTAssertNotNil(link.linkInteractionListener)
+        XCTAssertNil(LinkAnnotation.Url("a").linkInteractionListener)
+        XCTAssertNotEqual(link, LinkAnnotation.Url("a"))
+    }
+}

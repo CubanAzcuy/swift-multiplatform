@@ -65,14 +65,17 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
 
 /// Links without styles of their own take the theme's: the primary colour and an underline.
 func withThemeLinkStyles(_ text: AnnotatedString) -> AnnotatedString {
-    if !text.linkAnnotations.contains(where: { $0.item.styles == nil }) { return text }
+    if !text.linkAnnotations.contains(where: { $0.item.styles?.isEmpty != false }) { return text }
     let styles = TextLinkStyles(style: SpanStyle(color: LocalMaterialColorScheme.current.primary, textDecoration: .underline))
     let links = text.linkAnnotations.map { link -> AnnotatedString.Range<LinkAnnotation> in
         var item = link.item
-        switch link.item {
-        case .url(let url, nil): item = .url(url, styles: styles)
-        case .clickable(let tag, nil, let onClick): item = .clickable(tag: tag, styles: styles, onClick: onClick)
-        default: break
+        if link.item.styles?.isEmpty != false {
+            var own = styles
+            own.listener = link.item.styles?.listener
+            switch link.item {
+            case .url(let url, _): item = .url(url, styles: own)
+            case .clickable(let tag, _, let onClick): item = .clickable(tag: tag, styles: own, onClick: onClick)
+            }
         }
         return AnnotatedString.Range(item, start: link.start, end: link.end, tag: link.tag)
     }

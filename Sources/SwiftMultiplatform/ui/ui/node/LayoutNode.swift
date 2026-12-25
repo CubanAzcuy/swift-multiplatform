@@ -1346,6 +1346,10 @@ public final class LayoutNode {
                 invalidateDrawContent()        // re-laid out: re-record even if the string didn't change
                 t.onTextLayout?(layout)
             }
+            for ch in layoutChildren {      // a link's box over its range (BasicText's LinksTextMeasurePolicy)
+                let r = linkBounds(ch, layout) ?? .zero
+                _ = NodeMeasurable(node: ch, ctx: ctx).measure(.fixed(width: r.width, height: r.height))
+            }
             return layout.size
         case .spacer:
             return .zero
@@ -1751,7 +1755,14 @@ public final class LayoutNode {
             let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscrollDisplacement ?? 0) } } ?? 0
             let v = lazyHost?.vertical ?? true
             lazyHost?.place(at: CGPoint(x: o.x + (v ? 0 : d), y: o.y + (v ? d : 0)), ctx)
-        case .text, .spacer, .layoutGroup:
+        case .text:
+            if let layout = textLayout {
+                for ch in layoutChildren {
+                    let r = linkBounds(ch, layout) ?? .zero
+                    ch.place(at: CGPoint(x: o.x + r.minX, y: o.y + r.minY), ctx)
+                }
+            }
+        case .spacer, .layoutGroup:
             break
         default:
             let list = layoutChildren

@@ -15,13 +15,26 @@ public enum LinkAnnotation: Hashable {
     case url(String, styles: TextLinkStyles? = nil)
     case clickable(tag: String, styles: TextLinkStyles? = nil, onClick: LinkHandler?)
 
-    public static func Url(_ url: String, styles: TextLinkStyles? = nil) -> LinkAnnotation { .url(url, styles: styles) }
+    public static func Url(_ url: String, styles: TextLinkStyles? = nil,
+                           linkInteractionListener: ((LinkAnnotation) -> Void)? = nil) -> LinkAnnotation {
+        guard let linkInteractionListener else { return .url(url, styles: styles) }
+        var own = styles ?? TextLinkStyles()
+        own.listener = LinkHandler(linkInteractionListener)
+        return .url(url, styles: own)
+    }
     public static func Clickable(_ tag: String, styles: TextLinkStyles? = nil,
                                  linkInteractionListener: ((LinkAnnotation) -> Void)? = nil) -> LinkAnnotation {
         .clickable(tag: tag, styles: styles, onClick: linkInteractionListener.map(LinkHandler.init))
     }
     public var styles: TextLinkStyles? {
         switch self { case .url(_, let s), .clickable(_, let s, _): return s }
+    }
+    /// Compose's `linkInteractionListener`: what is asked instead of the default action.
+    public var linkInteractionListener: LinkHandler? {
+        switch self {
+        case .url(_, let s): return s?.listener
+        case .clickable(_, _, let handler): return handler
+        }
     }
 }
 
@@ -39,6 +52,9 @@ public struct TextLinkStyles: Hashable {
     public var focusedStyle: SpanStyle?
     public var hoveredStyle: SpanStyle?
     public var pressedStyle: SpanStyle?
+    /// A URL link's listener: kept here so that the `.url` case keeps its two values.
+    var listener: LinkHandler? = nil
+    var isEmpty: Bool { style == nil && focusedStyle == nil && hoveredStyle == nil && pressedStyle == nil }
     public init(style: SpanStyle? = nil, focusedStyle: SpanStyle? = nil, hoveredStyle: SpanStyle? = nil,
                 pressedStyle: SpanStyle? = nil) {
         self.style = style; self.focusedStyle = focusedStyle; self.hoveredStyle = hoveredStyle; self.pressedStyle = pressedStyle

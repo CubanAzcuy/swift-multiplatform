@@ -95,26 +95,25 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     }
 #endif
     var shown = text, linkHovered = false
+    var linkScope: TextLinkScope?
     if !text.linkAnnotations.isEmpty {
         let links = remember(text, file: file, line: line, column: column) { TextLinkScope() }
-        let uri = LocalUriHandler.current
+        linkScope = links
         let user = callback
         callback = { links.holder.layout = $0; user?($0) }
         shown = links.applyAnnotators(text, file: file, line: line, column: column)
+#if canImport(UIKit)
+        let uri = LocalUriHandler.current
         linkHovered = links.hovered.value >= 0
         mod = mod.pointerInput(text) { scope in
             try await links.detectLinkTaps(scope, text) { found in
                 // Tap and link action both run on the main thread; async only lets the gesture finish first.
                 nonisolated(unsafe) let link = found, uri = uri
-                DispatchQueue.main.async {
-                    switch link {
-                    case .url(let u, _): uri.openUri(u)
-                    case .clickable(_, _, let handler): handler?.action(link)
-                    }
-                }
+                DispatchQueue.main.async { TextLinkScope.handleLink(link, uri) }
             }
         }.pointerInput(text, 1) { scope in try await links.detectLinkHover(scope, text) }
         if linkHovered { mod = mod.pointerHoverIcon(.Hand) }
+#endif
     }
 #if os(Android) || os(Linux)
     // After the links, so that the selection is innermost and hears of a press first.
@@ -134,7 +133,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
             n.setModifier(mod)
             n.setText(TextPayload(text: shown, style: style, color: drawColor, colorProducer: color, maxLines: maxLines, minLines: minLines,
                                   softWrap: softWrap, overflow: overflow, autoSize: autoSize, onTextLayout: callback))
-        }, content: {})
+        }, content: { linkScope?.linksComposables(text, file: file, line: line, column: column) })
     }
 }
 #endif
