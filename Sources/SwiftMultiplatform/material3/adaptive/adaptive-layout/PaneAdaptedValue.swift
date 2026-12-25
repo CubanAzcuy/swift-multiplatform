@@ -20,6 +20,7 @@ import UIKit
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #endif
+import SwiftMultiplatformRuntime
 
 /// What a pane has become: expanded, hidden, under another pane, or floating above them.
 public enum PaneAdaptedValue: Equatable, CustomStringConvertible {
@@ -31,12 +32,12 @@ public enum PaneAdaptedValue: Equatable, CustomStringConvertible {
     public static let Expanded = PaneAdaptedValue.expanded
     public static let Hidden = PaneAdaptedValue.hidden
 
-    /// Scrims are compared by whether there is one: a closure has no identity.
+    /// Google compares scrims by instance; here by the code and what it captured (closuresEqual).
     public static func == (a: PaneAdaptedValue, b: PaneAdaptedValue) -> Bool {
         switch (a, b) {
         case (.expanded, .expanded), (.hidden, .hidden): return true
         case let (.reflowed(x), .reflowed(y)): return x == y
-        case let (.levitated(x, s, d), .levitated(y, t, e)): return x == y && (s == nil) == (t == nil) && d === e
+        case let (.levitated(x, s, d), .levitated(y, t, e)): return x == y && closuresEqual(in: s, t) && d === e
         default: return false
         }
     }

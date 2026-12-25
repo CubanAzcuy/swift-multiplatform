@@ -108,8 +108,9 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                            interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
-    // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`).
-    if !state.text.sameCharacters(value) && state.composition == nil { state.restore(value, state.selection.coerceIn(0, value.utf16.count)) }
+    // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`). Applied here and now,
+    // also while the keyboard is composing, as Compose's EditProcessor.reset.
+    if !state.text.sameCharacters(value) { state.replaceByApp(value, state.selection.coerceIn(0, value.utf16.count)) }
 #if os(Android) || os(Linux)
     keepLegacyHistory(state)
 #endif
@@ -134,8 +135,12 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                            interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
-    if (!state.text.sameCharacters(value.text) || state.selection != value.selection) && state.composition == nil {
-        state.restore(value.text, value.selection)
+    // Compose's EditProcessor.reset: another text ends what is being composed, another selection does not, and a value without a
+    // composition commits it.
+    if !state.text.sameCharacters(value.text) {
+        state.replaceByApp(value.text, value.selection)
+    } else if state.selection != value.selection || value.composition == nil && state.composition != nil {
+        state.restore(value.text, value.selection, composition: value.composition == nil ? nil : state.composition)
     }
 #if os(Android) || os(Linux)
     keepLegacyHistory(state)

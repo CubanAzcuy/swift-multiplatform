@@ -67,8 +67,9 @@ public final class AndroidTextField {
     var nextComposingStyles: [AnnotatedString.Range<SpanStyle>] = []
     let composingStyles = mutableStateOf(ComposingStyles?.none)
     private var filledText = "", autofillSent = ""
-    /// The semantics id the services know this field by; 0 until it has had the focus.
+    /// The semantics id the services know this field by; 0 until it has been drawn.
     private var autofillId: Int32 = 0
+    private var autofillAsked = false
     /// Fields with a content type that are on screen: when the last one leaves, what was typed is committed.
     nonisolated(unsafe) private static var committable = Set<Int32>()
     private var autofillNode: LayoutNode? {
@@ -79,6 +80,18 @@ public final class AndroidTextField {
     private func autofillBounds() -> (Int, Int, Int) {
         let px = textScale, r = shown(innerBounds)
         return (Int(r.minX * px), Int(r.minY * px), Int(min(r.width * px, 32767)) << 16 | Int(min(r.height * px, 65535)))
+    }
+    /// Tells a running autofill session that the field is on screen (AndroidAutofillManager's onPostAttach and the first values of
+    /// onSemanticsChanged). After this draw: the semantics are read then.
+    func autofillAppearedOnce() {
+        guard !autofillAsked else { return }
+        autofillAsked = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let node = self.autofillNode, let c = node.androidSemantics()?.config else { return }
+            self.autofillId = node.semanticsId
+            if c.contentType != nil { Self.committable.insert(self.autofillId) }
+            host?.ime(.autofillGone, Int(self.autofillId), 1)
+        }
     }
     private func autofillEntered() {
         guard let node = autofillNode, let c = node.androidSemantics()?.config else { return }
@@ -540,6 +553,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 
         let (minLines, maxLines): (Int, Int) = { if case let .multiLine(a, b) = lineLimits { return (a, b) }; return (1, 1) }()
         let vertical = !c.singleLine
+        // rememberTextFieldOverscrollEffect: the platform's (none on Linux).
+        let overscroll = rememberOverscrollEffect(file: file, line: line, column: column &+ 42)
         let scroller = rememberScrollableState(file: file, line: line, column: column &+ 7) { c.scrollBy($0) }
         // A key restarts only this part, as in Compose, where the text is measured and drawn without the field around it.
         let always: () -> Void = { _ = c }
@@ -599,11 +614,17 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     guard focused.value, c.editable, let l = c.layout else { return }
                     await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
                 }
-                SideEffect { if c.focused { c.notifyKeyboard(restart: false) }; c.autofillTextChanged() }
+                SideEffect {
+                    let restart = state.restartInputPending
+                    state.restartInputPending = false
+                    if c.focused { c.notifyKeyboard(restart: restart) }
+                    c.autofillTextChanged()
+                }
                 let density = LocalDensity.current
                 let text = Modifier
                     .semantics { $0.isInsideField = true }
                     .onGloballyPositioned { c.innerBounds = $0.layoutRect; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
+                    .overscroll(overscroll, orientation: vertical ? .vertical : .horizontal)
                     .clipToBounds()
                     .layout { m, cons in
                         // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
@@ -632,6 +653,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     .drawWithContent { s in
                         let sel = state.selection
                         c.textNode = s.recorder.node
+                        c.autofillAppearedOnce()
                         if !sel.collapsed, let l = c.layout {
                             s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
                         }
@@ -674,7 +696,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 focused.value = f.isFocused; if !f.isFocused { c.hideTyped() }
                 c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
             }
-            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true)
+            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true, overscrollEffect: overscroll)
             .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.

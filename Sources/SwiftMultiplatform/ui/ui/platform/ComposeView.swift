@@ -1242,13 +1242,55 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         guard size.width >= 1, size.height >= 1 else { return nil }
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
         if redrawAll { markAllDirty(rootNode) } else { Snapshot.sendApplyNotifications() }     // as a frame does before drawing
-        let frame = frameBuilder.build(root: rootNode, overlays: overlayNodes, scale: scale, viewportPx: size)
-        guard let full = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height)) else { return nil }
+        let native = interopContainers.filter { !$0.isHidden }
+        // With native views, popups are a picture of their own: on screen they lie above the views on top of Compose.
+        let frame = frameBuilder.build(root: rootNode, overlays: native.isEmpty ? overlayNodes : [], scale: scale, viewportPx: size)
+        guard let drawn = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height),
+                                                 transparent: !native.isEmpty) else { return nil }
+        var popups: CGImage?
+        if !native.isEmpty, !overlayNodes.isEmpty {
+            popups = renderer.renderToImage(frame: frameBuilder.build(root: nil, overlays: overlayNodes, scale: scale, viewportPx: size),
+                                            width: Int(size.width), height: Int(size.height), transparent: true)
+        }
+        let full = native.isEmpty ? drawn : withNativeViews(native, drawn, popups: popups, scale: scale) ?? drawn
         guard let r = rect else { return full }
         let px = CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale).integral
             .intersection(CGRect(origin: .zero, size: size))
         return full.cropping(to: px)
     }
+    /// The embedded native views in a capture: those behind Compose show through its holes, the others lie on top, each group
+    /// in draw order, popups above those and their own native views last (as `restackInterop` stacks them). `content` and
+    /// `popups` have nothing behind them.
+    private func withNativeViews(_ views: [InteropContainerView], _ content: CGImage, popups: CGImage?, scale: CGFloat) -> CGImage? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1; format.preferredRange = .standard
+        let size = CGSize(width: content.width, height: content.height)
+        let ordered = interopDrawOrder().filter { c in views.contains { $0 === c } }
+        let background = renderer.clearColor
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let c = context.cgContext
+            UIColor(red: background.red, green: background.green, blue: background.blue, alpha: background.alpha).setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            func draw(_ view: InteropContainerView) {
+                c.saveGState()
+                c.scaleBy(x: scale, y: scale)
+                let at = view.convert(view.bounds, to: self)
+                c.translateBy(x: at.minX, y: at.minY)
+                c.clip(to: CGRect(origin: .zero, size: at.size))
+                c.translateBy(x: -view.bounds.minX, y: -view.bounds.minY)
+                view.layer.render(in: c)
+                c.restoreGState()
+            }
+            let inPopup = ordered.filter { overlayRoot(of: $0.anchor) }
+            let main = ordered.filter { !overlayRoot(of: $0.anchor) }
+            for view in main where !view.placedAsOverlay { draw(view) }
+            UIImage(cgImage: content).draw(in: CGRect(origin: .zero, size: size))
+            for view in main where view.placedAsOverlay { draw(view) }
+            if let popups { UIImage(cgImage: popups).draw(in: CGRect(origin: .zero, size: size)) }
+            for view in inPopup { draw(view) }
+        }.cgImage
+    }
+
     /// The pixels of one recorded layer, with nothing behind them.
     /// What `block` draws, as a picture (the one under the finger of a drag).
     func picture(_ size: CGSize, _ block: (DrawScope) -> Void) -> CGImage? {

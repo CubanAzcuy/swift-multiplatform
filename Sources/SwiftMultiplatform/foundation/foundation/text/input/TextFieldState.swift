@@ -23,6 +23,9 @@ public final class TextFieldState {
     private let textState: MutableState<String>
     private let selectionState: MutableState<TextRange>
     private let compositionState: MutableState<TextRange?>
+#if os(Android) || os(Linux)
+    var restartInputPending = false
+#endif
     /// Never changed once it is in here: an edit works on a copy.
     private let stylesState: MutableState<TextFieldTextStyles>
     public let undoState: UndoState
@@ -140,7 +143,15 @@ public final class TextFieldState {
         restore(new, sel.coerceIn(0, new.utf16.count), replaced: (a, a + n, replacement.utf16.count))
     }
 
-    func restore(_ text: String, _ sel: TextRange, replaced: (Int, Int, Int)? = nil) {
+    /// A value-based field's app gave another text than the field has.
+    func replaceByApp(_ text: String, _ sel: TextRange) {
+#if os(Android) || os(Linux)
+        restartInputPending = true       // TextInputServiceAndroid.updateState restarts the keyboard for this
+#endif
+        restore(text, sel)
+    }
+
+    func restore(_ text: String, _ sel: TextRange, replaced: (Int, Int, Int)? = nil, composition: TextRange? = nil) {
         composedFrom = nil
         var styles = styleBuffer
         if let now = styles, !self.text.sameCharacters(text) {
@@ -152,7 +163,7 @@ public final class TextFieldState {
             setStyles(styles, text.utf16.count)
             textState.value = text
             selectionState.value = sel
-            compositionState.value = nil
+            compositionState.value = composition
         }
     }
 }

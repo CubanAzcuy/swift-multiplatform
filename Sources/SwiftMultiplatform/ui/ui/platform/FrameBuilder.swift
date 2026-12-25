@@ -578,6 +578,10 @@ final class FrameBuilder {
                         maskTexture = dst
                     }
                 }
+                // A picture as the mask is sampled as it is, placed and tiled by the shader.
+                if case let .brush(b) = m.source, b.kind == .image, b.extra == nil, let image = b.image {
+                    maskTexture = TextureCache.shared.texture(for: image, device: device)
+                }
                 let origin = SIMD2(Float(pad.left) * sx, Float(pad.top) * sy), extent = SIMD2(Float(size.width) * sx, Float(size.height) * sy)
                 for dir in [SIMD2<Float>(1, 0), SIMD2<Float>(0, 1)] {
                     let u = Self.progressiveUniforms(p, m, origin: origin, size: extent, dir: dir, pxPerPt: sx, mask: maskTexture != nil)
@@ -604,6 +608,15 @@ final class FrameBuilder {
         case let .linear(a, b): start = px(a); end = px(b)
         case let .radial(c, r): kind = 1; start = px(c); end = SIMD2(Float(r) * pxPerPt, 0)
         case let .brush(brush):
+            if mask, brush.kind == .image, let image = brush.image {
+                // Where the picture starts, how large it is, and how it goes on across and down.
+                let b = brush.placed(in: CGRect(origin: .zero, size: e.size))
+                kind = 4
+                tile = Int32(b.tileMode.rawValue | b.tileModeY.rawValue << 8)
+                start = (b.absolute ? SIMD2(b.from.x, b.from.y) : .zero) * pxPerPt
+                end = SIMD2(Float(image.width), Float(image.height)) * (pxPerPt / Float(image.density))
+                break
+            }
             if mask { kind = 3; break }
             // A gradient's alpha is the share of the radius.
             let b = brush.placed(in: CGRect(origin: .zero, size: e.size))

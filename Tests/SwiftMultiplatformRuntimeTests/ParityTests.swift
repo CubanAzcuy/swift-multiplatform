@@ -463,7 +463,8 @@ final class SnapshotStateObserverTests: XCTestCase {
         observer.start()
         defer { observer.stop() }
         let s1 = Scope(), s2 = Scope()
-        observer.observeReads(s1, onValueChangedForScope: { _ in fired.append("s1") }) { _ = a.value }
+        let first: (Scope) -> Void = { _ in fired.append("s1") }
+        observer.observeReads(s1, onValueChangedForScope: first) { _ = a.value }
         observer.observeReads(s2, onValueChangedForScope: { _ in fired.append("s2") }) {
             _ = b.value
             observer.withNoObservations { _ = a.value }
@@ -472,8 +473,8 @@ final class SnapshotStateObserverTests: XCTestCase {
         Snapshot.sendApplyNotifications()
         XCTAssertEqual(fired, ["s1"])
 
-        // Observing again replaces the reads.
-        observer.observeReads(s1, onValueChangedForScope: { _ in fired.append("s1") }) { _ = b.value }
+        // Observing again with the same callback replaces the reads.
+        observer.observeReads(s1, onValueChangedForScope: first) { _ = b.value }
         a.value = 2
         Snapshot.sendApplyNotifications()
         XCTAssertEqual(fired, ["s1"])
