@@ -188,6 +188,8 @@ public final class LayoutNode {
     var placementZIndex: CGFloat = 0
     /// Its place in the order its parent's block placed the children in; 0: placed by a container of our own, in order.
     var placeOrder = 0
+    /// Where it was placed under `withMotionFrameOfReferencePlacement`.
+    var motionOffset: CGPoint?
     /// Result of a `.layout` policy (placement block, alignment lines).
     var layoutResult: MeasureResult?
     /// Context of the last measure (precompose premeasure).
@@ -1070,7 +1072,8 @@ public final class LayoutNode {
                                  _ block: (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> CGSize {
         let theirs = approachLookaheadConstraints[k] ?? c, moving = inProgress(lookahead), needed = moving || c != theirs
         if needed { arrived.remove(k) } else { arrived.insert(k); forcedLookahead = k + 1 }
-        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection),
+        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection,
+                                           density: ctx.scale, scopeRoot: lookaheadScopeNode),
                       ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
         forcedLookahead = nil
         if !needed, lookaheadSizes.indices.contains(k + 1), chainSizes[k + 1] == lookaheadSizes[k + 1], CGSize(width: r.width, height: r.height) != lookahead {
@@ -1504,8 +1507,10 @@ public final class LayoutNode {
                 // Positions in the scope's coordinates (Compose: lookaheadScopeCoordinates), so moving
                 // the whole scope (scrolling) doesn't animate. Target: the lookahead position.
                 let base = lookaheadBase ?? .zero
-                var current = CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y)
-                var target = (lookaheadScopeNode != nil ? lookaheadElements[k]?.origin : nil) ?? current
+                // In the scope asked for, what moves the nearer one inside it is animated too.
+                let given = spec.scope?.root?.frame.origin ?? base
+                var current = CGPoint(x: origin.x + o.x - given.x, y: origin.y + o.y - given.y)
+                var target = (lookaheadScopeNode != nil ? lookaheadElements[k].map { CGPoint(x: $0.minX + base.x - given.x, y: $0.minY + base.y - given.y) } : nil) ?? current
                 // What scrolling moved is taken out of both, so it isn't animated.
                 if !spec.motionFrame {
                     let scrolled = scrollMotion(to: lookaheadScopeNode)

@@ -124,6 +124,15 @@ public final class PlacementScope {
         self.ctx = ctx; self.dryRun = dryRun; self.parent = parent
     }
 
+    private var motionFrame = false
+    /// Compose's `withMotionFrameOfReferencePlacement`: what `block` places moves the frame of reference (as scrolling does), so
+    /// `animateBounds` follows it at once unless it animates the motion frame of reference.
+    public func withMotionFrameOfReferencePlacement(_ block: () -> Void) {
+        motionFrame = true
+        block()
+        motionFrame = false
+    }
+
     /// Coordinates of the layout being placed (Compose's `PlacementScope.coordinates`).
     public var coordinates: LayoutCoordinates? { usesPosition(); return isMeasuring ? nil : parent?.levelCoordinates(level) }
 
@@ -137,7 +146,13 @@ public final class PlacementScope {
     func place(_ p: Placeable, at position: CGPoint, zIndex: CGFloat,
                layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool) {
         var pos = position
-        if mirror, layoutDirection == .rtl { pos.x = parentWidth - p.width - position.x }
+        // Compose doesn't mirror in a parent without width. Apple keeps doing so.
+        #if os(Android) || os(Linux)
+        let mirrors = mirror && layoutDirection == .rtl && parentWidth != 0
+        #else
+        let mirrors = mirror && layoutDirection == .rtl
+        #endif
+        if mirrors { pos.x = parentWidth - p.width - position.x }
         switch p.target {
         case .node(let n)?:
             if dryRun { positions[ObjectIdentifier(n)] = pos; return }
@@ -147,6 +162,7 @@ public final class PlacementScope {
                 (parent ?? n.parent)?.invalidateDrawContent()
             }
             n.setPlacementLayer(layer)
+            n.motionOffset = motionFrame ? pos : nil
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
@@ -725,13 +741,15 @@ public struct BoundsTransform: Equatable {
     /// `animateBounds`: whether scrolling is animated too, and whether the content is left to be measured as the constraints say
     /// (the outer half when a modifier stands between).
     var motionFrame = false, passesConstraints = false
+    /// `animateBounds`: the scope asked for, whose coordinates the position is animated in; nil: the nearest.
+    weak var scope: LookaheadScopeRef?
     public init(stiffness: CGFloat = 400) { self.stiffness = stiffness; function = nil }
     public init(_ transform: @escaping (_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec) { stiffness = 0; function = Function(transform) }
     public func transform(_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec {
         function?.f(initialBounds, targetBounds) ?? .spring(stiffness: Float(stiffness), visibilityThreshold: 0.17)
     }
     public static func == (a: BoundsTransform, b: BoundsTransform) -> Bool {
-        a.motionFrame == b.motionFrame && a.passesConstraints == b.passesConstraints && a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
+        a.motionFrame == b.motionFrame && a.scope === b.scope && a.passesConstraints == b.passesConstraints && a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
     }
 }
 
@@ -741,9 +759,22 @@ public struct ApproachMeasureScope {
     public let lookaheadSize: CGSize
     public let lookaheadConstraints: Constraints
     public let layoutDirection: LayoutDirection
-    public func layout(_ width: CGFloat, _ height: CGFloat,
+    /// Pixels per point.
+    public let density: CGFloat
+    /// Never: this is the pass that goes there.
+    public var isLookingAhead: Bool { false }
+    let scopeRoot: LayoutNode?
+    public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
-        SwiftMultiplatform.layout(width, height, placementBlock)
+        SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, placementBlock)
+    }
+    /// The element's coordinates where the lookahead pass put it.
+    public func toLookaheadCoordinates(_ coordinates: LayoutCoordinates) -> LayoutCoordinates { coordinates.lookahead }
+    /// Of the LookaheadScope itself, in a placement block.
+    public func lookaheadScopeCoordinates(_ scope: PlacementScope) -> LayoutCoordinates {
+        scope.usesPosition()
+        guard let scopeRoot else { preconditionFailure("Requesting lookaheadScopeCoordinates is not permitted from outside of a LookaheadScope.") }
+        return scopeRoot.levelCoordinates(scopeRoot.modifier.elements.count)
     }
 }
 
@@ -812,6 +843,7 @@ public extension Modifier {
                        animateMotionFrameOfReference: Bool = false) -> Modifier {
         var transform = boundsTransform
         transform.motionFrame = animateMotionFrameOfReference
+        transform.scope = lookaheadScope
         if modifier == .empty { return adding(.animateBounds(transform)) }
         var outer = transform
         outer.passesConstraints = true
