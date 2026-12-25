@@ -20,7 +20,7 @@ struct HazeSourceLayerElement: ModifierNodeElement {
 final class HazeSourceLayerNode: ModifierNode, DrawModifierNode, TraversableNode {
     var traverseKey: AnyHashable { hazeSourceKey }
     func draw(_ scope: ContentDrawScope) {
-        if let l = scope.recorder.layer, let s = findNearestAncestor() as? HazeSourceNode, s.area.layer.value != l.id { s.area.layer.value = l.id }
+        if let l = scope.recorder.layer, let s = findNearestAncestor(hazeSourceKey) as? HazeSourceNode, s.area.layer.value != l.id { s.area.layer.value = l.id }
         scope.drawContent()
     }
 }

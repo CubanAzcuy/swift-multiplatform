@@ -339,66 +339,6 @@ final class ModifierNodeObserver {
     }
 }
 
-/// Compose's TraversableNode: nodes find related nodes up or down the tree by `traverseKey`.
-public protocol TraversableNode: ModifierNode {
-    var traverseKey: AnyHashable { get }
-}
-
-public enum TraversalDecision { case continueTraversal, skipSubtreeAndContinueTraversal, cancelTraversal }
-
-public extension TraversableNode {
-    /// Ancestors with the same key, nearest first.
-    func traverseAncestors(_ block: (TraversableNode) -> Bool) {
-        guard let start = owner else { return }
-        let key = traverseKey
-        // Nodes earlier in this node's own chain are ancestors too.
-        var node: LayoutNode? = start
-        var first = true
-        while let n = node {
-            let list = n.allModifierNodes.reversed()
-            var before = !first
-            for m in list {
-                if first, m === self { before = true; continue }
-                guard before, let t = m as? TraversableNode, t.traverseKey == key else { continue }
-                if !block(t) { return }
-            }
-            first = false
-            node = n.parent
-        }
-    }
-    func findNearestAncestor() -> TraversableNode? {
-        var found: TraversableNode?
-        traverseAncestors { found = $0; return false }
-        return found
-    }
-    /// Descendants with the same key, depth first.
-    func traverseDescendants(_ block: (TraversableNode) -> TraversalDecision) {
-        guard let start = owner else { return }
-        traverse([start], after: self, block)
-    }
-}
-extension TraversableNode {
-    /// Everything with the same key in these trees; with `after`, only what comes after that node.
-    func traverse(_ roots: [LayoutNode], after: ModifierNode? = nil, _ block: (TraversableNode) -> TraversalDecision) {
-        let key = traverseKey
-        var cancelled = false
-        func visit(_ n: LayoutNode, skipUntil: ModifierNode?) {
-            var skipping = skipUntil != nil
-            for m in n.allModifierNodes {
-                if skipping { if m === skipUntil { skipping = false }; continue }
-                guard let t = m as? TraversableNode, t.traverseKey == key else { continue }
-                switch block(t) {
-                case .continueTraversal: break
-                case .skipSubtreeAndContinueTraversal: return
-                case .cancelTraversal: cancelled = true; return
-                }
-            }
-            for c in n.children where !cancelled { visit(c, skipUntil: nil) }
-        }
-        for r in roots where !cancelled { visit(r, skipUntil: after) }
-    }
-}
-
 /// Compose's `ModifierLocal`: a value provided by a modifier node to the nodes after it and below it.
 public final class ProvidableModifierLocal<T> {
     let defaultFactory: () -> T

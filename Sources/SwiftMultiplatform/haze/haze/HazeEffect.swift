@@ -33,7 +33,7 @@ class HazeEffectNode: ModifierNode, TraversableNode, GlobalPositionAwareModifier
     private func select(_ state: HazeState, _ selection: HazeSourceSelection) -> [HazeArea] {
         var nearest: CGFloat?, around: [HazeArea] = []
         if !selection.all {
-            traverseAncestors {
+            traverseAncestors(hazeSourceKey) {
                 if let s = $0 as? HazeSourceNode, s.state === state { nearest = nearest ?? s.area.zIndex.value; around.append(s.area) }
                 return true
             }

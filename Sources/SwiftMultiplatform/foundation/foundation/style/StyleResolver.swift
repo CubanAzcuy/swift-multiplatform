@@ -122,7 +122,7 @@ public final class StyleResolver: RememberObserver {
             while block(parent), let next = parent.parentOverride { parent = next }
             return
         }
-        boundNode?.traverseAncestors {
+        boundNode?.traverseAncestors("StyleResolverNodeKey") {
             guard let node = $0 as? StyleResolverNode else { return true }
             return block(node.styleResolver)
         }

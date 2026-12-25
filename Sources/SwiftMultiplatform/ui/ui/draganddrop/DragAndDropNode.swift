@@ -167,7 +167,7 @@ final class DragAndDropNode: ModifierNode, TraversableNode, DragAndDropSourceMod
     }
     private func descend(_ block: (DragAndDropNode) -> TraversalDecision) {
         let visit = { (n: TraversableNode) in block(n as! DragAndDropNode) }
-        if let roots { traverse(roots(), visit) } else { traverseDescendants(visit) }
+        if let roots { traverse(traverseKey, roots(), visit) } else { traverseDescendants(traverseKey, visit) }
     }
     private func firstDescendantOrNull(_ fits: (DragAndDropNode) -> Bool) -> DragAndDropNode? {
         guard isIn else { return nil }

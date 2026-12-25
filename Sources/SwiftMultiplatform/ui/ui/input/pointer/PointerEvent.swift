@@ -508,7 +508,6 @@ extension LayoutNode {
 }
 
 extension RenderNode {
-    /// Root point → this layer's untransformed space (inverse of the layer's own transform).
     /// Where a point of the layer's content shows.
     func transform(_ p: CGPoint) -> CGPoint {
         let props = resolvedProps()
@@ -542,10 +541,12 @@ extension RenderNode {
         }
     }
 
+    /// Root point → this layer's untransformed space (inverse of the layer's own transform). Infinitely far away in a layer scaled to nothing.
     func untransform(_ p: CGPoint) -> CGPoint {
         let props = resolvedProps()
         if !props.moves { return p }
         let m = props.matrix(size: bounds.size)
+        if abs(m.determinant) < 1e-12 { return CGPoint(x: CGFloat.infinity, y: CGFloat.infinity) }
         let inv = m.inverse
         let local = SIMD4<Float>(Float(p.x - bounds.minX), Float(p.y - bounds.minY), 0, 1)
         var r = inv * local
