@@ -85,8 +85,18 @@ public struct ComposableMacro: BodyMacro {
         }
         var statements = rewrittenBody.trimmedDescription
         // A single-expression body relies on implicit return; the expansion adds statements before it.
-        if returnsValue, body.statements.count == 1, case .expr = body.statements.first!.item {
-            statements = "return " + statements
+        // A lone `if` or `switch` is a value too, unless its branches return by themselves.
+        if returnsValue, body.statements.count == 1 {
+            var isValue = false
+            switch body.statements.first!.item {
+            case .expr: isValue = true
+            case .stmt(let s) where s.is(ExpressionStmtSyntax.self):
+                let scanner = StatementScanner(viewMode: .sourceAccurate)
+                scanner.walk(s)
+                isValue = !scanner.unsafe
+            default: break
+            }
+            if isValue { statements = "return " + statements }
         }
         if readOnly {
             // No group at all: the body only reads composition state.
@@ -201,9 +211,9 @@ public struct ComposableMacro: BodyMacro {
 ///     <statement>
 ///
 /// The defer restores the salt on every exit path; statements after it chain from it, which is
-/// deterministic because they are only reached through it. A lone statement in a block (a possible
-/// single-expression closure or implicit return) keeps the enclosing site, as do bare
-/// `return`/`break`/`continue`/`fallthrough` and `defer` (they make no calls).
+/// deterministic because they are only reached through it. A lone statement that can't be wrapped keeps the
+/// enclosing site (it may be an implicit return), as do bare `return`/`break`/`continue`/`fallthrough` and
+/// `defer` (they make no calls).
 final class CallSiteRewriter: SyntaxRewriter {
     override func visit(_ node: CodeBlockItemListSyntax) -> CodeBlockItemListSyntax {
         var items: [CodeBlockItemSyntax] = []

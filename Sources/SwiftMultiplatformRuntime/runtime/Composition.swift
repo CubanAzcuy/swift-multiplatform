@@ -55,11 +55,12 @@ public final class RecomposeScope {
         }
         // A pass composing on another thread owns the scope flags: queue it for after that pass applies.
         if c.deferInvalidationIfComposingConcurrently(self) { return }
-        guard used, !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
+        // What follows is the main thread's: it moves anchors and sets these flags.
         if !onMainThread() {
             DispatchQueue.main.async { self.invalidate(by: state) }
             return
         }
+        guard used, !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
         c.currentObserver?.onScopeInvalidated(self, state)
         // A derived state is asked again as a computed one is, with the value from before this change.
         if let state, !SnapshotEngine.changedDerived.isEmpty, let holds = SnapshotEngine.changedDerived[state] {
@@ -151,6 +152,13 @@ final class Observations {
 
 /// The result of a composition pass that has not been applied yet (Compose's ChangeList).
 ///
+/// How to take back one thing a pass changed in place. The common ones are cases of their own: a closure for each costs a heap box.
+enum Undo {
+    case block(RecomposeScope, (() -> Void)?)
+    case callback(Callback, () -> Void)
+    case run(() -> Void)
+}
+
 /// The composer only read the slot table. Everything it decided is recorded here: slot-table ops
 /// (replayed by SlotWriter, O(edits)), node insert/remove/move/update, scope releases, observation
 /// updates, lambda refreshes, RememberObserver callbacks and SideEffects.
@@ -165,8 +173,7 @@ public final class PendingComposition {
     let releases: [RecomposeScope]
     let ran: [RecomposeScope]
     var reads: [(ObjectIdentifier, RecomposeScope)]
-    let lambdaUpdates: [() -> Void]
-    let undo: [() -> Void]
+    let undo: [Undo]
     var previousContent: (() -> Void)?
     var previousGeneration = 0
     /// The mutable snapshot the pass composed in: applied on `apply()`, disposed on `abandon()`, so
@@ -186,12 +193,12 @@ public final class PendingComposition {
 
     init(composition: Composition, ops: [SlotOp], changes: [Change], remembered: [RememberObserver],
          forgotten: [RememberObserver], sideEffects: [() -> Void], releases: [RecomposeScope],
-         ran: [RecomposeScope], reads: [(ObjectIdentifier, RecomposeScope)], lambdaUpdates: [() -> Void],
-         undo: [() -> Void]) {
+         ran: [RecomposeScope], reads: [(ObjectIdentifier, RecomposeScope)], 
+         undo: [Undo]) {
         self.composition = composition; self.ops = ops; self.changes = changes
         self.remembered = remembered; self.forgotten = forgotten; self.sideEffects = sideEffects
         self.releases = releases; self.ran = ran; self.reads = reads
-        self.lambdaUpdates = lambdaUpdates; self.undo = undo
+        self.undo = undo
     }
 
     /// Table ops recorded by the pass (for tests and tooling).
@@ -272,7 +279,7 @@ public final class Composition {
     public private(set) var isComposingConcurrently = false
     private let deferredLock = NSLock()
     private var deferredInvalidations: [RecomposeScope] = []
-    private var disposeRequested = false
+    private var disposeRequested = false, deactivateRequested = false
     private var invalidateAllRequested = false
 
     /// The last error reported while composing (the pass was abandoned).
@@ -340,9 +347,10 @@ public final class Composition {
 
     /// Forgets every remembered observer but keeps the table and nodes for later reuse.
     public func deactivate() {
-        guard !isDisposed, !isDeactivated, !isComposingConcurrently else { return }
+        guard !isDisposed, !isDeactivated else { return }
+        if isComposingConcurrently { deactivateRequested = true; return }   // done when the pass returns
+        precondition(paused == nil, "Deactivate is not supported while pausable composition is in progress")
         pending?.abandon()
-        paused?.cancel()
         releaseMovableContent()
         var observers: [RememberObserver] = []
         for k in table.slots.indices {
@@ -357,6 +365,8 @@ public final class Composition {
                 observers.append(LeavingNode(node, released: false))       // the node stays, for reuse
             }
         }
+        applier.onBeginChanges()        // as Compose, for an applier that batches its work
+        applier.onEndChanges()
         trace("Compose:deactivate") { for o in observers.reversed() { o.onForgotten() } }
         for s in invalidScopes.values { s.isInvalid = false }
         invalidScopes.removeAll()
@@ -367,6 +377,7 @@ public final class Composition {
     public func dispose() {
         guard !isDisposed else { return }
         if isComposingConcurrently { disposeRequested = true; return }   // finished when the pass returns
+        precondition(!composer.isComposing, "Composition is disposed while composing. If dispose is triggered by a call in a composable, wrap it in SideEffect.")
         unfollow?()
         unfollow = nil
         pending?.abandon()
@@ -386,7 +397,9 @@ public final class Composition {
         table.reset()
         invalidScopes.removeAll()
         observations.removeAll()
+        applier.onBeginChanges()
         applier.clear()
+        applier.onEndChanges()
         recomposer?.unregister(self)
         content = nil
     }
@@ -422,6 +435,13 @@ public final class Composition {
         pending = p
         p.apply()
         movableStore.recomposedByHand()
+    }
+
+    /// A scope a pass found it need not run: its place in the sorted list stays (it is passed over), or n such scopes would sort it n times.
+    func dropSatisfied(_ scope: RecomposeScope) {
+        let order = invalidOrder
+        invalidScopes[ObjectIdentifier(scope)] = nil
+        invalidOrder = order
     }
 
     func scheduleInvalid(_ scope: RecomposeScope) {
@@ -524,6 +544,7 @@ public final class Composition {
         let applied = p.error == nil
         p.apply()
         flushDeferredInvalidations()
+        if deactivateRequested { deactivateRequested = false; deactivate() }
         return applied
     }
 
@@ -643,7 +664,7 @@ public final class Composition {
         }
     }
 
-    /// Scope releases, read observations and lambda refreshes (deferred to the final apply when paused).
+    /// Scope releases and read observations (deferred to the final apply when paused).
     func commitBookkeeping(_ p: PendingComposition) {
         for s in p.releases { s.release() }
         for s in p.ran { s.readToken &+= 1 }
@@ -651,7 +672,6 @@ public final class Composition {
             observations.record(state, scope)
         }
         for s in p.ran { observations.dropStaleReads(of: s) }
-        for f in p.lambdaUpdates { f() }
         movableStore.add(p.movableInserts)
     }
 
@@ -659,7 +679,13 @@ public final class Composition {
         changedDuringPass = nil
         p.snapshot?.dispose()
         p.snapshot = nil
-        for f in p.undo.reversed() { f() }
+        for u in p.undo.reversed() {
+            switch u {
+            case let .block(scope, previous): scope.block = previous
+            case let .callback(callback, previous): callback.fn = previous
+            case let .run(f): f()
+            }
+        }
         for s in p.ran where s.isInvalid { invalidScopes[ObjectIdentifier(s)] = s }
         content = p.previousContent
         contentGeneration = p.previousGeneration
@@ -909,7 +935,7 @@ public final class PausedComposition {
         slices.append(p)
         if let error = p.error {
             cancel()
-            c.recordError(error)
+            c.recordError(error, p.composeStackTrace)
             return true
         }
         // Postponed bodies still waiting: earlier ones that haven't run yet, plus this slice's.

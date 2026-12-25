@@ -26,7 +26,7 @@ public enum CallSite {
     /// Statement-level salt used by `@Composable` where a closure can't be used (statements with
     /// `return`/`break`/`continue`, `$0`, `await`, `guard`, loops). Returns the previous value; the macro
     /// restores it with `leave` (in a `defer`, so early exits restore too).
-    @inline(__always)
+    @inlinable @inline(__always)
     public static func enter(_ site: Int) -> Int {
         let t = ComposeThreadState.current
         let saved = t.callSite
@@ -34,16 +34,17 @@ public enum CallSite {
         return saved
     }
 
-    @inline(__always)
+    @inlinable @inline(__always)
     public static func leave(_ saved: Int) { ComposeThreadState.current.callSite = saved }
 
     /// The turns of the loops around a statement, and those without the innermost loop. The first turn of a loop counts for nothing.
     public struct Turns {
-        var all = 0, outer = 0
+        @usableFromInline var all = 0, outer = 0
+        @usableFromInline init(all: Int = 0, outer: Int = 0) { self.all = all; self.outer = outer }
     }
     /// At the start of each turn of a loop: what the turn composes and saves is its own, also without a `key`. Kotlin's compiler
     /// puts a group around every `if` in the loop instead, so that the turns can be told apart by their position.
-    @inline(__always)
+    @inlinable @inline(__always)
     public static func enterTurn(_ count: inout Int) -> Turns {
         let t = ComposeThreadState.current
         let saved = t.turns
@@ -51,7 +52,7 @@ public enum CallSite {
         count &+= 1
         return saved
     }
-    @inline(__always)
+    @inlinable @inline(__always)
     public static func leaveTurn(_ saved: Turns) { ComposeThreadState.current.turns = saved }
 
     /// The key of a `@Composable` function's group, with where it is called: two calls of one function are two groups, so that
@@ -77,16 +78,16 @@ public enum CallSite {
 /// Per-thread composition state: the composer stack, the call-site salt and the file-hash cache.
 /// The main thread uses a static instance (no lookup); other threads use their thread dictionary, so
 /// compositions can run off the main thread (`Composition.recomposeConcurrently`).
-final class ComposeThreadState {
-    var callSite = 0
-    var turns = CallSite.Turns()
+@usableFromInline final class ComposeThreadState {
+    @usableFromInline var callSite = 0
+    @usableFromInline var turns = CallSite.Turns()
     var composers: [Composer] = []
     var fileHashes: [UInt: UInt64] = [:]
 
     static let main = ComposeThreadState()
     private static let key = "SwiftMultiplatform.ComposeThreadState"
 
-    static var current: ComposeThreadState {
+    @usableFromInline static var current: ComposeThreadState {
         if onMainThread() { return main }
         let d = Thread.current.threadDictionary
         if let s = d[key] as? ComposeThreadState { return s }
@@ -96,7 +97,7 @@ final class ComposeThreadState {
     }
 }
 
-@inline(__always)
+@inlinable @inline(__always)
 @discardableResult   // wraps whole statements, whose callee may itself be @discardableResult
 public func withCallSite<R>(_ site: Int, _ body: () throws -> R) rethrows -> R {
     let t = ComposeThreadState.current

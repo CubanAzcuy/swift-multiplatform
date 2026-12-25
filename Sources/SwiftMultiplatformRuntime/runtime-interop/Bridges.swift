@@ -251,9 +251,15 @@ public func observedObject<O: ObservableObject>(_ object: O, file: StaticString 
 #if canImport(Observation)
 final class ObservationInvalidator: @unchecked Sendable {
     weak var scope: RecomposeScope?
-    private(set) var fired = false
+    /// The property is written on any thread. One lock for all: an invalidator is made on every run of a body.
+    private static let lock = NSLock()
+    private var hasFired = false
+    var fired: Bool { Self.lock.lock(); defer { Self.lock.unlock() }; return hasFired }
     init(_ scope: RecomposeScope?) { self.scope = scope }
-    func fire() { fired = true; DispatchQueue.main.async { [self] in scope?.invalidate() } }
+    func fire() {
+        Self.lock.lock(); hasFired = true; Self.lock.unlock()
+        DispatchQueue.main.async { [self] in scope?.invalidate() }
+    }
 }
 
 /// Automatic `@Observable` tracking (the Observation counterpart of State read tracking).

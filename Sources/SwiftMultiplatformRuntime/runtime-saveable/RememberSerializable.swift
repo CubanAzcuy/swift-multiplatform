@@ -38,5 +38,7 @@ public func rememberSerializable<T: Codable>(_ inputs: AnyHashable..., file: Sta
 /// In an array: JSON on its own has no numbers or words at the top on older systems.
 private func serializableSaver<T: Codable>(_: T.Type) -> Saver<T, Data> {
     let codec = DefaultSaveableCodec()
-    return Saver(save: { try? codec.encode([$0]) }, restore: { try? codec.decode([T].self, from: $0).first })
+    // Compose's serializer throws; here the screen starts from `init`, and the log says why.
+    return Saver(save: { do { return try codec.encode([$0]) } catch { NSLog("rememberSerializable: %@", "\(error)"); return nil } },
+                 restore: { do { return try codec.decode([T].self, from: $0).first } catch { NSLog("rememberSerializable: %@", "\(error)"); return nil } })
 }

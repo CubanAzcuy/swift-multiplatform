@@ -26,6 +26,7 @@ public enum ComposeCompilerReports {
         var kind: Kind
         var params: [String]
         var stability: [String]?
+        var skippable = true
     }
 
     private static var infos: [Int: Info] = [:]
@@ -42,6 +43,7 @@ public enum ComposeCompilerReports {
         lock.lock(); defer { lock.unlock() }
         guard var info = infos[key], info.stability == nil else { return }
         info.stability = params.map(classify)
+        info.skippable = !params.contains { $0 is NonSkippableParameter }
         infos[key] = info
     }
 
@@ -66,10 +68,9 @@ public enum ComposeCompilerReports {
         lock.lock(); defer { lock.unlock() }
         return infos.values.sorted { $0.location < $1.location }.map { i in
             let kinds = i.stability ?? Array(repeating: "?", count: i.params.count)
-            let skippable = i.kind == .restartable
             let ps = zip(kinds, i.params).map { "\($0) \($1)" }.joined(separator: ", ")
             var prefix = i.kind.rawValue
-            if i.kind == .restartable { prefix += skippable ? " skippable" : "" }
+            if i.kind == .restartable && i.skippable { prefix += " skippable" }
             return "\(prefix) fun \(i.name)(\(ps)) // \(i.location)"
         }.joined(separator: "\n")
     }
@@ -88,7 +89,7 @@ public enum ComposeCompilerReports {
             switch i.kind {
             case .restartable:
                 m["restartableComposables", default: 0] += 1
-                m["skippableComposables", default: 0] += 1
+                if i.skippable { m["skippableComposables", default: 0] += 1 }
             case .readOnly: m["readonlyComposables", default: 0] += 1
             case .inline, .replaceable: m["inlineComposables", default: 0] += 1
             }

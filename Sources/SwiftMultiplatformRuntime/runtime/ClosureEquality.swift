@@ -55,7 +55,8 @@ func closuresEqual(boxed a: Any, _ b: Any) -> Bool {
 
 /// Whether two structs (or tuples) without `==` hold the same: field by field, each by the rules of `areEqual`. Kotlin compares such a
 /// parameter by instance; a Swift struct has none, so this follows SwiftUI, which looks at the fields too. Bits that are the same are the same
-/// value: the stored one keeps every object in it alive. An enum with values and no `==` counts as changed unless its bits are the same.
+/// value: the stored one keeps every object in it alive. In an app with the UI layer (which sets `parameterSnapshotType`) an enum with
+/// values and no `==` always counts as changed.
 func fieldsEqual(_ a: Any, _ b: Any) -> Bool {
     #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
     func open<T>(_ x: T) -> Bool {

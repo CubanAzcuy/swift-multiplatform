@@ -191,8 +191,12 @@ public struct UUID: Hashable, Sendable {
     public init() { bytes = [] }
     public init(count: Int) { bytes = Array(repeating: 0, count: count) }
     public init<S: Sequence>(_ elements: S) where S.Element == UInt8 { bytes = Array(elements) }
-    public init(from decoder: any Decoder) throws { bytes = try decoder.singleValueContainer().decode([UInt8].self) }
-    public func encode(to encoder: any Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(bytes) }
+    /// Base64 text, as Foundation's coders write it; an array of numbers, as written before, is read too.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let s = try? c.decode(String.self), let d = Data(base64Encoded: s) { self = d } else { bytes = try c.decode([UInt8].self) }
+    }
+    public func encode(to encoder: any Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(base64EncodedString()) }
     public var count: Int { bytes.count }
     public var isEmpty: Bool { bytes.isEmpty }
     @inlinable public var startIndex: Int { 0 }
