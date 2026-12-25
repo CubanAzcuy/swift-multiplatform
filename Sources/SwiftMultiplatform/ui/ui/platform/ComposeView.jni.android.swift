@@ -149,9 +149,13 @@ private func readWindow() -> AndroidWindow {
     touch.longPressTimeoutMillis = Int64(w[t]); touch.doubleTapTimeoutMillis = Int64(w[t + 1]); touch.touchSlop = CGFloat(w[t + 2]) / d
     touch.maximumFlingVelocity = CGFloat(w[t + 3]) / d; touch.minimumFlingVelocity = CGFloat(w[t + 4]) / d
     if w[t + 5] >= 0 { touch.handwritingSlop = CGFloat(w[t + 5]) / d; touch.handwritingGestureLineMargin = CGFloat(w[t + 6]) / d }
-    return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
+    var window = AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d, foldingFeatures: folds, viewConfiguration: touch)
+    window.fontWeightAdjustment = weightAdjustment
+    window.animatorDurationScale = Float(bitPattern: UInt32(bitPattern: w[t + 8]))
+    window.configurationWords = (0..<13).map { w[t + 9 + $0] }
+    return window
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }
@@ -181,6 +185,13 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         installMainQueue()
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
         askRecommendedTimeout = { t, f in jni.pointee.CallStaticIntMethodA!(env, bridge, timeoutID, [jvalue(i: t), jvalue(i: f)]) }
+        let stringID = jni.pointee.GetStaticMethodID!(e, cls, "string", "(Ljava/lang/String;)Ljava/lang/String;")
+        androidString = { name in
+            let n = javaString(name); defer { jni.pointee.DeleteLocalRef!(env, n) }
+            guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, stringID, [jvalue(l: n)]) else { return nil }
+            defer { jni.pointee.DeleteLocalRef!(env, r) }
+            return swiftString(env, r)
+        }
         measureText = measure
         connectBitmaps(e, cls)
         appMain()
@@ -203,13 +214,6 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
     queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
     queryText = { id, q, a, x in jni.pointee.CallStaticFloatMethodA!(env, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) }
-    let stringID = jni.pointee.GetStaticMethodID!(e, cls, "string", "(Ljava/lang/String;)Ljava/lang/String;")
-    androidString = { name in
-        let n = javaString(name); defer { jni.pointee.DeleteLocalRef!(env, n) }
-        guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, stringID, [jvalue(l: n)]) else { return nil }
-        defer { jni.pointee.DeleteLocalRef!(env, r) }
-        return swiftString(env, r)
-    }
     let selectionID = jni.pointee.GetStaticMethodID!(e, cls, "selectionRects", "(III)I")
     querySelection = { id, a, b in
         let n = Int(jni.pointee.CallStaticIntMethodA!(env, bridge, selectionID, [jvalue(i: id), jvalue(i: a), jvalue(i: b)]))
@@ -507,6 +511,8 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
     b.withUnsafeBytes { jni.pointee.SetByteArrayRegion!(e, a, 0, jsize(b.count), $0.bindMemory(to: jbyte.self).baseAddress) }
     return a
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_trimMemory")
+public func trimMemory(_ e: JNIEnvironment, _ cls: jclass) { host?.trimMemory() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_stop")
 public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_canGoBack")

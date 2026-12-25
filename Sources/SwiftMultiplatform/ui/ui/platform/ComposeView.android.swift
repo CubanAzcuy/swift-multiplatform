@@ -167,6 +167,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         saveableStateRegistry = SaveableStateRegistry(propertyList: SavedState.decode(saved))
         platformState = mutableStateOf(window.values)
         apply(window)
+        applyMotionScale(window)
+        fontWeightAdjustment = window.fontWeightAdjustment
         ComposeView.all[number] = self
         ComposeView.current = self
         rootNode.owner = self; rootNode.isolate(); rootNode.windowRulers = RulerSource(rootNode, 0); rootNode.windowRulers?.update(WindowInsetsRulersProvider.result(windowInsets))
@@ -202,12 +204,30 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
     public func update(_ window: AndroidWindow) {
         let resized = apply(window)
-        // Without animations in the phone's settings each goes to its end at once (WindowRecomposer's MotionDurationScale).
-        if MotionDurationScale.followsReduceMotion, MotionDurationScale.scaleFactor != (window.reducesMotion ? 0 : 1) { MotionDurationScale.scaleFactor = window.reducesMotion ? 0 : 1 }
+        applyMotionScale(window)
+        // Another Bold text: every text is measured and drawn anew (Compose makes a new FontFamily.Resolver).
+        if fontWeightAdjustment != window.fontWeightAdjustment {
+            fontWeightAdjustment = window.fontWeightAdjustment
+            for root in [rootNode] + overlayNodes { root.forEachInSubtree { $0.requestLayout(); $0.invalidateAllDrawing() } }
+            needsLayout = true; needsDraw = true
+        }
         forgetComposeStrings()      // the language may be another
         if platformState.value != window.values { platformState.value = window.values }
         if resized { needsLayout = true; needsDraw = true }
         requestFrame()
+    }
+    private var fontWeightAdjustment = 0
+    /// WindowRecomposer's MotionDurationScale: the phone's animator duration scale, also while it changes; 0 ("Remove
+    /// animations") sends every animation to its end at once.
+    private func applyMotionScale(_ window: AndroidWindow) {
+        let scale = window.animatorDurationScale ?? (window.reducesMotion ? 0 : 1)
+        if MotionDurationScale.followsReduceMotion, MotionDurationScale.scaleFactor != scale { MotionDurationScale.scaleFactor = scale }
+    }
+    /// ComposeViewContext's onTrimMemory: what can be read or laid out again goes.
+    public func trimMemory() {
+        TextLayouter.shared.clear()
+        ImageVectorCache.clear()
+        forgetComposeStrings()
     }
     @discardableResult private func apply(_ w: AndroidWindow) -> Bool {
         if w.fontScale != TextLayouter.shared.fontScale { TextLayouter.shared.fontScale = w.fontScale; TextLayouter.shared.clear() }

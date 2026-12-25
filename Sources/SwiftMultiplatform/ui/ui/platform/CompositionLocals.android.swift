@@ -37,6 +37,15 @@ public struct Configuration: Equatable {
     public var verticalSizeClass: UIUserInterfaceSizeClass
     /// Dynamic Type setting; `scaledFontSize` scales explicit sizes with it (Compose scales sp by fontScale).
     public var contentSizeCategory: UIContentSizeCategory = .large
+    /// What Bold text adds to every weight (0 none); text gets it by itself.
+    public var fontWeightAdjustment = 0
+    /// All the user's languages; `locale` is the first of them.
+    public var locales = LocaleList(tags: [])
+    // android.content.res.Configuration's other fields, with Android's numbers (0 where unknown).
+    public var uiMode = 0, densityDpi = 0, smallestScreenWidthDp = 0, screenLayout = 0
+    public var keyboard = 0, keyboardHidden = 0, hardKeyboardHidden = 0
+    public var navigation = 0, navigationHidden = 0, touchscreen = 0
+    public var colorMode = 0, mcc = 0, mnc = 0
 }
 
 public enum UIUserInterfaceSizeClass { case unspecified, compact, regular }
