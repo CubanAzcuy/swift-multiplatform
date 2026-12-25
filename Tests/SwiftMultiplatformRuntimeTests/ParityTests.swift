@@ -508,7 +508,8 @@ final class RetainProbe: RetainObserver {
     func onUnused() { log.append("unused") }
 }
 
-final class RetainTests: ParityTestCase {
+/// Ours; Google's RetainTests are in their own file.
+final class RetainParityTests: ParityTestCase {
     override func frame() { recomposer.frameClock.sendFrame(recomposer.frameClock.lastFrameNanos + 16_000_000); super.frame() }
 
     /// Content under a store, shown or not.
@@ -572,27 +573,6 @@ final class RetainTests: ParityTestCase {
         XCTAssertEqual(store.keptCount, 0)
     }
 
-    func testAnotherStoreKeepsTheValue() {
-        let a = ManagedRetainedValuesStore(), b = ManagedRetainedValuesStore(), useB = mutableStateOf(false)
-        var seen: [RetainProbe] = []
-        composition.setContent {
-            Restartable("r") { LocalRetainedValuesStoreProvider(useB.value ? b : a) { seen.append(SwiftMultiplatformRuntime.retain { RetainProbe() }) } }
-        }
-        frame()
-        useB.value = true; frame(); frame()
-        XCTAssertTrue(seen.last === seen.first)
-        XCTAssertEqual(seen[0].log, ["retained", "entered"])
-    }
-
-    func testANewKeyStartsTheEffectAgain() {
-        let key = mutableStateOf(1); var log: [String] = []
-        composition.setContent {
-            Restartable("r") { let k = key.value; RetainedEffect(k) { s in log.append("start \(k)"); return s.onRetire { log.append("end \(k)") } } }
-        }
-        key.value = 2; frame()
-        XCTAssertEqual(log, ["start 1", "end 1", "start 2"])
-    }
-
     func testARegistryKeepsEachChild() {
         let registry = RetainedValuesStoreRegistry(), tab = mutableStateOf(0)
         var seen: [Int: [RetainProbe]] = [:]
@@ -603,17 +583,6 @@ final class RetainTests: ParityTestCase {
         XCTAssertTrue(seen[0]!.first === seen[0]!.last)
         registry.clearChild(1)
         XCTAssertEqual(seen[1]!.last!.log.last, "retired")
-    }
-
-    func testDefaultStoreBehavesLikeRemember() {
-        let show = mutableStateOf(true)
-        var probe: RetainProbe?
-        composition.setContent {
-            Restartable("r") { if show.value { probe = SwiftMultiplatformRuntime.retain { RetainProbe() } } }
-        }
-        show.value = false
-        frame()
-        XCTAssertEqual(probe?.log, ["retained", "entered", "exited", "retired"])
     }
 
     func testRetainedContentHostKeepsValuesWhileInactive() {
