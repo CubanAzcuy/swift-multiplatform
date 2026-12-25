@@ -299,7 +299,8 @@ public protocol AnimationProtocol {
     func getVelocityVectorFromNanos(_ playTimeNanos: Int64) -> [Float]
 }
 public extension AnimationProtocol {
-    func isFinishedFromNanos(_ playTimeNanos: Int64) -> Bool { !isInfinite && playTimeNanos >= durationNanos }
+    /// An animation that never ends lasts Int64.max, and is finished only there: where a motion scale of 0 jumps to.
+    func isFinishedFromNanos(_ playTimeNanos: Int64) -> Bool { isInfinite ? playTimeNanos == .max : playTimeNanos >= durationNanos }
     func getVelocityFromNanos(_ playTimeNanos: Int64) -> Value { typeConverter.fromVector(getVelocityVectorFromNanos(playTimeNanos)) }
 }
 
