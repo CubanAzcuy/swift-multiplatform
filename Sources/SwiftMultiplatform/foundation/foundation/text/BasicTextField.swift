@@ -32,12 +32,13 @@ public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, e
                            cursorBrush: Brush? = nil, outputTransformation: OutputTransformation? = nil,
                            decorator: TextFieldDecorator? = nil,
                            interactionSource: MutableInteractionSource? = nil,
+                           scrollState: ScrollState? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
                   textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction,
                   lineLimits: lineLimits, onTextLayout: onTextLayout, cursorBrush: cursorBrush,
                   outputTransformation: outputTransformation, decorator: decorator, secure: nil, onValueChange: nil,
-                  interactionSource: interactionSource, file: file, line: line, column: column)
+                  interactionSource: interactionSource, scrollState: scrollState, file: file, line: line, column: column)
 }
 
 /// Compose's BasicSecureTextField: masked, no copy/cut, password autofill (isSecureTextEntry + .password).
@@ -48,12 +49,47 @@ public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .em
                                  decorator: TextFieldDecorator? = nil, textObfuscationMode: TextObfuscationMode = .Default,
                                  textObfuscationCharacter: Character = "\u{2022}",
                                  interactionSource: MutableInteractionSource? = nil,
+                           scrollState: ScrollState? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
                   textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction,
                   lineLimits: .singleLine, onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: nil,
                   decorator: decorator, secure: (textObfuscationMode, textObfuscationCharacter), onValueChange: nil,
-                  interactionSource: interactionSource, file: file, line: line, column: column)
+                  interactionSource: interactionSource, scrollState: scrollState, file: file, line: line, column: column)
+}
+
+/// The same with Compose's `onTextLayout`: it gets the density and reads the result when it wants it.
+public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false,
+                           inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
+                           keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil,
+                           lineLimits: TextFieldLineLimits = .Default,
+                           onTextLayout: @escaping (Density, () -> TextLayoutResult?) -> Void,
+                           cursorBrush: Brush? = nil, outputTransformation: OutputTransformation? = nil,
+                           decorator: TextFieldDecorator? = nil, interactionSource: MutableInteractionSource? = nil,
+                           scrollState: ScrollState? = nil,
+                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let density = LocalDensity.current
+    BasicTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
+                   textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits,
+                   onTextLayout: { l in onTextLayout(density, { l }) }, cursorBrush: cursorBrush, outputTransformation: outputTransformation,
+                   decorator: decorator, interactionSource: interactionSource, scrollState: scrollState, file: file, line: line, column: column)
+}
+
+/// The same with Compose's `onTextLayout`.
+public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false,
+                                 inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
+                                 keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil,
+                                 onTextLayout: @escaping (Density, () -> TextLayoutResult?) -> Void, cursorBrush: Brush? = nil,
+                                 decorator: TextFieldDecorator? = nil, textObfuscationMode: TextObfuscationMode = .Default,
+                                 textObfuscationCharacter: Character = "\u{2022}",
+                                 interactionSource: MutableInteractionSource? = nil, scrollState: ScrollState? = nil,
+                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let density = LocalDensity.current
+    BasicSecureTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
+                         textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction,
+                         onTextLayout: { l in onTextLayout(density, { l }) }, cursorBrush: cursorBrush, decorator: decorator,
+                         textObfuscationMode: textObfuscationMode, textObfuscationCharacter: textObfuscationCharacter,
+                         interactionSource: interactionSource, scrollState: scrollState, file: file, line: line, column: column)
 }
 
 /// Legacy `BasicTextField(value: String, onValueChange:)`.

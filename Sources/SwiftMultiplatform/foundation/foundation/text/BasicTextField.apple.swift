@@ -54,7 +54,8 @@ final class TextFieldController: PlatformTextInputClient {
     func unshown(_ p: CGPoint) -> CGPoint { textCoordinates?.unshown(p) ?? p }
     /// A point of the text's own coordinates, on the screen.
     func onScreen(_ p: CGPoint) -> CGPoint { shown(CGPoint(x: textOrigin.x + p.x, y: textOrigin.y + p.y)) }
-    let scrollX = mutableStateOf(CGFloat(0))
+    /// The field's `scrollState`: how far a one line field's text is pushed left.
+    var scrollState = ScrollState()
     var viewportWidth: CGFloat = .infinity
     let caretEpoch = mutableStateOf(0)
     let handlesVisible = mutableStateOf(false)
@@ -166,12 +167,13 @@ final class TextFieldController: PlatformTextInputClient {
     func ensureCaretVisible() {
         guard singleLine, let l = layout, viewportWidth.isFinite else { return }
         let x = l.getHorizontalPosition(d(state.selection.end))
-        var s = scrollX.value
+        var s = scrollState.valueState.untrackedValue
         let maxScroll = max(0, l.size.width - viewportWidth + 2)
         if x - s > viewportWidth - 2 { s = x - viewportWidth + 2 }
         if x - s < 0 { s = x }
         s = min(max(0, s), maxScroll)
-        if s != scrollX.value { scrollX.value = s }
+        scrollState.setMax(maxScroll, viewport: viewportWidth)
+        scrollState.set(s)
     }
 
     /// The caret line in the field's own coordinates, with `margin` above and below, inside the field.
@@ -296,6 +298,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?,
                    secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil,
+                   scrollState: ScrollState? = nil,
                    file: StaticString, line: UInt, column: UInt) {
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
@@ -328,6 +331,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.onImeAction = onKeyboardAction
     c.focusManager = focusManager
     c.service = service
+    c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
     c.interceptor = LocalChainedPlatformTextInputInterceptor.current
     c.dropTarget.host = c
     c.interactions = interactionSource
@@ -499,7 +503,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     }
 
     let inner: () -> Void = {
-        let scroll = c.scrollX
+        let scroll = c.scrollState
         let textMod = Modifier
             .layout { m, cons in
                 let p = m.measure(Constraints(minW: cons.minW, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
@@ -598,7 +602,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 marks?.draw(s, c, offset: CGPoint(x: c.textOrigin.x - c.innerOrigin.x, y: c.textOrigin.y - c.innerOrigin.y), light: page)
                 guard isFocused.value, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
-                _ = c.scrollX.value   // redraw when the field scrolls
+                _ = c.scrollState.value   // redraw when the field scrolls
                 let sel = c.state.selection
                 if !sel.collapsed {
                     // A word offering replacements is highlighted red.
@@ -647,7 +651,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let dropping = c.dropHovering.value
                 guard isFocused.value || dropping, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
-                _ = c.scrollX.value
+                _ = c.scrollState.value
                 let sel = c.state.selection
                 if sel.collapsed {
                     _ = c.caretEpoch.value
@@ -826,7 +830,7 @@ private func nearerHandle(_ c: TextFieldController, _ p: CGPoint) -> Bool {
 /// Top-left of a handle's target, in the inner box's coordinates (state read here re-places the target, it never
 /// recomposes).
 private func handleHitOffset(_ c: TextFieldController, isEnd: Bool) -> CGPoint {
-    _ = c.scrollX.value
+    _ = c.scrollState.value
     guard let k = knob(c, isEnd: isEnd) else { return CGPoint(x: -1000, y: -1000) }
     return CGPoint(x: k.x - c.innerOrigin.x - 22, y: k.y - c.innerOrigin.y - 22)
 }

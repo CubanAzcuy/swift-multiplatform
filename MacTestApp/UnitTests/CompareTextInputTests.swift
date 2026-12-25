@@ -87,4 +87,25 @@ final class CompareTextInputTests: XCTestCase {
             XCTAssertNil(request.view.superview)
         }
     }
+
+    // BasicTextField's scrollState and Compose's onTextLayout.
+    func testTheFieldsScrollStateAndTextLayout() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 100)) { t in
+            var scroll: ScrollState?, width: CGFloat = 0
+            try t.setContent {
+                let s = rememberTextFieldState(String(repeating: "word ", count: 30))
+                let st = rememberScrollState()
+                scroll = st
+                BasicTextField(state: s, modifier: Modifier.testTag("f").width(100), lineLimits: .singleLine,
+                               onTextLayout: { _, result in width = result()?.size.width ?? 0 }, scrollState: st)
+            }
+            try t.waitForIdle()
+            let state = try XCTUnwrap(scroll)
+            XCTAssertGreaterThan(width, 100)
+            XCTAssertGreaterThan(state.maxValue, 0)
+            state.scrollTo(state.maxValue)
+            try t.waitForIdle()
+            XCTAssertEqual(state.value, state.maxValue)
+        }
+    }
 }

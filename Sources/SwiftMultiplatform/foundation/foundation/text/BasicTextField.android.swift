@@ -106,16 +106,20 @@ public final class AndroidTextField {
     }
 
     // Scrolling that follows the cursor.
-    private(set) var scroll: CGFloat = 0
-    private var limit: CGFloat = 0
+    /// The field's `scrollState`; the layout reads it.
+    var scrollState = ScrollState()
+    private(set) var scroll: CGFloat {
+        get { scrollState.valueState.untrackedValue }
+        set { scrollState.set(newValue) }
+    }
+    private var limit: CGFloat { scrollState.limit.isFinite ? scrollState.limit : 0 }
     var canScroll: Bool { limit > 0 }
-    /// Changes when a finger scrolls the text; the layout reads it. `overflows`: there is something to scroll.
-    let scrolled = mutableStateOf(0), overflows = mutableStateOf(false)
+    /// There is something to scroll.
+    let overflows = mutableStateOf(false)
     /// Scrolls the text by `delta` (forward is positive) as far as it goes; returns how far that was.
     func scrollBy(_ delta: CGFloat) -> CGFloat {
         let old = scroll
         scroll = Swift.min(Swift.max(0, scroll + delta), limit)
-        if scroll != old { scrolled.value &+= 1 }
         return scroll - old
     }
     private var followed: (sel: TextRange, container: CGFloat, text: CGFloat, start: CGFloat)?
@@ -271,7 +275,7 @@ public final class AndroidTextField {
     /// How far the text is scrolled so that the end of the selection that moved is visible.
     func follow(container: CGFloat, text: CGFloat, vertical: Bool) -> CGFloat {
         let sel = TextRange(d(state.selection.start), d(state.selection.end)), limit = Swift.max(0, text - container)
-        self.limit = limit
+        scrollState.setMax(limit, viewport: container)
         defer { scroll = Swift.min(Swift.max(0, scroll), limit) }
         let f = followed
         let offset = sel.end != f?.sel.end ? sel.end : sel.start != f?.sel.start || f?.text != text || f?.container != container ? sel.start : -1
@@ -448,7 +452,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    textStyle: TextStyle, keyboardOptions given: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,
                    lineLimits: TextFieldLineLimits, onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?, secure: (TextObfuscationMode, Character)?,
-                   onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil, file: StaticString, line: UInt, column: UInt) {
+                   onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil, scrollState: ScrollState? = nil,
+                   file: StaticString, line: UInt, column: UInt) {
     let given = given, always: () -> Void = { _ = state }
     restartable(siteKey(file, line, column &+ 9), [always as Any]) {
         let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
@@ -463,6 +468,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
         c.interceptor = LocalChainedPlatformTextInputInterceptor.current
+        c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
         c.focusManager = LocalFocusManager.current; c.interactions = interactionSource; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
         DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) }; c.autofillDisposed() } }
@@ -532,11 +538,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         ten.fontScale = TextLayouter.shared.override(density)
                         let least = TextLayouter.shared.layout(ten).size
                         let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
-                        _ = state.selection; _ = focused.value; _ = c.scrolled.value
+                        _ = state.selection; _ = focused.value
                         var most = cons.maxH
                         if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
                         let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
                         let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
+                        _ = c.scrollState.value       // after `follow` wrote it: an app's scrollTo lays the field out again
                         return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
                     }
                     .bringIntoViewRequester(bringer)
