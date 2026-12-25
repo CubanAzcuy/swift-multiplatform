@@ -612,7 +612,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     guard focused.value, c.editable, let l = c.layout else { return }
                     await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
                 }
-                SideEffect { if c.focused { c.notifyKeyboard(restart: false) }; c.autofillTextChanged() }
+                SideEffect {
+                    let restart = state.restartInputPending
+                    state.restartInputPending = false
+                    if c.focused { c.notifyKeyboard(restart: restart) }
+                    c.autofillTextChanged()
+                }
                 let density = LocalDensity.current
                 let text = Modifier
                     .semantics { $0.isInsideField = true }

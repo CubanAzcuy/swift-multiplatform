@@ -89,4 +89,15 @@ import SwiftMultiplatformRuntime
             XCTAssertLessThan(abs(red(102, 160) - red(107, 160)), 40, "blurred where it is opaque")
         }
     }
+
+    /// What a value-based field does with the app's value while the keyboard is composing.
+    func testTheAppsTextEndsAComposition() {
+        let s = TextFieldState(initialText: "abc")
+        s.restore("abc", TextRange(3), composition: TextRange(0, 3))
+        XCTAssertEqual(s.composition, TextRange(0, 3))
+        s.restore("abc", TextRange(1), composition: s.composition)
+        XCTAssertEqual(s.composition, TextRange(0, 3), "another selection keeps it")
+        s.replaceByApp("AB", TextRange(2))
+        XCTAssertEqual(s.text, "AB"); XCTAssertNil(s.composition)
+    }
 }
