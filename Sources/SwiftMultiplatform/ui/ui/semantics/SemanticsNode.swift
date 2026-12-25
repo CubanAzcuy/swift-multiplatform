@@ -107,15 +107,21 @@ extension LayoutNode {
             case let .clickable(cb, enabled, label, role):
                 outermost = k; merging = k
                 c.onClick(label: label) { cb(); return true }
-                if let role { c.role = role } else if c.role == nil { c.role = .button }
+                if let role { c.role = role }
+                // Google's tree assumes no role; VoiceOver's needs one.
+                #if !(os(Android) || os(Linux))
+                if role == nil, c.role == nil { c.role = .button }
+                #endif
                 if !enabled { c.disabled() }
                 c.isMergingSemanticsOfDescendants = true
                 any = true
+            #if !(os(Android) || os(Linux))
             case .onTap(let l):
                 outermost = k
                 let r = elementRect(k)
                 if c.onClick == nil { isTapOnly = true; c.onClick { l.fn(CGPoint(x: r.width / 2, y: r.height / 2)); return true } }
                 any = true
+            #endif
             case let .scroll(state, vertical):
                 c.scrollMirrored = state.isMirrored
                 c.isTraversalGroup = true
@@ -156,7 +162,6 @@ extension LayoutNode {
     /// The semantics nodes of this subtree: itself, or what its descendants have to say. With `mergingEnabled` a node
     /// that merges its descendants takes in what they say, and has as children only those that merge for themselves.
     func semanticsNodes(mergingEnabled: Bool = true) -> [SemanticsNode] {
-        if isOverlay == false, frame.isEmpty, children.isEmpty { return [] }
         guard let own = ownSemantics() else {
             return drawOrder.flatMap { $0.semanticsNodes(mergingEnabled: mergingEnabled) }
         }

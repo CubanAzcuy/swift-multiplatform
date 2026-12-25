@@ -523,27 +523,30 @@ final class TextInputHostView: UIView, UITextInput {
     override func findAndReplace(_ sender: Any?) { _ = client?.inputFind(replace: true) }
     #endif
 
-    @objc func undoCmd() { client?.inputUndo(); clientDidChangeForced() }
-    @objc func redoCmd() { client?.inputRedo(); clientDidChangeForced() }
+    /// Compose's key handlers go first: a field's `onPreviewKeyEvent` may take the arrows and Command-Z.
+    var offer: ((Key, UIKeyModifierFlags) -> Bool)?
+    private func taken(_ key: Key, _ mods: UIKeyModifierFlags = []) -> Bool { offer?(key, mods) == true }
+    @objc func undoCmd() { if !taken(.Z, .command) { client?.inputUndo(); clientDidChangeForced() } }
+    @objc func redoCmd() { if !taken(.Z, [.command, .shift]) { client?.inputRedo(); clientDidChangeForced() } }
 
     /// Shake to undo, three-finger swipe/double tap and the Edit menu go through the first responder's
     /// UndoManager: this one forwards to the field's UndoState.
     private lazy var clientUndoManager = ClientUndoManager(host: self)
     override var undoManager: UndoManager? { client == nil ? super.undoManager : clientUndoManager }
-    @objc private func moveLeft() { move(.left, extend: false) }
-    @objc private func moveRight() { move(.right, extend: false) }
-    @objc private func moveUp() { move(.up, extend: false) }
-    @objc private func moveDown() { move(.down, extend: false) }
-    @objc private func extendLeft() { move(.left, extend: true) }
-    @objc private func extendRight() { move(.right, extend: true) }
-    @objc private func extendUp() { move(.up, extend: true) }
-    @objc private func extendDown() { move(.down, extend: true) }
-    @objc private func lineStart() { lineEdge(start: true, extend: false) }
-    @objc private func lineEnd() { lineEdge(start: false, extend: false) }
-    @objc private func docStart() { client?.inputSetSelection(NSRange(location: 0, length: 0)); clientDidChangeForced() }
-    @objc private func docEnd() { client?.inputSetSelection(NSRange(location: len, length: 0)); clientDidChangeForced() }
-    @objc private func wordLeft() { word(back: true) }
-    @objc private func wordRight() { word(back: false) }
+    @objc private func moveLeft() { if !taken(.DirectionLeft) { move(.left, extend: false) } }
+    @objc private func moveRight() { if !taken(.DirectionRight) { move(.right, extend: false) } }
+    @objc private func moveUp() { if !taken(.DirectionUp) { move(.up, extend: false) } }
+    @objc private func moveDown() { if !taken(.DirectionDown) { move(.down, extend: false) } }
+    @objc private func extendLeft() { if !taken(.DirectionLeft, .shift) { move(.left, extend: true) } }
+    @objc private func extendRight() { if !taken(.DirectionRight, .shift) { move(.right, extend: true) } }
+    @objc private func extendUp() { if !taken(.DirectionUp, .shift) { move(.up, extend: true) } }
+    @objc private func extendDown() { if !taken(.DirectionDown, .shift) { move(.down, extend: true) } }
+    @objc private func lineStart() { if !taken(.DirectionLeft, .command) { lineEdge(start: true, extend: false) } }
+    @objc private func lineEnd() { if !taken(.DirectionRight, .command) { lineEdge(start: false, extend: false) } }
+    @objc private func docStart() { if !taken(.DirectionUp, .command) { client?.inputSetSelection(NSRange(location: 0, length: 0)); clientDidChangeForced() } }
+    @objc private func docEnd() { if !taken(.DirectionDown, .command) { client?.inputSetSelection(NSRange(location: len, length: 0)); clientDidChangeForced() } }
+    @objc private func wordLeft() { if !taken(.DirectionLeft, .alternate) { word(back: true) } }
+    @objc private func wordRight() { if !taken(.DirectionRight, .alternate) { word(back: false) } }
 
     /// Anchor of a keyboard-extended selection (the end that stays put).
     private var anchor: Int?
@@ -762,6 +765,10 @@ final class TextInputService {
         let h = TextInputHostView(frame: view?.bounds ?? .zero)
         h.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view?.addSubview(h)
+        h.offer = { [weak self] key, mods in
+            (self?.view as? ComposeView)?.focusOwner.dispatchKeyEvent(KeyEvent(key: key, type: .keyDown, shift: mods.contains(.shift),
+                                                                                alt: mods.contains(.alternate), meta: mods.contains(.command))) ?? false
+        }
         h.onResigned = { [weak self] in (self?.view as? ComposeView)?.focusOwner.clearFocus(force: true) }
         return h
     }()
