@@ -20,6 +20,9 @@ public protocol RememberObserver: AnyObject {
     func onAbandoned()
 }
 
+/// A remembered object that stays when its content is deactivated or reused (Compose's ReusableRememberObserverHolder).
+protocol ReusableRememberObserver: RememberObserver {}
+
 public extension RememberObserver {
     func onAbandoned() {}
 }
@@ -78,6 +81,7 @@ open class AbstractApplier<N: AnyObject>: Applier {
     /// Moves `count` children from `from` to before what is at `to`, in either direction.
     public func move<T>(_ list: inout [T], from: Int, to: Int, count: Int) {
         if from == to || count == 0 { return }
+        if count == 1 && abs(from - to) == 1 { list.swapAt(from, to); return }      // (0, 1) too changes places, as Compose's
         let chunk = Array(list[from..<(from + count)])
         list.removeSubrange(from..<(from + count))
         list.insert(contentsOf: chunk, at: from > to ? to : to - count)
@@ -446,6 +450,7 @@ public final class Composer {
     private var lambdaUpdates: [() -> Void] = []
     private var undo: [() -> Void] = []
     private var scopeStack: [RecomposeScope] = []
+    private var passObserver: CompositionObserver?
     /// Movable content of this pass that waits for state from somewhere else (`MovableContentStore`).
     private var movableInserts: [MovableInsert] = []
     /// ReusableContent groups being reused: restore `reusing` when the group at that depth ends.
@@ -534,7 +539,9 @@ public final class Composer {
                         nodeBase: 0, node: composition.rootNode, providersInvalid: false,
                         locals: composition.parentLocals, keyHash: composition.parentKeyHash)]
         ComposeThreadState.current.composers.append(self)
-        if let observer = composition.observer {
+        // Asked once a pass (Compose pins it): one set while composing hears the next pass.
+        passObserver = composition.currentObserver
+        if let observer = passObserver {
             observer.onBeginComposition(composition)
             Snapshot.pushReadObserver { [unowned self] state in
                 self.recordRead(state)
@@ -561,7 +568,8 @@ public final class Composer {
         CallSite.current = savedCallSite
         isComposing = false
         reusing = false
-        composition.observer?.onEndComposition(composition)
+        passObserver?.onEndComposition(composition)
+        passObserver = nil
         let pending = PendingComposition(
             composition: composition, ops: ops, changes: changes, remembered: remembered,
             forgotten: inSlotOrder(forgotten, forgottenAt), sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
@@ -774,7 +782,9 @@ public final class Composer {
 
     /// Group of `ReusableContentHost(active)`: own slot 0 is the last `active`. Becoming active again
     /// composes the kept children in reuse mode (nodes reused, state recreated).
-    public func startReusableContentHost(_ key: Int, active: Bool) {
+    /// Returns whether `active` is another value than last time, which `deactivateToEndGroup` takes.
+    @discardableResult
+    public func startReusableContentHost(_ key: Int, active: Bool) -> Bool {
         startGroup(key, objectKey: nil, flags: [])
         let old = nextSlot()
         let wasActive = old as? Bool
@@ -783,12 +793,15 @@ public final class Composer {
             reusingRestore.append((frames.count, reusing))
             reusing = true
         }
+        return wasActive != active
     }
 
     /// Inactive ReusableContentHost: the remaining children stay (with their nodes) but their remembered
     /// values are forgotten and their restart scopes released, as if deleted (Compose's
     /// `deactivateToEndGroup`).
-    public func deactivateToEndGroup() {
+    public func deactivateToEndGroup(changed: Bool = true) {
+        // It was inactive already: its nodes have heard of it, and nothing in there is left to forget.
+        if !changed { return skipRemaining() }
         finishOwnSlots()
         let i = frames.count - 1
         if frames[i].inserting { return }
@@ -863,6 +876,7 @@ public final class Composer {
     private func forget(_ k: Int, deactivating: Bool = false) {
         let v = table.slots[k]
         if let h = rememberedHolder(v) {
+            if deactivating && h.observer is ReusableRememberObserver { return }
             forgotten.append(h.observer)
             forgottenAt.append(k)
         } else if let s = recomposeScope(v) {
@@ -1138,7 +1152,7 @@ public final class Composer {
         scope.isInvalid = false
         scope.computedValues = nil
         scopeStack.append(scope)
-        let observer = composition.observer
+        let observer = passObserver
         observer?.onScopeEnter(scope)
         if let tracer = Composer.tracer {
             let key = scope.key != 0 ? scope.key : lastRestartKey
@@ -1244,6 +1258,8 @@ public final class Composer {
         var invalid = reusing
         for k in keys where changed(k) { invalid = true }
         let old = nextSlot()
+        // Kept when its content is reused (Compose's ReusableRememberObserverHolder).
+        if invalid, reusing, keys.isEmpty, rememberedHolder(old)?.observer is ReusableRememberObserver { invalid = false }
         if !invalid, !(old is EmptySlot) {
             let stored = (rememberedHolder(old))?.value ?? old
             if let v = stored as? T {
@@ -1513,6 +1529,7 @@ struct SlotWriter {
                     let start = frames[i].slotCursor
                     for k in start..<(start + table.dataSizes[cursor]) {
                         let v = table.slots[k]
+                        if let h = v as? RememberedHolder, h.observer is ReusableRememberObserver { continue }
                         if v is RememberedHolder || v is RecomposeScope { table.slots[k] = EmptySlot.value }
                     }
                     frames[i].slotCursor += table.dataSizes[cursor]

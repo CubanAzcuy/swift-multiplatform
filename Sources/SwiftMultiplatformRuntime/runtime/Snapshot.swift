@@ -125,6 +125,22 @@ extension MutableState: CustomStringConvertible {
 protocol AnyDerivedState: AnyObject {
     /// Recompute after a dependency changed (global snapshot); true if the value changed.
     func dependencyChanged() -> Bool
+    /// The states it is listed under (`follow`); under the engine's lock.
+    var listedUnder: Set<ObjectIdentifier> { get set }
+}
+
+extension AnyDerivedState {
+    /// Lists it under the states it was made of, whose changes lead to it. `only`: under no others.
+    func follow(_ states: [ObjectIdentifier], only: Bool) {
+        let ids = Set(states)
+        let left = SnapshotEngine.withLock { () -> Set<ObjectIdentifier> in
+            guard only else { listedUnder.formUnion(ids); return [] }
+            defer { listedUnder = ids }
+            return listedUnder.subtracting(ids)
+        }
+        Snapshot.untrack(self, dependencies: left)
+        Snapshot.track(self, dependencies: ids)
+    }
 }
 
 /// A derived state among the states another was made of: its own are reported too.
@@ -155,6 +171,7 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
     /// Made with a policy: a new result that is equivalent to the last one leaves the last one, as Compose does.
     private var keepsEquivalent = false
     private var cache: Cache?                       // valid in the global snapshot when deps match
+    var listedUnder = Set<ObjectIdentifier>()
     /// The value the readers have. nil: nobody reads it.
     private var told: T?
     /// Counts the cached values; `toldVersion` is the one the readers have.
@@ -166,6 +183,8 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
         self.calculation = calculation
         self.isEqual = isEqual
     }
+
+    deinit { Snapshot.untrack(self, dependencies: listedUnder) }
 
     private func depsValid(_ c: Cache, _ snap: Snapshot) -> Bool {
         c.deps.allSatisfy { SnapshotEngine.token(of: $0.object, in: snap) == $0.token }
@@ -191,8 +210,10 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
 
     private func store(_ c: Cache) {
         SnapshotEngine.withLock { cache = c; version &+= 1 }
-        Snapshot.track(self, dependencies: Set(c.deps.map { ObjectIdentifier($0.object) }))
+        follow(c, only: true)
     }
+
+    private func follow(_ c: Cache, only: Bool) { follow(c.deps.map { ObjectIdentifier($0.object) }, only: only) }
 
     public var value: T {
         Snapshot.recordRead(self)
@@ -210,6 +231,9 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
             store(fresh)
             hand(fresh.value, cached: true)
         } else {
+            // Not the value everybody has, so not kept; but its reader has to hear of what it was made of. (A composition
+            // that wrote one of them before reading is otherwise never told of another change.)
+            if SnapshotEngine.isReadObserved { follow(fresh, only: false) }
             hand(fresh.value, cached: false)
         }
         if SnapshotThreadLocal.state.derivedDepth == 0 { Snapshot.notifyObjectsInitialized() }

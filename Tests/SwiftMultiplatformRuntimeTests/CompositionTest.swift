@@ -26,6 +26,9 @@ final class View: ComposeNodeLifecycleCallback {
     private weak var parent: View?
     var active = true
     var released = false
+    var onReuseBlock: (() -> Void)?
+    var onDeactivateBlock: (() -> Void)?
+    var onReleaseBlock: (() -> Void)?
 
     init(_ name: String = "") { self.name = name }
 
@@ -63,9 +66,18 @@ final class View: ComposeNodeLifecycleCallback {
         }
     }
 
-    func onReuse() { active = true }
-    func onDeactivate() { XCTAssertTrue(active, "Node deactivated when it was already inactive"); active = false }
-    func onRelease() { released = true }
+    func onReuse() { active = true; onReuseBlock?() }
+    func onDeactivate() { XCTAssertTrue(active, "Node deactivated when it was already inactive"); active = false; onDeactivateBlock?() }
+    func onRelease() { released = true; onReleaseBlock?() }
+
+    /// Itself and everything under it, in the order of the tree.
+    func flatten() -> [View] { [self] + children.flatMap { $0.flatten() } }
+
+    func find(_ predicate: (View) -> Bool) -> View? {
+        if predicate(self) { return self }
+        for child in children { if let found = child.find(predicate) { return found } }
+        return nil
+    }
 
     /// Everything a change of the tree would change: which views, in which order, with which attributes.
     var dump: String {
@@ -96,6 +108,26 @@ func Composable(_ params: [Any] = [], file: StaticString = #fileID, line: UInt =
 
 func Linear(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ content: () -> Void) {
     ReusableComposeNode(factory: { View("linear") }, update: { _ in }, file: file, line: line, column: column, content: content)
+}
+
+/// Google's Linear with the calls of the node's life. `onSet` runs when the node is given its values.
+func Linear(onReuse: (() -> Void)? = nil, onDeactivate: (() -> Void)? = nil, onRelease: (() -> Void)? = nil,
+            onSet: (() -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+            content: () -> Void = {}) {
+    ReusableComposeNode(factory: { View("linear") }, update: {
+        $0.set(onReuse != nil) { node, _ in node.onReuseBlock = onReuse }
+        $0.set(onDeactivate != nil) { node, _ in node.onDeactivateBlock = onDeactivate }
+        $0.set(onRelease != nil) { node, _ in node.onReleaseBlock = onRelease }
+        $0.set(onSet != nil) { _, _ in onSet?() }
+    }, file: file, line: line, column: column, content: content)
+}
+
+func NonReusableLinear(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ content: () -> Void) {
+    ComposeNode(factory: { View("linear") }, update: { _ in }, file: file, line: line, column: column, content: content)
+}
+
+func NonReusableText(_ value: String, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    ComposeNode(factory: { View("text") }, update: { $0.set(value) { $0.text = $1 } }, file: file, line: line, column: column)
 }
 
 func Text(_ value: String, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -371,5 +403,22 @@ class CompositionTestCase: XCTestCase {
         advance()
         XCTAssertEqual(tree, root.dump, "Expected no changes but changes occurred", file: file, line: line)
         XCTAssertEqual(operations, applier.operations, "Expected no changes but nodes were touched", file: file, line: line)
+    }
+}
+
+// MARK: virtual time
+
+extension CompositionTestCase {
+    /// Lets the tasks on the main actor run as far as they can.
+    @MainActor
+    func runTasks() async { for _ in 0..<50 { await Task.yield() } }
+
+    /// Google's `advanceTimeBy`: the frame clock is the test's time.
+    @MainActor
+    func advanceTime(by milliseconds: Int) async {
+        recomposer.frameClock.isVirtual = true
+        await runTasks()
+        recomposer.frameClock.sendFrame(recomposer.frameClock.lastFrameNanos + Int64(milliseconds) * 1_000_000)
+        await runTasks()
     }
 }

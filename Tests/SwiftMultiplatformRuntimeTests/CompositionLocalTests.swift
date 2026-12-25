@@ -335,8 +335,8 @@ final class CompositionLocalTests: CompositionTestCase {
             XCTAssertEqual(expected, actual, line: line)
             XCTAssertEqual(1, count, line: line)
         }
-        // Google composes twice here: its second composition has a recomposer of its own, which can compose before the first
-        // one has applied. Ours, on one recomposer as here, composes once, after it. Not verified against Google's running.
+        // Google composes twice here; ours once. The reason was looked for in Google's test and its `startProviders` and not found.
+        // One difference in set-up: Google's second composition has a recomposer of its own, here there is one.
         count = 0
         provided.value = [one.provides(1)]
         advance()

@@ -772,8 +772,8 @@ public func ReusableContent(_ key: AnyHashable, file: StaticString = #fileID, li
 public func ReusableContentHost(_ active: Bool, file: StaticString = #fileID, line: UInt = #line,
                                 column: UInt = #column, content: () -> Void) {
     let c = composer()
-    c.startReusableContentHost(siteKey(file, line, column), active: active)
-    if active { content() } else { c.deactivateToEndGroup() }
+    let changed = c.startReusableContentHost(siteKey(file, line, column), active: active)
+    if active { content() } else { c.deactivateToEndGroup(changed: changed) }
     c.endGroup()
 }
 
@@ -978,10 +978,14 @@ public struct CompositionContext {
 
 /// What a remembered `CompositionContext` provides now, and who is composed from it. A change of a `compositionLocalOf`
 /// value reaches its readers by itself; another map (a `staticCompositionLocalOf` or computed value) is told to them.
-package final class CompositionContextValues: RememberObserver {
+package final class CompositionContextValues: ReusableRememberObserver {
     /// The compositions made with this context, whose movable content is free for others once the place leaves the content.
     private var children: [WeakComposition] = []
+    /// The composition the context was remembered in.
+    fileprivate weak var owner: Composition?
     func adopt(_ child: Composition) {
+        child.parentComposition = owner
+        child.parentContextValues = self
         children.removeAll { $0.value == nil }
         children.append(WeakComposition(value: child))
     }
@@ -1034,6 +1038,7 @@ public func rememberCompositionContext() -> CompositionContext {
     let locals = c.currentLocals
     let changed = live.hasListeners && staticLocalsStamp(live.locals) !== staticLocalsStamp(locals)
     live.locals = locals
+    live.owner = c.composition
     if changed { SideEffect { live.changed() } }
     var context = CompositionContext(locals: locals, recomposer: c.composition.recomposer, compositeKeyHash: c.currentCompositeKeyHash)
     context.live = live

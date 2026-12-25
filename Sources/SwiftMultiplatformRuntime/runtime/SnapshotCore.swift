@@ -580,17 +580,22 @@ enum SnapshotEngine {
         while !frontier.isEmpty {
             var next = Set<ObjectIdentifier>()
             for id in frontier {
-                guard let list = derivedByDependency[id] else { continue }
-                var live: [WeakDerived] = []
+                guard let list = withLock({ derivedByDependency[id] }) else { continue }
+                var gone = false
                 for w in list {
-                    guard let d = w.value else { continue }
-                    live.append(w)
+                    guard let d = w.value else { gone = true; continue }
                     if d.dependencyChanged() {
                         let did = ObjectIdentifier(d)
                         if changed.insert(did).inserted { next.insert(did) }
                     }
                 }
-                derivedByDependency[id] = live.isEmpty ? nil : live
+                // The list is taken anew: the calculations above may have changed who is in it.
+                if gone {
+                    withLock {
+                        derivedByDependency[id]?.removeAll { $0.value == nil }
+                        if derivedByDependency[id]?.isEmpty == true { derivedByDependency[id] = nil }
+                    }
+                }
             }
             frontier = next
         }
@@ -987,6 +992,18 @@ public extension Snapshot {
         ts.holdsNotifications += 1
         defer { ts.holdsNotifications -= 1 }
         return try block()
+    }
+
+    /// `d`, or one that is gone (its weak reference is nil by now), is not found by `dependencies` anymore.
+    internal static func untrack(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
+        guard !dependencies.isEmpty else { return }
+        SnapshotEngine.withLock {
+            for dep in dependencies {
+                guard var list = SnapshotEngine.derivedByDependency[dep] else { continue }
+                list.removeAll { $0.value == nil || $0.value === d }
+                SnapshotEngine.derivedByDependency[dep] = list.isEmpty ? nil : list
+            }
+        }
     }
 
     internal static func track(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
