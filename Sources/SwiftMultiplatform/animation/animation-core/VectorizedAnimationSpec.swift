@@ -78,6 +78,7 @@ struct SpringSolution {
 public struct VectorizedSpringSpec: VectorizedAnimationSpec {
     public let dampingRatio: Float, stiffness: Float, visibilityThreshold: Float
     public init(dampingRatio: Float = Spring.DampingRatioNoBouncy, stiffness: Float = Spring.StiffnessMedium, visibilityThreshold: Float = 0.01) {
+        checkSpring(dampingRatio: dampingRatio, stiffness: stiffness)
         self.dampingRatio = dampingRatio; self.stiffness = stiffness; self.visibilityThreshold = visibilityThreshold
     }
     var solution: SpringSolution { SpringSolution(stiffness: stiffness, dampingRatio: dampingRatio) }
