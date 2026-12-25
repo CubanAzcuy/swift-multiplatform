@@ -115,6 +115,11 @@ public func mutableStateOf<T>(_ value: T, policy: SnapshotMutationPolicy<T>) -> 
     MutableState(value, mutationPolicy: policy)
 }
 
+extension MutableState: CustomStringConvertible {
+    /// Without telling read observers, as Compose's toString.
+    public var description: String { "MutableState(value=\(untrackedValue))@\(ObjectIdentifier(self).hashValue)" }
+}
+
 // MARK: - Derived state
 
 protocol AnyDerivedState: AnyObject {

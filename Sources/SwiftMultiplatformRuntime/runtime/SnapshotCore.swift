@@ -134,6 +134,67 @@ enum SnapshotEngine {
 
     static func lowestPinned() -> Int { pinningTable.lowestOrDefault(Int.max) }
 
+    // MARK: Records no snapshot can read (Compose's overwriteUnusedRecordsLocked)
+
+    private struct ExtraState { weak var value: AnyObject? }
+    /// States that had more than one record to keep when last looked at.
+    private static var extraStates: [ObjectIdentifier: ExtraState] = [:]
+
+    /// After an apply: what no open snapshot can read any more lets go of its value.
+    static func reclaimRecords(_ changed: [StateObject], checkingEarlier: Bool = false) {
+        if changed.isEmpty, !checkingEarlier { return }
+        withLock {
+            if !extraStates.isEmpty {
+                for (id, extra) in extraStates {
+                    if let state = extra.value as? RecordStateObject, overwriteUnusedRecords(state) { continue }
+                    extraStates[id] = nil
+                }
+            }
+            for case let state as RecordStateObject in changed where overwriteUnusedRecords(state) {
+                extraStates[ObjectIdentifier(state)] = ExtraState(value: state)
+            }
+        }
+    }
+
+    /// True if more than one record is left to keep.
+    private static func overwriteUnusedRecords(_ state: RecordStateObject) -> Bool {
+        let limit = pinningTable.lowestOrDefault(nextId)
+        let head = state.firstRecord
+        var current: StateRecord? = head
+        var source: StateRecord?, valid: StateRecord?
+        var retained = 0
+        while let record = current {
+            if record.snapshotId != INVALID_SNAPSHOT {
+                if record.snapshotId >= limit {
+                    retained += 1
+                } else if let kept = valid {
+                    let unused: StateRecord
+                    if record.snapshotId < kept.snapshotId { unused = record } else { unused = kept; valid = record }
+                    if source == nil { source = youngest(head, from: limit) }
+                    unused.snapshotId = INVALID_SNAPSHOT
+                    unused.assign(from: source!)
+                } else {
+                    valid = record
+                    retained += 1
+                }
+            }
+            current = record.next
+        }
+        return retained > 1
+    }
+
+    /// The first record at or after `limit`, or the youngest there is.
+    private static func youngest(_ head: StateRecord, from limit: Int) -> StateRecord {
+        var current: StateRecord? = head
+        var best = head
+        while let record = current {
+            if record.snapshotId >= limit { return record }
+            if best.snapshotId < record.snapshotId { best = record }
+            current = record.next
+        }
+        return best
+    }
+
     // MARK: Records
 
     @inline(__always)
@@ -306,16 +367,18 @@ enum SnapshotEngine {
                 guard let p = parentSnap as? MutableSnapshot else {
                     preconditionFailure("Cannot take a mutable snapshot inside a read-only snapshot")
                 }
-                precondition(!p.applied, "snapshot already applied")
+                precondition(!p.applied || p.announcing > 0, "snapshot already applied")
                 snap = NestedMutableSnapshot(id: sid, invalid: invalid, parent: p, readObserver: mergedRead,
                                              writeObserver: mergeObservers(writeObserver, p.writeObserver))
             }
-            if !parentSnap.readOnly { advance(parentSnap) }    // parent's later writes stay invisible to the child
+            // An applied one writes no more, and an id opened for it would never close.
+            if let p = parentSnap as? MutableSnapshot, !p.applied { advance(p) }    // parent's later writes stay invisible to the child
             trackPinning(snap)
             if let p = parentSnap as? MutableSnapshot, !p.isGlobal, snap is NestedMutableSnapshot { p.openNested += 1 }
             return snap
         }
         deliver(changed)
+        reclaimRecords(changed)
         return s
     }
 
@@ -380,6 +443,7 @@ enum SnapshotEngine {
             let g = global
             guard let actions = conflicts(snap, g.snapshotId, g.invalid) else { return false }
             releaseOwnRecords(snap, actions)
+            snap.removeDropped(actions)
             ownIds(snap).forEach { open.remove($0) }
             releasePinning(snap)
             snap.applied = true
@@ -402,8 +466,9 @@ enum SnapshotEngine {
         }
         guard ok else { return .failure(snap) }
         deliver(changedGlobal)
-        deliver(changedSnapshot)
+        deliver(changedSnapshot, snap)
         for observer in observers { observer.onApplied(snap, changedSnapshot) }
+        reclaimRecords(changedGlobal + changedSnapshot, checkingEarlier: true)
         return .success
     }
 
@@ -413,6 +478,7 @@ enum SnapshotEngine {
             guard !p.isDisposed, !p.applied else { return false }
             guard let actions = conflicts(snap, p.snapshotId, p.invalid) else { return false }
             releaseOwnRecords(snap, actions)
+            snap.removeDropped(actions)
             let own = ownIds(snap)
             advance(p)
             p.previousIds.formUnion(own)
@@ -470,7 +536,9 @@ enum SnapshotEngine {
 
     // MARK: Notifications
 
-    static var applyObservers: [Int: (Set<ObjectIdentifier>) -> Void] = [:]
+    /// Applies whose observers are running.
+    static var announcing = 0
+    static var applyObservers: [Int: (Set<ObjectIdentifier>, Snapshot) -> Void] = [:]
     static var globalWriteObservers: [Int: (StateObject) -> Void] = [:]
     static var nextObserverID = 0
     static var derivedByDependency: [ObjectIdentifier: [WeakDerived]] = [:]
@@ -478,10 +546,10 @@ enum SnapshotEngine {
     static var changedDerived: [ObjectIdentifier: (() -> Bool)?] = [:]
 
     /// Runs apply observers (and derived-state propagation) on the main thread.
-    static func deliver(_ changedObjects: [StateObject]) {
+    static func deliver(_ changedObjects: [StateObject], _ applied: Snapshot? = nil) {
         guard !changedObjects.isEmpty else { return }
         if !Thread.isMainThread {
-            DispatchQueue.main.async { deliver(changedObjects) }
+            DispatchQueue.main.async { deliver(changedObjects, applied) }
             return
         }
         var changed = Set(changedObjects.map(ObjectIdentifier.init))
@@ -506,8 +574,17 @@ enum SnapshotEngine {
             }
             frontier = next
         }
-        let observers = withLock { applyObservers.sorted { $0.key < $1.key }.map(\.value) }     // in the order they came
-        for f in observers { f(changed) }
+        let observers = withLock {
+            announcing += 1
+            return applyObservers.sorted { $0.key < $1.key }.map(\.value)     // in the order they came
+        }
+        defer { withLock { announcing -= 1 } }
+        let snapshot: Snapshot = applied ?? withLock { global }
+        // While its observers run, a snapshot just applied can still have nested ones taken of it, as in Compose.
+        let mutable = applied as? MutableSnapshot
+        mutable?.announcing += 1
+        defer { mutable?.announcing -= 1 }
+        for f in observers { f(changed, snapshot) }
     }
 
     static func scheduleApply() {
@@ -523,7 +600,10 @@ enum SnapshotEngine {
         let ts = SnapshotThreadLocal.state
         precondition(ts.readOnlyDepth == 0, "Cannot modify a state object in a read-only snapshot")
         for f in ts.writeObservers { f(state) }
-        if let m = snap as? MutableSnapshot { m.writeObserver?(state) }
+        if let m = snap as? MutableSnapshot {
+            m.writeCount &+= 1
+            m.writeObserver?(state)
+        }
         if snap.isGlobal {
             let observers = withLock { globalWriteObservers.sorted { $0.key < $1.key }.map(\.value) }
             for f in observers { f(state) }
@@ -642,6 +722,21 @@ public class Snapshot {
 
     public func dispose() { SnapshotEngine.dispose(self) }
 
+    /// Makes this snapshot the thread's current one and returns the one that was, for `unsafeLeave`. Prefer `enter`.
+    public func unsafeEnter() -> Snapshot? {
+        let ts = SnapshotThreadLocal.state
+        let previous = ts.current
+        ts.current = isGlobal ? nil : self
+        return previous
+    }
+
+    /// Ends what `unsafeEnter` began, with what it returned.
+    public func unsafeLeave(_ previous: Snapshot?) {
+        let ts = SnapshotThreadLocal.state
+        precondition(isGlobal ? ts.current == nil : ts.current === self, "Cannot leave a snapshot that is not the current one")
+        ts.current = previous
+    }
+
     public func takeNestedSnapshot(readObserver: ((StateObject) -> Void)? = nil) -> Snapshot {
         SnapshotEngine.takeSnapshot(parent: self, readOnly: true, readObserver: readObserver, writeObserver: nil)
     }
@@ -651,6 +746,15 @@ public class Snapshot {
 public class MutableSnapshot: Snapshot {
     var modified: [ObjectIdentifier: RecordStateObject] = [:]
     var applied = false
+    /// Its apply observers are running.
+    var announcing = 0
+    /// How many writes were made in it (Compose's writeCount).
+    var writeCount = 0
+
+    /// What the merge left as the target had it is no change of this snapshot's (Compose removes it from `modified`).
+    fileprivate func removeDropped(_ actions: [(RecordStateObject, SnapshotEngine.Action, StateRecord)]) {
+        for (state, action, _) in actions { if case .drop = action { modified[ObjectIdentifier(state)] = nil } }
+    }
     /// Nested ones that are neither applied nor disposed, and whether this one waits for them to give up its records.
     var openNested = 0, recordsLeft = false
     let writeObserver: ((StateObject) -> Void)?
@@ -749,7 +853,7 @@ public extension Snapshot {
         let ts = SnapshotThreadLocal.state
         if let readObserver {
             // Observers around this one go on hearing of the reads.
-            if case let outer?? = ts.readObservers.last { ts.readObservers.append { outer($0); readObserver($0) } } else { ts.readObservers.append(readObserver) }
+            if case let outer?? = ts.readObservers.last { ts.readObservers.append { readObserver($0); outer($0) } } else { ts.readObservers.append(readObserver) }
         }
         if let writeObserver { ts.writeObservers.append(writeObserver) }
         defer {
@@ -771,11 +875,11 @@ public extension Snapshot {
     }
 
     /// Runs `block`, which may not write a state.
-    static func readOnly<R>(_ block: () -> R) -> R {
+    static func readOnly<R>(_ block: () throws -> R) rethrows -> R {
         let ts = SnapshotThreadLocal.state
         ts.readOnlyDepth += 1
         defer { ts.readOnlyDepth -= 1 }
-        return block()
+        return try block()
     }
 
     static func withoutReadObservation<R>(_ block: () -> R) -> R {
@@ -811,15 +915,21 @@ public extension Snapshot {
             return SnapshotEngine.advanceGlobal()
         }
         SnapshotEngine.deliver(changed)
+        SnapshotEngine.reclaimRecords(changed)
     }
 
     /// True while global writes are waiting for `sendApplyNotifications()`.
     static var isApplyObserverNotificationPending: Bool {
-        SnapshotEngine.withLock { !SnapshotEngine.global.modified.isEmpty || !SnapshotEngine.plainPending.isEmpty }
+        SnapshotEngine.withLock { SnapshotEngine.announcing > 0 || !SnapshotEngine.global.modified.isEmpty || !SnapshotEngine.plainPending.isEmpty }
     }
 
     /// Called on the main thread with the identities of the state objects changed by each apply.
     static func registerApplyObserver(_ f: @escaping (Set<ObjectIdentifier>) -> Void) -> ApplyObserverHandle {
+        registerApplyObserver { changed, _ in f(changed) }
+    }
+
+    /// Compose's form: also with the snapshot that was applied (the global one for writes made outside a snapshot).
+    static func registerApplyObserver(_ f: @escaping (Set<ObjectIdentifier>, Snapshot) -> Void) -> ApplyObserverHandle {
         let id: Int = SnapshotEngine.withLock {
             SnapshotEngine.nextObserverID += 1
             SnapshotEngine.applyObservers[SnapshotEngine.nextObserverID] = f
