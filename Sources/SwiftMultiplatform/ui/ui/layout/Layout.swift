@@ -483,6 +483,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     public func onForgotten() { disposeAll() }
     public func onAbandoned() { disposeAll() }
 
+    /// The roots of the slots kept for reuse (ui-test's assertIsDeactivated).
+    var pooledRoots: [LayoutNode] { pool.map(\.slot.root) }
+
     private func disposeAll() {
         for s in slots.values { s.paused?.cancel(); s.paused = nil; s.composition.disposeReleasingMovableContent() }
         for s in pool { s.slot.composition.disposeReleasingMovableContent() }

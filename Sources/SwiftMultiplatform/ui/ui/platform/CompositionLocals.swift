@@ -42,6 +42,11 @@ public struct Configuration: Equatable {
     public var fontWeightAdjustment = 0
     /// Compose's `isScreenRound`: no Apple screen here is round; a test can say otherwise.
     public var isScreenRound = false
+    /// android.content.res.Configuration's fields about input and the kind of device, with Android's numbers: 0, unknown, unless
+    /// a test says otherwise.
+    public var uiMode = 0
+    public var keyboard = 0, keyboardHidden = 0, hardKeyboardHidden = 0
+    public var navigation = 0, navigationHidden = 0, touchscreen = 0
 }
 
 private let scaledSizeCache = NSCache<NSString, NSNumber>()

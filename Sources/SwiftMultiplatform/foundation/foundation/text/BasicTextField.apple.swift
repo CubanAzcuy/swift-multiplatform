@@ -733,7 +733,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     return true
                 }
             }
-            s.onImeAction { c.inputImeAction(); return true }
+            s.onImeAction(c.inputOptions.imeAction == .unspecified ? .default : c.inputOptions.imeAction) { c.inputImeAction(); return true }
             s.setSelection { start, end, _ in c.inputSetSelection(NSRange(location: start, length: max(0, end - start))); return true }
         }
         .pointerInput(ObjectIdentifier(c), "outer") { scope in

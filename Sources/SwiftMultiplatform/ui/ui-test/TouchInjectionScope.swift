@@ -69,7 +69,7 @@ public final class TouchInjectionScope: InjectionScope {
 
     var test: ComposeUiTest { context.test }
     var view: ComposeView { context.view }
-    var state: PersistentTouchState { test.input.touch }
+    var state: PersistentTouchState { context.input.touch }
 
     init(_ context: InjectionContext) { self.context = context }
 
@@ -93,7 +93,7 @@ public final class TouchInjectionScope: InjectionScope {
     public func currentPosition(_ pointerId: Int = 0) -> CGPoint? { state.pointers[pointerId].map(context.toLocal) }
 
     public func down(_ pointerId: Int = 0, _ position: CGPoint) {
-        guard test.input.check(state.pointers[pointerId] == nil, "Cannot send DOWN event, a gesture is already in progress for pointer \(pointerId)") else { return }
+        guard context.input.check(state.pointers[pointerId] == nil, "Cannot send DOWN event, a gesture is already in progress for pointer \(pointerId)") else { return }
         context.endCursorForTouch()
         let p = toRoot(position)
         if state.pointers.isEmpty { state.tracker = VelocityTracker(); state.chain = nil; state.panRejected = false }
@@ -107,8 +107,8 @@ public final class TouchInjectionScope: InjectionScope {
 
     /// Moves the pointer without sending an event; `move` sends it.
     public func updatePointerTo(_ pointerId: Int = 0, _ position: CGPoint) {
-        guard test.input.check(!state.pointers.isEmpty, "Cannot move pointers, no gesture is in progress"),
-              test.input.check(state.pointers[pointerId] != nil, "Cannot move pointer \(pointerId), it is not active in the current gesture") else { return }
+        guard context.input.check(!state.pointers.isEmpty, "Cannot move pointers, no gesture is in progress"),
+              context.input.check(state.pointers[pointerId] != nil, "Cannot move pointer \(pointerId), it is not active in the current gesture") else { return }
         state.pointers[pointerId] = toRoot(position)
     }
     public func updatePointerTo(_ position: CGPoint) { updatePointerTo(0, position) }
@@ -125,11 +125,11 @@ public final class TouchInjectionScope: InjectionScope {
     /// before the event (negative, at most `delayMillis` back).
     public func moveWithHistoryMultiPointer(relativeHistoricalTimes: [Int64], historicalCoordinates: [[CGPoint]], delayMillis: Int64 = eventPeriodMillis) {
         for (i, t) in relativeHistoricalTimes.enumerated() {
-            guard test.input.check(t < 0, "Relative historical times should be negative, in order to be in the past(offset \(i) was: \(t))"),
-                  test.input.check(t >= -delayMillis, "Relative historical times should not be earlier than the previous event "
+            guard context.input.check(t < 0, "Relative historical times should be negative, in order to be in the past(offset \(i) was: \(t))"),
+                  context.input.check(t >= -delayMillis, "Relative historical times should not be earlier than the previous event "
                     + "(offset \(i) was: \(t), \(-delayMillis))") else { return }
         }
-        guard test.input.check(historicalCoordinates.count >= state.pointers.count
+        guard context.input.check(historicalCoordinates.count >= state.pointers.count
                                 && historicalCoordinates.allSatisfy { $0.count == relativeHistoricalTimes.count },
                                "Every pointer needs a historical coordinate for each historical time") else { return }
         var history: [Int: [CGPoint]] = [:]
@@ -142,7 +142,7 @@ public final class TouchInjectionScope: InjectionScope {
     }
 
     private func move(delayMillis: Int64, times: [Int64], history: [Int: [CGPoint]]) {
-        guard test.input.check(!state.pointers.isEmpty, "Cannot send MOVE event, no gesture is in progress") else { return }
+        guard context.input.check(!state.pointers.isEmpty, "Cannot send MOVE event, no gesture is in progress") else { return }
         test.mainClock.advanceTimeBy(delayMillis, ignoreFrameDuration: true)
         let moved = state.pointers.keys.filter { state.pointers[$0] != state.sent[$0] }
         let id = moved.min() ?? state.pointers.keys.min()!
@@ -162,7 +162,7 @@ public final class TouchInjectionScope: InjectionScope {
     }
 
     public func moveTo(_ pointerId: Int = 0, _ position: CGPoint, delayMillis: Int64 = eventPeriodMillis) {
-        guard test.input.check(state.pointers[pointerId] != nil, state.pointers.isEmpty ? "Cannot move pointers, no gesture is in progress"
+        guard context.input.check(state.pointers[pointerId] != nil, state.pointers.isEmpty ? "Cannot move pointers, no gesture is in progress"
             : "Cannot move pointer \(pointerId), it is not active in the current gesture") else { return }
         updatePointerTo(pointerId, position)
         move(delayMillis: delayMillis)
@@ -175,7 +175,7 @@ public final class TouchInjectionScope: InjectionScope {
     public func moveBy(_ delta: CGPoint, delayMillis: Int64 = eventPeriodMillis) { moveBy(0, delta, delayMillis: delayMillis) }
 
     public func up(_ pointerId: Int = 0) {
-        guard test.input.check(state.pointers[pointerId] != nil, state.pointers.isEmpty ? "Cannot send UP event, no gesture is in progress"
+        guard context.input.check(state.pointers[pointerId] != nil, state.pointers.isEmpty ? "Cannot send UP event, no gesture is in progress"
             : "Cannot send UP event for pointer \(pointerId), it is not active in the current gesture"), let p = state.pointers[pointerId] else { return }
         if let c = state.chain, state.pointers.count == 1 {
             // A finger that rested before it lifted throws nothing.
@@ -197,7 +197,7 @@ public final class TouchInjectionScope: InjectionScope {
         test.pump()
     }
     public func cancel(delayMillis: Int64 = eventPeriodMillis) {
-        guard test.input.check(!state.pointers.isEmpty, "Cannot send CANCEL event, no gesture is in progress") else { return }
+        guard context.input.check(!state.pointers.isEmpty, "Cannot send CANCEL event, no gesture is in progress") else { return }
         context.advanceEventTime(delayMillis)
         context.cancelTouch()
     }

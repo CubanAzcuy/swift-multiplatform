@@ -688,6 +688,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     private var active: [AnyHashable: Slot] = [:]
     private var pool: [AnyHashable: [Slot]] = [:]
+    /// The roots of the items kept for reuse (ui-test's assertIsDeactivated).
+    var pooledRoots: [LayoutNode] { pool.values.flatMap { $0.map(\.root) } }
     private var visible: [Placed] = []
     /// The rows in item order, for the focus search.
     var focusOrder: [LayoutNode] { visible.sorted { $0.index < $1.index }.map { $0.slot.root } }

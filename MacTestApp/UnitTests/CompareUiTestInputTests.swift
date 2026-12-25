@@ -194,6 +194,61 @@ final class CompareUiTestInputTests: XCTestCase {
             XCTAssertEqual(clicks, 2)
         }
     }
+
+    // IndirectPointerInjectionScope.kt, Actions.kt's sendIndirectPointerInput
+    func testAClickOnATouchPadReachesWhatHasTheFocus() throws {
+        var clicks = 0
+        let focus = FocusRequester()
+        try run({
+            Box(Modifier.size(100, 50).testTag("b").focusRequester(focus).clickable { clicks += 1 }) {}
+        }) { t in
+            XCTAssertThrowsError(try t.sendIndirectPointerInput(.x, inputDeviceSize: CGSize(width: 100, height: 100)) { $0.click() })
+            _ = try t.runOnIdle { focus.requestFocus() }
+            try t.sendIndirectPointerInput(.x, inputDeviceSize: CGSize(width: 100, height: 100)) { $0.click() }
+            try t.waitForIdle()
+            XCTAssertEqual(clicks, 1)
+            XCTAssertThrowsError(try t.onNodeWithTag("b").performMultiModalInput {
+                $0.indirectPointer(.x, inputDeviceSize: CGSize(width: 100, height: 100)) { $0.up() }
+            })
+        }
+    }
+
+    // SemanticsNodeInteraction.kt's assertIsDeactivated
+    func testAnItemScrolledAwayIsDeactivated() throws {
+        let state = LazyListState()
+        try run({
+            LazyColumn(Modifier.size(200, 200), state: state) { s in
+                s.items((0..<100).map { $0 }) { i in Box(Modifier.size(200, 50).testTag("item \(i)")) {} }
+            }
+        }) { t in
+            XCTAssertThrowsError(try t.onNodeWithTag("item 0").assertIsDeactivated(), "it is shown")
+            _ = try t.runOnIdle { state.requestScrollToItem(50) }
+            try t.waitForIdle()
+            let pooled = t.allNodes(unmerged: false, deactivated: true).filter(\.isDeactivated).compactMap(\.config.testTag)
+            XCTAssertFalse(pooled.isEmpty)
+            let tag = try XCTUnwrap(pooled.first { $0.hasPrefix("item ") })
+            try t.onNodeWithTag(tag).assertDoesNotExist()
+            try t.onNodeWithTag(tag).assertIsDeactivated()
+        }
+    }
+
+    // ComposeUiTest.kt, DeviceConfigurationOverride.android.kt
+    func testAnEnvironmentRunsATestOnceAndAConfigurationCanBeOverridden() throws {
+        let environment = ComposeUiTestEnvironment(size: CGSize(width: 300, height: 400))
+        var seen = (uiMode: 0, keyboard: 0)
+        let ran: Int = try environment.runTest { t in
+            try t.setContent {
+                DeviceConfigurationOverride.UiMode(4).then(.Keyboard(2)).Override {
+                    seen = (LocalConfiguration.current.uiMode, LocalConfiguration.current.keyboard)
+                }
+            }
+            XCTAssertEqual(t.mainClock.currentTime, 0)
+            return 7
+        }
+        XCTAssertEqual(ran, 7)
+        XCTAssertEqual([seen.uiMode, seen.keyboard], [4, 2])
+        XCTAssertThrowsError(try environment.runTest { _ in })
+    }
 }
 
 /// Compose 1.13.1's DeviceConfigurationOverride.
