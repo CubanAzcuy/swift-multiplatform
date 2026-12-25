@@ -612,7 +612,12 @@ public func SharedTransitionLayout(_ modifier: Modifier = .empty,
     } else if scope.debug != nil {
         scope.debug = nil
     }
+    #if os(Android) || os(Linux)
+    // Compose's `Box(modifier.then(sharedTransitionModifier))`: its content has no least size.
+    emitLookaheadRoot(key &+ 1, scope, modifier, isolate: true, propagateMin: false) { content(scope) }
+    #else
     emitLookaheadRoot(key &+ 1, scope, modifier, isolate: true) { content(scope) }
+    #endif
 }
 
 // MARK: - Modifiers
