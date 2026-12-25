@@ -435,6 +435,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let keyboard = PlatformKeyboardController(self)
         let textInput = textInputService
         let insets = windowInsets, back = backDispatcher
+        // Weakly: the view owns the composition, so holding it here would keep both forever. Made once: new ones each time would
+        // count as changed locals, and nothing below could skip.
+        let viewLocal = LocalView.providesComputed { [weak self] _ in self }
+        let lifecycleOwnerLocal = LocalLifecycleOwner.providesComputed { [weak self] _ in self }
+        let viewModelStoreOwnerLocal = LocalViewModelStoreOwner.providesComputed { [weak self] _ in self }
         comp.setContent { [weak self] in
             let scheme = colors.value
             let pv = platform.value
@@ -448,13 +453,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LocalWindowInsetsHolder.provides(insets),
                 LocalSoftwareKeyboardController.provides(keyboard),
                 LocalTextInputService.provides(textInput),
-                // Weakly: the view owns the composition, so holding it here would keep both forever.
-                LocalView.providesComputed { [weak self] _ in self },
+                viewLocal,
                 LocalSaveableStateRegistry.provides(registry),
                 LocalBackDispatcher.provides(back),
                 LocalLifecycle.provides(lifecycle),
-                LocalLifecycleOwner.providesComputed { [weak self] _ in self },
-                LocalViewModelStoreOwner.providesComputed { [weak self] _ in self },
+                lifecycleOwnerLocal,
+                viewModelStoreOwnerLocal,
                 LocalColorScheme.provides(scheme),
                 LocalTypography.provides(typography.value),
                 LocalContentColor.provides(scheme.label)

@@ -309,7 +309,7 @@ extension CompareListsTests {
             }
             let paused = try XCTUnwrap(state.createPausedPrecomposition("a", content: content))
             while !paused.resume({ true }) {}
-            XCTAssertEqual(made, 0)
+            XCTAssertEqual(made, 1, "composed, but not in the tree yet")
             let handle = paused.apply()
             XCTAssertEqual(made, 1)
             XCTAssertEqual(handle.placeablesCount, 1)

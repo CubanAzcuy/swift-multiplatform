@@ -177,8 +177,9 @@ final class CompareInputTests: XCTestCase {
                 let start = try at(100)
                 XCTAssertEqual(start, [0], "the delay")
                 let late = try at(1560), x = try XCTUnwrap(late.first)       // about 1.5 seconds on, of 2.2
-                XCTAssertEqual(x, -150, accuracy: 8)
-                XCTAssertEqual(late.count, 2, "the end of one and the start of the next")
+                // Forwards the end of one and the start of the next, 20 apart; backwards the first has left on the right.
+                XCTAssertEqual(x, backwards ? -70 : -150, accuracy: 8)
+                XCTAssertEqual(late.count, backwards ? 1 : 2)
                 let end = try at(1000)
                 XCTAssertEqual(end, [0])
             }

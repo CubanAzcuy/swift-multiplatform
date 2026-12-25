@@ -60,7 +60,9 @@ private func unmergeableKey(_ name: String, _ message: String) -> SemanticsPrope
     }
 }
 
-public struct AccessibilityAction<F>: AnyAccessibilityAction {
+public struct AccessibilityAction<F>: AnyAccessibilityAction, Equatable {
+    /// The same label, and the same lambda with the same captures.
+    public static func == (a: Self, b: Self) -> Bool { a.label == b.label && SameFunction(a.action) == SameFunction(b.action) }
     public let label: String?
     public let action: F?
     public init(label: String?, action: F?) { self.label = label; self.action = action }
