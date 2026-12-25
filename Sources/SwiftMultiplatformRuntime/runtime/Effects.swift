@@ -985,6 +985,7 @@ package final class CompositionContextValues: ReusableRememberObserver {
     fileprivate weak var owner: Composition?
     func adopt(_ child: Composition) {
         child.parentComposition = owner
+        child.parentContextValues = self
         children.removeAll { $0.value == nil }
         children.append(WeakComposition(value: child))
     }

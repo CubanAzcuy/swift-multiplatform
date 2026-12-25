@@ -251,6 +251,8 @@ public final class Composition {
     /// The composition this one is inside of (`init(parent:)`), whose observer hears this one too while it has none of its own.
     weak var parentComposition: Composition?
     var currentObserver: CompositionObserver? { observer ?? parentComposition?.currentObserver }
+    /// The context it was made with (`init(parent:)`).
+    weak var parentContextValues: CompositionContextValues?
     /// Set once movable content was composed here; nothing looks for it in a composition that never had any.
     var hasMovableContent = false
     private lazy var ownMovableStore = MovableContentStore()

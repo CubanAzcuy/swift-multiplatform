@@ -17,13 +17,6 @@
 import XCTest
 @testable import SwiftMultiplatformRuntime
 
-private final class Person {
-    private let nameState: MutableState<String>, ageState: MutableState<Int>
-    var name: String { get { nameState.value } set { nameState.value = newValue } }
-    var age: Int { get { ageState.value } set { ageState.value = newValue } }
-    init(_ name: String, _ age: Int) { nameState = mutableStateOf(name); ageState = mutableStateOf(age) }
-}
-
 private func RestartGroup(_ content: @escaping () -> Void) { Composable([content], content) }
 
 private func Repeat(_ count: Int, _ block: @escaping (Int) -> Void) {

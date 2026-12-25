@@ -340,7 +340,7 @@ public final class Recomposer {
     public func runRecomposeAndApplyChanges() async {
         let pace = FrameClock.current === frameClock ? nil : FrameClock.current
         while !closed, !Task.isCancelled {
-            let waiting = frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters || hasPendingWork
+            let waiting = frameClock.hasAwaiters || hasPendingWork
             if compositionFrameClockPaused || !waiting {
                 await withTaskCancellationHandler {
                     await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
@@ -378,12 +378,12 @@ public final class Recomposer {
     }
 
     public var hasPendingWork: Bool {
-        compositions.contains { $0.value?.hasInvalidations == true } || movableStore.hasWork
+        compositions.contains { $0.value?.hasInvalidations == true } || movableStore.hasWork || frameEndCallbacks.hasAwaiters
     }
 
     public var currentState: State {
         if closed { return .shutDown }
-        if hasPendingWork || frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters || Snapshot.isApplyObserverNotificationPending { return .pendingWork }
+        if hasPendingWork || frameClock.hasAwaiters || Snapshot.isApplyObserverNotificationPending { return .pendingWork }
         return compositions.isEmpty ? .inactive : .idle
     }
 
@@ -438,7 +438,7 @@ public final class Recomposer {
     @MainActor
     public func awaitIdle() async {
         while currentState == .pendingWork, !Task.isCancelled {
-            if frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters || hasPendingWork {
+            if frameClock.hasAwaiters || hasPendingWork {
                 _ = await frameClock.awaitFrame()
             } else {
                 await Task.yield()

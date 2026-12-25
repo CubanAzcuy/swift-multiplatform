@@ -32,7 +32,11 @@ public extension CompositionData {
     }
 }
 
-public struct CompositionGroup: CompositionData {
+/// Two are equal when they are the same group of the same table, as Compose's are.
+public struct CompositionGroup: CompositionData, Hashable {
+    public static func == (a: CompositionGroup, b: CompositionGroup) -> Bool { a.identity === b.identity && a.groupSize == b.groupSize }
+    public func hash(into hasher: inout Hasher) { hasher.combine(identity.map(ObjectIdentifier.init)) }
+
     public let key: Int
     public let sourceInfo: String?
     public let node: AnyObject?
@@ -63,5 +67,35 @@ extension Composition: CompositionData {
             return result
         }
         return groups(0, table.groupsCount, 0)
+    }
+}
+
+/// A composition as a tool sees it: its data, the one it is inside of, and where in that one it was made.
+public protocol CompositionInstance: AnyObject {
+    var parent: (any CompositionInstance)? { get }
+    var data: any CompositionData { get }
+    /// The group of the parent's data that holds the context this composition was made with.
+    func findContextGroup() -> CompositionGroup?
+}
+
+public extension CompositionData {
+    /// The composition whose data this is; nil for a group.
+    func findCompositionInstance() -> (any CompositionInstance)? { self as? Composition }
+}
+
+extension Composition: CompositionInstance {
+    public var parent: (any CompositionInstance)? { parentComposition }
+    public var data: any CompositionData { self }
+
+    public func findContextGroup() -> CompositionGroup? {
+        guard let context = parentContextValues else { return nil }
+        func find(_ groups: [CompositionGroup]) -> CompositionGroup? {
+            for group in groups {
+                if group.data.contains(where: { rememberedHolder($0)?.observer === context }) { return group }
+                if let found = find(group.compositionGroups) { return found }
+            }
+            return nil
+        }
+        return parentComposition.flatMap { find($0.compositionGroups) }
     }
 }
