@@ -463,8 +463,11 @@ public final class SubcomposeMeasureScope: MeasureScopeDensity {
     }
     /// Composes `content` for `slotId` (reusing the slot's composition) and returns its root measurables.
     public func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] {
-        host.subcompose(slotId, content, ctx)
+        host.checkUnused(slotId)
+        return host.subcompose(slotId, content, ctx)
     }
+    /// For layouts here that ask for a slot again while trying what fits.
+    func subcomposeAgain(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] { host.subcompose(slotId, content, ctx) }
     func unuse(_ slotId: AnyHashable) { host.unuse(slotId) }
     public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
@@ -538,6 +541,19 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         s.direction = d
     }
     #endif
+
+    private var measuring = false
+    /// Compose's "Key was already used": a slot id is for one `subcompose` in a measure. An error on Android and Linux, as
+    /// there; on Apple's systems, where such layouts have worked so far, a diagnostic.
+    func checkUnused(_ slotId: AnyHashable) {
+        guard measuring, usedOrder.contains(slotId) else { return }
+        let message = "Key \"\(slotId)\" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item."
+        #if os(Android) || os(Linux)
+        preconditionFailure(message)
+        #else
+        ComposeDiagnostics.warn("subcompose-key-used", message)
+        #endif
+    }
 
     func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext) -> [Measurable] {
         let slot: Slot
@@ -641,7 +657,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let before = usedOrder
         usedOrder.removeAll()
         let scope = SubcomposeMeasureScope(host: self, layoutDirection: node.layoutDirection, density: ctx.scale, ctx: ctx)
+        measuring = true
         let r = policy?(scope, c) ?? MeasureResult(width: 0, height: 0)
+        measuring = false
         lastResult = r
         // Unused slots: keep up to the reuse budget (state forgotten on reuse), dispose the rest.
         var unused: [(id: AnyHashable, slot: Slot)] = []

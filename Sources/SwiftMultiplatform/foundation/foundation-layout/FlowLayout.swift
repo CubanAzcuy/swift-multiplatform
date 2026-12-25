@@ -348,7 +348,7 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
         state.overflowItem = { isExpandable, shown in
             guard let indicator = isExpandable ? overflow.expand : overflow.collapse else { return nil }
             let slot = OverflowSlot(isExpandable: isExpandable, itemCount: itemCount, shown: shown)
-            return scope.subcompose(slot) { indicator(FlowLayoutOverflowScope(state)) }.first.map { flowItem($0, childConstraints, horizontal: horizontal) }
+            return scope.subcomposeAgain(slot) { indicator(FlowLayoutOverflowScope(state)) }.first.map { flowItem($0, childConstraints, horizontal: horizontal) }
         }
         state.seeMore = state.overflowItem?(true, 0)
         state.collapse = state.overflowItem?(false, 0)
@@ -357,7 +357,7 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
                                            maxItems: maxItems, maxLines: maxLines, hasNext: { !pending.isEmpty || index < itemCount }) { info in
             while pending.isEmpty && index < itemCount {
                 let i = index
-                pending = scope.subcompose(ContextualSlot(index: i, line: info.lineIndex, inLine: info.indexInLine)) { content(info, i) }
+                pending = scope.subcomposeAgain(ContextualSlot(index: i, line: info.lineIndex, inLine: info.indexInLine)) { content(info, i) }
                 index += 1
             }
             return pending.isEmpty ? nil : flowItem(pending.removeFirst(), childConstraints, horizontal: horizontal)
@@ -375,7 +375,7 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
                                                maxCrossAxisSize: crossMax)
         let i = index
         let slot = ContextualSlot(index: i, line: lineIdx, inLine: inLine)
-        let ms = scope.subcompose(slot) { content(ctxScope, i) }
+        let ms = scope.subcomposeAgain(slot) { content(ctxScope, i) }
         // Every composable an index emits is an item of its own.
         for (j, m) in ms.enumerated() {
             let item = flowItem(m, childConstraints, horizontal: horizontal)
