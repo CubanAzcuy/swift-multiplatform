@@ -927,6 +927,7 @@ public final class LayoutNode {
         needsPlacement = true
         measuredInLookahead = ctx.lookahead
         if ctx.lookahead, approachInSubtree { return measured }
+        if let queue = ctx.postLayout { reportSizes(queue) }       // placed or not, as Compose
         if modifier.kinds.contains(.node) {
             // Each hears the size at its place in the chain, when that changes and once when it is new.
             for k in slots.indices {
@@ -1542,7 +1543,6 @@ public final class LayoutNode {
         }
         if real, let queue = ctx.postLayout { reportPlacement(queue) }      // before its children, as Compose
         placeContent(CGPoint(x: origin.x + o.x, y: origin.y + o.y), chainSizes[n], ctx)
-        if real, let queue = ctx.postLayout { reportSizes(queue) }          // after them
     }
 
     /// Queues onSizeChanged / onGloballyPositioned / onPlaced callbacks for elements of this node.
@@ -1587,8 +1587,8 @@ public final class LayoutNode {
     private func reportSizes(_ queue: PostLayoutQueue) {
         guard modifier.hasPlacementCallbacks else { return }
         for (k, e) in modifier.elements.enumerated().reversed() {
-            guard case .onSizeChanged(let l) = e else { continue }
-            let rect = elementRect(k), size = rect.size
+            guard case .onSizeChanged(let l) = e, k < chainSizes.count else { continue }
+            let size = chainSizes[k], rect = CGRect(origin: .zero, size: size)
             if reportedRects[k]?.size != size { reportedRects[k] = rect; queue.addSize { l.fn(size) } }
         }
     }

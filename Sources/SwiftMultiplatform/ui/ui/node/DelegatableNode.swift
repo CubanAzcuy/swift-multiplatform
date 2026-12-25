@@ -37,6 +37,11 @@ public extension ModifierNode {
         guard let v = requireLayoutNode().rootOwner as? ComposeView else { preconditionFailure("The ModifierNode isn't in a ComposeView.") }
         return v
     }
+    /// Compose's `requireGraphicsContext()`: makes graphics layers that outlive a composition.
+    func requireGraphicsContext() -> any GraphicsContext { LocalGraphicsContext.value(in: requireLayoutNode().compositionLocals) }
+    /// Compose's `dispatchOnScrollChanged`: something here scrolled by other means than a layout, so whoever listens for positions
+    /// hears of them again.
+    func dispatchOnScrollChanged(_ delta: CGPoint) { requireLayoutNode().rootOwner?.positionWatch.layerMoved() }
     /// Measures and draws everything from here down again.
     func invalidateSubtree() {
         invalidateMeasurementForSubtree()

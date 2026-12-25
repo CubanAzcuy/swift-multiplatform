@@ -259,3 +259,21 @@ final class CompareInsetsTests: XCTestCase {
         }
     }
 }
+
+/// onSizeChanged as Compose's onRemeasured.
+@MainActor
+final class CompareRemeasuredTests: XCTestCase {
+    func testSizeChangedIsHeardByWhatIsNotPlaced() throws {
+        var sizes: [CGSize] = []
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Layout(content: { Box(Modifier.size(20, 10).onSizeChanged { sizes.append($0) }) }, measurePolicy: { scope, ms, c in
+                    _ = ms[0].measure(Constraints(maxW: 100, maxH: 100))
+                    return scope.layout(100, 100)
+                })
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(sizes, [CGSize(width: 20, height: 10)])
+        }
+    }
+}
