@@ -422,7 +422,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         // Flings and animations waiting for a frame: none will come, so let them see that they were cancelled and end.
         let clock = recomposer.frameClock
         MainActor.assumeIsolated { for chain in ScrollChain.running.values where chain.clock === clock { chain.cancel() } }
-        recomposer.close()
+        recomposer.cancel()      // no frame comes for effects that would still run (Compose's window recomposer is cancelled too)
         clock.sendFrame(clock.lastFrameNanos)
     }
 
