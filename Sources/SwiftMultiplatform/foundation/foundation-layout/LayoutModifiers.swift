@@ -95,6 +95,8 @@ public extension Modifier {
 @inline(__always) private func checkPadding(_ p: EdgeInsets) -> EdgeInsets {
     #if os(Android) || os(Linux)
     precondition(p.left >= 0 && p.top >= 0 && p.right >= 0 && p.bottom >= 0, "Padding must be non-negative")
+    #else
+    assert(p.left >= 0 && p.top >= 0 && p.right >= 0 && p.bottom >= 0, "Padding must be non-negative")
     #endif
     return p
 }

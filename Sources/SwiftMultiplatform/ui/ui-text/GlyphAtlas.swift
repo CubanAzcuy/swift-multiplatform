@@ -16,7 +16,11 @@ import CoreText
 /// Compose's FontWeight (100...900).
 public struct FontWeight: Hashable, Comparable {
     public let weight: Int
-    public init(_ weight: Int) { self.weight = min(max(weight, 1), 1000) }
+    /// Outside 1 to 1000 a debug build stops, as Compose; a released app takes the nearest weight.
+    public init(_ weight: Int) {
+        assert((1...1000).contains(weight), "Font weight can be in range [1, 1000]. Current value: \(weight)")
+        self.weight = min(max(weight, 1), 1000)
+    }
     public static func < (a: FontWeight, b: FontWeight) -> Bool { a.weight < b.weight }
 
     public static let thin = FontWeight(100)

@@ -132,14 +132,14 @@ struct SnapshotIdSet {
     func lowest(_ default: Int) -> Int {
         if let first = belowBound.first { return first }
         if lowerSet != 0 { return lowerBound + lowerSet.trailingZeroBitCount }
-        if upperSet != 0 { return lowerBound + 64 + upperSet.trailingZeroBitCount }
+        if upperSet != 0 { return lowerBound &+ 64 + upperSet.trailingZeroBitCount }
         return `default`
     }
 
     func forEach(_ body: (Int) -> Void) {
         for id in belowBound { body(id) }
         Self.forEach(lowerSet, from: lowerBound, body)
-        Self.forEach(upperSet, from: lowerBound + 64, body)
+        Self.forEach(upperSet, from: lowerBound &+ 64, body)
     }
 
     private static func forEach(_ word: UInt64, from: Int, _ body: (Int) -> Void) {

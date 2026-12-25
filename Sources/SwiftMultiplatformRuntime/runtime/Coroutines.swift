@@ -152,7 +152,9 @@ public extension AsyncSequence where Self: Sendable, Element: Sendable {
                 current = Task { @MainActor in await action(element) }
             }
         } catch {}
-        await current?.value
+        let last = current
+        // Cancelling the collector cancels the running action, as in Kotlin.
+        await withTaskCancellationHandler { await last?.value } onCancel: { last?.cancel() }
     }
 }
 

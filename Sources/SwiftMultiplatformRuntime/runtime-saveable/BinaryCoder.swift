@@ -65,7 +65,7 @@ public indirect enum BinaryValue: Equatable, Sendable {
             defer { i += Int(n) }
             return b[i..<(i + Int(n))]
         }
-        guard depth < 64, let tag = number(1) else { return nil }
+        guard depth < 512, let tag = number(1) else { return nil }
         switch tag {
         case 0: return .null
         case 1: return number(1).map { .bool($0 != 0) }

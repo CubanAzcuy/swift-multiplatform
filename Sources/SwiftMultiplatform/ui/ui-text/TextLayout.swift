@@ -18,8 +18,15 @@ import SwiftMultiplatformFoundation
 public struct TextRange: Hashable, CustomStringConvertible {
     public var start: Int
     public var end: Int
-    public init(_ start: Int, _ end: Int) { self.start = start; self.end = end }
-    public init(_ index: Int) { start = index; end = index }
+    public init(_ start: Int, _ end: Int) {
+        self.start = start; self.end = end
+        #if os(Android) || os(Linux)
+        precondition(start >= 0 && end >= 0, "start and end cannot be negative. [start: \(start), end: \(end)]")
+        #else
+        assert(start >= 0 && end >= 0, "start and end cannot be negative. [start: \(start), end: \(end)]")
+        #endif
+    }
+    public init(_ index: Int) { self.init(index, index) }
     public var min: Int { Swift.min(start, end) }
     public var max: Int { Swift.max(start, end) }
     public var length: Int { max - min }

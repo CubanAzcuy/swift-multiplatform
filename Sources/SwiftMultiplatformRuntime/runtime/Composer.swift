@@ -301,6 +301,10 @@ extension Equatable {
         // Not a number is the same as itself here, or what gets it would run every time (as since Compose 1.13).
         if let a = self as? Double, let b = o as? Double { return a.isNaN && b.isNaN }
         if let a = self as? Float, let b = o as? Float { return a.isNaN && b.isNaN }
+        // The same for a value that holds one, as a data class in Kotlin: bit for bit the same is unchanged.
+        if _isPOD(Self.self) {
+            return withUnsafeBytes(of: self) { x in withUnsafeBytes(of: o) { y in x.elementsEqual(y) } }
+        }
         return false
     }
 }

@@ -301,6 +301,8 @@ private struct ClosureLayout {
             } else {
                 guard let t = _getTypeByMangledNameInContext(name, UInt(n), genericContext: nil, genericArguments: nil), !(t is any Any.Type.Type) else { return nil }
                 type = t; kind = Self.kind(of: t)
+                // `Xw`, `Xo`, `Xu`: weak or unowned storage, as big as the reference but no value to read.
+                if n >= 2, name[n - 2] == UInt8(ascii: "X"), [UInt8(ascii: "w"), UInt8(ascii: "o"), UInt8(ascii: "u")].contains(name[n - 1]) { kind = .reference }
                 (size, align) = measure(t)
             }
             offset = (offset + align - 1) & ~(align - 1)

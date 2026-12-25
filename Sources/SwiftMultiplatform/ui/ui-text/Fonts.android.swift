@@ -16,7 +16,10 @@ import SwiftMultiplatformRuntime
 /// Compose's FontWeight (100...900).
 public struct FontWeight: Hashable, Comparable {
     public let weight: Int
-    public init(_ weight: Int) { self.weight = min(max(weight, 1), 1000) }
+    public init(_ weight: Int) {
+        precondition((1...1000).contains(weight), "Font weight can be in range [1, 1000]. Current value: \(weight)")
+        self.weight = weight
+    }
     public static func < (a: FontWeight, b: FontWeight) -> Bool { a.weight < b.weight }
 
     public static let thin = FontWeight(100)
