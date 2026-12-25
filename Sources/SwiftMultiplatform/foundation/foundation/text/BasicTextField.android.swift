@@ -553,6 +553,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 
         let (minLines, maxLines): (Int, Int) = { if case let .multiLine(a, b) = lineLimits { return (a, b) }; return (1, 1) }()
         let vertical = !c.singleLine
+        // rememberTextFieldOverscrollEffect: the platform's (none on Linux).
+        let overscroll = rememberOverscrollEffect(file: file, line: line, column: column &+ 42)
         let scroller = rememberScrollableState(file: file, line: line, column: column &+ 7) { c.scrollBy($0) }
         // A key restarts only this part, as in Compose, where the text is measured and drawn without the field around it.
         let always: () -> Void = { _ = c }
@@ -622,6 +624,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let text = Modifier
                     .semantics { $0.isInsideField = true }
                     .onGloballyPositioned { c.innerBounds = $0.layoutRect; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
+                    .overscroll(overscroll, orientation: vertical ? .vertical : .horizontal)
                     .clipToBounds()
                     .layout { m, cons in
                         // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
@@ -693,7 +696,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 focused.value = f.isFocused; if !f.isFocused { c.hideTyped() }
                 c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
             }
-            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true)
+            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true, overscrollEffect: overscroll)
             .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
