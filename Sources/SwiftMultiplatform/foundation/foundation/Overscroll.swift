@@ -17,6 +17,11 @@
 // when a gesture starts, so verticalScroll and the lazy lists need no parameter for it. Not here: withoutVisualEffect,
 // withoutEventHandling.
 
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 import SwiftMultiplatformRuntime
 
@@ -52,6 +57,17 @@ public func rememberOverscrollEffect(file: StaticString = #fileID, line: UInt = 
     let e = remember(AnyHashable(factory), file: file, line: line, column: column) { factory.createOverscrollEffect() }
     if let e = e as? IOSOverscrollEffect, e.clock == nil { e.clock = Composer.current?.composition.recomposer?.frameClock }
     return e
+}
+
+/// The default of a container's `overscrollEffect` parameter: the effect of `LocalOverscrollFactory`, made by the container (Compose's
+/// `rememberOverscrollEffect()`). `nil` there is no effect.
+public final class FactoryOverscrollEffect: OverscrollEffect {
+    nonisolated(unsafe) public static let shared = FactoryOverscrollEffect()
+    private init() {}
+    public func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat { performScroll(delta) }
+    @MainActor public func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async { _ = await performFling(velocity) }
+    public var isInProgress: Bool { false }
+    public var displacement: CGFloat { 0 }
 }
 
 /// An effect drawn into a layer, which has to know where it is.

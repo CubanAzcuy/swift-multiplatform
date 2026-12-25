@@ -65,6 +65,8 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// Pagers: the item whose key is followed through data changes is the current page (Compose's PagerScrollPosition), this many
     /// after the first one; `anchorItem` says which it is.
     var anchorShift = 0
+    /// The pager over this list, if it is one.
+    weak var pager: PagerState?
     var anchorItem: (() -> Int)?
     /// Heard by the scrolling of what is inside, before the list's own (a pager's pageNestedScrollConnection).
     var innerConnection: NestedScrollConnection?
@@ -74,6 +76,10 @@ public final class LazyListState: Scrollable, TakesTurns {
     private var hasBeenLaidOut = false
     private var layoutWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var pendingScroll: CGFloat = 0
+    /// Inside a LookaheadScope: a lookahead pass has measured this list. From then on it alone moves the scroll position; the approach
+    /// pass only reads it, plus what `deltaBetweenPasses` still has to go.
+    var hasLookaheadOccurred = false
+    let deltaBetweenPasses = LazyLayoutScrollDeltaBetweenPasses()
     /// Toward higher / lower item indices (layout terms).
     var listCanForward = false
     var listCanBackward = false
@@ -102,11 +108,37 @@ public final class LazyListState: Scrollable, TakesTurns {
     weak var node: LayoutNode? { didSet { overscroll.node = node } }
     weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
-    var overscroll: IOSOverscrollEffect { ends.bounce }
+    var overscroll: IOSOverscrollEffect { (givenOverscroll as? IOSOverscrollEffect) ?? ends.bounce }
     let ends = ContainerOverscroll()
-    /// What the local factory gives this list.
+    /// The `overscrollEffect` of the list over this state.
+    private(set) var givenOverscroll: OverscrollEffect? = FactoryOverscrollEffect.shared
+    func giveOverscroll(_ effect: OverscrollEffect?) {
+        guard effect !== givenOverscroll else { return }
+        givenOverscroll = effect
+        if let bounce = effect as? IOSOverscrollEffect { connect(bounce) }
+    }
+    private func connect(_ bounce: IOSOverscrollEffect) {
+        bounce.viewport = { [weak self] in
+            guard let i = self?.layoutInfoState.untrackedValue else { return 800 }
+            return i.orientation == .vertical ? i.viewportSize.height : i.viewportSize.width
+        }
+        bounce.canScroll = { [weak self] in self.map { $0.canScrollForward || $0.canScrollBackward } ?? false }
+        bounce.isVertical = { [weak self] in self?.layoutInfoState.untrackedValue.orientation == .vertical }
+        bounce.node = node
+        bounce.clock = clock
+    }
+    /// The given effect, or what the local factory gives this list.
     var activeOverscroll: OverscrollEffect? {
-        ends.effect(on: node, layer: node?.isolationLayer, vertical: layoutInfoState.untrackedValue.orientation == .vertical)
+        let vertical = layoutInfoState.untrackedValue.orientation == .vertical
+        guard givenOverscroll === FactoryOverscrollEffect.shared else {
+            (givenOverscroll as? LayerOverscrollEffect)?.attach(to: node, layer: node?.isolationLayer, vertical: vertical)
+            return givenOverscroll
+        }
+        return ends.effect(on: node, layer: node?.isolationLayer, vertical: vertical)
+    }
+    /// How far the content is moved by the effect.
+    var overscrollDisplacement: CGFloat {
+        givenOverscroll === FactoryOverscrollEffect.shared ? ends.bounce.displacement : givenOverscroll?.displacement ?? 0
     }
     var flingBehavior: FlingBehavior?
     /// Called with the viewport's main size before each measure (a pager whose page size or first offset comes from it).
@@ -145,9 +177,7 @@ public final class LazyListState: Scrollable, TakesTurns {
         offset = firstVisibleItemScrollOffset
         indexState = mutableStateOf(firstVisibleItemIndex)
         offsetState = mutableStateOf(firstVisibleItemScrollOffset)
-        overscroll.viewport = { [unowned self] in let i = layoutInfoState.untrackedValue; return i.orientation == .vertical ? i.viewportSize.height : i.viewportSize.width }
-        overscroll.canScroll = { [unowned self] in canScrollForward || canScrollBackward }
-        overscroll.isVertical = { [unowned self] in layoutInfoState.untrackedValue.orientation == .vertical }
+        connect(ends.bounce)
     }
 
     /// Observable: composables reading this recompose when the first visible item changes.
@@ -256,6 +286,7 @@ public final class LazyListState: Scrollable, TakesTurns {
         anchorShift = 0
         laneAnchors = nil
         pendingScroll = 0
+        deltaBetweenPasses.stop()
         node?.requestLayout()
     }
 
@@ -329,7 +360,10 @@ public func rememberLazyListState(initialFirstVisibleItemIndex: Int = 0, initial
 /// Compose's GridItemSpan.
 public struct GridItemSpan: Equatable {
     public let currentLineSpan: Int
-    public init(_ span: Int) { currentLineSpan = span }
+    public init(_ span: Int) {
+        precondition(span > 0, "The span value should be higher than 0")
+        currentLineSpan = span
+    }
 }
 /// Compose's LazyGridItemSpanScope.
 public struct LazyGridItemSpanScope {
@@ -355,9 +389,14 @@ public enum GridCells: Equatable {
             return (0..<n).map { _ in base + (extra > 0 ? { extra -= 1; return pixel }() : 0) }
         }
         switch self {
-        case .fixed(let n): return split(n)
-        case .adaptive(let m): return split(max(1, Int((available + spacing) / (m + spacing))))
+        case .fixed(let n):
+            precondition(n > 0, "Provided count should be larger than zero")
+            return split(n)
+        case .adaptive(let m):
+            precondition(m > 0, "Provided min size should be larger than zero.")
+            return split(max(1, Int((available + spacing) / (m + spacing))))
         case .fixedSize(let size):
+            precondition(size > 0, "Provided size should be larger than zero.")
             let n = max(1, Int((available + spacing) / (size + spacing)))
             return Array(repeating: min(size, available), count: n)
         }
@@ -1103,7 +1142,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// their offsets change. False: measure normally.
     private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
         let delta = state.pendingScroll
-        guard delta != 0, measuredWith == c, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
+        guard delta != 0, measuredWith == c, state.node?.approachInSubtree != true, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
               visibleProvider === provider, let shown = visible.first, let last = visible.last, !hasSpareSpace,
               let first = visible.first(where: { $0.index == state.index }), state.anchorShift != 0 || first.slot.key == state.anchorKey else { return false }
         for p in visible where p.slot.generation != generation || p.slot.root.needsMeasure { return false }
@@ -1139,7 +1178,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         precondition(mainBound.isFinite,
                      "\(vertical ? "LazyColumn" : "LazyRow") was measured with unbounded \(vertical ? "height" : "width") (e.g. inside a scroll container of the same axis). Give it a size or weight.")
         guard let state else { return CGSize(width: c.minW, height: c.minH) }
+        // The second pass of a LookaheadScope. (Without approach modifiers no lookahead pass runs, and this is the only one.)
+        let isApproach = !ctx.lookahead && state.hasLookaheadOccurred && state.node?.approachInSubtree == true
+        if ctx.lookahead { state.hasLookaheadOccurred = true }
         let crossBound = vertical ? c.maxW : c.maxH
+        precondition(!isGrid || crossBound.isFinite,
+                     "Lazy\(vertical ? "Vertical" : "Horizontal")\(staggered ? "StaggeredGrid's" : "Grid's") \(vertical ? "width" : "height") should be bound by parent.")
         let viewport = mainBound
         state.beforeMeasure?(viewport)
         let beyondLines = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages)
@@ -1149,11 +1193,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let inner = max(0, viewport - mainStartPad - mainEndPad)
         let crossMax = crossBound.isFinite ? crossInner : .infinity
         let parent = vertical ? CGSize(width: crossMax, height: inner) : CGSize(width: inner, height: crossMax)
-        if parentSize.untrackedValue != parent { parentSize.value = parent }
+        if !isApproach, parentSize.untrackedValue != parent { parentSize.value = parent }
         let holdsEstimate = barShows(state)
         if scrollWithoutRemeasure(c, state, viewport: viewport) { return lastSize }
         measuredWith = c
-        if staggered { return measureStaggered(c, ctx, state, viewport: viewport, crossBound: crossBound) }
+        if staggered { return measureStaggered(c, ctx, state, viewport: viewport, crossBound: crossBound, isApproach: isApproach) }
         prepareLines()
         let n = lineCount
         prepareLengths(n)
@@ -1174,13 +1218,14 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             let main = min(viewport, max(vertical ? c.minH : c.minW, bottom + mainEndPad))
             lastSize = vertical ? CGSize(width: finalCross, height: main) : CGSize(width: main, height: finalCross)
             if !holdsEstimate { lengths.updateEstimate() }
-            commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport)
+            commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport,
+                   pass: isApproach ? .approach(ctx) : (ctx.lookahead ? .lookahead : .only))
             return lastSize
         }
 
         guard n > 0, viewport > 0 else {
             let size = finish([], index: 0, offset: 0, reachedEnd: true, bottom: mainStartPad)
-            notifyPrefetch(state, 0)
+            if !isApproach { notifyPrefetch(state, 0) }
             return size
         }
 
@@ -1189,9 +1234,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             line = lineOf(min(max(found - state.anchorShift, 0), max(0, provider.count - 1)))
         }
         line = min(max(line, 0), n - 1)
-        let scrolled = state.pendingScroll
-        var offset = state.offset + scrolled
-        state.pendingScroll = 0
+        let scrolled = isApproach ? 0 : state.pendingScroll
+        var offset = state.offset + (isApproach ? state.deltaBetweenPasses.scrollDeltaBetweenPasses : scrolled)
+        if !isApproach { state.pendingScroll = 0 }
+        var scrolledBack: CGFloat = 0
 
         /// A line with the space after it (Compose's mainAxisSizeWithSpacings).
         func advance(_ main: CGFloat) -> CGFloat { max(0, main + spacing) }
@@ -1229,6 +1275,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         if reachedEnd {
             var gap = viewport - (result.bottom + mainEndPad)
             if gap > 0 && (offset > 0 || line > 0) {
+                let asked = gap
+                defer { scrolledBack = asked - max(0, gap) - max(0, scrolled) }
                 while gap > 0 && (offset > 0 || line > 0) {
                     if offset >= gap { offset -= gap; gap = 0 } else {
                         gap -= offset; offset = 0
@@ -1330,8 +1378,22 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         keepAroundItems(firstLine, line + result.lines - 1)
         let firstItem = items(inLine: line).lowerBound
         let size = finish(placed, index: firstItem, offset: offset, reachedEnd: reachedEnd, bottom: result.bottom)
-        notifyPrefetch(state, scrolled)
+        if isApproach {
+            if firstItem == state.index, abs(offset - state.offset) < 0.5 { state.deltaBetweenPasses.stop() }
+        } else {
+            notifyPrefetch(state, scrolled)
+            if ctx.lookahead { scrollBackForApproach(state, scrolledBack) }
+        }
         return size
+    }
+
+    /// What the lookahead pass scrolled back by at the end of the content, the approach passes go to gradually.
+    private func scrollBackForApproach(_ state: LazyListState, _ delta: CGFloat) {
+        guard delta > 0 else { return }
+        let clock = recomposer?.frameClock
+        assumeMainActor {
+            state.deltaBetweenPasses.updateScrollDeltaForApproach(delta, clock: clock) { [weak state] in state?.node?.requestLayout(approachOnly: true) }
+        }
     }
 
     // MARK: Staggered grids (Compose's LazyStaggeredGrid: each item goes to the lane that ends first)
@@ -1428,7 +1490,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     }
 
     private func measureStaggered(_ c: Constraints, _ ctx: MeasureContext, _ state: LazyListState,
-                                  viewport: CGFloat, crossBound: CGFloat) -> CGSize {
+                                  viewport: CGFloat, crossBound: CGFloat, isApproach: Bool) -> CGSize {
+        let commitPass: MeasurePass = isApproach ? .approach(ctx) : (ctx.lookahead ? .lookahead : .only)
+        let asked = isApproach ? state.deltaBetweenPasses.scrollDeltaBetweenPasses : state.pendingScroll
         beyondPlaced.removeAll()
         let n = provider.count
         let L = laneSizes.count
@@ -1440,7 +1504,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         lastSize = sized(0)
         guard n > 0, viewport > 0 else {
-            commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport)
+            commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport, pass: commitPass)
             return lastSize
         }
         let fresh = sg.main.isEmpty
@@ -1470,7 +1534,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         for _ in 0..<3 {                     // sizes replace estimates; settle in a few passes
             sgEnsure(n - 1)
             let content = sgLength() + mainStartPad + mainEndPad
-            pos = sg.start[anchor] + state.offset + state.pendingScroll
+            pos = sg.start[anchor] + state.offset + asked
             pos = min(max(0, pos), max(0, content - viewport))
             // First item that can be visible: starts are non-decreasing; back off by the largest size.
             var lo = 0, hi = n - 1
@@ -1502,8 +1566,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 beyondPlaced.append(p)
             }
         }
-        let scrolled = state.pendingScroll
-        state.pendingScroll = 0
+        let scrolled = isApproach ? 0 : asked
+        if !isApproach { state.pendingScroll = 0 }
+        // How far the end of the content holds the position back of where it was.
+        let scrolledBack = ctx.lookahead ? sg.start[anchor] + state.offset + min(0, asked) - pos : 0
         let first = placed.min { $0.index < $1.index }
         let index = first?.index ?? anchor
         let offset = first.map { pos - sg.start[$0.index] } ?? 0
@@ -1516,12 +1582,17 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             lanes.indices[p.lane] = p.index
             lanes.offsets[p.lane] = Double(mainStartPad - p.main)
         }
-        state.laneAnchors = lanes
+        if !isApproach { state.laneAnchors = lanes }
         let reachedEnd = placed.contains { $0.index == n - 1 } && lastEnd + mainEndPad <= viewport + 0.5
         commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd,
-               bottom: lastEnd, viewport: viewport)
-        state.listCanBackward = pos > 0.5
-        notifyPrefetch(state, scrolled)
+               bottom: lastEnd, viewport: viewport, pass: commitPass)
+        if isApproach {
+            if index == state.index, abs(offset - state.offset) < 0.5 { state.deltaBetweenPasses.stop() }
+        } else {
+            state.listCanBackward = pos > 0.5
+            notifyPrefetch(state, scrolled)
+            if ctx.lookahead { scrollBackForApproach(state, scrolledBack) }
+        }
         return lastSize
     }
 
@@ -1532,9 +1603,15 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// The lane of an item, -1 for one over all of them; nil past the ends.
     func staggeredLane(_ i: Int) -> Int? { sg.lane.indices.contains(i) ? sg.lane[i] : nil }
 
+    /// Which pass is being committed: the only one, or one of a LookaheadScope's two.
+    private enum MeasurePass { case only, lookahead, approach(MeasureContext) }
+    /// What the last lookahead pass placed and animated: the approach pass keeps those composed.
+    private var lookaheadPlaced: [Placed] = []
+    private var lookaheadAnimated: (fading: [Placed], leaving: [Placed]) = ([], [])
+
     private func commit(_ state: LazyListState, index: Int, offset: CGFloat,
-                        placed placedIn: [Placed], reachedEnd: Bool, bottom: CGFloat, viewport: CGFloat) {
-        let placed = placedIn
+                        placed: [Placed], reachedEnd: Bool, bottom: CGFloat, viewport: CGFloat, pass commitPass: MeasurePass) {
+        if case .approach(let ctx) = commitPass { return commitApproach(state, placed, ctx) }
         let animated = applyItemAnimations(placed)
         // Items that fade out keep their room.
         if let end = animated.fading.map({ $0.main + (vertical ? $0.slot.root.measuredSize.height : $0.slot.root.measuredSize.width) }).max() {
@@ -1577,10 +1654,41 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         #if os(Android) || os(Linux)
         viewportMeasured(state)
         #endif
+        let previous = visible
         visible = animated.fading + placed + animated.leaving + beyondPlaced      // what fades out is under the rest
         visibleProvider = provider
+        if case .lookahead = commitPass {
+            // Nothing is recycled before the approach pass has said what it shows too.
+            lookaheadPlaced = placed + beyondPlaced
+            lookaheadAnimated = animated
+            let shown = Set(visible.map { ObjectIdentifier($0.slot) })
+            let others = previous.filter { !shown.contains(ObjectIdentifier($0.slot)) && active[$0.slot.key] === $0.slot }
+            state.node?.setLazyChildren((visible + others).map { $0.slot.root })
+            return
+        }
+        lookaheadPlaced = []; lookaheadAnimated = ([], [])
         state.node?.setLazyChildren(visible.map { $0.slot.root })
+        recycleUnused()
+    }
 
+    /// The approach pass places what it measured; the scroll position and the layout info stay the lookahead pass's.
+    private func commitApproach(_ state: LazyListState, _ placed: [Placed], _ ctx: MeasureContext) {
+        let shown = Set(placed.map { ObjectIdentifier($0.slot) })
+        let animated = (fading: lookaheadAnimated.fading.filter { !shown.contains(ObjectIdentifier($0.slot)) && active[$0.slot.key] === $0.slot },
+                        leaving: lookaheadAnimated.leaving.filter { !shown.contains(ObjectIdentifier($0.slot)) && active[$0.slot.key] === $0.slot })
+        for p in animated.fading + animated.leaving { p.slot.pass = pass }
+        for p in lookaheadPlaced where p.slot.pass != pass && active[p.slot.key] === p.slot {
+            p.slot.pass = pass
+            if let c = p.slot.root.lastConstraints { _ = p.slot.root.measure(c, ctx) }
+            beyondPlaced.append(p)
+        }
+        visible = animated.fading + placed + animated.leaving + beyondPlaced
+        visibleProvider = provider
+        state.node?.setLazyChildren(visible.map { $0.slot.root })
+        recycleUnused()
+    }
+
+    private func recycleUnused() {
         if active.contains(where: { $0.value.pass != pass }) {
             for (k, s) in active where s.pass != pass { active[k] = nil; recycle(s) }
         }
@@ -2108,12 +2216,13 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                        verticalArrangement: Arrangement? = nil, horizontalAlignment: HAlign = .start,
                        flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                        cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          crossAlign: horizontalAlignment.offset, arrangement: verticalArrangement, cacheWindow: cacheWindow),
-             contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+             contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 /// Shorthand for `verticalArrangement: .spacedBy(spacing)`.
@@ -2121,11 +2230,12 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                        horizontalAlignment: HAlign = .start, flingBehavior: FlingBehavior? = nil,
                        userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                        cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: spacing, crossAlign: horizontalAlignment.offset, cacheWindow: cacheWindow),
-             contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+             contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 /// Compose's LazyRow (RTL starts at the right).
@@ -2133,12 +2243,13 @@ public func LazyRow(_ modifier: Modifier = .empty, state: LazyListState? = nil,
                     contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                     horizontalArrangement: Arrangement? = nil, verticalAlignment: VAlign = .top,
                     flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                     cacheWindow: LazyLayoutCacheWindow? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          crossAlign: verticalAlignment.offset, arrangement: horizontalArrangement, cacheWindow: cacheWindow),
-             contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+             contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 /// Compose's LazyVerticalGrid.
@@ -2146,13 +2257,14 @@ public func LazyVerticalGrid(columns: GridCells, _ modifier: Modifier = .empty, 
                              contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                              verticalArrangement: Arrangement? = nil, horizontalArrangement: Arrangement = .start,
                              flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                              cacheWindow: LazyLayoutCacheWindow? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              content: @escaping (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          cells: columns, crossSpacing: horizontalArrangement.spacing, arrangement: verticalArrangement,
                                          crossArrangement: horizontalArrangement, cacheWindow: cacheWindow),
-             contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+             contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 /// Compose's LazyHorizontalGrid.
@@ -2160,13 +2272,14 @@ public func LazyHorizontalGrid(rows: GridCells, _ modifier: Modifier = .empty, s
                                contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                                horizontalArrangement: Arrangement? = nil, verticalArrangement: Arrangement = .top,
                                flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                                cacheWindow: LazyLayoutCacheWindow? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                content: @escaping (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          cells: rows, crossSpacing: verticalArrangement.spacing, arrangement: horizontalArrangement,
                                          crossArrangement: verticalArrangement, cacheWindow: cacheWindow),
-             contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+             contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 /// Compose's StaggeredGridCells.
@@ -2179,13 +2292,14 @@ public func LazyVerticalStaggeredGrid(columns: StaggeredGridCells, _ modifier: M
                                       contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                                       verticalItemSpacing: CGFloat = 0, horizontalArrangement: Arrangement = .start,
                                       flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                                       cacheWindow: LazyLayoutCacheWindow? = nil,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                       content: @escaping (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalItemSpacing, cells: columns,
                          crossSpacing: horizontalArrangement.spacing, crossArrangement: horizontalArrangement)
     cfg.staggered = true; cfg.cacheWindow = cacheWindow
-    lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+    lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 /// Compose's LazyHorizontalStaggeredGrid.
@@ -2193,13 +2307,14 @@ public func LazyHorizontalStaggeredGrid(rows: StaggeredGridCells, _ modifier: Mo
                                         contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                                         verticalArrangement: Arrangement = .top, horizontalItemSpacing: CGFloat = 0,
                                         flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
                                         cacheWindow: LazyLayoutCacheWindow? = nil,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                         content: @escaping (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalItemSpacing, cells: rows,
                          crossSpacing: verticalArrangement.spacing, crossArrangement: verticalArrangement)
     cfg.staggered = true; cfg.cacheWindow = cacheWindow
-    lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
+    lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, overscrollEffect: overscrollEffect, content)
 }
 
 public func rememberLazyStaggeredGridState(initialFirstVisibleItemIndex: Int = 0, initialFirstVisibleItemScrollOffset: CGFloat = 0,
@@ -2235,11 +2350,13 @@ struct LazyConfig {
 func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfig,
               _ contentPadding: EdgeInsets, _ userScrollEnabled: Bool, _ flingBehavior: FlingBehavior?,
               _ file: StaticString, _ line: UInt, _ column: UInt,
+              overscrollEffect: OverscrollEffect? = FactoryOverscrollEffect.shared,
               _ content: @escaping (LazyListScope) -> Void) {
     guard let c = Composer.current else { preconditionFailure("Lazy layout outside composition") }
     let key = siteKey(file, line, column)
     let listState = state ?? rememberLazyListState(file: file, line: line, column: column &+ 1)
     listState.flingBehavior = flingBehavior
+    listState.giveOverscroll(overscrollEffect)
     let recomposer = c.composition.recomposer
     let host = c.rememberImpl(key &+ 2, keys: []) { LazyListHost(recomposer: recomposer) }
     LazyListHost.composedCount &+= 1           // lets a parent's prefetch see it contains a lazy layout
