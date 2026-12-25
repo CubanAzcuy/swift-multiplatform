@@ -375,3 +375,47 @@ extension CompareLazyTests {
         XCTAssertEqual(d.calculateTargetPage(5, 6, 1000, 100, 0), 6)
     }
 }
+private final class SavingProvider: LazyLayoutItemProvider {
+    var values: [Int: MutableState<Int>] = [:]
+    var itemCount: Int { 30 }
+    func Item(_ index: Int, key: AnyHashable) {
+        let v = rememberSaveable { mutableStateOf(0) }
+        values[index] = v
+        Box(Modifier.size(100, 50)) {}
+    }
+}
+extension CompareLazyTests {
+    // LazySaveableStateHolder: an item of a custom lazy layout has its saved state again when it comes back.
+    func testACustomLazyLayoutKeepsSaveableState() throws {
+        let provider = SavingProvider(), first = mutableStateOf(0)
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let at = first.value
+                LazyLayout(itemProvider: { provider }, Modifier.fillMaxSize(), maxSlotsToRetainForReuse: 2) { scope, c in
+                    let placeables = (at..<at + 3).flatMap { scope.measure($0, Constraints()) }
+                    return scope.layout(c.maxW, c.maxH) { p in for (i, x) in placeables.enumerated() { x.place(x: 0, y: CGFloat(i) * 50) } }
+                }
+            }
+            provider.values[0]?.value = 7
+            first.value = 10; try t.waitForIdle()
+            provider.values[0] = nil
+            first.value = 0; try t.waitForIdle()
+            XCTAssertEqual(provider.values[0]?.value, 7)
+            XCTAssertEqual(provider.values[1]?.value, 0)
+        }
+    }
+
+    // LazyGridScope.items(count:span:) and stickyHeader's index.
+    func testGridSpansByCountAndStickyHeaderIndex() throws {
+        var header = -1
+        try run({
+            LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize()) { l in
+                l.items(count: 2, span: { s, _ in GridItemSpan(s.maxLineSpan) }) { self.box("i\($0)", 10, 20) }
+                l.stickyHeader { index in header = index; self.box("h", 10, 20) }
+            }
+        }) { t in
+            XCTAssertEqual(try self.frame(t, "i1").minY, 20)
+            XCTAssertEqual(header, 2)
+        }
+    }
+}

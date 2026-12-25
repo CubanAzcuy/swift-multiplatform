@@ -340,6 +340,35 @@ public final class LazyListScope {
         intervals.append(iv)
     }
 
+    /// Compose's `stickyHeader { index -> }`: the content is told the header's place in the list.
+    public func stickyHeader(key: AnyHashable? = nil, contentType: AnyHashable = "stickyHeader", content: @escaping (Int) -> Void) {
+        let index = intervals.reduce(0) { $0 + $1.count }
+        stickyHeader(key: key, contentType: contentType) { content(index) }
+    }
+    public func items(count: Int, key: ((Int) -> AnyHashable)? = nil, span: @escaping (LazyGridItemSpanScope, Int) -> GridItemSpan,
+                      contentType: @escaping (Int) -> AnyHashable = { _ in "item" }, itemContent: @escaping (Int) -> Void) {
+        var iv = Interval(count: count, key: key, contentType: contentType, content: itemContent)
+        iv.span = { i, sc in span(sc, i).currentLineSpan }
+        intervals.append(iv)
+    }
+    public func itemsIndexed<T>(_ data: [T], key: ((Int, T) -> AnyHashable)? = nil, span: @escaping (LazyGridItemSpanScope, Int, T) -> GridItemSpan,
+                                contentType: @escaping (Int, T) -> AnyHashable = { _, _ in "item" }, itemContent: @escaping (Int, T) -> Void) {
+        itemsIndexed(data, key: key, contentType: contentType, itemContent: itemContent)
+        intervals[intervals.count - 1].span = { i, sc in span(sc, i, data[i]).currentLineSpan }
+    }
+    // The same for staggered grids.
+    public func items(count: Int, key: ((Int) -> AnyHashable)? = nil, contentType: @escaping (Int) -> AnyHashable = { _ in "item" },
+                      span: @escaping (Int) -> StaggeredGridItemSpan, itemContent: @escaping (Int) -> Void) {
+        var iv = Interval(count: count, key: key, contentType: contentType, content: itemContent)
+        iv.fullLine = { span($0) == .fullLine }
+        intervals.append(iv)
+    }
+    public func itemsIndexed<T>(_ data: [T], key: ((Int, T) -> AnyHashable)? = nil, contentType: @escaping (Int, T) -> AnyHashable = { _, _ in "item" },
+                                span: @escaping (Int, T) -> StaggeredGridItemSpan, itemContent: @escaping (Int, T) -> Void) {
+        itemsIndexed(data, key: key, contentType: contentType, itemContent: itemContent)
+        intervals[intervals.count - 1].fullLine = { span($0, data[$0]) == .fullLine }
+    }
+
     // Grid DSL (LazyGridScope): items with spans.
     public func item(key: AnyHashable? = nil, span: ((LazyGridItemSpanScope) -> GridItemSpan)?, contentType: AnyHashable = "item",
                      content: @escaping () -> Void) {
@@ -501,7 +530,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         #endif
         /// Held composed while off screen (Compose's PinnableContainer): a video that plays, a text with a selection in it.
         var pins = 0
-        var pinnable: LazyLayoutPinnableItem?
+        var pinnable: LazyListPinnableItem?
         init(root: LayoutNode, composition: Composition, key: AnyHashable, contentType: AnyHashable) {
             self.root = root; self.composition = composition; self.key = key; self.contentType = contentType
         }
@@ -749,7 +778,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         s.localsVersion = localsVersion
         var m = locals
         m[ObjectIdentifier(LocalSaveableStateRegistry)] = Optional(s.registry) as Any
-        let pin = s.pinnable ?? LazyLayoutPinnableItem(self, s.root)
+        let pin = s.pinnable ?? LazyListPinnableItem(self, s.root)
         s.pinnable = pin; pin.parent = LocalPinnableContainer.value(in: locals)
         m[ObjectIdentifier(LocalPinnableContainer)] = Optional<PinnableContainer>(pin) as Any
         #if os(Android) || os(Linux)
