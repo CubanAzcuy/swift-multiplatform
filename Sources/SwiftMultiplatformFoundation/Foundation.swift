@@ -204,7 +204,15 @@ public struct UUID: Hashable, Sendable {
 public struct Locale: Hashable, Sendable {
     public var identifier: String
     public init(identifier: String) { self.identifier = identifier }
-    public static let current = Locale(identifier: "en_US")
+    /// From the C locale variables; `en_US` where none says.
+    public static let current: Locale = {
+        for name in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            guard let v = getenv(name) else { continue }
+            let id = String(String(cString: v).prefix { $0 != "." && $0 != "@" })
+            if !id.isEmpty && id != "C" && id != "POSIX" { return Locale(identifier: id) }
+        }
+        return Locale(identifier: "en_US")
+    }()
 
     // Foundation's parts, so that the same code reads them with either Locale.
     public struct LanguageCode: Hashable, Sendable { public let identifier: String }
@@ -220,7 +228,7 @@ public struct Locale: Hashable, Sendable {
     }
     public var region: Region? { language.region }
 }
-public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { [:] }; public var arguments: [String] { CommandLine.arguments } }
+public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { var out: [String: String] = [:], i = 0; while let entry = environ[i] { let line = String(cString: entry); i += 1; if let eq = line.firstIndex(of: "=") { out[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }; return out }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
 public extension NSString {
     func replacingCharacters(in r: NSRange, with s: String) -> String {

@@ -48,7 +48,7 @@ open class ViewModel {
     final func clear() {
         guard !cleared else { return }
         cleared = true
-        viewModelScope.cancelAll()
+        viewModelScope.onForgotten()   // cancels, and nothing starts in it any more
         for c in closeables.values { c() }
         for c in anonymousCloseables { c() }
         closeables.removeAll(); anonymousCloseables.removeAll()

@@ -46,7 +46,10 @@ public struct ComposableMacro: BodyMacro {
 
         let loc = context.location(of: fn)
         let fileText = loc?.file.trimmedDescription ?? ""
-        let key = stableKey("\(fileText)|\(fn.name.text)|\(fn.signature.parameterClause.trimmedDescription)")
+        // The type it stands in too: `A.Content()` and `B.Content()` of one file are two groups.
+        let owners = context.lexicalContext.map { $0.as(StructDeclSyntax.self)?.name.text ?? $0.as(ClassDeclSyntax.self)?.name.text
+            ?? $0.as(EnumDeclSyntax.self)?.name.text ?? $0.as(ExtensionDeclSyntax.self)?.extendedType.trimmedDescription ?? "" }.joined(separator: ".")
+        let key = stableKey("\(fileText)|\(owners)|\(fn.name.text)|\(fn.genericWhereClause?.trimmedDescription ?? "")|\(fn.signature.trimmedDescription)")
         let fileName = fileText.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).split(separator: "/").last.map(String.init) ?? "?"
         let location = "\(fileName):\(loc?.line.trimmedDescription ?? "?")"
         let attributeNames = Set(fn.attributes.compactMap { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription })
@@ -223,7 +226,8 @@ final class CallSiteRewriter: SyntaxRewriter {
             let controlFlow = StatementScanner.isControlFlow(item)
             let wrapperDecl = StatementScanner.isAttributedVariable(item)
             if unsafe || controlFlow || wrapperDecl {
-                if lone { items.append(rewritten.with(\.leadingTrivia, lead)); continue }          // could be an implicit return
+                // Could be an implicit return. A loop cannot, and two branches that are each one loop need their own sites.
+                if lone && StatementScanner.loop(in: item) == nil { items.append(rewritten.with(\.leadingTrivia, lead)); continue }
                 let name = "__mc_cs\(site)"
                 let prefix: CodeBlockItemListSyntax = """
                 let \(raw: name) = SwiftMultiplatformRuntime.CallSite.enter(\(raw: site)); defer { SwiftMultiplatformRuntime.CallSite.leave(\(raw: name)) }
@@ -409,7 +413,8 @@ final class StatementScanner: SyntaxVisitor {
     }
     override func visit(_ node: AwaitExprSyntax) -> SyntaxVisitorContinueKind { unsafe = true; return .skipChildren }
     override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
-        if node.baseName.text.hasPrefix("$") { unsafe = true }
+        let t = node.baseName.text   // `$0` cannot move into a closure; a wrapper's `$name` can
+        if t.hasPrefix("$"), t.dropFirst().allSatisfy(\.isNumber) { unsafe = true }
         return .skipChildren
     }
     // Control-flow statements are never wrapped themselves; their blocks are handled by the rewriter.

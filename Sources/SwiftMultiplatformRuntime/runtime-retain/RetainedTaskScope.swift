@@ -17,6 +17,7 @@ public final class RetainedTaskScope: RetainObserver {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     /// True once the scope was retired (or discarded unused): `launch` then returns cancelled tasks.
     public private(set) var isRetired = false
+    private let lock = NSLock()   // `launch` and `cancelAll` may be called from any thread
 
     public init() {}
 
@@ -30,18 +31,21 @@ public final class RetainedTaskScope: RetainObserver {
             return cancelled
         }
         let id = UUID()
+        lock.lock(); defer { lock.unlock() }
         let task = Task { @MainActor [weak self] in
             await operation()
-            self?.tasks[id] = nil
+            self?.ended(id)
         }
         tasks[id] = task
         return task
     }
 
+    private func ended(_ id: UUID) { lock.lock(); tasks[id] = nil; lock.unlock() }
+
     /// Cancels every running child task.
     public func cancelAll() {
-        for task in tasks.values { task.cancel() }
-        tasks.removeAll()
+        lock.lock(); let all = Array(tasks.values); tasks.removeAll(); lock.unlock()
+        for task in all { task.cancel() }
     }
 
     // Leaving the composition while retained is not retiring: tasks keep running.

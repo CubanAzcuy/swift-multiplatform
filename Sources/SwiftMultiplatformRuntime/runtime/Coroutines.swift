@@ -89,7 +89,7 @@ public func withContext<T: Sendable>(_ dispatcher: CoroutineDispatcher,
 /// A nonisolated async block hops to the global pool even when called from the main actor (SE-0338).
 /// A task executor preference keeps it, and the nonisolated code it calls, on the main thread, which is
 /// what `withContext(Dispatchers.Main)` means. Before iOS 18 / macOS 15 only the synchronous start of
-/// `block` is guaranteed on main; annotate UI code `@MainActor` there.
+/// a nonisolated `block` can't be moved to main at all; annotate UI code `@MainActor` there.
 @available(iOS 18, tvOS 18, macOS 15, *)
 final class MainQueueTaskExecutor: TaskExecutor, @unchecked Sendable {
     static let shared = MainQueueTaskExecutor()
@@ -152,7 +152,10 @@ public extension AsyncSequence where Self: Sendable, Element: Sendable {
                 current = Task { @MainActor in await action(element) }
             }
         } catch {}
-        await current?.value
+        // The action is the caller's child, as in Kotlin: cancelled with it.
+        if Task.isCancelled { current?.cancel() }
+        let last = current
+        await withTaskCancellationHandler { await last?.value } onCancel: { last?.cancel() }
     }
 }
 

@@ -47,13 +47,18 @@ public extension SnapshotStateList where Element: Equatable {
     }
     /// Removes the first element equal to `element`.
     @discardableResult func remove(_ element: Element) -> Bool {
-        guard let i = values.firstIndex(of: element) else { return false }
-        remove(at: i)
-        return true
+        var removed = false
+        update { list in   // found and removed in one write, unobserved: removing is no read
+            var new = list
+            removed = false
+            if let i = new.firstIndex(of: element) { new.remove(at: i); removed = true }
+            return new
+        }
+        return removed
     }
     /// Removes every element that is in `elements`.
     @discardableResult func removeAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element {
-        let gone = Array(elements), before = values
+        let gone = Array(elements), before = current
         guard before.contains(where: { gone.contains($0) }) else { return false }
         removeAll { gone.contains($0) }
         return true

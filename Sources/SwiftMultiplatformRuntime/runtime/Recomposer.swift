@@ -353,8 +353,10 @@ public final class Recomposer {
     public func runRecomposeAndApplyChanges() async {
         let pace = FrameClock.current === frameClock ? nil : FrameClock.current
         while !closed, !Task.isCancelled {
-            let waiting = frameClock.hasAwaiters || hasPendingWork
-            if compositionFrameClockPaused || !waiting {
+            // A paused clock sends no frames; what is invalid is still composed (Compose).
+            let composing = compositions.contains { $0.value?.hasInvalidations == true } || movableStore.hasWork
+            let animating = !compositionFrameClockPaused && (frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters)
+            if !composing && !animating {
                 await withTaskCancellationHandler {
                     await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
                         if closed || Task.isCancelled { c.resume() } else { runners.append(c) }
@@ -369,14 +371,14 @@ public final class Recomposer {
                 try? await Task.sleep(nanoseconds: 16_000_000)
                 nanos = Int64(DispatchTime.now().uptimeNanoseconds)
             }
-            if closed || Task.isCancelled || compositionFrameClockPaused { continue }
+            if closed || Task.isCancelled { continue }
             Snapshot.sendApplyNotifications()
-            frameClock.sendFrame(nanos)
+            if !compositionFrameClockPaused { frameClock.sendFrame(nanos) }
             performRecompose()
         }
     }
 
-    /// Compose's `pauseCompositionFrameClock`: `runRecomposeAndApplyChanges` sends no frames and recomposes nothing until resumed.
+    /// Compose's `pauseCompositionFrameClock`: `runRecomposeAndApplyChanges` sends no frames until resumed; it goes on recomposing.
     public func pauseCompositionFrameClock() { compositionFrameClockPaused = true }
 
     public func resumeCompositionFrameClock() {
@@ -527,13 +529,17 @@ public final class Recomposer {
     public func performRecomposeConcurrently(on queue: DispatchQueue = .global(qos: .userInitiated),
                                              maxPasses: Int = 8) async -> Bool {
         guard !closed else { return false }
+        if around != nil { return performRecompose(maxPasses: maxPasses) }   // each composition is composed with its view current
         frameEndCallbacks.markFrameStarted()
         defer { frameEndCallbacks.markFrameComplete() }
         var didWork = false
         for _ in 0..<maxPasses {
             Snapshot.sendApplyNotifications()
             let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
-            if dirty.isEmpty { break }
+            if dirty.isEmpty {
+                if movableStore.insertMoved() { didWork = true; continue }
+                break
+            }
             let boxes = dirty.map { UncheckedBox($0) }
             await withTaskGroup(of: Void.self) { group in
                 for b in boxes {

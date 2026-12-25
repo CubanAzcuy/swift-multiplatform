@@ -68,12 +68,14 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
     private func remember(_ value: T, _ read: [StateObject]) {
         let old = SnapshotEngine.withLock { told }
         let same = old.map { policy.equivalent($0, value) }
-        SnapshotEngine.withLock {
+        let listed = SnapshotEngine.withLock { () -> Bool in
             dependencies = read
             if SnapshotThreadLocal.state.derivedDepth == 0 { direct = true }
             if same == nil { told = value } else if same == false { differs = true }
+            return read.allSatisfy { listedUnder.contains(ObjectIdentifier($0)) }
         }
-        follow(read.map { ObjectIdentifier($0) }, only: false)
+        // Every read comes here; most are of states it is listed under already.
+        if !listed { follow(read.map { ObjectIdentifier($0) }, only: false) }
     }
 
     /// Compose's isInvalidFor, the other way round. A value that stands goes on being followed.

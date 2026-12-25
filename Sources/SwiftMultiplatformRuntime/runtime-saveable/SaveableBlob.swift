@@ -144,16 +144,16 @@ public final class CodableSaveableStateRegistry {
         for (key, list) in restored where !list.isEmpty { out[key] = list }
         for (key, boxes) in providers {
             let data = boxes.compactMap { $0.fn() }
-            if !data.isEmpty { out[key, default: []].append(contentsOf: data) }
+            if !data.isEmpty { out[key] = data }   // in place of the restored list, as Compose
         }
         return out
     }
 
     /// `performSave()` as one blob: a 4-byte little-endian schema version prefix, then the
     /// codec-encoded value map.
-    public func performSaveBlob(schemaVersion: UInt32 = 1) -> Data {
+    public func performSaveBlob(schemaVersion: UInt32? = nil) -> Data {
         var blob = Data()
-        var version = schemaVersion.littleEndian
+        var version = (schemaVersion ?? self.schemaVersion).littleEndian
         withUnsafeBytes(of: &version) { blob.append(contentsOf: $0) }
         if let encoded = try? codec.encode(performSave()) { blob.append(encoded) }
         return blob
@@ -163,16 +163,16 @@ public final class CodableSaveableStateRegistry {
     /// blob is nil, truncated, of a different schema version, or corrupt.
     public static func restore(from blob: Data?, codec: any SaveableCodec = DefaultSaveableCodec(),
                                expectedSchemaVersion: UInt32 = 1) -> CodableSaveableStateRegistry {
-        guard let blob, blob.count > 4 else { return CodableSaveableStateRegistry(codec: codec) }
+        guard let blob, blob.count > 4 else { return CodableSaveableStateRegistry(codec: codec, schemaVersion: expectedSchemaVersion) }
         let version = UInt32(blob[blob.startIndex])
             | UInt32(blob[blob.startIndex + 1]) << 8
             | UInt32(blob[blob.startIndex + 2]) << 16
             | UInt32(blob[blob.startIndex + 3]) << 24
-        guard version == expectedSchemaVersion else { return CodableSaveableStateRegistry(codec: codec) }
+        guard version == expectedSchemaVersion else { return CodableSaveableStateRegistry(codec: codec, schemaVersion: expectedSchemaVersion) }
         guard let map = try? codec.decode([String: [Data]].self, from: blob.dropFirst(4)) else {
-            return CodableSaveableStateRegistry(codec: codec)
+            return CodableSaveableStateRegistry(codec: codec, schemaVersion: expectedSchemaVersion)
         }
-        return CodableSaveableStateRegistry(restored: map, codec: codec)
+        return CodableSaveableStateRegistry(restored: map, codec: codec, schemaVersion: expectedSchemaVersion)
     }
 }
 

@@ -59,7 +59,7 @@ extension SnapshotEngine {
             guard let r = readable(state.firstRecord, snap.snapshotId, snap.invalid) else {
                 preconditionFailure("Reading a state object that was created inside a snapshot that was disposed")
             }
-            return (r as! ValueRecord<T>).value
+            return unsafeDowncast(r, to: ValueRecord<T>.self).value   // a state's records are all of its own T: read without a cast
         }
     }
 }
@@ -133,13 +133,15 @@ extension AnyDerivedState {
     /// Lists it under the states it was made of, whose changes lead to it. `only`: under no others.
     func follow(_ states: [ObjectIdentifier], only: Bool) {
         let ids = Set(states)
-        let left = SnapshotEngine.withLock { () -> Set<ObjectIdentifier> in
-            guard only else { listedUnder.formUnion(ids); return [] }
+        // Only what changed: listing under a state searches all that are listed there.
+        let (added, left) = SnapshotEngine.withLock { () -> (Set<ObjectIdentifier>, Set<ObjectIdentifier>) in
+            let added = ids.subtracting(listedUnder)
+            guard only else { listedUnder.formUnion(added); return (added, []) }
             defer { listedUnder = ids }
-            return listedUnder.subtracting(ids)
+            return (added, listedUnder.subtracting(ids))
         }
         Snapshot.untrack(self, dependencies: left)
-        Snapshot.track(self, dependencies: ids)
+        Snapshot.track(self, dependencies: added)
     }
 }
 
@@ -383,7 +385,7 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
         update { $0.filter { !shouldRemove($0) } }
     }
     /// The app's code runs outside the engine's lock, so again when the list was changed meanwhile.
-    private func update(structural: Bool = true, _ change: ([Element]) -> [Element]) {
+    func update(structural: Bool = true, _ change: ([Element]) -> [Element]) {
         while true {
             let (before, token) = SnapshotEngine.withLock { (current, SnapshotEngine.token(of: self, in: SnapshotEngine.current())) }
             let new = change(before)
@@ -417,7 +419,7 @@ extension SnapshotStateList: CustomStringConvertible {
 public extension SnapshotStateList where Element: Hashable {
     /// Keeps only the elements that are in `elements`.
     @discardableResult func retainAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element {
-        let kept = Set(elements), before = values
+        let kept = Set(elements), before = current
         guard before.contains(where: { !kept.contains($0) }) else { return false }
         removeAll { !kept.contains($0) }
         return true

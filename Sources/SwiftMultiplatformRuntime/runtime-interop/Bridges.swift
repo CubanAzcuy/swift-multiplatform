@@ -92,7 +92,7 @@ final class SequenceCollector<S: AsyncSequence>: RememberObserver {
                     if Task.isCancelled { break }
                     state.value = v
                 }
-            } catch {}
+            } catch is CancellationError {} catch { NSLog("collectAsState: %@", "\(error)") }
         }
     }
 

@@ -47,7 +47,7 @@ public extension CGSize {
 }
 public extension CGRect {
     func applying(_ t: CGAffineTransform) -> CGRect {
-        if t.isIdentity { return self }
+        if isNull || t.isIdentity { return self }   // the null rect stays null: inf * 0 would make NaN
         let p = [CGPoint(x: minX, y: minY), CGPoint(x: maxX, y: minY), CGPoint(x: minX, y: maxY), CGPoint(x: maxX, y: maxY)].map { $0.applying(t) }
         let x = p.map(\.x), y = p.map(\.y)
         return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!)
@@ -187,6 +187,7 @@ public final class CGMutablePath: CGPath {
         addRelativeArc(center: c, radius: r, startAngle: a0, delta: sweep, transform: t)
     }
     public func addRelativeArc(center c: CGPoint, radius r: CGFloat, startAngle a0: CGFloat, delta: CGFloat, transform t: CGAffineTransform = .identity) {
+        guard a0.isFinite, delta.isFinite else { return }   // Skia draws nothing for them
         let n = max(1, Int((abs(delta) / (.pi / 2)).rounded(.up))), step = delta / CGFloat(n), k = 4 / 3 * tan(step / 4)
         func at(_ a: CGFloat) -> CGPoint { CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a)) }
         let s = at(a0).applying(t)
