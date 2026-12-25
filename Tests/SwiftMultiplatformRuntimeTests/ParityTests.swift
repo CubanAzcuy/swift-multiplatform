@@ -702,11 +702,11 @@ final class StatementSaltingTests: XCTestCase {
         let c = Composition(rootNode: root, applier: TApplier(root), recomposer: nil)
         c.setContent { SaltedStatements(items: [1, 2]) }
         c.dispose()
-        // site() x7: before guard, after guard, two inside forEach, loop (2 iterations, one site), last.
+        // site() x7: before guard, after guard, two inside forEach, loop (2 iterations, each its own), last.
         XCTAssertEqual(siteRecords.count, 7)
-        XCTAssertEqual(Set(siteRecords).count, 6, "\(siteRecords)")
+        XCTAssertEqual(Set(siteRecords).count, 7, "\(siteRecords)")
         XCTAssertNotEqual(siteRecords[2], siteRecords[3], "two statements in a $0 closure differ")
-        XCTAssertEqual(siteRecords[4], siteRecords[5], "the same statement in a loop keeps its site")
+        XCTAssertNotEqual(siteRecords[4], siteRecords[5], "each turn of a loop has its own (as the groups of Kotlin's compiler)")
 
         let first = siteRecords
         siteRecords = []

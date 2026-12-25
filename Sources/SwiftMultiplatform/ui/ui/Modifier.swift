@@ -550,6 +550,7 @@ public struct AnyNodeElement: Equatable {
 public struct Modifier: Equatable {
     public typealias LayoutBlock = (Measurable, Constraints) -> MeasureResult
 
+    /// The large kinds are `indirect`: one of them would make every element, also a height, as large as itself, and each copy with it.
     public enum Element: Equatable {
         // Layout
         case padding(EdgeInsets)
@@ -557,13 +558,13 @@ public struct Modifier: Equatable {
         case paddingRelative(EdgeInsets)
         case offset(x: CGFloat, y: CGFloat)
         case absoluteOffset(x: CGFloat, y: CGFloat)
-        case intrinsicSize(width: IntrinsicSize?, height: IntrinsicSize?, required: Bool)
-        case paddingFrom(AlignmentLine, before: CGFloat, after: CGFloat)
-        case animateBounds(BoundsTransform)
-        case approachLayout(ApproachSpec)
-        case sharedBounds(SharedElementSpec)                    // sharedElement / sharedBounds
-        case sharedOverlay(SharedOverlaySpec)                   // renderInSharedTransitionScopeOverlay
-        case skipToLookaheadSize(SkipToLookaheadSizeSpec)
+        indirect case intrinsicSize(width: IntrinsicSize?, height: IntrinsicSize?, required: Bool)
+        indirect case paddingFrom(AlignmentLine, before: CGFloat, after: CGFloat)
+        indirect case animateBounds(BoundsTransform)
+        indirect case approachLayout(ApproachSpec)
+        indirect case sharedBounds(SharedElementSpec)                    // sharedElement / sharedBounds
+        indirect case sharedOverlay(SharedOverlaySpec)                   // renderInSharedTransitionScopeOverlay
+        indirect case skipToLookaheadSize(SkipToLookaheadSizeSpec)
         case offsetBlock(Lambda<() -> CGPoint>)                 // reads state in placement: relayout only
         case absoluteOffsetBlock(Lambda<() -> CGPoint>)         // as offsetBlock, not mirrored in right-to-left
         case sizeIn(minW: CGFloat?, maxW: CGFloat?, minH: CGFloat?, maxH: CGFloat?, enforceIncoming: Bool)
@@ -584,21 +585,21 @@ public struct Modifier: Equatable {
         case onGloballyPositioned(Lambda<(LayoutCoordinates) -> Void>)
         case onPlaced(Lambda<(LayoutCoordinates) -> Void>)
         // Draw
-        case background(Brush, Shape)
-        case border(width: CGFloat, Brush, Shape)
-        case shadow(elevation: CGFloat, Shape, Color)
+        indirect case background(Brush, Shape)
+        indirect case border(width: CGFloat, Brush, Shape)
+        indirect case shadow(elevation: CGFloat, Shape, Color)
         case drawBehind(Lambda<(DrawScope) -> Void>)
         case drawWithContent(Lambda<(ContentDrawScope) -> Void>)
         case drawWithCache(Lambda<(CacheDrawScope) -> DrawResult>)
         // Layers
-        case graphicsLayer(GraphicsLayerScope)
+        indirect case graphicsLayer(GraphicsLayerScope)
         case graphicsLayerBlock(Lambda<(inout GraphicsLayerScope) -> Void>)
         // Pointer
-        case clickable(Callback, enabled: Bool, label: String?, role: Role?)
+        indirect case clickable(Callback, enabled: Bool, label: String?, role: Role?)
         case onTap(Lambda<(CGPoint) -> Void>)
         case pointerInteropFilter(Lambda<(PlatformTouchEvent) -> Bool>)
         // Custom Modifier.Node
-        case node(AnyNodeElement)
+        indirect case node(AnyNodeElement)
 
         /// Elements that need persistent per-node state at their chain position.
         var needsState: Bool {

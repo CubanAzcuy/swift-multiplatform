@@ -655,23 +655,23 @@ public final class Composer {
     // MARK: Frames
 
     private func pushExisting(_ g: Int, data: Int) {
-        let p = frames[frames.count - 1]
+        let p = frames.count - 1
         let own = table.dataCounts[g]
         frames.append(Frame(group: g, inserting: false, flags: table.flags[g], end: g + table.sizes[g],
                             reader: g + 1, ownStart: data, ownCount: own, ownRead: 0, childrenStarted: false,
-                            slotCursor: data + own, pending: nil, nodes: 0, nodeBase: p.nodeBase + p.nodes,
-                            node: p.node, providersInvalid: p.providersInvalid, locals: p.locals,
-                            keyHash: Composer.combineKey(p.keyHash, table.keys[g], table.objectKeys[g]),
-                            movable: p.movable || table.keys[g] == Composer.movableKey))
+                            slotCursor: data + own, pending: nil, nodes: 0, nodeBase: frames[p].nodeBase + frames[p].nodes,
+                            node: frames[p].node, providersInvalid: frames[p].providersInvalid, locals: frames[p].locals,
+                            keyHash: Composer.combineKey(frames[p].keyHash, table.keys[g], table.objectKeys[g]),
+                            movable: frames[p].movable || table.keys[g] == Composer.movableKey))
     }
 
     private func pushInserted(_ flags: GroupFlags, key: Int, objectKey: AnyHashable?) {
-        let p = frames[frames.count - 1]
+        let p = frames.count - 1
         frames.append(Frame(group: -1, inserting: true, flags: flags, end: 0, reader: 0, ownStart: 0, ownCount: 0,
                             ownRead: 0, childrenStarted: false, slotCursor: 0, pending: nil, nodes: 0,
-                            nodeBase: p.nodeBase + p.nodes, node: p.node, providersInvalid: p.providersInvalid,
-                            locals: p.locals, keyHash: Composer.combineKey(p.keyHash, key, objectKey),
-                            movable: p.movable || key == Composer.movableKey))
+                            nodeBase: frames[p].nodeBase + frames[p].nodes, node: frames[p].node, providersInvalid: frames[p].providersInvalid,
+                            locals: frames[p].locals, keyHash: Composer.combineKey(frames[p].keyHash, key, objectKey),
+                            movable: frames[p].movable || key == Composer.movableKey))
     }
 
     // MARK: Groups
@@ -938,10 +938,11 @@ public final class Composer {
         let i = frames.count - 1
         if frames[i].childrenStarted { return }
         frames[i].childrenStarted = true
-        let f = frames[i]
-        if !f.inserting && f.ownRead < f.ownCount {
-            for k in (f.ownStart + f.ownRead)..<(f.ownStart + f.ownCount) { forget(k) }
-            ops.append(.trimSlots(keep: f.ownRead))
+        // Field by field, here and below: a copy of the frame counts the references of all it holds, for every group.
+        if !frames[i].inserting && frames[i].ownRead < frames[i].ownCount {
+            let read = frames[i].ownRead, start = frames[i].ownStart, count = frames[i].ownCount
+            for k in (start + read)..<(start + count) { forget(k) }
+            ops.append(.trimSlots(keep: read))
         }
     }
 
@@ -1248,15 +1249,15 @@ public final class Composer {
         } else {
             startGroup(key ^ 0x5F3A_91C7_2D4B_E681, objectKey: nil, flags: .node)
         }
-        let p = frames[frames.count - 2]
-        let index = p.nodeBase + p.nodes
+        let p = frames.count - 2
+        let index = frames[p].nodeBase + frames[p].nodes
         let v = nextSlot()
         let node: AnyObject
         if isEmptySlot(v) {
             node = factory()
             if node is ComposeNodeLifecycleCallback { hasLifecycleNodes = true }
             updateSlot(node)
-            changes.append(.insert(parent: p.node, index: index, node: node))
+            changes.append(.insert(parent: frames[p].node, index: index, node: node))
             frames[frames.count - 1].createdAt = index
         } else {
             node = slotObject(v)

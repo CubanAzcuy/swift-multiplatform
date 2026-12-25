@@ -117,8 +117,9 @@ struct MeasureContext {
 
 /// Persistent state for one modifier chain position (Compose keeps a Modifier.Node per element).
 final class ChainSlot {
-    var layer: RenderNode?          // graphicsLayer, or the clip layer of a scroll container
-    var inner: RenderNode?          // scroll content layer (moves with the scroll offset)
+    /// graphicsLayer, or the clip layer of a scroll container
+    var layer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
+    var inner: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }          // scroll content layer (moves with the scroll offset)
     var cache: DrawCacheState?
     var custom: ModifierNode?
     /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
@@ -138,11 +139,13 @@ public final class LayoutNode {
     public private(set) var children: [LayoutNode] = []
     weak var owner: LayoutOwner? { didSet { LayoutNode.treeVersion &+= 1 } }
 
-    /// Counts the changes of parents and owners. `rootOwner` and `depth` hold as long as it is the same, so that they don't climb the
+    /// Counts the changes of parents, owners and layers. `rootOwner`, `depth` and `containingLayer` hold as long as it is the same, so that they don't climb the
     /// tree each time (Compose's nodes are told theirs when they are attached).
-    nonisolated(unsafe) private static var treeVersion = 0
+    nonisolated(unsafe) fileprivate static var treeVersion = 0
     private var knownIn = -1, knownDepth = 0
     private var knownRoot: ObjectIdentifier?
+    /// Not counted: a layer that goes changes `treeVersion`.
+    private var knownLayer: Unmanaged<RenderNode>?, knownLayerIn = -1
     private weak var knownOwner: LayoutOwner?
     deinit { LayoutNode.treeVersion &+= 1 }
 
@@ -159,7 +162,7 @@ public final class LayoutNode {
     /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
     var prefetchState: LazyLayoutPrefetchState?
     /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
-    private(set) var isolationLayer: RenderNode?
+    private(set) var isolationLayer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
     /// The layers of `placeWithLayer(GraphicsLayer)`, by the chain element whose block placed with one; -1: this node, by its parent.
     private(set) var placementGraphics: [Int: GraphicsLayer]?
     /// The layer whose transform and clip a press on this node goes through.
@@ -617,12 +620,12 @@ public final class LayoutNode {
 
     /// Layer holding this node's drawing that comes before its own first layer.
     var containingLayer: RenderNode? {
-        var p = parent
-        while let a = p {
-            if let l = a.innermostLayer { return l }
-            p = a.parent
+        let version = LayoutNode.treeVersion
+        if knownLayerIn != version {
+            knownLayer = parent.flatMap { p in (p.innermostLayer ?? p.containingLayer).map(Unmanaged.passUnretained) }
+            knownLayerIn = version
         }
-        return nil
+        return knownLayer?.takeUnretainedValue()
     }
 
     /// Does anything get drawn into the containing layer (vs. only into this node's own layers)?
@@ -758,7 +761,7 @@ public final class LayoutNode {
                 else if best[i + 1][j] >= best[i][j + 1] { i += 1 } else { j += 1 }
             }
         }
-        var newSlots: [ChainSlot?] = []
+        var newSlots: [ChainSlot?] = [], layersMoved = false
         for (k, e) in new.enumerated() {
             guard e.needsState else { newSlots.append(nil); continue }
             let slot: ChainSlot
@@ -766,6 +769,7 @@ public final class LayoutNode {
                 slot = existing
             } else {
                 slot = ChainSlot()
+                if e.isLayer { layersMoved = true }
                 switch e {
                 case .graphicsLayer, .graphicsLayerBlock:
                     slot.layer = RenderNode(role: .element(k), node: self)
@@ -809,9 +813,11 @@ public final class LayoutNode {
         for s in slots {
             guard let s, !kept.contains(ObjectIdentifier(s)) else { continue }
             if let c = s.custom, c.isAttached { c.detach() }
+            if s.layer != nil { layersMoved = true }
         }
         slots = newSlots
         hasSlots = newSlots.contains { $0 != nil }
+        if layersMoved { LayoutNode.treeVersion &+= 1 }
         updateCanShift()
     }
 
