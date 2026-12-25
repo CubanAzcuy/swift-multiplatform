@@ -509,13 +509,21 @@ public struct TransformedText {
 /// A VisualTransformation where the fields take an OutputTransformation.
 struct VisualOutput: OutputTransformation {
     let visual: VisualTransformation
-    init?(_ v: VisualTransformation?) {
-        guard let v, !(v is PasswordVisualTransformation), !(v is NoneVisualTransformation) else { return nil }
-        visual = v
+    /// The value's text with its styles (`TextFieldValue.annotatedString`), while the field still holds it.
+    let source: AnnotatedString?
+    init?(_ v: VisualTransformation?, styled: AnnotatedString? = nil) {
+        if v is PasswordVisualTransformation { return nil }
+        let styled = styled.flatMap { $0.spanStyles.isEmpty && $0.paragraphStyles.isEmpty ? nil : $0 }
+        if v == nil || v is NoneVisualTransformation, styled == nil { return nil }
+        visual = v ?? NoneVisualTransformation(); source = styled
     }
-    func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(AnnotatedString(buffer.text)).text.text) }
+    private func input(_ text: String) -> AnnotatedString {
+        if let source, source.text.sameCharacters(text) { return source }
+        return AnnotatedString(text)
+    }
+    func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(input(buffer.text)).text.text) }
     func shown(_ text: String) -> (AnnotatedString, OffsetMap) {
-        let r = visual.filterWithValidation(AnnotatedString(text))
+        let r = visual.filterWithValidation(input(text))
         return (r.text, OffsetMap(mapping: r.offsetMapping))
     }
 }
@@ -686,25 +694,37 @@ public typealias KeyboardActionHandler = (_ performDefaultAction: () -> Void) ->
 
 /// Compose's TextFieldValue (legacy value-based fields).
 public struct TextFieldValue: Hashable {
-    public var text: String
+    /// The text with its styles, which a field draws until the text is edited.
+    public var annotatedString: AnnotatedString
+    public var text: String {
+        get { annotatedString.text }
+        set { if !annotatedString.text.sameCharacters(newValue) { annotatedString = AnnotatedString(newValue) } }
+    }
     public var selection: TextRange
     public var composition: TextRange?
     public init(text: String = "", selection: TextRange? = nil, composition: TextRange? = nil) {
-        // As Compose: the cursor starts at 0, and what reaches past the text is pulled into it.
-        let length = text.utf16.count
-        self.text = text; self.selection = (selection ?? .Zero).coerceIn(0, length); self.composition = composition?.coerceIn(0, length)
+        self.init(annotatedString: AnnotatedString(text), selection: selection, composition: composition)
     }
-    public var annotatedString: AnnotatedString { AnnotatedString(text) }
+    public init(annotatedString: AnnotatedString, selection: TextRange? = nil, composition: TextRange? = nil) {
+        // As Compose: the cursor starts at 0, and what reaches past the text is pulled into it.
+        let length = annotatedString.length
+        self.annotatedString = annotatedString
+        self.selection = (selection ?? .Zero).coerceIn(0, length); self.composition = composition?.coerceIn(0, length)
+    }
     public func copy(text: String? = nil, selection: TextRange? = nil, composition: TextRange?? = nil) -> TextFieldValue {
-        TextFieldValue(text: text ?? self.text, selection: selection ?? self.selection, composition: composition ?? self.composition)
+        TextFieldValue(annotatedString: text.map { AnnotatedString($0) } ?? annotatedString, selection: selection ?? self.selection,
+                       composition: composition ?? self.composition)
+    }
+    public func copy(annotatedString: AnnotatedString, selection: TextRange? = nil, composition: TextRange?? = nil) -> TextFieldValue {
+        TextFieldValue(annotatedString: annotatedString, selection: selection ?? self.selection, composition: composition ?? self.composition)
     }
     /// At most `maxChars` UTF-16 units before the selection.
     public func getTextBeforeSelection(_ maxChars: Int) -> AnnotatedString { piece(selection.min - maxChars, selection.min) }
     public func getTextAfterSelection(_ maxChars: Int) -> AnnotatedString { piece(selection.max, selection.max + min(maxChars, text.utf16.count)) }
     public func getSelectedText() -> AnnotatedString { piece(selection.min, selection.max) }
     private func piece(_ start: Int, _ end: Int) -> AnnotatedString {
-        let ns = NSString(string: text), a = max(0, min(start, ns.length)), b = max(a, min(end, ns.length))
-        return AnnotatedString(ns.substring(with: NSRange(location: a, length: b - a)))
+        let a = max(0, min(start, annotatedString.length))
+        return annotatedString.subSequence(a, max(a, min(end, annotatedString.length)))
     }
 }
 

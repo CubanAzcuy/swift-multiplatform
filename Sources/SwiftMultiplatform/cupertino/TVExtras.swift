@@ -276,7 +276,8 @@ private func TVKey(_ label: String, symbol: String? = nil, width: CGFloat, boxed
 /// `BasicTextField` with the remote: no look of its own, select opens the TV's keyboard. What is typed goes through the field's transformation.
 func TVBasicField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool, inputTransformation: InputTransformation?, textStyle: TextStyle,
                   keyboardOptions: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits, decorator: TextFieldDecorator?,
-                  mask: Character?, onValueChange: ((TextFieldState) -> Void)?, file: StaticString, line: UInt, column: UInt) {
+                  mask: Character?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource?,
+                  file: StaticString, line: UInt, column: UInt) {
     let host = LocalView.current, value = state.text, shown = mask.map { String(repeating: String($0), count: value.count) } ?? value
     let press = rememberCallback(file: file, line: line, column: column) { [weak host] in
         guard let host else { return }
@@ -296,6 +297,10 @@ func TVBasicField(state: TextFieldState, modifier: Modifier, enabled: Bool, read
         if !enabled { $0.disabled() }
     }
     let inner = { Text(shown, modifier: .fillMaxWidth(), style: textStyle, overflow: .ellipsis, maxLines: lineLimits == .singleLine ? 1 : .max) }
-    Box(enabled && !readOnly ? base.clickable(press) : base) { if let decorator { decorator(inner) } else { inner() } }
+    // Focus and the select button are told to the app's source, as the phone's field tells them.
+    let pressable = interactionSource.map {
+        base.clickable(interactionSource: $0, indication: nil, file: file, line: line, column: column, onClick: press.fn)
+    } ?? base.clickable(press)
+    Box(enabled && !readOnly ? pressable : base) { if let decorator { decorator(inner) } else { inner() } }
 }
 #endif

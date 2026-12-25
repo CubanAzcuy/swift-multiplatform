@@ -651,8 +651,8 @@ public final class TextLayouter {
                 }
                 var lines = breaks(wrapWidth)
                 if lines.count > 1, wrapWidth.isFinite && wrapWidth < .greatestFiniteMagnitude {
-                    switch ps.lineBreak {
-                    case .heading?:
+                    switch ps.lineBreak?.strategy {
+                    case .Balanced?:
                         // Balanced: the narrowest width that keeps the line count (Android's BALANCED).
                         var lo = wrapWidth * 0.4, hi = wrapWidth
                         for _ in 0..<10 {
@@ -660,7 +660,7 @@ public final class TextLayouter {
                             if breaks(mid).count <= lines.count { hi = mid } else { lo = mid }
                         }
                         lines = breaks(hi)
-                    case .paragraph?:
+                    case .HighQuality?:
                         // High quality: no single-word last line when a slightly narrower width avoids it.
                         if let last = lines.last, words(last) == 1 {
                             var w = wrapWidth

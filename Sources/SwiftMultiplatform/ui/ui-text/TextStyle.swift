@@ -167,7 +167,8 @@ public struct LineHeightStyle: Hashable {
     public static let Default = LineHeightStyle(alignment: .proportional, trim: .both)
 }
 
-/// Compose's LineBreak. Android takes all three; CoreText chooses strictness and word breaks by the locale.
+/// Compose's LineBreak. Android takes all three. CoreText has no setting for strictness or for breaking by phrase, so on
+/// Apple's platforms only the strategy counts.
 public struct LineBreak: Hashable {
     public struct Strategy: Hashable {
         let rawValue: Int

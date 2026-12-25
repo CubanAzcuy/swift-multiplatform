@@ -508,3 +508,34 @@ final class CompareTextLinkTests: XCTestCase {
         XCTAssertNotEqual(link, LinkAnnotation.Url("a"))
     }
 }
+
+extension CompareTextLinkTests {
+    // TextFieldValue.kt: it holds the AnnotatedString, so the styles stay while the text does.
+    func testTextFieldValueKeepsStyles() {
+        let styled = AnnotatedString("hello", spanStyles: [.init(SpanStyle(fontWeight: .bold), start: 1, end: 4)])
+        var v = TextFieldValue(annotatedString: styled, selection: TextRange(1, 3))
+        XCTAssertEqual(v.text, "hello")
+        XCTAssertEqual(v.getSelectedText().spanStyles.map { [$0.start, $0.end] }, [[0, 2]])
+        XCTAssertEqual(v.copy(selection: TextRange(0)).annotatedString, styled)
+        v.text = "hello"
+        XCTAssertEqual(v.annotatedString, styled)
+        v.text = "help"
+        XCTAssertEqual(v.annotatedString, AnnotatedString("help"))
+        XCTAssertEqual(VisualOutput(nil, styled: styled)?.shown("hello").0, styled)
+        XCTAssertNil(VisualOutput(nil, styled: AnnotatedString("a")))
+    }
+
+    // VerbatimTtsSpan: the part is said sign by sign.
+    func testSpokenLabel() {
+        let text = AnnotatedString("code here", ttsAnnotations: [.init(VerbatimTtsAnnotation("AB"), start: 0, end: 4)])
+        let spoken = text.spokenLabel()
+        XCTAssertEqual(spoken.string, "AB here")
+        XCTAssertEqual(spoken.attribute(.accessibilitySpeechSpellOut, at: 0, effectiveRange: nil) as? Bool, true)
+    }
+
+    // LineBreak: the strategy counts, not only the three presets.
+    func testMeasurerTakesDensityAndLocale() {
+        let m = TextMeasurer()
+        XCTAssertEqual(m.measure("a", defaultLocaleList: LocaleList("ja")).layoutInput.style.localeList, LocaleList("ja"))
+    }
+}

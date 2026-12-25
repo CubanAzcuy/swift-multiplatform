@@ -28,6 +28,9 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         accessibilityContainerType = .none
         isAccessibilityElement = !c.isEmptyForAccessibility || !node.children.isEmpty && c.contentDescription != nil
         accessibilityLabel = label(c)
+        if let spoken = node.layoutNode?.text.map(\.text), !spoken.ttsAnnotations.isEmpty, accessibilityLabel == spoken.text {
+            accessibilityAttributedLabel = spoken.spokenLabel()
+        }
         accessibilityValue = value(c)
         accessibilityTraits = traits(c)
         accessibilityIdentifier = c.testTag
@@ -338,6 +341,18 @@ extension ComposeView {
         }
         for r in semanticsRoots { if let f = find(r) { return f } }
         return nil
+    }
+}
+
+extension AnnotatedString {
+    /// Each part with a verbatim TtsAnnotation replaced by what it says, spelled out (Compose's VerbatimTtsSpan).
+    func spokenLabel() -> NSAttributedString {
+        let out = NSMutableAttributedString(string: text)
+        for a in ttsAnnotations.sorted(by: { $0.start > $1.start }) where a.start >= 0 && a.start < a.end && a.end <= out.length {
+            out.replaceCharacters(in: NSRange(location: a.start, length: a.end - a.start),
+                                  with: NSAttributedString(string: a.item.verbatim, attributes: [.accessibilitySpeechSpellOut: true]))
+        }
+        return out
     }
 }
 #endif

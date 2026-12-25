@@ -31,13 +31,13 @@ public extension AnnotatedString {
 }
 
 public extension TextFieldValue {
-    /// Keeps the text and the selection.
+    /// Keeps the text with its styles, and the selection.
     static var Saver: SwiftMultiplatformRuntime.Saver<TextFieldValue, Any> {
         SwiftMultiplatformRuntime.Saver(
-            save: { [$0.text, $0.selection.start, $0.selection.end] as [Any] },
+            save: { [saveAnnotatedString($0.annotatedString), $0.selection.start, $0.selection.end] as [Any] },
             restore: { saved in
-                guard let l = saved as? [Any], l.count == 3, let text = l[0] as? String, let a = l[1] as? Int, let b = l[2] as? Int else { return nil }
-                return TextFieldValue(text: text, selection: TextRange(a, b))
+                guard let l = saved as? [Any], l.count == 3, let text = restoreAnnotatedString(l[0]), let a = l[1] as? Int, let b = l[2] as? Int else { return nil }
+                return TextFieldValue(annotatedString: text, selection: TextRange(a, b))
             })
     }
 }

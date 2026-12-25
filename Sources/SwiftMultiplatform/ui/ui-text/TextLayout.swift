@@ -245,22 +245,28 @@ public final class TextMeasurer {
                         softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                         constraints: Constraints = Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity),
                         layoutDirection: LayoutDirection? = nil,
-                        placeholders: [AnnotatedString.Range<Placeholder>] = []) -> TextLayoutResult {
+                        placeholders: [AnnotatedString.Range<Placeholder>] = [], density: Density? = nil,
+                        skipCache: Bool = false, defaultLocaleList: LocaleList? = nil) -> TextLayoutResult {
+        // `skipCache` changes nothing: the one cache is the layouter's, keyed by all that a layout depends on.
+        var style = style
+        if style.localeList == nil { style.localeList = defaultLocaleList }
         var text = text
         if !placeholders.isEmpty { text.placeholders = placeholders }
         var input = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap, overflow: overflow,
                                     constraints: constraints, layoutDirection: layoutDirection ?? defaultLayoutDirection)
         #if os(Android) || os(Linux)
-        if let defaultDensity { input.fontScale = TextLayouter.shared.override(defaultDensity) }
+        if let used = density ?? defaultDensity { input.fontScale = TextLayouter.shared.override(used) }
         #endif
         return TextLayouter.shared.layout(input)
     }
     public func measure(_ text: String, style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
                         maxLines: Int = .max, minLines: Int = 1,
                         constraints: Constraints = Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity),
-                        layoutDirection: LayoutDirection? = nil) -> TextLayoutResult {
+                        layoutDirection: LayoutDirection? = nil, density: Density? = nil,
+                        skipCache: Bool = false, defaultLocaleList: LocaleList? = nil) -> TextLayoutResult {
         measure(AnnotatedString(text), style: style, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
-                minLines: minLines, constraints: constraints, layoutDirection: layoutDirection)
+                minLines: minLines, constraints: constraints, layoutDirection: layoutDirection, density: density,
+                skipCache: skipCache, defaultLocaleList: defaultLocaleList)
     }
 }
 
