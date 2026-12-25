@@ -100,6 +100,8 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
     let card = remember(file: file, line: line, column: column) { NodeAnchor() }
     func close() { hovered.value = -1; b.wrappedValue = false }
     func choose(_ i: Int) { guard items.indices.contains(i), !items[i].isDivider, !items[i].isDisabled else { return }; close(); items[i].action() }
+    // For the gestures, which go on when the open menu gets other items.
+    let latest = rememberUpdatedState((items: items, close: close), file: file, line: line, column: column)
     if let track {
         track.hover = { p in
             guard let r = card.frame else { return -1 }
@@ -136,7 +138,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
                 while true {
                     let e = try await g.awaitPointerEvent()
                     guard e.type == .press, let c = e.changes.first, !c.isConsumed else { continue }
-                    c.consume(); assumeMainActor { close() }
+                    c.consume(); assumeMainActor { latest.value.close() }
                 }
             }
         }.layout { measurable, constraints in
@@ -170,7 +172,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
                                 let inside = e.type != .exit && c.position.x >= 0 && c.position.x <= g.size.width
                                 if e.type == .press { c.consume() }
                                 assumeMainActor {
-                                    let i = inside ? MacMenuLayout.item(at: c.position.y, in: items) : -1
+                                    let i = inside ? MacMenuLayout.item(at: c.position.y, in: latest.value.items) : -1
                                     if hovered.value != i { hovered.value = i }
                                 }
                             }

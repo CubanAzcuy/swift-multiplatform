@@ -109,12 +109,8 @@ struct TransitionID: Equatable {
 /// Compose's enter/exit default: spring(stiffness = StiffnessMediumLow).
 public let defaultEnterExitSpring = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow)
 
-/// Compose's DefaultScaleSpring: a finer threshold, so that the end of a scale doesn't jump. Apple keeps the plain spring.
-#if os(Android) || os(Linux)
+/// Compose's DefaultScaleSpring: a finer threshold, so that the end of a scale doesn't jump.
 public let defaultScaleSpring = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow, visibilityThreshold: 0.002)
-#else
-public let defaultScaleSpring = defaultEnterExitSpring
-#endif
 
 // MARK: Fade
 

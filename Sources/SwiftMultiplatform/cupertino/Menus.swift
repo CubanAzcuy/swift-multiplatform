@@ -104,7 +104,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
         // One gesture, as UISegmentedControl. On the selected segment, touch-down lifts the lens and a drag takes it along.
         // On another one its label dims (the dimming follows the finger) and the lens flies there on finger-up.
         // Nothing is selected before the finger lifts.
-        m = m.pointerInput("segmented") { s in
+        m = m.pointerInput("segmented", n) { s in
             s.claimGestures(.horizontal)
             let slop = s.viewConfiguration.touchSlop
             try await s.awaitEachGesture { g in
@@ -527,15 +527,18 @@ public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bo
     LaunchedEffect(b.wrappedValue, file: file, line: line, column: column) { _ in closing.value = !b.wrappedValue }
     // Finger scrub: the hovered row highlights immediately (with a selection tick when it changes).
     let hovered = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
-    let rowHeights = remember(file: file, line: line, column: column) { mutableStateOf([CGFloat](repeating: 0, count: items.count)) }
+    let rowHeights = remember(file: file, line: line, column: column) { mutableStateOf([Int: CGFloat]()) }
     func row(at y: CGFloat) -> Int {
         var acc = CGFloat(6)                                   // the platter's vertical padding
-        for (i, hgt) in rowHeights.value.enumerated() {
+        for i in items.indices {
+            let hgt = rowHeights.value[i] ?? 0
             if y < acc + hgt { return i }
             acc += hgt
         }
         return -1
     }
+    // For the gesture, which goes on when the open menu gets other items.
+    let latest = rememberUpdatedState((items: items, row: row), file: file, line: line, column: column)
     Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false }, properties: PopupProperties(focusable: true),
           file: file, line: line, column: column) {
         var platterModifier = Modifier.width(250)
@@ -568,7 +571,7 @@ public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bo
                             guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
                             if !ch.pressed { break }
                             guard ch.position.x >= 0, ch.position.x <= 250 else { continue }
-                            let i = row(at: ch.position.y)
+                            let (items, row) = latest.value, i = row(ch.position.y)
                             guard i >= 0, i < items.count else { continue }
                             if items[i].isDivider || items[i].isDisabled { continue }
                             assumeMainActor {
@@ -884,6 +887,8 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
     let hasChecks = plain.contains { $0.isChecked }, hasIcons = sizes.icons && plain.contains { $0.systemImage != nil }
     // An iPad's bar menu is a point wider than one in a list.
     let width = sizes.width + (sizes.pad && hasChecks && hasIcons ? 13 : 0) + (sizes.pad && motion.bar ? 1 : 0)
+    // For the gesture, which goes on when the open menu gets other items.
+    let latest = rememberUpdatedState((row: row, select: select, width: width), file: file, line: line, column: column)
     Column(Modifier.empty.width(width).onSizeChanged { platter.value = $0 }
             .drawBehind { s in
                 let n = now()
@@ -929,21 +934,21 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
                     let down = try await g.awaitFirstDown(requireUnconsumed: false)
                     let first = assumeMainActor { () -> Int? in
                         finger.value = down.position
-                        return row(at: down.position.y)
+                        return latest.value.row(down.position.y)
                     }
                     defer { assumeMainActor { hovered.value = -1; finger.value = nil } }
                     while true {
                         let e = try await g.awaitPointerEvent()
                         guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
-                        let inside = ch.position.x >= 0 && ch.position.x <= width
+                        let (row, select, width) = latest.value, inside = ch.position.x >= 0 && ch.position.x <= width
                         // Sliding to another row and letting go there chooses it (the row under the first touch chooses itself).
                         if !ch.pressed {
-                            assumeMainActor { if inside, let i = row(at: ch.position.y), i == hovered.value, i != first { select(i) } }
+                            assumeMainActor { if inside, let i = row(ch.position.y), i == hovered.value, i != first { select(i) } }
                             break
                         }
                         assumeMainActor {
                             finger.value = ch.position
-                            guard inside, let i = row(at: ch.position.y) else { hovered.value = -1; return }
+                            guard inside, let i = row(ch.position.y) else { hovered.value = -1; return }
                             guard hovered.value != i else { return }
                             let slid = hovered.value >= 0 || i != first
                             hovered.value = i

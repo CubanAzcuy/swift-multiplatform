@@ -145,9 +145,9 @@ final class AuditFindingsUITests: XCTestCase {
                 }
             }
             try t.waitForIdle()
-            _ = try t.onRoot().captureToImage()
+            // A picture draws everything again by itself: none is taken before the count.
             let before = runs.drawn
-            for i in 1...5 { step.value = i; try t.waitForIdle(); _ = try t.onRoot().captureToImage() }
+            for i in 1...5 { step.value = i; try t.waitForIdle() }
             XCTAssertEqual(runs.drawn, before, "a layer's alpha and a click draw nothing")
             red.value = 0.5
             try t.waitForIdle()
@@ -397,6 +397,34 @@ final class AuditFindingsUITests: XCTestCase {
 
     /// 030-5
     func testAMeasurableNeedsNoPlaceOnTheHeap() { XCTAssertLessThanOrEqual(MemoryLayout<NodeMeasurable>.size, 3 * MemoryLayout<Int>.size) }
+
+    /// Not in the audit: each drag event brings only its own step.
+    func testASwipedRowStaysUnderTheFinger() throws {
+        var archived = 0
+        try run { t in
+            try t.setContent {
+                Box(Modifier.width(300)) {
+                    SwipeActions(trailing: [SwipeAction("Archive") { archived += 1 }], allowsFullSwipe: false, modifier: Modifier.testTag("row")) {
+                        Box(Modifier.fillMaxWidth().height(50).testTag("content"))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let home = try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX
+            try t.onNodeWithTag("row").performTouchInput { s in
+                s.down(CGPoint(x: 280, y: 25))
+                for _ in 0..<30 { s.moveBy(CGPoint(x: -2, y: 0)) }
+            }
+            try t.waitForIdle()
+            let moved = home - (try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX)
+            XCTAssertEqual(moved, 60, accuracy: 12, "all of the way but the slop")
+            try t.onNodeWithTag("row").performTouchInput { $0.up() }
+            try t.waitForIdle()
+            try t.onNodeWithContentDescription("Archive", useUnmergedTree: true).performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(archived, 1)
+        }
+    }
 
     /// 027-1, 027-15
     func testALineCutByTheLimitStaysInsideItsWidth() {

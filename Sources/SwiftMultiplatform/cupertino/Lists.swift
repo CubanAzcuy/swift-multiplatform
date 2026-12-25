@@ -725,10 +725,11 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
                 .graphicsLayer { $0.translationX = CGFloat(offset.asState.value) }
                 .background(LocalListContext.current?.style != .insetGrouped ? colors.background : colors.secondaryGroupedBackground)
                 .pointerInput("swipe-actions") { s in
-                    var start: CGFloat = 0, lastT: Double = 0, velocity: CGFloat = 0
+                    // Where the finger has brought the row, before the rubber band.
+                    var at: CGFloat = 0, lastT: Double = 0, velocity: CGFloat = 0
                     try await s.detectHorizontalDragGestures(onDragStart: { _ in
                         MainActor.assumeIsolated {
-                            start = CGFloat(offset.value)
+                            at = CGFloat(offset.value)
                             lastT = CACurrentMediaTime()
                             velocity = 0
                             if armedSide.value != 0 { disarm() }
@@ -756,7 +757,8 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
                         let now = CACurrentMediaTime()
                         MainActor.assumeIsolated {
                             let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * swipeActionWidth, leadingW = CGFloat(leading.count) * swipeActionWidth
-                            var x = start + dx
+                            at += dx
+                            var x = at
                             let w = width.value
                             let maxT = allowsFullSwipe && !trailing.isEmpty ? w : trailingW
                             let maxL = allowsFullSwipe && !leading.isEmpty ? w : leadingW

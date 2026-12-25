@@ -431,7 +431,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                                       tint: colors.isDark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: colors.isDark)
             }
             .padding(horizontal: 4 + overhang, vertical: 4)
-            .tabLensDrag(lens, stops: { TabStops(count: latest.value.count, width: itemW) }, latest: { (latest.value.selected, latest.value.onSelect) }, move: moveLens)
+            .tabLensDrag(lens, width: itemW, stops: { TabStops(count: latest.value.count, width: itemW) }, latest: { (latest.value.selected, latest.value.onSelect) }, move: moveLens)
             .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: entries.count) }) {
         for (i, e) in entries.enumerated() {
             let isSel = i == selected
@@ -453,10 +453,11 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
 
 extension Modifier {
     /// Pressing or dragging along tabs: a tap is left to their `.clickable`; once the finger moves, the lens follows it and the
-    /// tab under it is chosen when the finger lifts, also off the bar. `inset`: where the first tab begins.
-    func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
+    /// tab under it is chosen when the finger lifts, also off the bar. `inset`: where the first tab begins; `width`: of a tab, where they
+    /// are all alike.
+    func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, width: CGFloat = 0, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
                      move: @escaping @MainActor (_ to: Float, _ pastEnd: CGFloat, _ flight: Bool) -> Void) -> Modifier {
-        pointerInput("tab-lens") { p in
+        pointerInput("tab-lens", inset, width) { p in
             // Ahead of the tabs (Initial pass).
             p.claimGestures(.horizontal)
             try await p.awaitEachGesture { g in

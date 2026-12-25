@@ -226,7 +226,7 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
             }
             s.drawRect(Mac.ink(dark, 0.077), topLeft: CGPoint(x: 0, y: h / 2 - 0.5), size: CGSize(width: w, height: 1))
         }
-        .pointerInput("macStepper") { s in
+        .pointerInput("macStepper", h) { s in
             try await s.detectTapGestures(onPress: { ps, p in
                 let up = p.y < h / 2
                 @MainActor func step() -> Bool {
@@ -272,7 +272,7 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
         .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: count) }
     if enabled {
         // Before the segments themselves: they are clickable for the keyboard and VoiceOver.
-        m = m.pointerInput("macSegments") { s in
+        m = m.pointerInput("macSegments", count, rtl, h) { s in
             try await s.awaitEachGesture { g in
                 let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .initial)
                 @MainActor func segment(at p: CGPoint) -> Int {
