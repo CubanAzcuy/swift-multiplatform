@@ -16,15 +16,6 @@
 // Modified for SwiftMultiplatform: only the plain string's short way (newLayoutWillBeDifferent), over TextLayouter; off unless its switch is set, to be measured
 #if canImport(UIKit)
 import UIKit
-import SwiftMultiplatformRuntime
-#elseif os(Android) || os(Linux)
-import SwiftMultiplatformFoundation
-import SwiftMultiplatformRuntime
-#endif
-#if canImport(UIKit) || os(Android) || os(Linux)
-
-#if canImport(UIKit)
-import UIKit
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #endif
@@ -69,5 +60,4 @@ final class ParagraphLayoutCache {
         return constraints.maxH < p.paragraphSize.height || p.didExceedMaxLines
     }
 }
-#endif
 #endif
