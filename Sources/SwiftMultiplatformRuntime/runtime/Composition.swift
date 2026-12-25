@@ -16,7 +16,7 @@ public final class RecomposeScope {
     var anchor: Anchor?
     var block: (() -> Void)?
     public internal(set) var isInvalid = false { didSet { computedCauses = nil } }
-    /// The computed states that made it invalid, while nothing else did (Compose's invalidation instances). nil: it runs.
+    /// The computed and derived states that made it invalid, while nothing else did (Compose's invalidation instances). nil: it runs.
     private var computedCauses: Set<ObjectIdentifier>?
     /// The restart group's key (tracing names the body by it when it recomposes on its own).
     var key = 0
@@ -51,6 +51,15 @@ public final class RecomposeScope {
             return
         }
         c.observer?.onScopeInvalidated(self, state)
+        // A derived state is asked again as a computed one is, with the value from before this change.
+        if let state, !SnapshotEngine.changedDerived.isEmpty, let holds = SnapshotEngine.changedDerived[state] {
+            if let holds {
+                if computedValues == nil { computedValues = [:] }
+                if computedValues![state] == nil { computedValues![state] = holds }
+            } else {
+                computedValues?[state] = nil
+            }
+        }
         var computed: ObjectIdentifier?
         if computedValues != nil, let state, computedValues![state] != nil { computed = state }
         if isInvalid {                                // already queued; may be parked after an error
@@ -63,7 +72,7 @@ public final class RecomposeScope {
         c.scheduleInvalid(self)
     }
 
-    /// Compose's isInvalidFor, asked when recomposition reaches the scope: false if only computed states made it invalid and
+    /// Compose's isInvalidFor, asked when recomposition reaches the scope: false if only computed and derived states made it invalid and
     /// each has the value it got again.
     func stillNeedsToRun() -> Bool {
         guard let causes = computedCauses else { return true }
@@ -105,6 +114,8 @@ final class ScopeMap {
             if scopesByState[st]?.isEmpty == true { scopesByState[st] = nil }
         }
     }
+
+    func isRead(_ state: ObjectIdentifier) -> Bool { scopesByState[state] != nil }
 
     func states(of scope: RecomposeScope) -> Set<ObjectIdentifier> { statesByScope[ObjectIdentifier(scope)] ?? [] }
 
@@ -198,7 +209,7 @@ public final class Composition {
     /// CompositionLocals inherited from the parent composition (subcompositions).
     public var parentLocals: LocalMap
     /// The key hash of the composition this one is inside of, where it was made.
-    var parentKeyHash = 0
+    package var parentKeyHash = 0
 
     /// The mark of the parent's static locals at the last full pass (Composer.composeRoot).
     var parentStamp: AnyObject?
@@ -223,6 +234,10 @@ public final class Composition {
     public private(set) var pending: PendingComposition?
     /// A pausable composition in progress (setPausableContent): normal passes wait for it.
     var paused: PausedComposition?
+    #if os(Android) || os(Linux)
+    /// The frame in which the recomposer composed it last.
+    var composedInFrame = 0
+    #endif
 
     // Concurrent composition (recomposeConcurrently): main-thread flags, plus invalidations queued
     // from any thread while a pass composes elsewhere.
@@ -301,7 +316,7 @@ public final class Composition {
                 observers.append(LeavingNode(node, released: false))       // the node stays, for reuse
             }
         }
-        for o in observers.reversed() { o.onForgotten() }
+        trace("Compose:deactivate") { for o in observers.reversed() { o.onForgotten() } }
         for s in invalidScopes.values { s.isInvalid = false }
         invalidScopes.removeAll()
         observations.removeAll()
@@ -324,7 +339,7 @@ public final class Composition {
                 observers.append(LeavingNode(node, released: true))
             }
         }
-        for o in observers.reversed() { o.onForgotten() }
+        trace("Compose:Composer.dispose") { for o in observers.reversed() { o.onForgotten() } }
         table.reset()
         invalidScopes.removeAll()
         observations.removeAll()
@@ -840,7 +855,9 @@ public final class PausedComposition {
         if slices.count > 1 { remembered = c.inCompositionOrder(remembered) }
         c.catchUp(slices)
         c.finishPaused(self)
-        c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects, slices: slices.count > 1)
+        trace("PausedComposition:applyChanges") {
+            c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects, slices: slices.count > 1)
+        }
         c.movableStore.applied(in: c)
         if snapshotConflict { c.invalidateAll() }
     }

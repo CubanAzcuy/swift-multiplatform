@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; no indirect pointer yet.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -31,6 +31,11 @@ public final class MultiModalInjectionScope: InjectionScope {
     public func mouse(_ block: (MouseInjectionScope) throws -> Void) rethrows { try block(MouseInjectionScope(context)) }
     public func key(_ block: (KeyInjectionScope) throws -> Void) rethrows { try block(KeyInjectionScope(context)) }
     public func rotary(_ block: (RotaryInjectionScope) throws -> Void) rethrows { try block(RotaryInjectionScope(context)) }
+    /// A touch pad that is not the screen (glasses, a remote): its events go to what has the focus, positions are the pad's own.
+    public func indirectPointer(_ primaryDirectionalMotionAxis: IndirectPointerEventPrimaryDirectionalMotionAxis, inputDeviceSize: CGSize,
+                                _ block: (IndirectPointerInjectionScope) throws -> Void) rethrows {
+        try block(IndirectPointerInjectionScope(context, inputDeviceSize, primaryDirectionalMotionAxis))
+    }
     public func trackpad(_ block: (TrackpadInjectionScope) throws -> Void) rethrows { try block(TrackpadInjectionScope(context)) }
 }
 
@@ -42,7 +47,7 @@ public extension SemanticsNodeInteraction {
         guard let v = test.host(of: n) else { return self }
         let configuration = n.node.layoutNode.map { LocalViewConfiguration.value(in: $0.compositionLocals) } ?? ViewConfiguration()
         try block(MultiModalInjectionScope(InjectionContext(test: test, view: v, bounds: n.boundsInRoot, viewConfiguration: configuration)))
-        try test.input.throwFailure()
+        try test.input(for: v).throwFailure()
         return self
     }
     /// Compose's performTouchInput: gestures in the node's local coordinates (points), on virtual time.

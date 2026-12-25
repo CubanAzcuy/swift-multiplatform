@@ -51,9 +51,11 @@ public final class MainTestClock {
     /// Compose's frame duration in tests.
     public static let frameDelayMillis: Int64 = 16
     public var autoAdvance = true
-    /// Virtual time in milliseconds.
-    public var currentTime: Int64 { nanos / 1_000_000 }
-    var nanos: Int64 = 1_000_000_000
+    /// Virtual time in milliseconds since the test began.
+    public var currentTime: Int64 { (nanos - Self.startNanos) / 1_000_000 }
+    /// Frame and event times start a second in: nothing is at time 0, which reads as "never".
+    private static let startNanos: Int64 = 1_000_000_000
+    var nanos: Int64 = MainTestClock.startNanos
     weak var test: ComposeUiTest?
 
     public func advanceTimeByFrame() { advanceTimeBy(Self.frameDelayMillis) }
@@ -90,9 +92,15 @@ public final class MainTestClock {
 /// Compose's ComposeUiTest / ComposeContentTestRule.
 public final class ComposeUiTest {
     public let mainClock = MainTestClock()
-    /// Pressed pointers and drag state persist across `performTouchInput` blocks, as in Compose's
-    /// MultiModalInjectionScope; released by `releaseAllTouches()` at teardown.
-    let input = InputDispatcher()
+    /// Pressed pointers, the cursor, keys and drag state persist across `performTouchInput` blocks, per root, as in Compose's
+    /// TestContext; released by `releaseAllTouches()` at teardown.
+    private var inputs: [ObjectIdentifier: (view: ComposeView, input: InputDispatcher)] = [:]
+    func input(for v: ComposeView) -> InputDispatcher {
+        if let known = inputs[ObjectIdentifier(v)] { return known.input }
+        let made = InputDispatcher()
+        inputs[ObjectIdentifier(v)] = (v, made)
+        return made
+    }
     private let registry = ComposeRootRegistry()
     /// The test's view and every other ComposeView on screen that was made during the test.
     var roots: [ComposeView] { view.map { [$0] + registry.others(than: $0) } ?? [] }
@@ -306,16 +314,19 @@ public final class ComposeUiTest {
     /// Lifts (cancels) any pointers still held across `performTouchInput` blocks, as Compose's test rule
     /// does between tests. Call before `disposeComposition()`.
     public func releaseAllTouches() {
-        guard let v = view else { input.touch.reset(); return }
-        let context = InjectionContext(test: self, view: v, bounds: CGRect(origin: .zero, size: size), viewConfiguration: ViewConfiguration())
-        context.cancelTouch()
-        context.endCursorForTouch()
-        input.cursor = CursorInputState()
-        if !input.keys.downKeys.isEmpty || input.keys.modifiers.packedValue != 0 { PointerKeyboardModifiers.hold(PointerKeyboardModifiers()) }
-        input.keys = KeyInputState()
-        input.touch.reset()
-        try? input.throwFailure()
-        pump()
+        for (v, input) in inputs.values {
+            let context = InjectionContext(test: self, view: v, bounds: CGRect(origin: .zero, size: size), viewConfiguration: ViewConfiguration())
+            context.cancelTouch()
+            context.cancelIndirectPointer()
+            context.endCursorForTouch()
+            input.cursor = CursorInputState()
+            if !input.keys.downKeys.isEmpty || input.keys.modifiers.packedValue != 0 { PointerKeyboardModifiers.hold(PointerKeyboardModifiers()) }
+            input.keys = KeyInputState()
+            input.touch.reset()
+            try? input.throwFailure()
+        }
+        inputs = [:]
+        if view != nil { pump() }
     }
 
     func tearDown() {
@@ -375,6 +386,18 @@ public final class ComposeUiTest {
             nodes.filter(matcher.matches)
         })
     }
+    /// Compose's sendIndirectPointerInput: to the root that has the focus.
+    public func sendIndirectPointerInput(_ primaryDirectionalMotionAxis: IndirectPointerEventPrimaryDirectionalMotionAxis, inputDeviceSize: CGSize,
+                                         _ block: (IndirectPointerInjectionScope) throws -> Void) throws {
+        try waitForIdle()
+        try requireContent()
+        guard let v = roots.first(where: { $0.focusOwner.focused != nil }) else {
+            throw ComposeTestAssertionError("No focused nodes within a focused window!")
+        }
+        let context = InjectionContext(test: self, view: v, bounds: v.bounds, viewConfiguration: ViewConfiguration())
+        try block(IndirectPointerInjectionScope(context, inputDeviceSize, primaryDirectionalMotionAxis))
+        try input(for: v).throwFailure()
+    }
     public func onRoot(useUnmergedTree: Bool = false) -> SemanticsNodeInteraction { onNode(.isRoot(), useUnmergedTree: useUnmergedTree) }
     public func onNodeWithText(_ text: String, substring: Bool = false, ignoreCase: Bool = false, useUnmergedTree: Bool = false) -> SemanticsNodeInteraction {
         onNode(.hasText(text, substring: substring, ignoreCase: ignoreCase), useUnmergedTree: useUnmergedTree)
@@ -400,7 +423,8 @@ public final class ComposeUiTest {
     /// Every node of the (merged or unmerged) semantics tree, root first, with parent links.
     /// The tree asked for last: its nodes know their parents weakly, so it has to live as long as a test looks at one of them.
     func forgetTree() { lastTree = [] }
-    func allNodes(unmerged: Bool) -> [TestSemanticsNode] {
+    /// `deactivated`: also what is kept for reuse (by a lazy layout or a SubcomposeLayout), which finders leave out.
+    func allNodes(unmerged: Bool, deactivated: Bool = false) -> [TestSemanticsNode] {
         var out: [TestSemanticsNode] = []
         for v in roots {
             let root = TestSemanticsNode(node: SemanticsNode(config: SemanticsPropertyReceiver(), bounds: v.bounds, layoutNode: v.rootNode),
@@ -416,9 +440,22 @@ public final class ComposeUiTest {
                 n.children.forEach { add($0, t) }
             }
             top.forEach { add($0, root) }
+            if deactivated {
+                for r in Self.deactivatedRoots(v.rootNode) + v.overlayNodes.flatMap(Self.deactivatedRoots) {
+                    let from = out.count
+                    (unmerged ? Self.unmergedNodes(r) : r.semanticsNodes()).forEach { add($0, root) }
+                    for n in out[from...] { n.isDeactivated = true }
+                }
+            }
         }
         lastTree = out
         return out
+    }
+    private static func deactivatedRoots(_ n: LayoutNode) -> [LayoutNode] {
+        var kept: [LayoutNode] = []
+        if case let .subcompose(host) = n.kind { kept = host.pooledRoots }
+        if let host = n.lazyHost { kept += host.pooledRoots }
+        return kept + (n.children + kept).flatMap(deactivatedRoots)
     }
     /// The ComposeView a node is in.
     func host(of n: TestSemanticsNode) -> ComposeView? { n.node.layoutNode?.rootOwner as? ComposeView ?? view }
@@ -467,6 +504,29 @@ public func runSuspendingComposeUiTest(_ config: ComposeUiTestConfig = ComposeUi
     }
 }
 
+/// Compose's ComposeUiTestEnvironment, without an activity (there is none here): a test's host that can be set up (idling
+/// resources, the clock) before the test runs.
+public final class ComposeUiTestEnvironment {
+    public let test: ComposeUiTest
+    private let config: ComposeUiTestConfig
+    private var ran = false
+    public init(_ config: ComposeUiTestConfig = ComposeUiTestConfig(), size: CGSize = CGSize(width: 390, height: 844)) {
+        self.config = config
+        test = ComposeUiTest(size: size, config: config)
+    }
+    /// Runs the test once; its content is disposed afterwards.
+    public func runTest<R>(_ block: (ComposeUiTest) throws -> R) throws -> R {
+        guard !ran else { throw ComposeTestAssertionError("runTest can only be called once per environment") }
+        ran = true
+        defer { test.tearDown() }
+        do { return try block(test) }
+        catch {
+            FailurePipelineRunner(config).runPipeline(error, test)
+            throw error
+        }
+    }
+}
+
 /// Compose's createComposeRule(): keep one per XCTestCase (create it in `setUp`).
 public typealias ComposeContentTestRule = ComposeUiTest
 public func createComposeRule(size: CGSize = CGSize(width: 390, height: 844)) -> ComposeContentTestRule { ComposeUiTest(size: size) }
@@ -477,6 +537,8 @@ public final class TestSemanticsNode {
     public weak var parent: TestSemanticsNode?
     public fileprivate(set) var children: [TestSemanticsNode] = []
     public let isRoot: Bool
+    /// Its content is kept for reuse and not part of the UI.
+    public fileprivate(set) var isDeactivated = false
     init(node: SemanticsNode, parent: TestSemanticsNode?, isRoot: Bool) { self.node = node; self.parent = parent; self.isRoot = isRoot }
 
     public var config: SemanticsPropertyReceiver { node.config }
@@ -506,6 +568,10 @@ public struct SemanticsMatcher: CustomStringConvertible {
         self.description = description; self.predicate = predicate
     }
     public func matches(_ n: TestSemanticsNode) -> Bool { predicate(n) }
+    /// Compose's form, a matcher over the SemanticsNode.
+    public static func semanticsNode(_ description: String, _ predicate: @escaping (SemanticsNode) -> Bool) -> SemanticsMatcher {
+        .init(description) { predicate($0.node) }
+    }
 
     public static func && (a: SemanticsMatcher, b: SemanticsMatcher) -> SemanticsMatcher { .init("(\(a)) && (\(b))") { a.matches($0) && b.matches($0) } }
     public static func || (a: SemanticsMatcher, b: SemanticsMatcher) -> SemanticsMatcher { .init("(\(a)) || (\(b))") { a.matches($0) || b.matches($0) } }
@@ -720,6 +786,19 @@ public final class SemanticsNodeInteraction {
         // Not in Compose: what there is instead. Usually the answer.
         guard found.isEmpty, let all = try? test.allNodes(unmerged: selector.unmerged), !all.isEmpty else { return out }
         return out + "Nodes there are:\n" + all.prefix(100).map { describe($0) }.joined(separator: "\n") + "\n"
+    }
+
+    /// The node is one a lazy layout or a SubcomposeLayout keeps for reuse.
+    @discardableResult public func assertIsDeactivated(_ errorMessage: String? = nil) throws -> Self {
+        try test.waitForIdleImplicitly()
+        try test.requireContent()
+        let failed = errorMessage ?? "Failed: assertDeactivated"
+        let found: [TestSemanticsNode]
+        do { found = try selector.select(test.allNodes(unmerged: selector.unmerged, deactivated: true)) }
+        catch is ComposeIndexError { throw ComposeTestAssertionError(countMismatch(failed, [], expected: 1)) }
+        guard found.count == 1 else { throw ComposeTestAssertionError(countMismatch(failed, found, expected: 1)) }
+        if !found[0].isDeactivated { throw ComposeTestAssertionError("\(failed): the node is not deactivated\n" + describe(found[0])) }
+        return self
     }
 
     // Existence
@@ -976,6 +1055,7 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func performImeAction() throws -> Self {
         let n = try focused("Failed to perform IME action.", editable: false)
         guard let a = n.config.onImeAction else { throw ComposeTestAssertionError("Failed to perform IME action: OnImeAction not defined on\n" + describe(n)) }
+        if n.config.imeAction == .default { throw ComposeTestAssertionError("Failed to perform IME action: the ImeAction is Default on\n" + describe(n)) }
         if !(a.action?() ?? false) { throw ComposeTestAssertionError("Failed to perform IME action, handler returned false.\n" + describe(n)) }
         return self
     }

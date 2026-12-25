@@ -110,6 +110,33 @@ public struct DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content) }
     }
 
+    /// `keyboardType`: Android's Configuration numbers (1 none, 2 qwerty, 3 twelve keys).
+    public static func Keyboard(_ keyboardType: Int, isHardKeyboardHidden: Bool = false, isHidden: Bool = false) -> DeviceConfigurationOverride {
+        DeviceConfigurationOverride { content in
+            configured({
+                $0.keyboard = keyboardType
+                $0.hardKeyboardHidden = isHardKeyboardHidden ? 2 : 1
+                $0.keyboardHidden = isHidden ? 2 : 1
+            }, content)
+        }
+    }
+
+    /// `navigationType`: 1 none, 2 d-pad, 3 trackball, 4 wheel.
+    public static func Navigation(_ navigationType: Int, isHidden: Bool = false) -> DeviceConfigurationOverride {
+        DeviceConfigurationOverride { content in
+            configured({ $0.navigation = navigationType; $0.navigationHidden = isHidden ? 2 : 1 }, content)
+        }
+    }
+
+    public static func Touchscreen(_ isTouchScreen: Bool) -> DeviceConfigurationOverride {
+        DeviceConfigurationOverride { content in configured({ $0.touchscreen = isTouchScreen ? 3 : 1 }, content) }
+    }
+
+    /// The kind of device: `uiModeType` is Android's UI_MODE_TYPE_ number (4 television, 6 watch). The night bits stay.
+    public static func UiMode(_ uiModeType: Int) -> DeviceConfigurationOverride {
+        DeviceConfigurationOverride { content in configured({ $0.uiMode = ($0.uiMode & ~0x0f) | uiModeType }, content) }
+    }
+
     public static func RoundScreen(_ isScreenRound: Bool) -> DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in configured({ $0.isScreenRound = isScreenRound }, content) }
     }

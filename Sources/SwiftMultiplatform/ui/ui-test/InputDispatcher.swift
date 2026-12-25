@@ -24,6 +24,9 @@ final class InputDispatcher {
     let touch = PersistentTouchState()
     var cursor = CursorInputState()
     var keys = KeyInputState()
+    /// A touch pad's fingers that are down, and what its last event said of them.
+    var indirectPointers: [Int: CGPoint] = [:]
+    var indirectConverter = IndirectPointerConverter()
     private var failure: ComposeTestAssertionError?
 
     func check(_ condition: Bool, _ message: @autoclosure () -> String) -> Bool {

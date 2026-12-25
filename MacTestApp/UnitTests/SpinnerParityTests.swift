@@ -167,7 +167,7 @@ final class SpinnerParityTests: XCTestCase {
                 for k in anim.frames.indices {
                     // The middle of frame k, a few turns in.
                     let at = Int64(((3 * anim.duration + (Double(k) + 0.5) * frame) * 1000).rounded())
-                    t.mainClock.advanceTimeBy(at - t.mainClock.currentTime, ignoreFrameDuration: true)
+                    t.mainClock.advanceTimeBy(at - 1000 - t.mainClock.currentTime, ignoreFrameDuration: true)      // `at`: on the frame clock, which starts a second in
                     let image = anim.frames[k]
                     // The keyframe is the view's content alone: put it where the view is, on black.
                     let side = Int(canvas) * px

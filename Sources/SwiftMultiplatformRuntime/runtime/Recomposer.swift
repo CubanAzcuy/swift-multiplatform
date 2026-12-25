@@ -147,7 +147,7 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         guard !awaiters.isEmpty else { return }
         let ready = awaiters
         awaiters.removeAll(keepingCapacity: true)
-        for f in ready { f.run(nanos) }
+        trace("Recomposer:animation") { for f in ready { f.run(nanos) } }
     }
 }
 
@@ -299,8 +299,28 @@ public final class Recomposer {
         }
     }
 
+    #if os(Android) || os(Linux)
+    private var frameNumber = 0
+    #endif
+
+    #if os(Android) || os(Linux)
+    /// No cap: it ends, since every pass composes another composition (or moves content).
+    private func passLimit(_ maxPasses: Int) -> Int { .max }
+    private func takeInvalid() -> [Composition] {
+        let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated && $0.composedInFrame != frameNumber }
+        for c in dirty { c.composedInFrame = frameNumber }         // Compose's `alreadyComposed`
+        return dirty
+    }
+    #else
+    private func passLimit(_ maxPasses: Int) -> Int { maxPasses }
+    private func takeInvalid() -> [Composition] {
+        compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
+    }
+    #endif
+
     /// Applies pending writes and recomposes every invalid composition, parents first
-    /// (registration order), repeating while compositions invalidate each other.
+    /// (registration order), repeating while compositions invalidate each other. On Android and Linux, as in Compose, each
+    /// composition is composed once: what invalidates it again after that waits for the next frame.
     ///
     /// A host that composes more during layout (lazy items, SubcomposeLayout) passes
     /// `deferMovableContent` and calls `finishMovableContent()` after layout.
@@ -310,9 +330,14 @@ public final class Recomposer {
         frameEndCallbacks.markFrameStarted()
         defer { frameEndCallbacks.markFrameComplete() }
         var didWork = false
-        for _ in 0..<maxPasses {
+        #if os(Android) || os(Linux)
+        frameNumber &+= 1
+        #endif
+        var passes = 0
+        while passes < passLimit(maxPasses) {
+            passes += 1
             Snapshot.sendApplyNotifications()
-            let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
+            let dirty = takeInvalid()
             if dirty.isEmpty {
                 // Everything that could leave has left: put moved state where it goes (Compose's order).
                 if movableStore.insertMoved() { didWork = true; continue }
@@ -322,6 +347,9 @@ public final class Recomposer {
             didWork = true
         }
         if !deferMovableContent, finishMovableContent() { didWork = true }
+        #if os(Android) || os(Linux)
+        if hasPendingWork { requestFrame() }
+        #endif
         return didWork
     }
 
@@ -384,11 +412,22 @@ public enum HotReloader {
         } else {
             DispatchQueue.main.async { register(r) }
         }
+        if Thread.isMainThread { for o in recomposerObservers.values { o(r) } }
     }
 
-    static var liveCompositions: [Composition] {
-        recomposers.compactMap { $0.value }.flatMap { $0.liveCompositions }
+    /// For tooling: `observer` hears of every recomposer, the ones there are now first. Main thread.
+    private static var recomposerObservers: [Int: (Recomposer) -> Void] = [:]
+    private static var lastObserver = 0
+    static func observeRecomposers(_ observer: @escaping (Recomposer) -> Void) -> Int {
+        lastObserver += 1
+        recomposerObservers[lastObserver] = observer
+        for r in recomposers { if let r = r.value { observer(r) } }
+        return lastObserver
     }
+    static func stopObservingRecomposers(_ id: Int) { recomposerObservers[id] = nil }
+
+    static var liveRecomposers: [Recomposer] { recomposers.compactMap { $0.value } }
+    static var liveCompositions: [Composition] { liveRecomposers.flatMap { $0.liveCompositions } }
 
     /// Re-runs every composable body (skipping disabled) and keeps remembered state.
     public static func hotReload() {
@@ -416,6 +455,18 @@ public enum HotReloader {
         }
     }
 }
+
+// Compose's names for the same (HotReloader.kt).
+
+/// Disposes every composition and composes it again, as after a code change that cannot keep state.
+public func simulateHotReload(_ context: Any = ()) { HotReloader.reset() }
+public func invalidateGroupsWithKey(_ key: Int) { HotReloader.invalidateGroups(withKey: key) }
+/// The errors the recomposers hold, each with whether it can be recovered from.
+public func getCurrentCompositionErrors() -> [(Error, Bool)] {
+    HotReloader.liveRecomposers.flatMap { $0.currentErrors.map { ($0.cause, $0.isRecoverable) } }
+}
+public func currentCompositionErrors() -> [(Error, Bool)] { getCurrentCompositionErrors() }
+public func clearCompositionErrors() { for r in HotReloader.liveRecomposers { r.clearErrors() } }
 
 // MARK: - Live literals
 

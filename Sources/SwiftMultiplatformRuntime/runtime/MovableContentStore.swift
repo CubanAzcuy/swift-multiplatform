@@ -194,8 +194,10 @@ final class MovableContentStore {
             guard let (index, composition, state) = next else { return composed }
             let scope = inserts.remove(at: index).scope
             scope.awaitingInsert = false
-            if let state { composition.adopt(state.table, at: scope) } else { scope.invalidate() }
-            composition.recompose()
+            trace("Compose:insertMovableContent") {
+                if let state { composition.adopt(state.table, at: scope) } else { scope.invalidate() }
+                composition.recompose()
+            }
             composed = true
         }
     }

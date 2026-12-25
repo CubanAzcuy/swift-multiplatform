@@ -680,7 +680,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     guard a != state.selection.start || b != state.selection.end, min(a, b) >= 0, max(a, b) <= n else { return false }
                     c.ui.toolbar = .none; c.select(TextRange(a, b)); return true
                 }
-                s.onImeAction { c.imeAction(c.effectiveAction); return true }
+                s.onImeAction(c.effectiveAction) { c.imeAction(c.effectiveAction); return true }
                 s.contentDataType = .Text
                 s.fillableData = .createFromText(state.text)
                 s.onFillData { c.fill($0) }

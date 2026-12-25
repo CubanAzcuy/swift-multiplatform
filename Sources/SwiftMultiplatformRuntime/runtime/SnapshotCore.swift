@@ -95,7 +95,7 @@ enum SnapshotEngine {
     /// Recursive so engine helpers can nest; never held while running user code (except merge policies).
     static let lock = NSRecursiveLock()
     static var nextId = 2
-    static var open = Set<Int>()
+    static var open = SnapshotIdSet()
     static var pins: [ObjectIdentifier: Snapshot] = [:]
     static var global: GlobalSnapshot = makeInitialGlobal()
     /// Writes to non-record state objects (Lifecycle, bridges) since the last global advance.
@@ -107,7 +107,7 @@ enum SnapshotEngine {
         let id = nextId
         nextId += 1
         open.insert(id)
-        let g = GlobalSnapshot(id: id, invalid: [])
+        let g = GlobalSnapshot(id: id, invalid: .empty)
         pins[ObjectIdentifier(g)] = g
         return g
     }
@@ -128,11 +128,11 @@ enum SnapshotEngine {
     // MARK: Records
 
     @inline(__always)
-    static func valid(_ rid: Int, _ sid: Int, _ invalid: Set<Int>) -> Bool {
+    static func valid(_ rid: Int, _ sid: Int, _ invalid: SnapshotIdSet) -> Bool {
         rid != INVALID_SNAPSHOT && rid <= sid && !invalid.contains(rid)
     }
 
-    static func readable(_ head: StateRecord, _ sid: Int, _ invalid: Set<Int>) -> StateRecord? {
+    static func readable(_ head: StateRecord, _ sid: Int, _ invalid: SnapshotIdSet) -> StateRecord? {
         var best: StateRecord?
         var r: StateRecord? = head
         while let x = r {
@@ -207,13 +207,23 @@ enum SnapshotEngine {
         let gid = nextId
         nextId += 1
         open.insert(gid)
-        let g = GlobalSnapshot(id: gid, invalid: open.subtracting([gid]))
+        let g = GlobalSnapshot(id: gid, invalid: openBut(gid))
         pins[ObjectIdentifier(g)] = g
         global = g
         return changed
     }
 
-    static func ownIds(_ snap: Snapshot) -> Set<Int> { snap.previousIds.union([snap.snapshotId]) }
+    static func openBut(_ id: Int) -> SnapshotIdSet {
+        var ids = open
+        ids.remove(id)
+        return ids
+    }
+
+    static func ownIds(_ snap: Snapshot) -> SnapshotIdSet {
+        var ids = snap.previousIds
+        ids.insert(snap.snapshotId)
+        return ids
+    }
 
     // MARK: Taking snapshots
 
@@ -310,7 +320,7 @@ enum SnapshotEngine {
 
     enum Action { case take, drop, merged(StateRecord) }
 
-    static func conflicts(_ snap: MutableSnapshot, _ targetId: Int, _ targetInvalid: Set<Int>)
+    static func conflicts(_ snap: MutableSnapshot, _ targetId: Int, _ targetInvalid: SnapshotIdSet)
         -> [(RecordStateObject, Action, StateRecord)]? {
         let own = ownIds(snap)
         var actions: [(RecordStateObject, Action, StateRecord)] = []
@@ -361,7 +371,7 @@ enum SnapshotEngine {
             let g = global
             guard let actions = conflicts(snap, g.snapshotId, g.invalid) else { return false }
             releaseOwnRecords(snap, actions)
-            for i in ownIds(snap) { open.remove(i) }
+            ownIds(snap).forEach { open.remove($0) }
             pins[ObjectIdentifier(snap)] = nil
             snap.applied = true
             // A new global that sees the applied ids.
@@ -371,7 +381,7 @@ enum SnapshotEngine {
             let gid = nextId
             nextId += 1
             open.insert(gid)
-            let ng = GlobalSnapshot(id: gid, invalid: open.subtracting([gid]))
+            let ng = GlobalSnapshot(id: gid, invalid: openBut(gid))
             ng.modified = old.modified
             pins[ObjectIdentifier(ng)] = ng
             global = ng
@@ -443,7 +453,7 @@ enum SnapshotEngine {
                     }
                 }
             }
-            for i in own { open.remove(i) }
+            own.forEach { open.remove($0) }
             pins[ObjectIdentifier(snap)] = nil
             snap.isDisposed = true
         }
@@ -455,6 +465,8 @@ enum SnapshotEngine {
     static var globalWriteObservers: [Int: (StateObject) -> Void] = [:]
     static var nextObserverID = 0
     static var derivedByDependency: [ObjectIdentifier: [WeakDerived]] = [:]
+    /// The derived states of the change being delivered, each with the question whether its readers' value stands (main thread).
+    static var changedDerived: [ObjectIdentifier: (() -> Bool)?] = [:]
 
     /// Runs apply observers (and derived-state propagation) on the main thread.
     static func deliver(_ changedObjects: [StateObject]) {
@@ -464,6 +476,9 @@ enum SnapshotEngine {
             return
         }
         var changed = Set(changedObjects.map(ObjectIdentifier.init))
+        let outer = changedDerived              // an observer may deliver another change
+        changedDerived = [:]
+        defer { changedDerived = outer }
         var frontier = changed
         while !frontier.isEmpty {
             var next = Set<ObjectIdentifier>()
@@ -586,13 +601,13 @@ public struct SnapshotApplyConflictError: Error {
 /// `MutableSnapshot`. Dispose snapshots you take (or apply mutable ones), or they pin old records.
 public class Snapshot {
     public internal(set) var snapshotId: Int
-    var invalid: Set<Int>
-    var previousIds = Set<Int>()
+    var invalid: SnapshotIdSet
+    var previousIds = SnapshotIdSet()
     let parent: Snapshot?
     let readObserver: ((StateObject) -> Void)?
     public internal(set) var isDisposed = false
 
-    init(id: Int, invalid: Set<Int>, parent: Snapshot?, readObserver: ((StateObject) -> Void)?) {
+    init(id: Int, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?) {
         snapshotId = id
         self.invalid = invalid
         self.parent = parent
@@ -601,7 +616,7 @@ public class Snapshot {
 
     public var readOnly: Bool { true }
     var isGlobal: Bool { false }
-    var pin: Int { min(invalid.min() ?? snapshotId, snapshotId) }
+    var pin: Int { min(invalid.lowest(snapshotId), snapshotId) }
 
     /// The outermost snapshot this one was taken from.
     public var root: Snapshot { parent?.root ?? self }
@@ -630,7 +645,7 @@ public class MutableSnapshot: Snapshot {
     var openNested = 0, recordsLeft = false
     let writeObserver: ((StateObject) -> Void)?
 
-    init(id: Int, invalid: Set<Int>, parent: Snapshot?, readObserver: ((StateObject) -> Void)?,
+    init(id: Int, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?,
          writeObserver: ((StateObject) -> Void)?) {
         self.writeObserver = writeObserver
         super.init(id: id, invalid: invalid, parent: parent, readObserver: readObserver)
@@ -659,7 +674,7 @@ final class NestedMutableSnapshot: MutableSnapshot {
 }
 
 final class GlobalSnapshot: MutableSnapshot {
-    init(id: Int, invalid: Set<Int>) {
+    init(id: Int, invalid: SnapshotIdSet) {
         super.init(id: id, invalid: invalid, parent: nil, readObserver: nil, writeObserver: nil)
     }
     override var isGlobal: Bool { true }

@@ -371,4 +371,126 @@ final class CompareRuntimeTests: XCTestCase {
         scope!.value = 2; settle()
         XCTAssertEqual(shown, [1, 2])
     }
+
+    // MARK: DerivedState.kt and RecomposeScopeImpl.kt's isInvalidFor
+
+    func testADerivedStateThatIsBackBeforeRecompositionRunsNothing() {
+        let n = mutableStateOf(1), even = derivedStateOf { n.value % 2 == 0 }
+        var runs = 0
+        comp.setContent { restartable(920, []) { runs += 1; _ = even.value } }
+        n.value = 2; Snapshot.sendApplyNotifications()
+        n.value = 3; Snapshot.sendApplyNotifications()
+        recomposer.performRecompose()
+        XCTAssertEqual(runs, 1, "false again: the scope has the value")
+        n.value = 4; settle()
+        XCTAssertEqual(runs, 2)
+        n.value = 6; settle()
+        XCTAssertEqual(runs, 2, "still true")
+    }
+
+    // MARK: Composer.kt's imminent invalidation
+
+    func testAWriteWhileComposingReachesAScopeFurtherOnInTheSamePass() {
+        let trigger = mutableStateOf(0), shared = mutableStateOf(0)
+        var seen: [Int] = []
+        comp.setContent {
+            restartable(921, []) { if trigger.value > 0 { shared.value = trigger.value } }
+            restartable(922, []) { seen.append(shared.value) }
+        }
+        trigger.value = 5
+        Snapshot.sendApplyNotifications()
+        recomposer.performRecompose(maxPasses: 1)
+        XCTAssertEqual(seen, [0, 5])
+        XCTAssertFalse(comp.hasInvalidations, "and it does not run a second time")
+    }
+
+    // MARK: SnapshotStateSet.kt, SnapshotIdSet.kt
+
+    func testTwoSnapshotsThatChangeASetConflictAsInCompose() {
+        let set = mutableStateSetOf(1)
+        let a = Snapshot.takeMutableSnapshot(), b = Snapshot.takeMutableSnapshot()
+        a.enter { _ = set.insert(2) }
+        b.enter { _ = set.insert(2) }
+        XCTAssertTrue(a.apply().succeeded)
+        XCTAssertFalse(b.apply().succeeded)
+        a.dispose(); b.dispose()
+    }
+
+    func testTheSnapshotIdSetAgreesWithASet() {
+        var bits = SnapshotIdSet(), model = Set<Int>()
+        var seed: UInt64 = 7
+        func random(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+        var top = 0
+        for _ in 0..<20_000 {
+            top += random(3)
+            let id = max(0, top - (random(10) == 0 ? random(700) : random(60)))
+            if random(3) == 0 { bits.remove(id); model.remove(id) } else { bits.insert(id); model.insert(id) }
+            let probe = max(0, top - random(400))
+            XCTAssertEqual(bits.contains(probe), model.contains(probe))
+        }
+        var all: [Int] = []
+        bits.forEach { all.append($0) }
+        XCTAssertEqual(all, model.sorted())
+        XCTAssertEqual(bits.lowest(-1), model.min())
+        var other = SnapshotIdSet()
+        other.formUnion((top - 10)..<(top + 200))
+        XCTAssertTrue(bits.union(other).contains(top + 199))
+        other.subtract(bits)
+        XCTAssertFalse(model.contains { other.contains($0) })
+    }
+
+    // MARK: ProduceState.kt as a State
+
+    @MainActor
+    func testAProducedStateIsReadWhereTheCallerLikes() async {
+        var scope: ProduceStateScope<Int>?, state: (any ComposeState<Int>)?, runs = 0
+        comp.setContent {
+            restartable(923, []) { runs += 1; state = producedStateOf(initial: 1) { scope = $0 } }
+        }
+        while scope == nil { await Task.yield() }
+        scope!.value = 2; settle()
+        XCTAssertEqual(state?.value, 2)
+        XCTAssertEqual(runs, 1, "nothing read it while composing")
+    }
+
+    // MARK: RecompositionTracer.jvmAndAndroid.kt, SnapshotFlow.kt, HotReloader.kt
+
+    func testTheRecompositionTracerJoinsAReadToTheWriteThatRunsTheScopeAgain() {
+        final class Collector: RecompositionTracer.TraceCollector {
+            var events: [(name: String, ids: [Int64])] = [], sections: [[Int64]] = [], ended = 0
+            func beginSection(_ sectionName: String, flowIds: [Int64]) { sections.append(flowIds) }
+            func endSection() { ended += 1 }
+            func instantEvent(_ sectionName: String, stackTrace: [String], id: Int, flowIds: [Int64]) { events.append((sectionName, flowIds)) }
+            func isEnabled() -> Bool { true }
+        }
+        let collector = Collector(), n = mutableStateOf(1)
+        let handle = RecompositionTracer(collector).installTracing(recomposer)
+        comp.setContent { restartable(924, []) { _ = n.value } }
+        n.value = 2; settle()
+        let read = collector.events.first { $0.name.hasPrefix("State read") }, write = collector.events.first { $0.name.hasPrefix("State write") }
+        XCTAssertNotNil(read)
+        XCTAssertNotNil(write)
+        XCTAssertEqual(collector.sections.first.map { Set($0) }, Set((read?.ids ?? []) + (write?.ids ?? [])))
+        XCTAssertEqual(collector.ended, collector.sections.count)
+        handle.cancel()
+        let count = collector.events.count
+        n.value = 3; settle()
+        XCTAssertEqual(collector.events.count, count)
+    }
+
+    @MainActor
+    func testFlowsOfOneManagerEachHearOfTheirOwnStates() async {
+        let manager = SnapshotFlowManager(), a = mutableStateOf(1), b = mutableStateOf(10)
+        var runs = 0
+        var first = snapshotFlow(manager) { a.value }.makeAsyncIterator()
+        var second = snapshotFlow(manager) { runs += 1; return b.value }.makeAsyncIterator()
+        let x = await first.next(), y = await second.next()
+        XCTAssertEqual([x, y], [1, 10])
+        a.value = 2
+        Snapshot.sendApplyNotifications()
+        let z = await first.next()
+        XCTAssertEqual(z, 2)
+        XCTAssertEqual(runs, 1, "what the second flow read did not change")
+        manager.dispose()
+    }
 }

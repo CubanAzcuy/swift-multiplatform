@@ -77,7 +77,7 @@ final class CompareUiTestTests: XCTestCase {
     func testTextGoesWhereTheCaretIs() throws {
         let state = TextFieldState(initialText: "hello"); var done = 0
         try run({
-            BasicTextField(state: state, modifier: Modifier.testTag("f"), onKeyboardAction: { _ in done += 1 })
+            BasicTextField(state: state, modifier: Modifier.testTag("f"), keyboardOptions: KeyboardOptions(imeAction: .done), onKeyboardAction: { _ in done += 1 })
             BasicTextField(state: TextFieldState(initialText: "off"), modifier: Modifier.testTag("off"), enabled: false)
         }) { t in
             let f = t.onNodeWithTag("f")

@@ -27,6 +27,9 @@ public func listSaver<Original>(save: @escaping (SaverScope, Original) -> [Any],
         let list = save(scope, value)
         #if os(Android) || os(Linux)
         for (index, item) in list.enumerated() { precondition(scope.canBeSaved(item), "item at index \(index) can't be saved: \(item)") }
+        #elseif DEBUG
+        // Apple leaves such an item out, as before; while developing it is said (Compose fails).
+        for (index, item) in list.enumerated() where !scope.canBeSaved(item) { print("listSaver: item at index \(index) can't be saved: \(item)") }
         #endif
         return list.isEmpty ? nil : list
     }, restore: restore)

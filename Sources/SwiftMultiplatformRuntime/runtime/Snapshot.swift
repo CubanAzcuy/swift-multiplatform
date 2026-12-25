@@ -216,11 +216,24 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
             store(fresh)
             now = fresh
         }
-        let changed = SnapshotEngine.withLock {
+        let (changed, everyReaderHadOld) = SnapshotEngine.withLock {
             defer { differs = false; told = now!.value; toldVersion = version }
-            return differs || toldVersion != version && !isEqual(old, now!.value)
+            return (differs || toldVersion != version && !isEqual(old, now!.value), !differs)
         }
+        if changed { noteChange(from: everyReaderHadOld ? old : nil) }
         return changed
+    }
+
+    /// For the scopes this change reaches (RecomposeScope.invalidate): whether `old`, which they have, is the value again when
+    /// recomposition comes to them. nil: not every reader had it. Made only on a change, so that reading costs nothing.
+    private func noteChange(from old: T?) {
+        let id = ObjectIdentifier(self)
+        guard let old else { SnapshotEngine.changedDerived[id] = .some(nil); return }
+        guard SnapshotEngine.changedDerived[id] == nil else { return }
+        SnapshotEngine.changedDerived[id] = .some({ [weak self] in
+            guard let self else { return false }
+            return isEqual(old, Snapshot.withoutReadObservation { self.value })
+        })
     }
 
     func snapshotToken(in snap: Snapshot) -> Int {
@@ -444,9 +457,7 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Seque
     private var current: Set<Element> { SnapshotEngine.readValue(self, as: Set<Element>.self) }
     private func mutate(_ f: (inout Set<Element>) -> Void) { SnapshotEngine.write(self, as: Set<Element>.self) { f(&$0.value) } }
     func mergeRecords(previous: StateRecord, current: StateRecord, applied: StateRecord) -> StateRecord? {
-        // Sets merge when both sides made the same change.
-        let c = current as! ValueRecord<Set<Element>>, a = applied as! ValueRecord<Set<Element>>
-        return c.value == a.value ? current : nil
+        nil                 // as in Compose: two snapshots that changed one set conflict, also with the same change
     }
 
     public func contains(_ e: Element) -> Bool { Snapshot.recordRead(self); return current.contains(e) }
@@ -503,15 +514,19 @@ final class SnapshotFlowBox<T> {
     private let continuation: AsyncStream<T>.Continuation
     private var deps = Set<ObjectIdentifier>()
     private var handle: ApplyObserverHandle?
+    /// Where changes are heard of when a manager serves several flows.
+    private let manager: SnapshotFlowManager?
+    private var subscription = 0
     private var last: T?
     /// Changes that arrive while the first value is worked out.
     private let lock = NSLock()
     private var early: Set<ObjectIdentifier>? = []
 
-    init(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation) {
+    init(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation, _ manager: SnapshotFlowManager? = nil) {
         self.block = block
         self.continuation = continuation
-        handle = Snapshot.registerApplyObserver { [weak self] changed in
+        self.manager = manager
+        let heard = { [weak self] (changed: Set<ObjectIdentifier>) in
             guard let self else { return }
             lock.lock()
             let waits = early != nil
@@ -519,6 +534,7 @@ final class SnapshotFlowBox<T> {
             lock.unlock()
             if !waits, !deps.isDisjoint(with: changed) { emit() }
         }
+        if let manager { subscription = manager.subscribe(heard) } else { handle = Snapshot.registerApplyObserver(heard) }
         while true {
             emit()
             lock.lock()
@@ -533,16 +549,20 @@ final class SnapshotFlowBox<T> {
         var reads = Set<ObjectIdentifier>()
         let v = Snapshot.observeReads({ reads.insert(ObjectIdentifier($0)) }, block)
         deps = reads
+        manager?.watch(subscription, reads)
         if let l = last, areEqual(l, v) { return }
         last = v
         continuation.yield(v)
     }
 
-    func cancel() { handle = nil }
+    func cancel() {
+        handle = nil
+        manager?.unsubscribe(subscription)
+    }
 
     /// Runs `block` for `continuation` until it is finished or cancelled.
-    static func collect(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation) {
-        nonisolated(unsafe) let box = SnapshotFlowBox(block, continuation)   // only touched on main after this
+    static func collect(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation, _ manager: SnapshotFlowManager? = nil) {
+        nonisolated(unsafe) let box = SnapshotFlowBox(block, continuation, manager)   // only touched on main after this
         continuation.onTermination = { _ in DispatchQueue.main.async { box.cancel() } }
     }
 }
@@ -553,11 +573,15 @@ public func snapshotFlow<T>(_ block: @escaping () -> T) -> SnapshotFlow<T> { Sna
 
 public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
     private let block: () -> Element
-    init(_ block: @escaping () -> Element) { self.block = block }
+    private let manager: SnapshotFlowManager?
+    init(_ block: @escaping () -> Element, _ manager: SnapshotFlowManager? = nil) {
+        self.block = block
+        self.manager = manager
+    }
 
     public func makeAsyncIterator() -> AsyncIterator {
         let (stream, continuation) = AsyncStream<Element>.makeStream(bufferingPolicy: .bufferingNewest(1))     // a slow collector gets the latest value only
-        SnapshotFlowBox.collect(block, continuation)
+        SnapshotFlowBox.collect(block, continuation, manager)
         return AsyncIterator(base: stream.makeAsyncIterator(), collection: Collection { continuation.finish() })
     }
 
@@ -574,6 +598,58 @@ public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
         deinit { end() }
     }
 }
+
+/// Compose's SnapshotFlowManager: the flows made with it share one apply observer, which finds by each changed state the flows that
+/// read it, instead of every flow looking at every change. For many flows; main thread. `dispose` it when they are done.
+public final class SnapshotFlowManager {
+    private var handle: ApplyObserverHandle?
+    private var subscribers: [Int: (heard: (Set<ObjectIdentifier>) -> Void, watched: Set<ObjectIdentifier>)] = [:]
+    private var byState: [ObjectIdentifier: Set<Int>] = [:]
+    private var last = 0
+    private var isDisposed = false
+
+    public init() {
+        handle = Snapshot.registerApplyObserver { [weak self] changed in self?.deliver(changed) }
+    }
+
+    public func dispose() {
+        precondition(!isDisposed, "Called dispose on a manager that has been disposed of")
+        isDisposed = true
+        handle = nil
+        subscribers = [:]
+        byState = [:]
+    }
+
+    private func deliver(_ changed: Set<ObjectIdentifier>) {
+        var ids = Set<Int>()
+        for state in changed { if let readers = byState[state] { ids.formUnion(readers) } }
+        // A flow that is still working out its first value watches nothing yet: it hears of everything.
+        for (id, s) in subscribers where s.watched.isEmpty { ids.insert(id) }
+        for id in ids.sorted() { subscribers[id]?.heard(changed) }
+    }
+
+    func subscribe(_ heard: @escaping (Set<ObjectIdentifier>) -> Void) -> Int {
+        precondition(!isDisposed, "Called snapshotFlow on a manager that has been disposed of")
+        last += 1
+        subscribers[last] = (heard, [])
+        return last
+    }
+
+    func watch(_ id: Int, _ states: Set<ObjectIdentifier>) {
+        guard let old = subscribers[id]?.watched, old != states else { return }
+        for state in old.subtracting(states) { byState[state]?.remove(id); if byState[state]?.isEmpty == true { byState[state] = nil } }
+        for state in states.subtracting(old) { byState[state, default: []].insert(id) }
+        subscribers[id]?.watched = states
+    }
+
+    func unsubscribe(_ id: Int) {
+        watch(id, [])
+        subscribers[id] = nil
+    }
+}
+
+/// `snapshotFlow` through a manager that several flows share. It is collected on the main thread.
+public func snapshotFlow<T>(_ manager: SnapshotFlowManager, _ block: @escaping () -> T) -> SnapshotFlow<T> { SnapshotFlow(block, manager) }
 
 /// For where an `AsyncStream` is asked for by its type: it follows the states from the moment it is made, for one collector.
 @_disfavoredOverload

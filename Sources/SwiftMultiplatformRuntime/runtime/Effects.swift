@@ -673,17 +673,30 @@ public final class ProduceStateScope<T> {
 /// (restarted when `keys` change, cancelled on leave).
 public func produceState<T>(initial: T, _ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line,
                             column: UInt = #column, producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
-    produceStateImpl(initial, { areEqual($0, $1) }, keys, siteKey(file, line, column), producer)
+    produceStateImpl(initial, { areEqual($0, $1) }, keys, siteKey(file, line, column), producer).value
 }
 
 /// With a policy that says when a produced value counts as a change.
 public func produceState<T>(initial: T, policy: SnapshotMutationPolicy<T>, _ keys: AnyHashable..., file: StaticString = #fileID,
                             line: UInt = #line, column: UInt = #column, producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
+    produceStateImpl(initial, policy.equivalent, keys, siteKey(file, line, column), producer).value
+}
+
+/// Compose's produceState as Compose returns it, a State: the caller is not recomposed for a new value unless it reads it, so it can
+/// be read later, in drawing or in a child. `produceState` returns the value.
+public func producedStateOf<T>(initial: T, _ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line,
+                               column: UInt = #column, producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> some ComposeState<T> {
+    produceStateImpl(initial, { areEqual($0, $1) }, keys, siteKey(file, line, column), producer)
+}
+
+public func producedStateOf<T>(initial: T, policy: SnapshotMutationPolicy<T>, _ keys: AnyHashable..., file: StaticString = #fileID,
+                               line: UInt = #line, column: UInt = #column,
+                               producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> some ComposeState<T> {
     produceStateImpl(initial, policy.equivalent, keys, siteKey(file, line, column), producer)
 }
 
 private func produceStateImpl<T>(_ initial: T, _ equivalent: @escaping (T, T) -> Bool, _ keys: [AnyHashable], _ site: Int,
-                                 _ producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
+                                 _ producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> MutableState<T> {
     let c = composer()
     let state = c.rememberImpl(site, keys: []) { MutableState(initial, policy: equivalent) }
     let scope = ProduceStateScope(state)
@@ -692,7 +705,7 @@ private func produceStateImpl<T>(_ initial: T, _ equivalent: @escaping (T, T) ->
     _ = c.rememberImpl(site &+ 1, keys: effectKeys) {
         LaunchedEffectImpl({ _ in await producer(scope) }, clock: clock)
     }
-    return state.value
+    return state
 }
 
 /// Suspends until the next frame (Compose's withFrameNanos). Uses the frame clock of the composition

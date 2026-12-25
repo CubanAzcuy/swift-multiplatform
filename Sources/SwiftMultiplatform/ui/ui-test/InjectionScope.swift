@@ -59,8 +59,9 @@ struct InjectionContext {
     let bounds: CGRect
     let viewConfiguration: ViewConfiguration
 
-    var input: InputDispatcher { test.input }
-    var uptime: Int64 { test.mainClock.currentTime }
+    /// Compose's TestContext keeps what is pressed per root.
+    var input: InputDispatcher { test.input(for: view) }
+    var uptime: Int64 { test.mainClock.nanos / 1_000_000 }
     func toRoot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + bounds.minX, y: p.y + bounds.minY) }
     func toLocal(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - bounds.minX, y: p.y - bounds.minY) }
     func advanceEventTime(_ millis: Int64) {
