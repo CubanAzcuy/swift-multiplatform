@@ -23,6 +23,18 @@ import XCTest
 final class DurationScaleTransitionTest: XCTestCase {
     private func linear(_ it: Int) -> Float { it == 0 ? 0 : 1000 }
 
+    /// Not Google's. In an activity every test's view has the window's recomposer: what one test sets on its clock must not reach the next.
+    func testAMotionScaleEndsWithItsTest() throws {
+        try runComposeUiTest { t in
+            try t.setContent {}
+            t.view!.recomposer.frameClock.motionDurationScale = 4
+        }
+        try runComposeUiTest { t in
+            try t.setContent {}
+            XCTAssertNil(t.view!.recomposer.frameClock.motionDurationScale)
+        }
+    }
+
     func testChildTransitionWithDurationScale() throws {
         try runComposeUiTest { t in
             t.mainClock.autoAdvance = false

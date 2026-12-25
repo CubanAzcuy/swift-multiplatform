@@ -219,6 +219,8 @@ public final class ComposeUiTest {
 
     /// The view draws when the test says, on the test's clock.
     private func drive(_ v: ComposeView) {
+        // A view in an activity has the window's recomposer, which the tests before this one had too: nothing of theirs stays on it.
+        v.recomposer.frameClock.motionDurationScale = nil
         v.manualFrames = true
         v.recomposer.frameClock.isVirtual = true
         v.recomposer.frameClock.stopsInfiniteAnimations = { [weak mainClock] in mainClock?.autoAdvance ?? false }
@@ -390,6 +392,10 @@ public final class ComposeUiTest {
     func tearDown() {
         releaseAllTouches()
         forgetTree()
+        for v in roots {
+            let clock = v.recomposer.frameClock
+            clock.motionDurationScale = nil; clock.stopsInfiniteAnimations = nil; clock.virtualNanos = nil; clock.isVirtual = false
+        }
         #if os(Android)
         view?.dispose()
         #else
