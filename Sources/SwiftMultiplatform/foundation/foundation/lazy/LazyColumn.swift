@@ -62,6 +62,11 @@ public final class LazyListState: Scrollable, TakesTurns {
     var index: Int
     var offset: CGFloat
     var anchorKey: AnyHashable?
+    /// Staggered grids: the first item of each lane and how far it is scrolled past (LazyStaggeredGridScrollPosition), saved so that
+    /// the lanes come back.
+    var laneAnchors: (indices: [Int], offsets: [Double])?
+    private var hasBeenLaidOut = false
+    private var layoutWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var pendingScroll: CGFloat = 0
     /// Toward higher / lower item indices (layout terms).
     var listCanForward = false
@@ -151,9 +156,32 @@ public final class LazyListState: Scrollable, TakesTurns {
         await animateScroll(self, by: delta, clock: clock)
     }
 
+    /// Compose's AwaitFirstLayoutModifier: returns after the first layout, or when the task is cancelled.
+    @MainActor
+    func awaitFirstLayout() async {
+        guard !hasBeenLaidOut else { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                if Task.isCancelled { c.resume() } else { layoutWaiters[id] = c }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.layoutWaiters.removeValue(forKey: id)?.resume() }
+        }
+    }
+    func laidOut() {
+        hasBeenLaidOut = true
+        guard !layoutWaiters.isEmpty else { return }
+        let waiters = layoutWaiters.values
+        layoutWaiters = [:]
+        waiters.forEach { $0.resume() }
+    }
+
     /// Animates to an item (Compose's `LazyLayoutScrollScope.animateScrollToItem`): toward it until it shows, then onto it.
     @MainActor
     public func animateScrollToItem(_ index: Int, scrollOffset: CGFloat = 0) async {
+        await awaitFirstLayout()
+        if Task.isCancelled { return }
         guard let clock, !layoutInfoState.untrackedValue.visibleItemsInfo.isEmpty else { return scrollToItem(index, scrollOffset: scrollOffset) }
         guard let turn = scrollMutex.take(.default) else { return }
         stopFling()
@@ -189,6 +217,7 @@ public final class LazyListState: Scrollable, TakesTurns {
         self.index = max(0, index)
         offset = scrollOffset
         anchorKey = nil
+        laneAnchors = nil
         pendingScroll = 0
         node?.requestLayout()
     }
@@ -230,12 +259,16 @@ public final class LazyListState: Scrollable, TakesTurns {
 }
 
 extension LazyListState: RestorableValue {
-    public var savedValue: Any { [index, Double(offset)] as [Any] }
+    public var savedValue: Any {
+        if let lanes = laneAnchors { return [index, Double(offset), lanes.indices, lanes.offsets] as [Any] }
+        return [index, Double(offset)] as [Any]
+    }
     public func restore(from saved: Any) {
-        guard let a = saved as? [Any], a.count == 2, let i = a[0] as? Int, let o = a[1] as? Double else { return }
+        guard let a = saved as? [Any], a.count == 2 || a.count == 4, let i = a[0] as? Int, let o = a[1] as? Double else { return }
         index = i
         offset = CGFloat(o)
         anchorKey = nil
+        if a.count == 4, let indices = a[2] as? [Int], let offsets = a[3] as? [Double], indices.count == offsets.count { laneAnchors = (indices, offsets) }
         indexState.value = i
         offsetState.value = CGFloat(o)
     }
@@ -1277,6 +1310,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var valid = 0
         var lastKey: AnyHashable?         // of item main.count - 1, to tell items added at the end
         var measuredSum: CGFloat = 0, measuredCount = 0
+        /// Restored: the lane of the first item of each lane, and its start after that of the lowest of them.
+        var restored: [Int: (lane: Int, after: CGFloat)] = [:]
+        var restoredBase: CGFloat = 0
         var estimate: CGFloat { measuredCount > 0 ? measuredSum / CGFloat(measuredCount) : 100 }
     }
     private var sg = Stagger()
@@ -1289,6 +1325,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let appended = same && old > 0 && n > old && sg.lastKey == provider.key(old - 1)
         sg.provider = provider; sg.lanes = lanes; sg.crossKey = cross
         sg.lastKey = provider.key(n - 1)
+        sg.restored = [:]
         if appended { sg.main += Array(repeating: -1, count: n - old) }
         else if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
         sg.lane = Array(repeating: 0, count: n); sg.start = Array(repeating: 0, count: n)
@@ -1318,7 +1355,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             } else {
                 var best = 0
                 for l in 1..<max(1, L) where ends[l] < ends[best] - 0.01 { best = l }
-                let st = ends[best] + (ends[best] > 0 ? spacing : 0)
+                var st = ends[best] + (ends[best] > 0 ? spacing : 0)
+                if let kept = sg.restored[i], kept.lane < L {
+                    best = kept.lane
+                    st = ends[best] + (ends[best] > 0 ? spacing : 0)
+                    if kept.after == 0 { sg.restoredBase = st } else { st = sg.restoredBase + kept.after }
+                }
                 sg.lane[i] = best; sg.start[i] = st
                 ends[best] = st + size
             }
@@ -1363,7 +1405,14 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport)
             return lastSize
         }
+        let fresh = sg.main.isEmpty
         if sg.provider !== provider || sg.lanes != L || sg.crossKey != laneSizes[0] || sg.main.count != n { sgReset(n, lanes: L, cross: laneSizes[0]) }
+        if fresh, let saved = state.laneAnchors, saved.indices.count == L,
+           let lowest = saved.indices.indices.filter({ saved.indices[$0] >= 0 }).min(by: { saved.indices[$0] < saved.indices[$1] }) {
+            for l in 0..<L where saved.indices[l] >= 0 && saved.indices[l] < n {
+                sg.restored[saved.indices[l]] = (l, CGFloat(saved.offsets[lowest] - saved.offsets[l]))
+            }
+        }
         var anchor = min(max(state.index, 0), n - 1)
         if let k = state.anchorKey, let f = provider.index(of: k, near: state.index) { anchor = f }
         let laneCross = { (l: Int) -> CGFloat in self.lanePositions[l] }
@@ -1424,6 +1473,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
         lastSize = sized(pos > 0 ? viewport : sgLength() + mainStartPad + mainEndPad)
         keepAroundStaggered(placed)
+        var lanes = (indices: [Int](repeating: -1, count: L), offsets: [Double](repeating: 0, count: L))
+        for p in placed where sg.lane[p.index] >= 0 && (lanes.indices[p.lane] < 0 || p.index < lanes.indices[p.lane]) {
+            lanes.indices[p.lane] = p.index
+            lanes.offsets[p.lane] = Double(mainStartPad - p.main)
+        }
+        state.laneAnchors = lanes
         let reachedEnd = placed.contains { $0.index == n - 1 } && lastEnd + mainEndPad <= viewport + 0.5
         commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd,
                bottom: lastEnd, viewport: viewport)
@@ -1474,6 +1529,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
+        state.laidOut()
         visible = animated.fading + placed + animated.leaving + beyondPlaced      // what fades out is under the rest
         visibleProvider = provider
         state.node?.setLazyChildren(visible.map { $0.slot.root })

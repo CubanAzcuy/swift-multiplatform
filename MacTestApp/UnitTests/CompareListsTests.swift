@@ -114,3 +114,49 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // AwaitFirstLayoutModifier: a scroll asked for before the first layout waits for it.
+    func testAnAnimatedScrollWaitsForTheFirstLayout() throws {
+        let state = LazyListState()
+        var done = false
+        Task { @MainActor in await state.animateScrollToItem(20); done = true }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        XCTAssertFalse(done)
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { LazyColumn(Modifier.fillMaxSize(), state: state) { l in l.items(count: 100) { i in Box(Modifier.size(100, 50)) {} } } }
+            for _ in 0..<600 where !done { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)); t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertTrue(done)
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 20)
+        }
+    }
+
+    // LazyStaggeredGridScrollPosition: one item is saved for each lane, and they come back in their lanes.
+    func testAStaggeredGridRestoresItsLanes() throws {
+        func grid(_ state: LazyStaggeredGridState, _ check: (ComposeUiTest) throws -> Void) throws {
+            try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+                try t.setContent {
+                    LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                        l.items(count: 200) { i in Box(Modifier.size(10, CGFloat(30 + (i * 37) % 90)).testTag("i\(i)")) {} }
+                    }
+                }
+                try check(t)
+            }
+        }
+        let state = LazyStaggeredGridState()
+        var saved: Any = 0, x: CGFloat = 0, first = 0
+        try grid(state) { t in
+            for _ in 0..<10 { state.scrollBy(170); try t.waitForIdle() }
+            first = state.firstVisibleItemIndex
+            x = try t.onNodeWithTag("i\(first)").fetchSemanticsNode().unclippedBoundsInRoot.minX
+            saved = state.savedValue
+        }
+        let restored = LazyStaggeredGridState()
+        restored.restore(from: saved)
+        try grid(restored) { t in
+            XCTAssertEqual(restored.firstVisibleItemIndex, first)
+            XCTAssertEqual(try t.onNodeWithTag("i\(first)").fetchSemanticsNode().unclippedBoundsInRoot.minX, x)
+        }
+    }
+}
