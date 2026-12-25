@@ -53,7 +53,7 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [text, modifier, style as Any, size as Any, role as Any, fontWeight as Any, italic as Any, fontDesign as Any, color as Any, fontSize, fontFamily as Any, letterSpacing, textDecoration as Any, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, SameFunction(onTextLayout), autoSize as Any, inlineContent]) {
         var s = style ?? LocalTextStyle.current
-        if let size, size != s.size { s.size = size; s.letterSpacing = .unspecified; s.paragraph.lineHeight = .unspecified }
+        if let size, size != s.size { s.size = size; s.spSize = true; s.letterSpacing = .unspecified; s.paragraph.lineHeight = .unspecified }
         if let role { s.role = role }
         s = s.copy(fontWeight: fontWeight, italic: italic, design: fontDesign, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
                    textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight)
