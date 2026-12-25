@@ -338,6 +338,9 @@ public struct LocaleList: Hashable {
 #if canImport(UIKit)
         let preferred = Locale.preferredLanguages
         if !preferred.isEmpty { return LocaleList(tags: preferred) }
+#elseif os(Android) || os(Linux)
+        // LocaleList.getDefault(), which Kotlin's Bridge.string answers.
+        if let tags = androidString?("locales:"), !tags.isEmpty { return LocaleList(tags: tags.split(separator: ",").map(String.init)) }
 #endif
         return LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
     }
