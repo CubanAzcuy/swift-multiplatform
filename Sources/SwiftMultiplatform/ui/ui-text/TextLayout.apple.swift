@@ -513,8 +513,8 @@ public final class TextLayouter {
                 case .rtl: return true
                 case .contentOrRtl: return firstStrongRTL(ns, p.start, p.end) ?? true
                 case .contentOrLtr: return firstStrongRTL(ns, p.start, p.end) ?? false
-                case .content: return firstStrongRTL(ns, p.start, p.end) ?? (input.layoutDirection == .rtl)
-                case .unspecified: return input.layoutDirection == .rtl
+                // Unspecified is the layout's direction in Compose; Apple's text goes by its words, and only starts at the layout's edge.
+                case .content, .unspecified: return firstStrongRTL(ns, p.start, p.end) ?? (input.layoutDirection == .rtl)
                 }
             }()
             let fontSize = style.size
