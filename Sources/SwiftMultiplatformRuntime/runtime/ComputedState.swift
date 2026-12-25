@@ -30,6 +30,9 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
     private var dependencies: [StateObject] = []
     /// A reader got another value than `told`: the next change tells everyone.
     private var differs = false
+    /// Somebody other than a derived state's calculation has read it. A derived state is only told that it may have changed, and works it
+    /// out itself if it has a reader.
+    private var direct = false
 
     init(_ policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) {
         self.policy = policy
@@ -64,6 +67,7 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
         let same = old.map { policy.equivalent($0, value) }
         SnapshotEngine.withLock {
             dependencies = read
+            if SnapshotThreadLocal.state.derivedDepth == 0 { direct = true }
             if same == nil { told = value } else if same == false { differs = true }
         }
         Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
@@ -80,13 +84,14 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
     func dependencyChanged() -> Bool {
         // With no reader since the last change, nothing is calculated.
         guard let old = SnapshotEngine.withLock({ told }) else { return false }
+        if !SnapshotEngine.withLock({ direct }) { return true }
         let (value, read) = Snapshot.global { calculate() }
         let same = policy.equivalent(old, value)
         let changed = SnapshotEngine.withLock {
             let changed = !same || differs
             differs = false
             dependencies = read
-            if changed { told = nil }       // the readers read again, and are followed from then on
+            if changed { told = nil; direct = false }       // the readers read again, and are followed from then on
             return changed
         }
         Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))

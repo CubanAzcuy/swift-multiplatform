@@ -434,6 +434,8 @@ public final class Composer {
     @exclusivity(unchecked) private var changes: [Change] = []
     private var remembered: [RememberObserver] = []
     private var forgotten: [RememberObserver] = []
+    /// The old data position of each of `forgotten`.
+    private var forgottenAt: [Int] = []
     private var sideEffects: [() -> Void] = []
     private var releases: [RecomposeScope] = []
     private var ran: [RecomposeScope] = []
@@ -521,7 +523,7 @@ public final class Composer {
         CallSite.current = 0                 // every composition starts from the same salt
         fullPass = full
         self.reusing = reusing
-        ops = []; changes = []; remembered = []; forgotten = []; sideEffects = []
+        ops = []; changes = []; remembered = []; forgotten = []; forgottenAt = []; sideEffects = []
         releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
         movableInserts = []; reusingRestore = []
         bodiesRunThisPass = 0; pausedScopes = []; failure = nil; disallowDepth = 0
@@ -560,7 +562,7 @@ public final class Composer {
         composition.observer?.onEndComposition(composition)
         let pending = PendingComposition(
             composition: composition, ops: ops, changes: changes, remembered: remembered,
-            forgotten: forgotten, sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
+            forgotten: inSlotOrder(forgotten, forgottenAt), sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
             lambdaUpdates: lambdaUpdates, undo: undo)
         pending.movableInserts = movableInserts
         pending.error = failure
@@ -569,7 +571,7 @@ public final class Composer {
         pending.satisfiedReads = satisfiedReads()
         writePositions = [:]
         pausedScopes = []; failure = nil
-        ops = []; changes = []; remembered = []; forgotten = []; sideEffects = []
+        ops = []; changes = []; remembered = []; forgotten = []; forgottenAt = []; sideEffects = []
         releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
         movableInserts = []
         return pending
@@ -660,7 +662,7 @@ public final class Composer {
         }
         if rank > 0 {
             ops.append(.move(rank: rank))
-            if info.nodes > 0 {
+            if info.nodes > 0, nodesBefore > 0 {        // (to its own place is no move)
                 let base = frames[p].nodeBase + frames[p].nodes
                 // Neighbours that move together go in one step, as in Compose.
                 if case let .move(parent, from, to, count)? = changes.last, parent === frames[p].node,
@@ -793,7 +795,7 @@ public final class Composer {
         var g = frames[i].reader
         var d = frames[i].slotCursor
         while g < frames[i].end {
-            for k in d..<(d + table.dataSizes[g]) { forget(table.slots[k], deactivating: true) }
+            for k in d..<(d + table.dataSizes[g]) { forget(k, deactivating: true) }
             frames[i].nodes += table.nodeCounts[g]
             d += table.dataSizes[g]
             g += table.sizes[g]
@@ -837,7 +839,7 @@ public final class Composer {
             }
         }
         if composition.hasMovableContent { scan(index + 1, data + table.dataCounts[index], index + table.sizes[index]) }
-        for k in data..<(data + dataSize) where !kept.contains(where: { $0.contains(k) }) { forget(table.slots[k]) }
+        for k in data..<(data + dataSize) where !kept.contains(where: { $0.contains(k) }) { forget(k) }
         ops.append(nested.isEmpty ? .remove : .removeKeeping(nested))
     }
 
@@ -856,14 +858,26 @@ public final class Composer {
         }
     }
 
-    private func forget(_ v: Any, deactivating: Bool = false) {
+    private func forget(_ k: Int, deactivating: Bool = false) {
+        let v = table.slots[k]
         if let h = rememberedHolder(v) {
             forgotten.append(h.observer)
+            forgottenAt.append(k)
         } else if let s = recomposeScope(v) {
             releases.append(s)           // released on apply; an abandoned pass keeps it alive
         } else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback {
             forgotten.append(LeavingNode(node, released: !deactivating))
+            forgottenAt.append(k)
         }
+    }
+
+    /// Compose's RememberEventDispatcher tells what a pass dropped from the last slot to the first. A group that left is only seen
+    /// when its parent ends, after the siblings behind it have run, so what was dropped is put back in the order of its slots.
+    private func inSlotOrder(_ observers: [RememberObserver], _ at: [Int]) -> [RememberObserver] {
+        var sorted = true
+        for i in at.indices.dropFirst() where at[i] < at[i - 1] { sorted = false; break }
+        if sorted { return observers }
+        return at.indices.sorted { at[$0] < at[$1] }.map { observers[$0] }
     }
 
     // MARK: Slots
@@ -875,7 +889,7 @@ public final class Composer {
         frames[i].childrenStarted = true
         let f = frames[i]
         if !f.inserting && f.ownRead < f.ownCount {
-            for k in (f.ownStart + f.ownRead)..<(f.ownStart + f.ownCount) { forget(table.slots[k]) }
+            for k in (f.ownStart + f.ownRead)..<(f.ownStart + f.ownCount) { forget(k) }
             ops.append(.trimSlots(keep: f.ownRead))
         }
     }
@@ -1211,7 +1225,10 @@ public final class Composer {
                 return v
             }
         }
-        if let h = rememberedHolder(old) { forgotten.append(h.observer) }
+        if let h = rememberedHolder(old) {
+            forgotten.append(h.observer)
+            forgottenAt.append(frames[frames.count - 1].ownStart + frames[frames.count - 1].ownRead - 1)
+        }
         let v = disallowComposableCalls(calculation)       // remember's calculation is @DisallowComposableCalls
         if let o = v as? RememberObserver {
             updateSlot(RememberedHolder(v, o))

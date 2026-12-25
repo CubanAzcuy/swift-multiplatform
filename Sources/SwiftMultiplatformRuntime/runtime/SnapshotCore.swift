@@ -81,6 +81,13 @@ final class SnapshotThreadState {
     /// The innermost hears of a read. nil: nobody does, not even the snapshot's own observer.
     var readObservers: [((StateObject) -> Void)?] = []
     var writeObservers: [(StateObject) -> Void] = []
+    /// The read observers of `Snapshot.observe` in force: they also hear of the states a derived state was made of (the runtime's
+    /// own observers follow the derived state alone, as Compose's do).
+    var dependencyObservers: [(StateObject) -> Void] = []
+    /// Derived states being worked out, one inside another.
+    var derivedDepth = 0
+    /// Layout or drawing is observing its reads: it doesn't take changes in its middle.
+    var holdsNotifications = 0
     /// Inside a calculation that only reads (Compose's `Snapshot.readOnly`).
     var readOnlyDepth = 0
 }
@@ -864,10 +871,11 @@ public extension Snapshot {
         if let readObserver {
             // Observers around this one go on hearing of the reads.
             if case let outer?? = ts.readObservers.last { ts.readObservers.append { readObserver($0); outer($0) } } else { ts.readObservers.append(readObserver) }
+            ts.dependencyObservers.append(readObserver)
         }
         if let writeObserver { ts.writeObservers.append(writeObserver) }
         defer {
-            if readObserver != nil { ts.readObservers.removeLast() }
+            if readObserver != nil { ts.readObservers.removeLast(); ts.dependencyObservers.removeLast() }
             if writeObserver != nil { ts.writeObservers.removeLast() }
         }
         return try block()
@@ -958,8 +966,25 @@ public extension Snapshot {
         return ApplyObserverHandle(id: id) { i in SnapshotEngine.withLock { SnapshotEngine.globalWriteObservers[i] = nil } }
     }
 
-    /// Compose API compatibility; state objects here are always registered immediately.
-    static func notifyObjectsInitialized() {}
+    /// Compose's notifyObjectsInitialized: the global snapshot moves on, so apply observers hear of the writes made so far.
+    static func notifyObjectsInitialized() {
+        let ts = SnapshotThreadLocal.state
+        guard ts.holdsNotifications == 0, ts.readOnlyDepth == 0, onMainThread() else { return }
+        guard SnapshotEngine.withLock({ !SnapshotEngine.global.modified.isEmpty || !SnapshotEngine.plainPending.isEmpty }) else { return }
+        // The observers are not part of whatever is running here: not of its snapshot, nor of what it observes.
+        let observed = ts.readObservers, written = ts.writeObservers, dependencies = ts.dependencyObservers, depth = ts.derivedDepth
+        ts.readObservers = []; ts.writeObservers = []; ts.dependencyObservers = []; ts.derivedDepth = 0
+        defer { ts.readObservers = observed; ts.writeObservers = written; ts.dependencyObservers = dependencies; ts.derivedDepth = depth }
+        global { sendApplyNotifications() }
+    }
+
+    /// For layout and drawing: what would be told in the middle of them waits for the next time it is told anyway.
+    package static func holdingNotifications<R>(_ block: () throws -> R) rethrows -> R {
+        let ts = SnapshotThreadLocal.state
+        ts.holdsNotifications += 1
+        defer { ts.holdsNotifications -= 1 }
+        return try block()
+    }
 
     internal static func track(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
         SnapshotEngine.withLock {

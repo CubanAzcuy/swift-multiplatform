@@ -44,9 +44,6 @@ final class SnapshotFlowTests: XCTestCase {
     }
 
     func testCoalesceChanges() async {
-        // Ours runs the block as soon as a change is applied, and a collector already waiting is handed that value; Compose runs it when
-        // the collector comes to it, so two changes in a row are one value there.
-        XCTExpectFailure("snapshotFlow hands a waiting collector the first of two changes in a row")
         let state = mutableStateOf(1)
         var runCount = 0
         let collector = collect(snapshotFlow { state.value }) { _ in runCount += 1 }
@@ -87,8 +84,7 @@ final class SnapshotFlowTests: XCTestCase {
         truth.value = false
         Snapshot.sendApplyNotifications()
         await yieldAll()
-        XCTAssertEqual([1, 2], Array(results.prefix(2)))
-        XCTAssertEqual([1, 2], results.dropFirst(2).sorted())
+        XCTAssertEqual([1, 2, 1, 2], results)
         collector1.cancel()
         collector2.cancel()
     }

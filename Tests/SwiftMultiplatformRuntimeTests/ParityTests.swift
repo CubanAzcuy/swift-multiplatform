@@ -775,6 +775,28 @@ final class StatementSaltingTests: XCTestCase {
 #endif
 
 final class UsedScopeTests: ParityTestCase {
+    /// A derived state's own states are reported to the app's read observers, not to the composition: a body that reads only the derived
+    /// state runs again when its value changes, and only then.
+    func testAReaderOfADerivedStateRunsOnlyWhenItsValueChanges() {
+        let count = mutableStateOf(0)
+        let positive = derivedStateOf { count.value > 0 }
+        var seen: [Bool] = []
+        composition.setContent { restartable(1, []) { seen.append(positive.value) } }
+        count.value = -1
+        frame()
+        XCTAssertEqual(seen, [false])
+        count.value = 1
+        frame()
+        XCTAssertEqual(seen, [false, true])
+        count.value = 2
+        frame()
+        XCTAssertEqual(seen, [false, true])
+        // Also when the pass that read it took it from the cache, inside a snapshot the app observes.
+        var states: [StateObject] = []
+        Snapshot.observe(readObserver: { states.append($0) }) { _ = positive.value }
+        XCTAssertEqual(states.map(ObjectIdentifier.init), [ObjectIdentifier(positive), ObjectIdentifier(count)])
+    }
+
     /// Only a scope that read something is kept: `invalidateAll` runs those again, as Compose's does.
     func testOnlyAScopeThatReadRunsAgain() {
         let state = mutableStateOf(0)

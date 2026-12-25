@@ -155,9 +155,6 @@ final class DerivedSnapshotStateTests: XCTestCase {
     }
 
     func testStateReadsCanBeObservedEvenIfCached() {
-        // Our observers hear of the derived state alone when it is cached, and it tells them when its value changes; told of the states
-        // behind it too, a scope would run again at every change of those.
-        XCTExpectFailure("a cached derived state does not report its dependencies to read observers")
         let state = mutableStateOf(0)
         let derived = derivedStateOf { state.value }
         XCTAssertEqual(0, derived.value)

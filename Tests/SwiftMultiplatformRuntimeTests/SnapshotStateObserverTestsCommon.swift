@@ -764,9 +764,6 @@ final class SnapshotStateObserverTestsCommon: XCTestCase {
     }
 
     func testReadingDerivedState_invalidatesIfReadBeforeSnapshotAdvance() {
-        // In Compose working out a derived state advances the global snapshot, so apply observers hear of pending writes at once; ours
-        // hear at the next sendApplyNotifications.
-        XCTExpectFailure("derived states don't advance the global snapshot")
         var changes = 0
         let draw = ValueWrapper("draw"), draw1 = ValueWrapper("draw_1")
         let changeBlock: (ValueWrapper) -> Void = { if $0 === draw1 { changes += 1 } }

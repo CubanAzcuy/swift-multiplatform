@@ -643,7 +643,8 @@ public final class Composition {
     /// `slices`: several passes applied at once, where a later one can forget what an earlier one remembered.
     func applyChanges(_ changes: [Change], remembered: [RememberObserver],
                       forgotten: [RememberObserver], sideEffects: [() -> Void], slices: Bool = false) {
-        if !changes.isEmpty {
+        // As in Compose, the applier hears of every pass that leaves something to do, also when no node changes.
+        if !changes.isEmpty || !remembered.isEmpty || !forgotten.isEmpty || !sideEffects.isEmpty {
             applier.onBeginChanges()
             for change in changes {
                 switch change {

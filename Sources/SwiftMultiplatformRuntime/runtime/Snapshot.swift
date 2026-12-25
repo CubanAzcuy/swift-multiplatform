@@ -127,6 +127,11 @@ protocol AnyDerivedState: AnyObject {
     func dependencyChanged() -> Bool
 }
 
+/// A derived state among the states another was made of: its own are reported too.
+private protocol NestedDependencies: AnyObject {
+    func reportNested(snapshotHeard: Bool)
+}
+
 struct WeakDerived { weak var value: AnyDerivedState? }
 /// A weak reference that a `@Sendable` callback carries back to the main thread; only read it there.
 package struct WeakMainRef<T: AnyObject>: @unchecked Sendable {
@@ -139,7 +144,7 @@ private var derivedTokenCounter = 0
 /// Compose's DerivedState: cached, recomputed only when a dependency's record changes. Validity is
 /// checked per snapshot by comparing dependency record tokens, so a snapshot that modified a dependency
 /// gets its own value while everyone else keeps the cache.
-public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenProvider, ComposeState {
+public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependencies, SnapshotTokenProvider, ComposeState {
     private struct Cache {
         let value: T
         let deps: [(object: StateObject, token: Int)]
@@ -174,6 +179,9 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
     private func compute(_ snap: Snapshot) -> Cache {
         var seen = Set<ObjectIdentifier>()
         var objects: [StateObject] = []
+        let ts = SnapshotThreadLocal.state
+        ts.derivedDepth += 1
+        defer { ts.derivedDepth -= 1 }
         var v = Snapshot.observeReads({ obj in
             if seen.insert(ObjectIdentifier(obj)).inserted { objects.append(obj) }
         }, calculation)
@@ -189,8 +197,13 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
     public var value: T {
         Snapshot.recordRead(self)
         let snap = Snapshot.current
-        if let c = SnapshotEngine.withLock({ cache }), depsValid(c, snap) { hand(c.value, cached: true); return c.value }
+        if let c = SnapshotEngine.withLock({ cache }), depsValid(c, snap) {
+            hand(c.value, cached: true)
+            reportDependencies(c, snapshotHeard: false)
+            return c.value
+        }
         let fresh = compute(snap)
+        reportDependencies(fresh, snapshotHeard: true)
         // Cache when this value is also the global one (the snapshot didn't modify any dependency).
         let global = SnapshotEngine.withLock { SnapshotEngine.global }
         if snap.isGlobal || fresh.deps.allSatisfy({ SnapshotEngine.token(of: $0.object, in: global) == $0.token }) {
@@ -199,7 +212,26 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
         } else {
             hand(fresh.value, cached: false)
         }
+        if SnapshotThreadLocal.state.derivedDepth == 0 { Snapshot.notifyObjectsInitialized() }
         return fresh.value
+    }
+
+    /// Compose reports the states a derived state was made of to the read observers, also when nothing is calculated. Only those
+    /// the app registered: the runtime's own follow the derived state. Nothing is done while there are none.
+    private func reportDependencies(_ c: Cache, snapshotHeard: Bool) {
+        let ts = SnapshotThreadLocal.state
+        let snapshot = snapshotHeard ? nil : ts.current?.readObserver
+        guard snapshot != nil || !ts.dependencyObservers.isEmpty else { return }
+        if case .some(.none) = ts.readObservers.last { return }          // withoutReadObservation
+        for d in c.deps {
+            for f in ts.dependencyObservers { f(d.object) }
+            snapshot?(d.object)
+            (d.object as? NestedDependencies)?.reportNested(snapshotHeard: snapshotHeard)
+        }
+    }
+
+    func reportNested(snapshotHeard: Bool) {
+        if let c = SnapshotEngine.withLock({ cache }) { reportDependencies(c, snapshotHeard: snapshotHeard) }
     }
 
     /// Remembers what a reader was given, so that it hears of a change that somebody else looked at first.
@@ -387,7 +419,7 @@ public extension Dictionary {
 // MARK: - State map / set
 
 /// Observable dictionary (Compose's SnapshotStateMap), snapshot-isolated.
-public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Sequence {
+public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, SnapshotStateMapViews, Sequence {
     let firstRecord: StateRecord
     public init(_ entries: [Key: Value] = [:]) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, entries) }
 
@@ -437,6 +469,12 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Se
         return removed
     }
     public func removeAll() { if !current.isEmpty { mutate { $0.removeAll() } } }
+    fileprivate func removeKeys(_ matches: (Key, Value) -> Bool) -> Bool {
+        let gone = current.filter { matches($0.key, $0.value) }.map(\.key)
+        if gone.isEmpty { return false }
+        mutate { for key in gone { $0[key] = nil } }
+        return true
+    }
     public func putAll(_ other: [Key: Value]) {
         let now = current
         if other.allSatisfy({ e in now[e.key].map { unchanged($0, e.value) } ?? false }) { return }
@@ -445,11 +483,123 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Se
 }
 
 public extension SnapshotStateMap where Value: Equatable {
-    func containsValue(_ value: Value) -> Bool { values.contains(value) }
+    func containsValue(_ value: Value) -> Bool { let all: [Value] = values; return all.contains(value) }
 }
 
 extension SnapshotStateMap: CustomStringConvertible {
     public var description: String { "SnapshotStateMap(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
+}
+
+// MARK: Views
+
+/// Compose's `keys`, `values` and `entries` of a state map are views that remove through to the map. Ours are also arrays and a
+/// dictionary under those names (above), which are what is taken where nothing says otherwise; a view is what `map.keys.remove(k)`,
+/// `map.entries.removeAll(…)`, `map.values.clear()` or a declared type get. They are a protocol's so that both can have the name.
+public protocol SnapshotStateMapViews: AnyObject {
+    associatedtype Key: Hashable
+    associatedtype Value
+}
+
+public extension SnapshotStateMapViews {
+    var keys: SnapshotStateMapKeys<Key, Value> { SnapshotStateMapKeys(map: self as! SnapshotStateMap<Key, Value>) }
+    var values: SnapshotStateMapValues<Key, Value> { SnapshotStateMapValues(map: self as! SnapshotStateMap<Key, Value>) }
+    var entries: SnapshotStateMapEntries<Key, Value> { SnapshotStateMapEntries(map: self as! SnapshotStateMap<Key, Value>) }
+}
+
+/// Over a view as it was when the loop began; `remove()` takes the element last handed out from the map.
+public final class SnapshotStateMapIterator<Key: Hashable, Value, Element>: IteratorProtocol {
+    private let map: SnapshotStateMap<Key, Value>
+    private var rest: Dictionary<Key, Value>.Iterator
+    private let element: (Key, Value) -> Element
+    private var last: Key?
+
+    fileprivate init(_ map: SnapshotStateMap<Key, Value>, _ element: @escaping (Key, Value) -> Element) {
+        self.map = map
+        let all: [Key: Value] = map.entries
+        rest = all.makeIterator()
+        self.element = element
+    }
+
+    public func next() -> Element? {
+        guard let e = rest.next() else { return nil }
+        last = e.key
+        return element(e.key, e.value)
+    }
+
+    public func remove() {
+        guard let key = last else { preconditionFailure("remove() before next()") }
+        last = nil
+        map.removeValue(forKey: key)
+    }
+}
+
+public struct SnapshotStateMapKeys<Key: Hashable, Value>: Sequence {
+    public let map: SnapshotStateMap<Key, Value>
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.isEmpty }
+    public func makeIterator() -> SnapshotStateMapIterator<Key, Value, Key> { SnapshotStateMapIterator(map) { k, _ in k } }
+    public func contains(_ key: Key) -> Bool { map.containsKey(key) }
+    public func containsAll<S: Sequence>(_ keys: S) -> Bool where S.Element == Key { keys.allSatisfy(contains) }
+    @discardableResult public func remove(_ key: Key) -> Bool { map.removeKeys { k, _ in k == key } }
+    @discardableResult public func removeAll<S: Sequence>(_ keys: S) -> Bool where S.Element == Key {
+        let gone = Set(keys)
+        return map.removeKeys { k, _ in gone.contains(k) }
+    }
+    @discardableResult public func removeAll(where matches: (Key) -> Bool) -> Bool { map.removeKeys { k, _ in matches(k) } }
+    @discardableResult public func retainAll<S: Sequence>(_ keys: S) -> Bool where S.Element == Key {
+        let kept = Set(keys)
+        return map.removeKeys { k, _ in !kept.contains(k) }
+    }
+    public func clear() { map.removeAll() }
+}
+
+public struct SnapshotStateMapValues<Key: Hashable, Value>: Sequence {
+    public let map: SnapshotStateMap<Key, Value>
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.isEmpty }
+    public func makeIterator() -> SnapshotStateMapIterator<Key, Value, Value> { SnapshotStateMapIterator(map) { _, v in v } }
+    @discardableResult public func removeAll(where matches: (Value) -> Bool) -> Bool { map.removeKeys { _, v in matches(v) } }
+    public func clear() { map.removeAll() }
+}
+
+public extension SnapshotStateMapValues where Value: Equatable {
+    func contains(_ value: Value) -> Bool { map.containsValue(value) }
+    /// Removes the first entry that has `value`, as Compose does.
+    @discardableResult func remove(_ value: Value) -> Bool {
+        let all: [Key: Value] = map.entries
+        guard let key = all.first(where: { $0.value == value })?.key else { return false }
+        return map.removeValue(forKey: key) != nil
+    }
+    @discardableResult func removeAll<S: Sequence>(_ values: S) -> Bool where S.Element == Value {
+        let gone = Array(values)
+        return removeAll(where: { gone.contains($0) })
+    }
+    @discardableResult func retainAll<S: Sequence>(_ values: S) -> Bool where S.Element == Value {
+        let kept = Array(values)
+        return removeAll(where: { !kept.contains($0) })
+    }
+}
+
+public struct SnapshotStateMapEntries<Key: Hashable, Value>: Sequence {
+    public typealias Element = (key: Key, value: Value)
+    public let map: SnapshotStateMap<Key, Value>
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.isEmpty }
+    public func makeIterator() -> SnapshotStateMapIterator<Key, Value, Element> { SnapshotStateMapIterator(map) { ($0, $1) } }
+    @discardableResult public func removeAll(where matches: (Element) -> Bool) -> Bool { map.removeKeys { matches(($0, $1)) } }
+    public func clear() { map.removeAll() }
+}
+
+public extension SnapshotStateMapEntries where Value: Equatable {
+    @discardableResult func remove(_ entry: Element) -> Bool { map.removeKeys { $0 == entry.key && $1 == entry.value } }
+    @discardableResult func removeAll<S: Sequence>(_ entries: S) -> Bool where S.Element == Element {
+        let gone = Dictionary(entries.map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
+        return map.removeKeys { gone[$0] == $1 }
+    }
+    @discardableResult func retainAll<S: Sequence>(_ entries: S) -> Bool where S.Element == Element {
+        let kept = Dictionary(entries.map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
+        return map.removeKeys { kept[$0] != $1 }
+    }
 }
 
 public func mutableStateMapOf<K: Hashable, V>(_ pairs: (K, V)...) -> SnapshotStateMap<K, V> {
@@ -650,7 +800,8 @@ final class SnapshotFlowBox<T> {
 }
 
 /// Compose's `snapshotFlow`: the block's result, then each new one when a state it read changes (distinct values only). Cold: the block
-/// runs when collection starts, each collector on its own, until that collector ends its loop or is cancelled.
+/// runs on the main thread when the collector comes for a value, so changes made while it is busy are one value; each collector runs it
+/// on its own, until it ends its loop or is cancelled.
 public func snapshotFlow<T>(_ block: @escaping () -> T) -> SnapshotFlow<T> { SnapshotFlow(block) }
 
 public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
@@ -661,23 +812,89 @@ public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
         self.manager = manager
     }
 
-    public func makeAsyncIterator() -> AsyncIterator {
-        let (stream, continuation) = AsyncStream<Element>.makeStream(bufferingPolicy: .bufferingNewest(1))     // a slow collector gets the latest value only
-        SnapshotFlowBox.collect(block, continuation, manager)
-        return AsyncIterator(base: stream.makeAsyncIterator(), collection: Collection { continuation.finish() })
-    }
+    public func makeAsyncIterator() -> AsyncIterator { AsyncIterator(collector: Collector(block, manager)) }
 
     public struct AsyncIterator: AsyncIteratorProtocol {
-        var base: AsyncStream<Element>.Iterator
-        let collection: Collection
-        public mutating func next() async -> Element? { await base.next() }
+        let collector: Collector
+        public mutating func next() async -> Element? {
+            while true {
+                // The first value waits for nothing; each later one for a change since the block last ran.
+                if collector.started {
+                    guard await collector.changes.next() != nil else { return nil }
+                }
+                if Task.isCancelled { return nil }
+                if let value = await MainActor.run(resultType: Box.self, body: { [collector] in Box(collector.run()) }).value { return value }
+            }
+        }
+        private struct Box: @unchecked Sendable {
+            let value: Element?
+            init(_ value: Element?) { self.value = value }
+        }
     }
 
-    /// Ends the collection when its iterator goes: a `break` out of the loop stops the block from being run.
-    final class Collection {
-        private let end: () -> Void
-        init(_ end: @escaping () -> Void) { self.end = end }
-        deinit { end() }
+    /// One collection. It ends with its iterator: a `break` out of the loop stops the changes from being followed.
+    final class Collector: @unchecked Sendable {
+        private let block: () -> Element
+        private let manager: SnapshotFlowManager?
+        var changes: AsyncStream<Void>.Iterator
+        private let changed: AsyncStream<Void>.Continuation
+        private(set) var started = false
+        private var handle: ApplyObserverHandle?
+        private var subscription = 0
+        private var deps = Set<ObjectIdentifier>()
+        private var last: Element?
+        /// Changes that arrive while the block runs, when what it reads isn't known yet.
+        private let lock = NSLock()
+        private var early: Set<ObjectIdentifier>?
+
+        init(_ block: @escaping () -> Element, _ manager: SnapshotFlowManager?) {
+            self.block = block
+            self.manager = manager
+            let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            changes = stream.makeAsyncIterator()
+            changed = continuation
+        }
+
+        private func heard(_ states: Set<ObjectIdentifier>) {
+            lock.lock()
+            let running = early != nil
+            early?.formUnion(states)
+            let read = !running && !deps.isDisjoint(with: states)
+            lock.unlock()
+            if read { changed.yield() }
+        }
+
+        /// The block's value, or nil when it is the one handed over before.
+        func run() -> Element? {
+            if !started {
+                started = true
+                let listen = { [weak self] (states: Set<ObjectIdentifier>) in self?.heard(states) ?? () }
+                if let manager { subscription = manager.subscribe(listen) } else { handle = Snapshot.registerApplyObserver(listen) }
+            }
+            lock.lock()
+            early = []
+            lock.unlock()
+            var reads = Set<ObjectIdentifier>()
+            let value = Snapshot.observeReads({ reads.insert(ObjectIdentifier($0)) }, block)
+            manager?.watch(subscription, reads)
+            lock.lock()
+            deps = reads
+            let again = !reads.isDisjoint(with: early ?? [])
+            early = nil
+            lock.unlock()
+            if again { changed.yield() }
+            if let last, areEqual(last, value) { return nil }
+            last = value
+            return value
+        }
+
+        deinit {
+            handle?.dispose()
+            changed.finish()
+            guard let manager, started else { return }
+            let id = subscription
+            if Thread.isMainThread { manager.unsubscribe(id) } else { nonisolated(unsafe) let m = manager; DispatchQueue.main.async { m.unsubscribe(id) } }
+        }
     }
 }
 

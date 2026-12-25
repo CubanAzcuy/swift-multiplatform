@@ -33,7 +33,7 @@ final class OwnerObserver {
 
     /// Runs `block`, attributing every state read inside it to `target`.
     func observe<R>(_ target: AnyObject, kind: Int = 0, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
-        Snapshot.observeReads({ [weak self, weak target] state in
+        Snapshot.holdingNotifications { Snapshot.observeReads({ [weak self, weak target] state in
             guard let self, let target else { return }
             let id = ObjectIdentifier(state)
             var list = self.entries[id] ?? []
@@ -43,7 +43,7 @@ final class OwnerObserver {
                 self.entries[id] = list
                 self.prune()
             }
-        }, block)
+        }, block) }
     }
 
     /// A read of the lookahead pass of a `LookaheadScope` asks for both passes; one only the approach pass made, for that pass alone.
