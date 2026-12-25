@@ -55,10 +55,11 @@ public final class ExposedDropdownMenuBoxScope {
             }
         }
         .onPreviewKeyEvent(file: file, line: line, column: column) { [unowned self] e in
-            if e.type == .keyUp, e.key == .DirectionCenter || e.key == .Enter || e.key == .Spacebar {
-                if type != .PrimaryEditable { toggle() } else if e.key == .Enter { toggle(); return true }
+            let isEnter = e.key == .Enter || e.key == .NumPadEnter
+            if e.type == .keyUp, isEnter || e.key == .DirectionCenter || e.key == .Spacebar {
+                if type != .PrimaryEditable { toggle() } else if isEnter || e.key == .DirectionCenter { toggle(); return true }
             }
-            if type == .PrimaryEditable, expanded, [Key.Tab, .DirectionDown, .DirectionUp].contains(e.key) { alwaysFocusable.value = true; return true }
+            if type == .PrimaryEditable, expanded, [Key.Tab, .DirectionDown, .NumPadDirectionDown, .DirectionUp, .NumPadDirectionUp].contains(e.key) { alwaysFocusable.value = true; return true }
             if alwaysFocusable.untrackedValue { alwaysFocusable.value = false }
             return false
         }
