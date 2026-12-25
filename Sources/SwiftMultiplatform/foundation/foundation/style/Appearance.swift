@@ -100,7 +100,7 @@ struct StylePainter {
                        direction: LayoutDirection) {
         let rect = CGRect(origin: scope.origin, size: scope.size)
         for i in 0..<dropShadow.count {
-            if let shadow = dropShadow[at: i] { drop(scope, rect, shape, direction, shadow) }
+            if let shadow = dropShadow[at: i] { drawDropShadow(scope, rect, shape, direction, shadow) }
         }
         if let background { scope.recorder.addShape(rect, shape: shape, brush: background, layoutDirection: direction) }
         scope.drawContent()
@@ -121,52 +121,52 @@ struct StylePainter {
             guard let clip else { return }
             scope.clipPath(clip) {
                 for i in 0..<innerShadow.count {
-                    if let shadow = innerShadow[at: i] { inner(scope, rect, shape, direction, shadow) }
+                    if let shadow = innerShadow[at: i] { drawInnerShadow(scope, rect, shape, direction, shadow) }
                 }
             }
         }
     }
+}
 
-    private func drop(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
-        let spread = shadow.spread
-        let at = rect.insetBy(dx: -spread, dy: -spread).offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
-        let color = shadow.color.copy(alpha: shadow.color.a * shadow.alpha)
-        if case .generic = shape.kind {
-            // A path mask has no soft edge: a hard shadow.
-            scope.recorder.addShape(at, shape: shape, brush: .solid(color), layoutDirection: direction)
-            return
-        }
-        var radii = shape.radii(for: rect.size, direction)
-        for i in 0..<4 where radii[i] != 0 { radii[i] = max(0, abs(radii[i]) + Float(spread)) * (radii[i] < 0 ? -1 : 1) }
-        scope.recorder.addRect(at, brush: .solid(color), radii: radii, softEdge: max(0, shadow.radius), cornerStyle: shape.cornerStyle)
+func drawDropShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
+    let spread = shadow.spread
+    let at = rect.insetBy(dx: -spread, dy: -spread).offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
+    let brush = shadow.brush?.multipliedAlpha(shadow.alpha) ?? .solid(shadow.color.copy(alpha: shadow.color.a * shadow.alpha))
+    if case .generic = shape.kind {
+        // A path mask has no soft edge: a hard shadow.
+        scope.recorder.addShape(at, shape: shape, brush: brush, layoutDirection: direction)
+        return
     }
+    var radii = shape.radii(for: rect.size, direction)
+    for i in 0..<4 where radii[i] != 0 { radii[i] = max(0, abs(radii[i]) + Float(spread)) * (radii[i] < 0 ? -1 : 1) }
+    scope.recorder.addRect(at, brush: brush, radii: radii, softEdge: max(0, shadow.radius), cornerStyle: shape.cornerStyle)
+}
 
-    /// A blurred edge out of a few rings, each lighter than the whole: there is no inner blur in the renderer.
-    private func inner(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
-        let radius = max(0, shadow.radius), spread = shadow.spread
-        let steps = radius > 0 ? 8 : 1
-        let alpha = 1 - pow(1 - max(0, min(1, shadow.color.a * shadow.alpha)), 1 / Float(steps))
-        let color = shadow.color.copy(alpha: alpha)
-        if case .generic = shape.kind {
-            for i in 1...steps {
-                let width = spread + radius * CGFloat(i) / CGFloat(steps)
-                if width > 0 { scope.recorder.addShape(rect, shape: shape, brush: .solid(color), stroke: width, layoutDirection: direction) }
-            }
-            return
+/// A blurred edge out of a few rings, each lighter than the whole: there is no inner blur in the renderer.
+func drawInnerShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
+    let radius = max(0, shadow.radius), spread = shadow.spread
+    let steps = radius > 0 ? 8 : 1
+    let alpha = 1 - pow(1 - max(0, min(1, shadow.color.a * shadow.alpha)), 1 / Float(steps))
+    let brush = shadow.brush?.multipliedAlpha(1 - pow(1 - max(0, min(1, shadow.alpha)), 1 / Float(steps))) ?? .solid(shadow.color.copy(alpha: alpha))
+    if case .generic = shape.kind {
+        for i in 1...steps {
+            let width = spread + radius * CGFloat(i) / CGFloat(steps)
+            if width > 0 { scope.recorder.addShape(rect, shape: shape, brush: brush, stroke: width, layoutDirection: direction) }
         }
-        let base = shape.radii(for: rect.size, direction)
-        let corner = CGFloat(max(abs(base.x), abs(base.y), abs(base.z), abs(base.w)))
-        // Wide enough to cover the shape's corners whatever the offset.
-        let ring = 2 * (abs(shadow.offset.x) + abs(shadow.offset.y) + max(0, spread) + radius) + corner + 1
-        for i in 0..<steps {
-            let inset = spread + (steps == 1 ? 0 : radius * (CGFloat(i) / CGFloat(steps - 1) - 0.5))
-            let hole = rect.insetBy(dx: min(inset, rect.width / 2), dy: min(inset, rect.height / 2))
-                .offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
-            var radii = base
-            for k in 0..<4 { radii[k] = max(0, abs(radii[k]) - Float(inset)) + Float(ring) }
-            scope.recorder.addRect(hole.insetBy(dx: -ring, dy: -ring), brush: .solid(color), radii: radii, stroke: ring,
-                                   cornerStyle: shape.cornerStyle)
-        }
+        return
+    }
+    let base = shape.radii(for: rect.size, direction)
+    let corner = CGFloat(max(abs(base.x), abs(base.y), abs(base.z), abs(base.w)))
+    // Wide enough to cover the shape's corners whatever the offset.
+    let ring = 2 * (abs(shadow.offset.x) + abs(shadow.offset.y) + max(0, spread) + radius) + corner + 1
+    for i in 0..<steps {
+        let inset = spread + (steps == 1 ? 0 : radius * (CGFloat(i) / CGFloat(steps - 1) - 0.5))
+        let hole = rect.insetBy(dx: min(inset, rect.width / 2), dy: min(inset, rect.height / 2))
+            .offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
+        var radii = base
+        for k in 0..<4 { radii[k] = max(0, abs(radii[k]) - Float(inset)) + Float(ring) }
+        scope.recorder.addRect(hole.insetBy(dx: -ring, dy: -ring), brush: brush, radii: radii, stroke: ring,
+                               cornerStyle: shape.cornerStyle)
     }
 }
 #endif

@@ -519,6 +519,8 @@ public final class VelocityTracker1D {
 
 /// Compose's VelocityTracker (2D).
 public final class VelocityTracker {
+    /// When `addPointerInputChange` last heard of the pointer.
+    var lastMove: Int64 = 0
     private let xTracker = VelocityTracker1D(), yTracker = VelocityTracker1D()
     public init() {}
     public func addPosition(timeMillis: Double, position: CGPoint) {
@@ -529,5 +531,5 @@ public final class VelocityTracker {
         Velocity(xTracker.calculateVelocity(maximumVelocity: maximumVelocity.x),
                  yTracker.calculateVelocity(maximumVelocity: maximumVelocity.y))
     }
-    public func resetTracking() { xTracker.resetTracking(); yTracker.resetTracking() }
+    public func resetTracking() { xTracker.resetTracking(); yTracker.resetTracking(); lastMove = 0 }
 }

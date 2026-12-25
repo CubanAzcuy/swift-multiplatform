@@ -32,6 +32,11 @@ public extension ModifierNode {
         return owner
     }
 
+    /// Compose's `requireView()`: the view the node is drawn in. A UIView on Apple's systems.
+    func requireView() -> ComposeView {
+        guard let v = requireLayoutNode().rootOwner as? ComposeView else { preconditionFailure("The ModifierNode isn't in a ComposeView.") }
+        return v
+    }
     /// Measures and draws everything from here down again.
     func invalidateSubtree() {
         invalidateMeasurementForSubtree()

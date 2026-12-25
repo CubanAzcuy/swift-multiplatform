@@ -30,8 +30,11 @@ public struct GraphicsShadow: Equatable {
     public var spread: Dp
     public var offset: DpOffset
     public var alpha: Float
-    public init(radius: Dp, color: Color = .black, spread: Dp = 0, offset: DpOffset = .zero, alpha: Float = 1) {
-        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = alpha
+    /// In place of the colour.
+    public var brush: Brush?
+    public var blendMode: BlendMode
+    public init(radius: Dp, color: Color = .black, spread: Dp = 0, offset: DpOffset = .zero, alpha: Float = 1, brush: Brush? = nil, blendMode: BlendMode = .srcOver) {
+        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = alpha; self.brush = brush; self.blendMode = blendMode
     }
 }
 
@@ -43,7 +46,8 @@ public func lerp(_ a: GraphicsShadow?, _ b: GraphicsShadow?, _ t: Float) -> Grap
     return GraphicsShadow(radius: max(0, mix(from.radius, to.radius)), color: styleLerp(from.color, to.color, t),
                           spread: mix(from.spread, to.spread),
                           offset: DpOffset(x: mix(from.offset.x, to.offset.x), y: mix(from.offset.y, to.offset.y)),
-                          alpha: from.alpha + (to.alpha - from.alpha) * t)
+                          alpha: from.alpha + (to.alpha - from.alpha) * t,
+                          brush: t < 0.5 ? from.brush : to.brush, blendMode: t < 0.5 ? from.blendMode : to.blendMode)
 }
 
 /// Unspecified blends as transparent, as Compose's packed colour does.

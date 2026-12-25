@@ -128,7 +128,7 @@ final class CompareTextTests: XCTestCase {
     // TextAutoSize.kt: a minimum over the maximum is the maximum; an app's own search is asked.
     private struct Half: CustomTextAutoSize {
         func getFontSize(_ scope: any TextAutoSizeLayoutScope, constraints: Constraints, text: AnnotatedString) -> CGFloat {
-            scope.performLayout(constraints, text, fontSize: 40).size.width > constraints.maxW ? 20 : 40
+            scope.performLayout(constraints, text, fontSize: 40).lineCount > 1 ? 20 : 40
         }
     }
 

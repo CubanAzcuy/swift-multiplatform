@@ -204,7 +204,8 @@ public protocol ShapeScope {
     func shape(_ value: Shape)
 }
 
-public protocol ShadowScope {
+/// Compose's ShadowScope of styles. The name without Style is the one of `Modifier.dropShadow`.
+public protocol StyleShadowScope {
     func dropShadow(_ value: GraphicsShadow...)
     func innerShadow(_ value: GraphicsShadow...)
 }
@@ -285,7 +286,7 @@ public protocol LayoutStyleScope: ContentPaddingScope, ExternalPaddingScope, Siz
 public protocol LayerStyleScope: AlphaScope, ScaleScope, TranslationScope, RotationScope, TransformOriginScope, ColorFilterScope,
     ClipScope, ZIndexScope {}
 
-public protocol DrawStyleScope: BorderScope, BackgroundScope, ForegroundScope, ShapeScope, ShadowScope {}
+public protocol DrawStyleScope: BorderScope, BackgroundScope, ForegroundScope, ShapeScope, StyleShadowScope {}
 
 public protocol TextStyleStyleScope: TextStyleScope, ContentColorScope, TextDecorationScope, FontFamilyScope, TextIndentScope,
     FontSizeScope, LineHeightScope, LetterSpacingScope, BaselineShiftScope, FontWeightScope, FontStyleScope, TextDirectionScope,

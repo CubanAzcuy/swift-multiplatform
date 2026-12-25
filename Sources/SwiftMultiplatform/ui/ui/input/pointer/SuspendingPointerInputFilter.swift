@@ -118,6 +118,10 @@ public struct ViewConfiguration: Equatable {
     public var minimumTouchTargetSize = CGSize(width: 44, height: 44)
     #endif
     public var maximumFlingVelocity: CGFloat = 8000
+    /// Slower than this isn't a fling.
+    public var minimumFlingVelocity: CGFloat = 0
+    /// How far a pen goes before it writes, and how far from a line its gestures still count for the line.
+    public var handwritingSlop: CGFloat = 2, handwritingGestureLineMargin: CGFloat = 16
     public init() {}
 }
 

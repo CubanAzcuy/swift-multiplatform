@@ -738,6 +738,18 @@ public extension Modifier {
 
     /// Parameter form: changing values recomposes the caller.
     func graphicsLayer(_ scope: GraphicsLayerScope) -> Modifier { adding(.graphicsLayer(scope)) }
+    /// The same with a name for each value.
+    func graphicsLayer(scaleX: CGFloat = 1, scaleY: CGFloat = 1, alpha: CGFloat = 1, translationX: CGFloat = 0, translationY: CGFloat = 0, shadowElevation: CGFloat = 0,
+                       rotationX: CGFloat = 0, rotationY: CGFloat = 0, rotationZ: CGFloat = 0, cameraDistance: CGFloat = 8, transformOrigin: TransformOrigin = .center,
+                       shape: Shape = .rectangle, clip: Bool = false, renderEffect: RenderEffect? = nil, ambientShadowColor: Color = Color(0, 0, 0),
+                       spotShadowColor: Color = Color(0, 0, 0), compositingStrategy: CompositingStrategy = .auto) -> Modifier {
+        layer {
+            $0.scaleX = scaleX; $0.scaleY = scaleY; $0.alpha = alpha; $0.translationX = translationX; $0.translationY = translationY
+            $0.shadowElevation = shadowElevation; $0.rotationX = rotationX; $0.rotationY = rotationY; $0.rotationZ = rotationZ; $0.cameraDistance = cameraDistance
+            $0.transformOrigin = transformOrigin; $0.shape = shape; $0.clip = clip; $0.renderEffect = renderEffect
+            $0.ambientShadowColor = ambientShadowColor; $0.spotShadowColor = spotShadowColor; $0.compositingStrategy = compositingStrategy
+        }
+    }
     /// Lambda form: evaluated in the draw phase; state read inside only redraws the frame
     /// (no recomposition, layout or re-recording). Use for animations.
     func graphicsLayer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
@@ -763,9 +775,9 @@ public extension Modifier {
         blur(radiusX: radius, radiusY: radius, edgeTreatment: edgeTreatment)
     }
     func blur(radiusX: CGFloat, radiusY: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
-        layer {
-            guard radiusX > 0 || radiusY > 0 else { return }
-            $0.renderEffect = .blur(radiusX: radiusX, radiusY: radiusY, edgeTreatment: edgeTreatment.shape == nil ? .decal : .clamp)
+        guard radiusX > 0 && radiusY > 0 || edgeTreatment.shape != nil else { return self }
+        return layer {
+            if radiusX > 0, radiusY > 0 { $0.renderEffect = .blur(radiusX: radiusX, radiusY: radiusY, edgeTreatment: edgeTreatment.shape == nil ? .decal : .clamp) }
             if let s = edgeTreatment.shape { $0.shape = s; $0.clip = true }
         }
     }

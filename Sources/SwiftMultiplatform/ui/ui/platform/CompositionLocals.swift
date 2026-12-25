@@ -139,11 +139,17 @@ struct PlatformClipboard: ClipboardManager {
 }
 
 /// Compose's HapticFeedbackType, plus iOS feedback styles.
-public enum HapticFeedbackType: Equatable {
+public enum HapticFeedbackType: Equatable, CaseIterable {
     case longPress, textHandleMove, confirm, reject, contextClick, segmentTick, toggleOn, toggleOff, virtualKey
-    case gestureThresholdActivate
+    case gestureThresholdActivate, gestureEnd, keyboardTap, segmentFrequentTick
+    /// Nothing is felt.
+    case none
     public static let LongPress = HapticFeedbackType.longPress, TextHandleMove = HapticFeedbackType.textHandleMove
     public static let Confirm = HapticFeedbackType.confirm, Reject = HapticFeedbackType.reject
+    public static let ContextClick = HapticFeedbackType.contextClick, GestureEnd = HapticFeedbackType.gestureEnd, GestureThresholdActivate = HapticFeedbackType.gestureThresholdActivate
+    public static let KeyboardTap = HapticFeedbackType.keyboardTap, SegmentFrequentTick = HapticFeedbackType.segmentFrequentTick, SegmentTick = HapticFeedbackType.segmentTick
+    public static let ToggleOn = HapticFeedbackType.toggleOn, ToggleOff = HapticFeedbackType.toggleOff, VirtualKey = HapticFeedbackType.virtualKey
+    public static let None = HapticFeedbackType.none
 }
 
 public protocol HapticFeedback { func performHapticFeedback(_ type: HapticFeedbackType) }
@@ -152,13 +158,14 @@ struct PlatformHapticFeedback: HapticFeedback {
         switch type {
         case .longPress, .contextClick, .gestureThresholdActivate:
             MainActor.assumeIsolated { Haptics.impact(.medium) }
-        case .textHandleMove, .segmentTick, .virtualKey:
+        case .none: break
+        case .textHandleMove, .segmentTick, .segmentFrequentTick, .virtualKey, .keyboardTap:
             MainActor.assumeIsolated { Haptics.selection() }
         case .confirm, .toggleOn:
             MainActor.assumeIsolated { Haptics.notify(.success) }
         case .reject:
             MainActor.assumeIsolated { Haptics.notify(.error) }
-        case .toggleOff:
+        case .toggleOff, .gestureEnd:
             MainActor.assumeIsolated { Haptics.impact(.light) }
         }
     }
