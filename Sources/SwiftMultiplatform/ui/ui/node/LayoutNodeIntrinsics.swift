@@ -281,7 +281,8 @@ extension LayoutNode {
             return crossAxis(a.spacing, .maxHeight)
         case .layout(let holder):
             let ms: [Measurable] = list.map { NodeMeasurable(node: $0, ctx: ctx) }
-            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale)
+            var scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale)
+            scope.locals = compositionLocals
             if let p = holder.policy {
                 let v: CGFloat?
                 switch kind {

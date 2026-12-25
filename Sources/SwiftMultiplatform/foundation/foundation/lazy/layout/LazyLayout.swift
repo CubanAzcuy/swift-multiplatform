@@ -34,7 +34,8 @@ public extension LazyLayoutItemProvider {
 public typealias LazyLayoutMeasurePolicy = (LazyLayoutMeasureScope, Constraints) -> MeasureResult
 
 /// Compose's LazyLayoutMeasureScope.
-public final class LazyLayoutMeasureScope {
+public final class LazyLayoutMeasureScope: MeasureScopeDensity {
+    public var fontScale: CGFloat { scope.fontScale }
     let scope: SubcomposeMeasureScope
     let provider: LazyLayoutItemProvider
     private var cache: [Int: [Placeable]] = [:]

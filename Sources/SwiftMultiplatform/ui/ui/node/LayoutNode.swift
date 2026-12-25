@@ -1158,8 +1158,10 @@ public final class LayoutNode {
         let state = lookaheadState()
         let theirs = state.approachConstraints[k] ?? c, moving = inProgress(lookahead), needed = moving || c != theirs
         if needed { state.arrived.remove(k) } else { state.arrived.insert(k); state.forced = k + 1 }
-        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection,
-                                           density: ctx.scale, scopeRoot: lookaheadScopeNode),
+        var approachScope = ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection,
+                                                 density: ctx.scale, scopeRoot: lookaheadScopeNode)
+        approachScope.locals = compositionLocals
+        var r = block(approachScope,
                       ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
         state.forced = nil
         if !needed, lookaheadSizes.indices.contains(k + 1), chainSizes[k + 1] == lookaheadSizes[k + 1], CGSize(width: r.width, height: r.height) != lookahead {
@@ -1439,7 +1441,8 @@ public final class LayoutNode {
         case .spacer:
             return .zero
         case .layout(let holder):
-            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
+            var scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
+            scope.locals = compositionLocals
             let r: MeasureResult
             if let multi = holder.multi {
                 let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }

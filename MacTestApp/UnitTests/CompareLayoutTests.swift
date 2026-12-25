@@ -450,3 +450,25 @@ final class ComparePlacedAgainTests: XCTestCase {
         }
     }
 }
+
+/// The measure scope is a Density.
+@MainActor
+final class CompareScopeDensityTests: XCTestCase {
+    func testTheMeasureScopeHasTheFontScaleOfTheNode() throws {
+        var seen: [CGFloat] = []
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalDensity.provides(Density(density: 2, fontScale: 1.5))) {
+                    Layout(measurePolicy: { scope, _, _ in
+                        seen = [scope.fontScale, scope.toDp(TextUnit.sp(10)), scope.toPx(CGFloat(10)) / scope.density]
+                        return scope.layout(10, 10)
+                    })
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(seen[0], 1.5)
+            XCTAssertEqual(seen[1], 15, accuracy: 0.01)
+            XCTAssertEqual(seen[2], 10, accuracy: 0.01)
+        }
+    }
+}

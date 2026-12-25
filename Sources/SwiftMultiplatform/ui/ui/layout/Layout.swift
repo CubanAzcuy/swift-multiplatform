@@ -74,12 +74,14 @@ enum IntrinsicKind { case minWidth, maxWidth, minHeight, maxHeight
 // MARK: - Measure and placement scopes
 
 /// Receiver of a measure policy (Compose's MeasureScope).
-public struct MeasureScope {
+public struct MeasureScope: MeasureScopeDensity {
     public let layoutDirection: LayoutDirection
     /// Pixels per point.
     public let density: CGFloat
     /// In the lookahead pass of a `LookaheadScope`: a layout that animates goes straight to its end here.
     public var isLookingAhead = false
+    /// The node's composition locals, for `fontScale`.
+    var locals: LocalMap = [:]
     public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
         SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, placementBlock)
@@ -88,6 +90,29 @@ public struct MeasureScope {
                        _ placementBlock: @escaping (PlacementScope) -> Void) -> MeasureResult {
         SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, rulers: rulers, placementBlock)
     }
+}
+
+/// Compose's measure scopes are a `Density`: the conversions and the font scale on them. Layout sizes here are already dp
+/// (points), so `toPx` is only needed for what is given in pixels.
+public protocol MeasureScopeDensity {
+    var density: CGFloat { get }
+    var fontScale: CGFloat { get }
+}
+public extension MeasureScopeDensity {
+    private var asDensity: Density { Density(density: density, fontScale: fontScale) }
+    func toPx(_ dp: Dp) -> CGFloat { asDensity.toPx(dp) }
+    func roundToPx(_ dp: Dp) -> Int { asDensity.roundToPx(dp) }
+    func toDp(_ px: CGFloat) -> Dp { asDensity.toDp(px) }
+    func toDp(_ px: Int) -> Dp { asDensity.toDp(px) }
+    func toDp(_ sp: TextUnit) -> Dp { asDensity.toDp(sp) }
+    func toSp(_ dp: Dp) -> TextUnit { asDensity.toSp(dp) }
+    func toPx(_ sp: TextUnit) -> CGFloat { asDensity.toPx(sp) }
+    func roundToPx(_ sp: TextUnit) -> Int { asDensity.roundToPx(sp) }
+    func toSize(_ size: DpSize) -> CGSize { asDensity.toSize(size) }
+    func toRect(_ rect: DpRect) -> CGRect { asDensity.toRect(rect) }
+}
+public extension MeasureScope {
+    var fontScale: CGFloat { LocalDensity.value(in: locals).fontScale }
 }
 
 /// Receiver of a placement block (Compose's Placeable.PlacementScope). `Placeable.place` calls go to the
@@ -427,7 +452,8 @@ public struct PrecomposedSlotHandle {
 }
 
 /// Receiver of a SubcomposeLayout policy.
-public final class SubcomposeMeasureScope {
+public final class SubcomposeMeasureScope: MeasureScopeDensity {
+    public var fontScale: CGFloat { host.node.map { LocalDensity.value(in: $0.compositionLocals).fontScale } ?? 1 }
     unowned let host: SubcomposeHost
     public let layoutDirection: LayoutDirection
     public let density: CGFloat
@@ -760,7 +786,9 @@ public struct BoundsTransform: Equatable {
 }
 
 /// Approach state for `approachLayout`.
-public struct ApproachMeasureScope {
+public struct ApproachMeasureScope: MeasureScopeDensity {
+    var locals: LocalMap = [:]
+    public var fontScale: CGFloat { LocalDensity.value(in: locals).fontScale }
     /// Size the content measured to in the (lookahead) pass.
     public let lookaheadSize: CGSize
     public let lookaheadConstraints: Constraints
