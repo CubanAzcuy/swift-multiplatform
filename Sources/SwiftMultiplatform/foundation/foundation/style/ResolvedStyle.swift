@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: values are kept in points (layout here is in points, so nothing is converted by density when resolving); animated properties are one bit set; no textMotion and fontSynthesis.
+// Modified for SwiftMultiplatform: translated to Swift: values are kept in points (layout here is in points, so nothing is converted by density when resolving); animated properties are one bit set; no fontSynthesis.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -158,6 +158,7 @@ final class ResolvedStyle: StyleScope {
         if value.lineHeight.isSpecified { lineHeight(value.lineHeight) }
         if let v = value.paragraph.lineBreak { lineBreak(v) }
         if value.paragraph.hyphens.isSpecified { hyphens(value.paragraph.hyphens) }
+        if let motion = value.paragraph.textMotion { textMotion(motion) }
         if value.textDirection != .unspecified { textDirection(value.textDirection) }
         if value.textAlign != .unspecified { textAlign(value.textAlign) }
     }
@@ -180,6 +181,7 @@ final class ResolvedStyle: StyleScope {
     func textAlign(_ value: TextAlign) { record(StyleId.textAlign); properties?.set_textAlign(value) }
     func textDirection(_ value: TextDirection) { record(StyleId.textDirection); properties?.set_textDirection(value) }
     func hyphens(_ value: Hyphens) { record(StyleId.hyphens); properties?.set_hyphens(value) }
+    func textMotion(_ value: TextMotion) { record(StyleId.textMotion); properties?.set_textMotion(value) }
     func fontWeight(_ value: FontWeight) { record(StyleId.fontWeight); properties?.set_fontWeight(value) }
 
     func state<T>(_ key: StyleStateKey<T>, _ block: () -> Void, active: (StyleStateKey<T>, StyleState) -> Bool) {
