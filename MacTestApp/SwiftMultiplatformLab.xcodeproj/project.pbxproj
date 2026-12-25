@@ -1237,7 +1237,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_A0D3F619-61EC-4981-B023-97DB647525C8" /* LabParts */;
+			productRef = "TEMP_638ADA98-E9E7-411E-A12C-FA4474F55BBB" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1624,7 +1624,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_A0D3F619-61EC-4981-B023-97DB647525C8" /* LabParts */ = {
+		"TEMP_638ADA98-E9E7-411E-A12C-FA4474F55BBB" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
