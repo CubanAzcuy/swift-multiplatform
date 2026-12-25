@@ -342,7 +342,7 @@ class CompositionTestCase: XCTestCase {
         for _ in 0..<20 {
             Snapshot.sendApplyNotifications()
             if !recomposer.hasPendingWork { return count }
-            if recomposer.performRecompose() { count += 1 }
+            if recomposer.performRecompose(maxPasses: 1) { count += 1 }
         }
         XCTAssertTrue(ignorePendingWork, "Potentially infinite recomposition, still recomposing after advancing")
         return count

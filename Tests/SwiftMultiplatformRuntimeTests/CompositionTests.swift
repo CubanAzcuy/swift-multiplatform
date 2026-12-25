@@ -1910,10 +1910,12 @@ final class CompositionTests: CompositionTestCase {
             }
         }
         flag.value = false
-        let count = advanceCount()
+        // Google: one frame. A whole frame of ours, which composes what the parent's composition invalidated as well.
+        Snapshot.sendApplyNotifications()
+        XCTAssertTrue(recomposer.performRecompose())
         XCTAssertFalse(copyValue)
         XCTAssertFalse(rememberedValue)
-        XCTAssertEqual(1, count)
+        XCTAssertEqual(0, advanceCount())
     }
 
     private enum MyEnum { case first, second }
