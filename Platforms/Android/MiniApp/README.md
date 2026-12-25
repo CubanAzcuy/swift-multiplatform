@@ -5,6 +5,7 @@ draws through Android's `RenderNode`; `kotlin-app` is Jetpack Compose 1.13.1.
 
 - `./run.sh <adb serial>` builds both, installs them and runs the Swift app's checks.
 - `bench/bench.sh <adb serial> [rounds] [feed|markdown]` runs the same gestures in both and prints the medians.
+- `bench/counters.sh <adb serial> [rounds] [screen]` gives processor cycles, instructions and time a frame of both (`simpleperf`).
 - `bench/pixels.sh <adb serial> [feed|markdown]` counts the pixels that differ between the two.
 - `desktop-app`: the dashboard in Compose Multiplatform on the Mac: `gradle run --args dashboard` prints frames and processor time per frame.
 - `bench/quick.sh <adb serial> <rounds>` checks GPU time just after a cold start. About 15 seconds a round.

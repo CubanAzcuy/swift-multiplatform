@@ -201,7 +201,11 @@ final class ZoomableScrollTests: XCTestCase {
             t.mainClock.autoAdvance = false
             try t.setContent { ZoomContent(state, "zoom") }
             Task { await state.setZoomScale(2.5) }
-            t.mainClock.advanceTimeBy(1500)
+            t.mainClock.advanceTimeBy(150)
+            let ourMid = state.zoomScale
+            XCTAssertGreaterThan(ourMid, 1.02, "ours moves too, not in one jump")
+            XCTAssertLessThan(ourMid, 2.48)
+            t.mainClock.advanceTimeBy(1350)
             XCTAssertEqual(state.zoomScale, 2.5, accuracy: 0.01)
             // Same scale, same (center-anchored) offset as the real UIScrollView.
             XCTAssertEqual(state.zoomScale, finalScrollZoom, accuracy: 0.02)
@@ -210,11 +214,7 @@ final class ZoomableScrollTests: XCTestCase {
             // Mid-flight curve: only compare if UIKit actually ran a live CAAnimation on the offscreen window.
             let animatedMidFlight = samples.contains { $0.zoom > 1.02 && $0.zoom < 2.48 }
             if animatedMidFlight, let mid = samples.first(where: { $0.t >= 0.15 }) {
-                let omega = (280.0 as CGFloat).squareRoot()
-                let e = exp(-omega * 0.15)
-                let expected = 2.5 + (1 - 2.5) * e * (1 + omega * 0.15)
-                XCTAssertEqual(mid.zoom, expected, accuracy: 0.35,
-                               "UIScrollView's zoom animation should track a critically damped spring")
+                XCTAssertEqual(ourMid, mid.zoom, accuracy: 0.35, "our zoom follows UIScrollView's")
             }
         }
     }

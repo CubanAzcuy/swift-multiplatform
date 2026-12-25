@@ -17,17 +17,25 @@ private typealias NSObject = SwiftMultiplatformFoundation.NSObject
 private typealias Data = SwiftMultiplatformFoundation.Data
 #endif
 
+/// A frame, as a recomposer that is told of every change runs it.
+private func showChange(_ recomposer: Recomposer) {
+    Snapshot.sendApplyNotifications()
+    recomposer.performRecompose()
+}
+
 // MARK: - RetainedEffect
 
 final class RetainedEffectTests: XCTestCase {
     /// Hiding content behind a RetainedContentHost keeps the effect alive: no cleanup.
     func testCleanupDoesNotRunWhileHidden() {
-        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: nil)
+        let recomposer = Recomposer()
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
         let active = mutableStateOf(true)
         var effectRuns = 0
-        var cleanups = 0
+        var cleanups = 0, hidden = 0
         composition.setContent {
             RetainedContentHost(active.value) {
+                DisposableEffect(0) { { hidden += 1 } }       // shows that the content left
                 RetainedEffect("k") { scope in
                     effectRuns += 1
                     return scope.onRetire { cleanups += 1 }
@@ -39,13 +47,14 @@ final class RetainedEffectTests: XCTestCase {
 
         // Hidden: the effect leaves the composition but the host keeps it. No cleanup.
         active.value = false
-        composition.recompose()
+        showChange(recomposer)
+        XCTAssertEqual(hidden, 1)
         XCTAssertEqual(effectRuns, 1)
         XCTAssertEqual(cleanups, 0)
 
         // Back: the same effect value returns, still without running cleanup.
         active.value = true
-        composition.recompose()
+        showChange(recomposer)
         XCTAssertEqual(effectRuns, 1)
         XCTAssertEqual(cleanups, 0)
 
@@ -56,18 +65,21 @@ final class RetainedEffectTests: XCTestCase {
 
     /// Disposing while the content is hidden still retires (and cleans up) the kept effect.
     func testCleanupRunsWhenDisposedWhileHidden() {
-        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: nil)
+        let recomposer = Recomposer()
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
         let active = mutableStateOf(true)
-        var cleanups = 0
+        var cleanups = 0, hidden = 0
         composition.setContent {
             RetainedContentHost(active.value) {
+                DisposableEffect(0) { { hidden += 1 } }       // shows that the content left
                 RetainedEffect("k") { scope in
                     scope.onRetire { cleanups += 1 }
                 }
             }
         }
         active.value = false
-        composition.recompose()
+        showChange(recomposer)
+        XCTAssertEqual(hidden, 1)
         XCTAssertEqual(cleanups, 0)
         composition.dispose()
         XCTAssertEqual(cleanups, 1)
@@ -78,11 +90,12 @@ final class RetainedEffectTests: XCTestCase {
 
 @MainActor
 final class RetainedTaskScopeTests: XCTestCase {
-    private func makeHost(_ active: MutableState<Bool>, _ scopeOut: ScopedBox) -> Composition {
-        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: nil)
+    private func makeHost(_ active: MutableState<Bool>, _ scopeOut: ScopedBox, _ recomposer: Recomposer) -> Composition {
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
         composition.setContent {
             RetainedContentHost(active.value) {
                 scopeOut.scope = rememberRetainedTaskScope()
+                DisposableEffect(0) { { scopeOut.hidden += 1 } }
             }
         }
         return composition
@@ -93,7 +106,7 @@ final class RetainedTaskScopeTests: XCTestCase {
     func testTaskSurvivesHidingAndIsCancelledOnDispose() async {
         let active = mutableStateOf(true)
         let box = ScopedBox()
-        let composition = makeHost(active, box)
+        let recomposer = Recomposer(), composition = makeHost(active, box, recomposer)
         guard let scope = box.scope else { return XCTFail("no scope") }
 
         let cancelled = expectation(description: "task cancelled")
@@ -108,12 +121,13 @@ final class RetainedTaskScopeTests: XCTestCase {
 
         // Hidden: the scope (and its task) is kept, not retired.
         active.value = false
-        composition.recompose()
+        showChange(recomposer)
+        XCTAssertEqual(box.hidden, 1)
         XCTAssertFalse(task.isCancelled)
 
         // Back: the same scope instance returns, task still running.
         active.value = true
-        composition.recompose()
+        showChange(recomposer)
         XCTAssertTrue(box.scope === scope)
         XCTAssertFalse(task.isCancelled)
 
@@ -135,6 +149,8 @@ final class RetainedTaskScopeTests: XCTestCase {
 
 final class ScopedBox {
     var scope: RetainedTaskScope?
+    /// How often the content left.
+    var hidden = 0
 }
 
 // MARK: - Codable saveable state

@@ -20,11 +20,10 @@ import XCTest
 final class SnapshotStateListTests: XCTestCase {
     private func numbers(_ n: Int) -> SnapshotStateList<Int> { SnapshotStateList(Array(0..<n)) }
 
-    private func validate(_ list: SnapshotStateList<Int>, _ block: (SnapshotStateList<Int>) -> Void) {
-        let normal = SnapshotStateList(list.toList())
-        block(normal)
+    /// Kotlin runs the same changes on an ordinary list. A Swift array has no list iterator, so what it gave there is written out.
+    private func validate(_ list: SnapshotStateList<Int>, gives result: [Int], line: UInt = #line, _ block: (SnapshotStateList<Int>) -> Void) {
         block(list)
-        expected(normal.toList(), list)
+        expected(result, list, line: line)
     }
 
     private func expected<A: Collection, B: Collection>(_ expected: A, _ actual: B, line: UInt = #line)
@@ -92,7 +91,7 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     func testValidateIterator_previous_remove() {
-        validate(mutableStateListOf(100)) { list in
+        validate(mutableStateListOf(100), gives: []) { list in
             let iterator = list.listIterator(1)
             XCTAssertEqual(100, iterator.previous())
             iterator.remove()
@@ -122,7 +121,7 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     func testValidateListIterator_add() {
-        validate(mutableStateListOf(0, 1, 2, 3, 4, 5, 6)) { list in
+        validate(mutableStateListOf(0, 1, 2, 3, 4, 5, 6), gives: [0, 1, 100, 101, 103, 2, 102, 3, 4, 5, 6]) { list in
             let iterator = list.listIterator()
             _ = iterator.next()
             _ = iterator.next()
@@ -137,7 +136,7 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     func testValidateListIterator_mutationError_set() {
-        validate(mutableStateListOf(0, 1, 2, 3, 4)) { list in
+        validate(mutableStateListOf(0, 1, 2, 3, 4), gives: [100, 1, 101, 3, 4]) { list in
             let iterator = list.listIterator()
             _ = iterator.next()
             iterator.set(100)
@@ -399,7 +398,7 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     func testCanReverseTheList() {
-        validate(numbers(100)) { var list = $0; list.reverse() }
+        validate(numbers(100), gives: (0..<100).reversed()) { var list = $0; list.reverse() }
     }
 
     func testCanReverseUsingIterators() {
@@ -413,12 +412,12 @@ final class SnapshotStateListTests: XCTestCase {
                 forward.set(backwardValue)
             }
         }
-        validate(numbers(100), swapEnds)
-        validate((0..<101).map { $0 }.toMutableStateList(), swapEnds)
+        validate(numbers(100), gives: (0..<100).reversed(), swapEnds)
+        validate((0..<101).map { $0 }.toMutableStateList(), gives: (0..<101).reversed(), swapEnds)
     }
 
     func testCanIterateForwards() {
-        validate(numbers(100)) { list in
+        validate(numbers(100), gives: Array(0..<100)) { list in
             let forward = list.listIterator()
             var next = 0, count = 0
             while forward.hasNext() {
@@ -431,7 +430,7 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     func testCanIterateBackwards() {
-        validate(numbers(100)) { list in
+        validate(numbers(100), gives: Array(0..<100)) { list in
             let backward = list.listIterator(list.count)
             var next = 99, count = 0
             while backward.hasPrevious() {
@@ -450,9 +449,10 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     func testCanSortTheList() {
-        validate(numbers(100)) { list in
-            var shuffled = list
+        validate(numbers(100), gives: Array(0..<100)) { list in
+            var shuffled = list                 // the same list
             shuffled.shuffle()
+            XCTAssertNotEqual(list.toList(), Array(0..<100))
             list.sort()
         }
     }

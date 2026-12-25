@@ -67,15 +67,18 @@ abstract class Bench : Instrumentation() {
             File(targetContext.getExternalFilesDir(null), "shot.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
             finish(Activity.RESULT_OK, Bundle()); return
         }
+        check(main { rows() } > 0) { "$screen did not load" }
         val h = a.window.decorView.height; val x = a.window.decorView.width / 3f
         fun phase(name: String, b: () -> Unit) {
             SystemClock.sleep(300); synchronized(frames) { frames.clear() }
-            val r0 = main { rows() }; val gc0 = Debug.getRuntimeStat("art.gc.gc-count").toInt(); val c0 = cpu(); val t0 = SystemClock.uptimeMillis()
+            val r0 = main { rows() }; val gc0 = Debug.getRuntimeStat("art.gc.gc-count").toInt(); val c0 = cpu(); val p0 = Process.getElapsedCpuTime(); val t0 = SystemClock.uptimeMillis()
             b()
-            val t = SystemClock.uptimeMillis() - t0; val c1 = cpu(); val f = synchronized(frames) { frames.toList() }; val r = main { rows() } - r0
+            val t = SystemClock.uptimeMillis() - t0; val c1 = cpu(); val p1 = Process.getElapsedCpuTime(); val f = synchronized(frames) { frames.toList() }; val r = main { rows() } - r0
+            check(f.isNotEmpty()) { "$name: no frames" }
+            check(r > 0 || name != "drag" && name != "fling") { "$name: the list did not move" }
             @Suppress("DEPRECATION") val hz = a.windowManager.defaultDisplay.refreshRate; val budget = 1e9 / hz
             fun c(i: Int) = f.map { it[i] }
-            out.append("$name hz=${hz.toInt()} ms=$t frames=${f.size} rows=$r ui50=${p(c(0), 50)} ui95=${p(c(0), 95)} ui99=${p(c(0), 99)} uimax=${p(c(0), 100)} render50=${p(c(1), 50)} render95=${p(c(1), 95)} gpu50=${p(c(3), 50)} total50=${p(c(2), 50)} total95=${p(c(2), 95)} uiover=${f.count { it[0] > budget }} missed=${f.count { it[4] > 0 && it[2] > it[4] }} maincpu=${"%.2f".format((c1[0] - c0[0]) / 1e6 / f.size)} rendercpu=${"%.2f".format((c1[1] - c0[1]) / 1e6 / f.size)} gc=${Debug.getRuntimeStat("art.gc.gc-count").toInt() - gc0}\n")
+            out.append("$name hz=${hz.toInt()} ms=$t frames=${f.size} rows=$r ui50=${p(c(0), 50)} ui95=${p(c(0), 95)} ui99=${p(c(0), 99)} uimax=${p(c(0), 100)} render50=${p(c(1), 50)} render95=${p(c(1), 95)} gpu50=${p(c(3), 50)} total50=${p(c(2), 50)} total95=${p(c(2), 95)} uiover=${f.count { it[0] > budget }} missed=${f.count { it[4] > 0 && it[2] > it[4] }} maincpu=${"%.2f".format((c1[0] - c0[0]) / 1e6 / f.size)} rendercpu=${"%.2f".format((c1[1] - c0[1]) / 1e6 / f.size)} allcpu=${"%.2f".format((p1 - p0).toDouble() / f.size)} gc=${Debug.getRuntimeStat("art.gc.gc-count").toInt() - gc0}\n")
         }
         phase("animation") { SystemClock.sleep(if (quick) 700 else 2000) }
         if (quick) { finish(Activity.RESULT_OK, Bundle().apply { putString("stream", out.toString()) }); return }     // -e quick 1: only the start

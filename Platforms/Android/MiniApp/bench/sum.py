@@ -17,3 +17,5 @@ for l in (open(d+"/start.txt") if os.path.exists(d+"/start.txt") else []):
     if m: s.setdefault(m[1],[]).append(int(m[2]))
     elif 'temp' in l: print(l.strip())
 for k,v in s.items(): print('cold start',k,'median',st.median(v),sorted(v))
+rounds=len(glob.glob(d+'/mini-*.txt')); short=['%s %s: %d'%(a,p,len(v.get(a,[]))) for (p,k),v in sorted(R.items()) if k=='frames' for a in ('mini','kt') if len(v.get(a,[]))!=rounds]
+if not R or short: sys.exit('NOT A RESULT: %d rounds, but some gave no numbers (see the files in %s): %s'%(rounds,d,short or 'all'))

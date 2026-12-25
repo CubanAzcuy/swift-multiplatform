@@ -46,17 +46,17 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
             try t.setContent {
                 CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
                     Box(Modifier.size(100, 100)) {
-                        Box(Modifier.layout { m, c in
+                        Box(Modifier.onGloballyPositioned { anchor = $0.positionInRoot.x }.layout { m, c in
                             let p = m.measure(c)
                             return layout(0, p.height) { _ in p.placeRelative(x: 5, y: 0) }
-                        }.onGloballyPositioned { anchor = $0.positionInRoot.x }) {
+                        }) {
                             Box(Modifier.size(20, 20).onGloballyPositioned { x = $0.positionInRoot.x }) {}
                         }
                     }
                 }
             }
         }
-        XCTAssertEqual(x - anchor, 0, accuracy: 0.5)
+        XCTAssertEqual(x - anchor, 5, accuracy: 0.5, "mirrored it would be at -25")
     }
 
     func testRowGivesAChildWhatTheOnesBeforeLeft() throws {

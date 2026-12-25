@@ -11,17 +11,19 @@ struct FrameInfo {
     let busyReasons: [String]
     let recordedLayers: Int
     let drawCalls: Int
-    let record: Double, encode: Double
+    /// Milliseconds; `wait` is the part of `encode` spent waiting.
+    let record: Double, encode: Double, wait: Double
     let glyphs: Int, glyphMs: Double, offscreenAllocs: Int, offscreenLayers: Int
     var cpuTotal: Double { animation + recompose + layout + draw }
 
     init(_ t: FrameTimings) {
         timestamp = t.timestamp; targetInterval = t.targetInterval
         animation = t.frameClockMs / 1000; recompose = t.recomposeMs / 1000; layout = t.layoutMs / 1000
-        draw = (t.recordMs + t.encodeMs) / 1000; gpu = t.gpuMs / 1000
+        // encodeMs holds the waits for a drawable and for the GPU to take the work; commitMs is Core Animation's part of the frame.
+        draw = max(0, t.recordMs + t.encodeMs - t.drawableWaitMs - t.scheduleWaitMs + t.commitMs) / 1000; gpu = t.gpuMs / 1000
         presented = t.presented; gpuBlocked = t.gpuBlocked; resumedFromIdle = t.resumedFromIdle
         busyReasons = t.busyReasons; recordedLayers = t.recordedLayers; drawCalls = t.drawCalls
-        record = t.recordMs; encode = t.encodeMs
+        record = t.recordMs; encode = t.encodeMs; wait = t.drawableWaitMs + t.scheduleWaitMs
         glyphs = t.rasterizedGlyphs; glyphMs = t.glyphRasterMs
         offscreenAllocs = t.offscreenTexturesAllocated; offscreenLayers = t.renderedOffscreenLayers
     }
@@ -272,7 +274,7 @@ final class FrameMonitorPanel: UIView {
         • Missed vsyncs are real drops: work was pending but the next tick came late because the main \
         thread was busy. Red while one happened in the last second.
         • Each bar is one display-link tick, newest on the right. Its height is the CPU time ComposeView \
-        spent: animation clock, recompose, measure/layout, then building + encoding the Metal frame.
+        spent: animation clock, recompose, measure/layout, then building + encoding the Metal frame and Core Animation's commit. Waits for the GPU are not in it.
         • Under the green line (8.3 ms) the frame fits a 120 Hz display; under yellow (16.7 ms), 60 Hz. \
         A 60 Hz Mac can't show 120 fps, but p95 under 8.3 ms means it would hold 120 Hz.
         • GPU is the GPU's own execution time for the last finished frame.
@@ -354,7 +356,7 @@ final class FrameMonitorPanel: UIView {
         hzTile.value = stats.displayHz.map { "\($0) Hz" } ?? "–"
 
         if let c = stats.cpu {
-            cpuLabel.text = String(format: "CPU/frame  avg %.2f  p95 %.2f  max %.2f ms", c.avg, c.p95, c.max)
+            cpuLabel.text = String(format: "CPU/frame  avg %.2f  p95 %.2f  max %.2f ms, waited %.2f", c.avg, c.p95, c.max, stats.samples.last?.info.wait ?? 0)
             let budget = 1000.0 / 120
             let fits = c.p95 <= budget
             budgetLabel.text = String(format: "120 Hz budget 8.33 ms: %@ (p95 uses %.0f%%)",
