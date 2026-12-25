@@ -626,6 +626,8 @@ extension Modifier {
     /// The same with the caller's own way to settle (Compose's flingBehavior).
     func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
+        // A state made outside of the composition settles by this window's frames too.
+        if state.clock == nil { state.clock = Composer.current?.composition.recomposer?.frameClock }
         let ds = remember(file: file, line: line, column: column) { AnchoredDragAdapter(state) }
         // Whether it moves is asked when the finger lands (MovingDraggable), so the page isn't composed again for it.
         return draggable(ds, orientation: orientation, enabled: enabled, interactionSource: interactionSource,

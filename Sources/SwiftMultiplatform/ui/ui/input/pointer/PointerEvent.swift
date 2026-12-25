@@ -198,10 +198,16 @@ public protocol PointerInputModifierNode: ModifierNode {
     var sharePointerInputWithSiblings: Bool { get }
     /// How far outside the bounds a pen still reaches this node.
     var touchBoundsExpansion: TouchBoundsExpansion { get }
+    /// Whether a touch outside this node that lands on a child of it (one that lies past the edge) comes here too.
+    var interceptOutOfBoundsChildEvents: Bool { get }
+    /// The touch slop, the timeouts or the like changed.
+    func onViewConfigurationChange()
 }
 
 public extension PointerInputModifierNode {
     var touchBoundsExpansion: TouchBoundsExpansion { .None }
+    var interceptOutOfBoundsChildEvents: Bool { false }
+    func onViewConfigurationChange() { onCancelPointerInput() }
     func onPointerEvent(_ event: PointerEvent, pass: PointerEventPass, bounds: CGSize) {}
     func onCancelPointerInput() {}
     func onTap(at point: CGPoint) -> Bool { false }
@@ -373,14 +379,16 @@ extension LayoutNode {
         if isolationLayer?.clipsOut(base) == true { return [] }
         var own: [PointerTarget] = []
         let elems = modifier.elements
-        var shared = false
+        var shared = false, speculative: Set<Int> = []       // places in `own` that count only when something inside is hit
         for k in 0..<elems.count where k <= unplacedAt ?? .max {
             let q = mapThroughLayers(base, upTo: k)
-            if elems[k].isLayer, let l = slots[k]?.layer, !l.takes(l.untransform(q)) { return own }
+            if elems[k].isLayer, let l = slots[k]?.layer, !l.takes(l.untransform(q)) { return Self.settled(own, speculative) }
             guard elementRect(k).contains(q) else {
-                if pen, case .node = elems[k] {
-                    for case let pn as PointerInputModifierNode in slots[k]?.custom?.flattened ?? []
-                    where pn.touchBoundsExpansion.expanded(elementRect(k), layoutDirection).contains(q) { own.append(PointerTarget(self, k, .node(pn))) }
+                if case .node = elems[k] {
+                    for case let pn as PointerInputModifierNode in slots[k]?.custom?.flattened ?? [] {
+                        if pen, pn.touchBoundsExpansion.expanded(elementRect(k), layoutDirection).contains(q) { own.append(PointerTarget(self, k, .node(pn))) }
+                        else if pn.interceptOutOfBoundsChildEvents { speculative.insert(own.count); own.append(PointerTarget(self, k, .node(pn))) }
+                    }
                 }
                 continue
             }
@@ -412,7 +420,13 @@ extension LayoutNode {
                 }
             }
         }
-        return result
+        return Self.settled(result, speculative)
+    }
+    /// Without the last ones of those that wait for something inside them to be hit.
+    private static func settled(_ path: [PointerTarget], _ speculative: Set<Int>) -> [PointerTarget] {
+        var n = path.count
+        while n > 0, speculative.contains(n - 1) { n -= 1 }
+        return n == path.count ? path : Array(path.prefix(n))
     }
 
     /// The nearest handler that is smaller than a finger's least target and has `p` just beside it (HitTestResult.hitInMinimumTouchTarget).

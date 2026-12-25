@@ -81,6 +81,11 @@ final class NestedScrollNode: ModifierNode {
     var dispatcher: NestedScrollDispatcher?
 }
 
+/// A node to delegate to from a node of your own, as `Modifier.nestedScroll` has.
+public func nestedScrollModifierNode(_ connection: NestedScrollConnection, dispatcher: NestedScrollDispatcher?) -> ModifierNode {
+    NestedScrollElement(connection: connection, dispatcher: dispatcher).create()
+}
+
 public extension Modifier {
     /// Compose's `Modifier.nestedScroll(connection, dispatcher)`.
     func nestedScroll(_ connection: NestedScrollConnection, dispatcher: NestedScrollDispatcher? = nil) -> Modifier {
@@ -103,10 +108,8 @@ enum ScrollChainEntry {
         var first = true
         while let cur = n {
             var entries = cur.ownScrollEntries(vertical: nil)
-            if first, let below, let idx = cur.allModifierNodes.firstIndex(where: { $0 === below }) {
-                // Keep only participants declared before (outside) the dispatcher's modifier.
-                entries = cur.ownScrollEntries(vertical: nil, beforeNodeIndex: idx)
-            }
+            // Keep only participants declared before (outside) the dispatcher's modifier.
+            if first, let below { entries = cur.ownScrollEntries(vertical: nil, before: below) }
             out.append(contentsOf: entries)
             first = false
             #if os(Android) || os(Linux)
@@ -171,7 +174,12 @@ enum ScrollChainEntry {
             case let .scrollable(s, vertical):
                 // An outer scrollable takes the leftover fling (UIScrollView hands momentum to the parent).
                 let v = vertical ? left.y : left.x
-                guard abs(v) > 50, vertical ? s.canScrollVertically(-v) : s.canScrollVertically(-v) else { continue }
+                #if os(Android) || os(Linux)
+                let least: CGFloat = 0
+                #else
+                let least: CGFloat = 50     // UIScrollView: a slow rest stays where it is
+                #endif
+                guard abs(v) > least, s.canScrollVertically(-v) else { continue }
                 s.fling(velocity: -v)
                 let used = vertical ? Velocity(0, v) : Velocity(v, 0)
                 left = left - used; total = total + used
@@ -188,26 +196,25 @@ extension Scrollable {
 
 extension LayoutNode {
     /// Scroll participants declared on this node, innermost (last modifier) first.
-    /// `vertical` filters scrollables by axis (nil keeps both); `beforeNodeIndex` keeps only
-    /// custom modifier nodes before that index in `allModifierNodes`.
-    func ownScrollEntries(vertical: Bool?, beforeNodeIndex: Int? = nil) -> [ScrollChainEntry] {
+    /// `vertical` filters scrollables by axis (nil keeps both); `before` keeps only what stands before that node.
+    func ownScrollEntries(vertical: Bool?, before: ModifierNode? = nil) -> [ScrollChainEntry] {
         var out: [ScrollChainEntry] = []
-        if beforeNodeIndex == nil, case .lazyColumn = kind, let host = lazyHost, vertical == nil || vertical == host.vertical,
+        if before == nil, case .lazyColumn = kind, let host = lazyHost, vertical == nil || vertical == host.vertical,
            host.userScrollEnabled, let st = host.state {
             out.append(.scrollable(st.onScreen, vertical: host.vertical))
         }
-        let nodes = allModifierNodes
-        for (i, m) in nodes.enumerated().reversed() {
-            if let limit = beforeNodeIndex, i >= limit { continue }
-            if let s = m as? NestedScrollNode, let c = s.connection { out.append(.connection(c)) }
-            if let s = m as? ScrollableModifierNode, s.enabled, vertical == nil || vertical == s.vertical {
-                out.append(.scrollable(s.target, vertical: s.vertical))
+        var inside = before != nil
+        for k in modifier.elements.indices.reversed() {
+            if case let .scroll(state, v) = modifier.elements[k] {
+                if !inside, vertical == nil || v == vertical, state.scrollEnabled { out.append(.scrollable(state.onScreen, vertical: v)) }
+                continue
             }
-        }
-        if beforeNodeIndex == nil {
-            for e in modifier.elements.reversed() {
-                if case let .scroll(state, v) = e, vertical == nil || v == vertical, state.scrollEnabled {
-                    out.append(.scrollable(state.onScreen, vertical: v))
+            guard k < slots.count, let nodes = slots[k]?.custom?.flattened else { continue }
+            for m in nodes.reversed() {
+                if inside { if m === before { inside = false }; continue }
+                if let s = m as? NestedScrollNode, let c = s.connection { out.append(.connection(c)) }
+                if let s = m as? ScrollableModifierNode, s.enabled, vertical == nil || vertical == s.vertical {
+                    out.append(.scrollable(s.target, vertical: s.vertical))
                 }
             }
         }

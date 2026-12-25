@@ -703,7 +703,23 @@ public final class ContentDrawScope: DrawScope {
 /// drawWithCache's builder: compute expensive objects once, return an onDraw closure.
 public final class CacheDrawScope {
     public let size: CGSize
-    init(size: CGSize) { self.size = size }
+    public let layoutDirection: LayoutDirection
+    public let density: Density
+    private weak var cache: DrawCacheState?
+    private let scope: DrawScope?
+    init(size: CGSize, layoutDirection: LayoutDirection = .ltr, density: Density = Density(density: 1), cache: DrawCacheState? = nil, scope: DrawScope? = nil) {
+        self.size = size; self.layoutDirection = layoutDirection; self.density = density; self.cache = cache; self.scope = scope
+    }
+    /// A layer that lasts as long as this cache: it is released when the cache is built again or its node goes.
+    public func obtainGraphicsLayer() -> GraphicsLayer {
+        let l = GraphicsLayer()
+        cache?.graphicsLayers.append(l)
+        return l
+    }
+    /// Compose's `GraphicsLayer.record` in a CacheDrawScope: `block` can draw what is inside with `drawContent()` of the draw scope.
+    public func record(_ layer: GraphicsLayer, size: CGSize? = nil, _ block: @escaping (DrawScope) -> Void) {
+        if let scope { layer.record(scope, size: size ?? self.size, block) } else { layer.record(size: size ?? self.size, block) }
+    }
     public func onDrawBehind(_ block: @escaping (DrawScope) -> Void) -> DrawResult { DrawResult(behind: block, withContent: nil) }
     public func onDrawWithContent(_ block: @escaping (ContentDrawScope) -> Void) -> DrawResult {
         DrawResult(behind: nil, withContent: block)
@@ -773,6 +789,23 @@ public struct DrawResult {
 final class DrawCacheState {
     var size: CGSize = .zero
     var result: DrawResult?
-    var valid = false
+    var valid = false { didSet { if !valid { releaseLayers() } } }
+    var layoutDirection = LayoutDirection.ltr
+    var density: Density?
+    var graphicsLayers: [GraphicsLayer] = []
+    func releaseLayers() { for l in graphicsLayers { l.release() }; graphicsLayers.removeAll() }
+    deinit { releaseLayers() }
+
+    /// What to draw: built again when the size, the direction, the density or a state it read has changed.
+    func resolve(_ scope: DrawScope, _ node: LayoutNode, _ ctx: (_ build: () -> DrawResult) -> DrawResult, _ build: (CacheDrawScope) -> DrawResult) -> DrawResult? {
+        let d = LocalDensity.value(in: node.compositionLocals)
+        if !valid || size != scope.size || layoutDirection != node.layoutDirection || density != d {
+            releaseLayers()
+            size = scope.size; layoutDirection = node.layoutDirection; density = d
+            result = ctx { build(CacheDrawScope(size: scope.size, layoutDirection: node.layoutDirection, density: d, cache: self, scope: scope)) }
+            valid = true
+        }
+        return result
+    }
 }
 #endif

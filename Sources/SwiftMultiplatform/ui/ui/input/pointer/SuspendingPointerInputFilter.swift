@@ -189,7 +189,11 @@ public final class PointerInputScope {
         let min = viewConfiguration.minimumTouchTargetSize
         return CGSize(width: max(0, (min.width - size.width) / 2), height: max(0, (min.height - size.height) / 2))
     }
-    public var interceptOutOfBoundsChildEvents = false
+    /// Whether a touch outside this element that lands on a child of it (one that lies past the edge) comes here too.
+    public nonisolated var interceptOutOfBoundsChildEvents: Bool {
+        get { node.interceptOutOfBoundsChildEvents }
+        set { node.interceptOutOfBoundsChildEvents = newValue }
+    }
 
     /// Runs `block` with access to the event stream (Compose's `awaitPointerEventScope`).
     public func awaitPointerEventScope<R>(_ block: (AwaitPointerEventScope) async throws -> R) async throws -> R {
@@ -288,6 +292,10 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     var handler: Handler
     public var sharePointerInputWithSiblings: Bool
     public var touchBoundsExpansion = TouchBoundsExpansion.None
+    public var interceptOutOfBoundsChildEvents = false
+    /// The handler asks for sizes in these: a gesture under way starts over when they change.
+    public override func onDensityChange() { resetPointerInputHandler() }
+    public func onViewConfigurationChange() { resetPointerInputHandler() }
     private var job: Task<Void, Never>?
     private var awaiters: [(id: Int, pass: PointerEventPass, cont: CheckedContinuation<PointerEvent, Error>)] = []
     private var nextAwaiter = 0
@@ -424,6 +432,11 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
 
     public override func onDetach() { resetPointerInputHandler() }
     public override func onReset() { resetPointerInputHandler() }
+}
+
+/// A node to delegate to from a node of your own, as `Modifier.pointerInput` has.
+public func SuspendingPointerInputModifierNode(_ block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> SuspendingPointerInputNode {
+    SuspendingPointerInputNode(keys: [], handler: block)
 }
 
 struct SuspendingPointerInputElement: ModifierNodeElement {

@@ -133,7 +133,7 @@ open class DelegatingNode: ModifierNode {
         if node.delegatingParent === self { return node }
         node.delegatingParent = self
         delegates.append(node)
-        if isAttached, let owner { node.attach(to: owner); owner.updateCanShift() }
+        if isAttached, let owner { node.attach(to: owner); owner.updateCanShift(); autoInvalidate(node) }
         owner?.invalidateSemantics()
         return node
     }
@@ -141,8 +141,18 @@ open class DelegatingNode: ModifierNode {
     public func undelegate(_ node: ModifierNode) {
         guard let i = delegates.firstIndex(where: { $0 === node }) else { return }
         delegates.remove(at: i)
-        if node.isAttached { node.detach() }
+        if node.isAttached { autoInvalidate(node); node.detach(); owner?.updateCanShift() }
         node.delegatingParent = nil
+        owner?.invalidateSemantics()
+    }
+
+    /// What a delegate that came or went takes part in is done again (Compose's autoInvalidateInsertedNode).
+    private func autoInvalidate(_ node: ModifierNode) {
+        for n in node.flattened {
+            if n is LayoutModifierNode { invalidateMeasurement() }
+            if n is DrawModifierNode { invalidateDraw() }
+            if n is ParentDataModifierNode { invalidateParentData() }
+        }
     }
 }
 

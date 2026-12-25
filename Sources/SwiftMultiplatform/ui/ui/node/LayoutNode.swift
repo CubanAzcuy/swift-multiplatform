@@ -421,6 +421,9 @@ public final class LayoutNode {
         if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalDensity.value(in: old) != LocalDensity.value(in: new) {
             for m in allModifierNodes { m.onDensityChange() }
         }
+        if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalViewConfiguration.value(in: old) != LocalViewConfiguration.value(in: new) {
+            for case let m as PointerInputModifierNode in allModifierNodes { m.onViewConfigurationChange() }
+        }
         guard hasSlots, slots.contains(where: { $0?.custom?.firstNode(CompositionLocalConsumerModifierNode.self) != nil }),
               old.count != new.count || old.contains(where: { k, v in new[k].map { !areEqual(v, $0) } ?? true }) else { return }
         requestLayout()
@@ -1762,15 +1765,12 @@ public final class LayoutNode {
                 })
                 return
             case .drawWithCache(let build):
-                guard let cache = slots[k]?.cache else { break }
-                if !cache.valid || cache.size != rect.size, let layer = ctx.layer {
-                    cache.result = ctx.observer.drawCache(cache, layer: layer) { build.fn(CacheDrawScope(size: rect.size)) }
-                    cache.size = rect.size
-                    cache.valid = true
-                }
-                if let behind = cache.result?.behind {
+                guard let cache = slots[k]?.cache, let layer = ctx.layer else { break }
+                let result = cache.resolve(DrawScope(recorder: r, origin: rect.origin, size: rect.size), self,
+                                           { b in ctx.observer.drawCache(cache, layer: layer, b) }, build.fn)
+                if let behind = result?.behind {
                     behind(DrawScope(recorder: r, origin: rect.origin, size: rect.size))
-                } else if let withContent = cache.result?.withContent {
+                } else if let withContent = result?.withContent {
                     let next = k + 1
                     withContent(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
                         self.recordChain(next, r, origin, ctx)

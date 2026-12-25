@@ -102,12 +102,13 @@ extension CompareListsTests {
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             try t.setContent {
                 let items = order.value, h = height.value
-                LazyColumn(Modifier.fillMaxSize()) { l in l.items(items, key: { $0 }) { i in self.row(i, i == 1 ? h : 50) } }
+                LazyColumn(Modifier.fillMaxSize()) { l in l.items(items, key: { $0 }) { i in self.row(i, i == 20 ? h : 50) } }
             }
-            order.value = [20] + Array(1..<20) + [0] + Array(21..<30)       // 20 comes in from the end, 0 leaves past it
+            // 20 comes in from the end, 1 leaves past it. (Were the first one moved, the list would follow it, as Compose's does.)
+            order.value = [0, 20] + Array(2..<20) + [1] + Array(21..<30)
             try t.waitForIdle()
             try t.onNodeWithTag("i20").assertExists()
-            try t.onNodeWithTag("i0").assertDoesNotExist()
+            try t.onNodeWithTag("i1").assertDoesNotExist()
             height.value = 100
             try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("i2").fetchSemanticsNode().unclippedBoundsInRoot.minY, 150)

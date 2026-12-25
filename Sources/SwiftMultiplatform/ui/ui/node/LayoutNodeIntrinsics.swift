@@ -41,19 +41,33 @@ extension LayoutNode {
     }
 
     /// Position of `line` relative to the origin of chain element `k` (k == count: the content).
-    func chainAlignmentLine(from k: Int, _ line: AlignmentLine) -> CGFloat? {
+    /// `layers`: also moved as the graphics layers on the way draw it, as for a line that comes up from a grandchild.
+    func chainAlignmentLine(from k: Int, _ line: AlignmentLine, layers: Bool = false) -> CGFloat? {
         askedForMore = true
         if let lines = chainLines, let at = lines.keys.filter({ $0 >= k && lines[$0]?[line] != nil }).min(), at < childOffsets.count {
-            return (k..<at).reduce(lines[at]![line]!) { $0 + (line.isHorizontal ? childOffsets[$1].y : childOffsets[$1].x) }
+            return outward(lines[at]![line]!, line, from: at, to: k, layers)
         }
         guard let v = contentAlignmentLine(line) else { return nil }
-        var offset: CGFloat = 0
-        var i = k
-        while i < modifier.elements.count, i < childOffsets.count {
-            offset += line.isHorizontal ? childOffsets[i].y : childOffsets[i].x
-            i += 1
+        return outward(v, line, from: min(modifier.elements.count, childOffsets.count), to: k, layers)
+    }
+
+    private func outward(_ value: CGFloat, _ line: AlignmentLine, from: Int, to: Int, _ layers: Bool) -> CGFloat {
+        var v = value
+        for i in stride(from: from - 1, through: to, by: -1) {
+            v += line.isHorizontal ? childOffsets[i].y : childOffsets[i].x
+            switch modifier.elements[i] {
+            case .offsetBlock(let block), .absoluteOffsetBlock(let block):
+                var d = block.fn()
+                if layoutDirection == .rtl, case .offsetBlock = modifier.elements[i] { d.x = -d.x }
+                v += PixelGrid.dimension(line.isHorizontal ? d.y : d.x)
+            case .graphicsLayer, .graphicsLayerBlock:
+                guard layers, i < slots.count, let l = slots[i]?.layer, l.bounds.width > 0 else { continue }
+                let p = l.transform(CGPoint(x: l.bounds.minX + v, y: l.bounds.minY + v))
+                v = line.isHorizontal ? p.y - l.bounds.minY : p.x - l.bounds.minX
+            default: break
+            }
         }
-        return v + offset
+        return v
     }
 
     /// Position of `line` relative to the content origin.
@@ -84,8 +98,10 @@ extension LayoutNode {
 
     private func merged(_ line: AlignmentLine, _ position: (LayoutNode) -> CGPoint?) -> CGFloat? {
         var result: CGFloat?
-        for ch in layoutChildren {
-            guard let v = ch.alignmentLinePosition(line), let p = position(ch) else { continue }
+        // A layout with several contents has its children one level down.
+        let children = layoutChildren.flatMap { c -> [LayoutNode] in if case .layoutGroup = c.kind { return c.layoutChildren }; return [c] }
+        for ch in children {
+            guard let v = ch.chainAlignmentLine(from: 0, line, layers: true), let p = position(ch) else { continue }
             let value = v + (line.isHorizontal ? p.y : p.x)
             result = result.map { line.merger($0, value) } ?? value
         }

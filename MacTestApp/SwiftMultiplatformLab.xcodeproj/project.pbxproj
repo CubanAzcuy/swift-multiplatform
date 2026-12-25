@@ -64,6 +64,7 @@
 		34BED251BA8A3957ED10CE22 /* TraitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68188E63A1870B5CDA0F965 /* TraitTests.swift */; };
 		36ACFEB02478CD626655DBF6 /* CompareFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24A293DEB58C7BDA34F07B8D /* CompareFocusTests.swift */; };
 		37C2DC475D8B4BB0F1C43933 /* GlassScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F61C9A4BA402CBBEDB8AD665 /* GlassScreen.swift */; };
+		37D2822F12284EA98EA840FD /* CompareInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0716DAA174181B96477357 /* CompareInputTests.swift */; };
 		3862D2EBEA13EB31DB7B6458 /* CupertinoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72FC9F41DC86D9816EF2D7B8 /* CupertinoUITests.swift */; };
 		38BE223F83CA73A5B47CF15E /* buttonTinted-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 653C73B241F02C6B27BB49DC /* buttonTinted-dark.png */; };
 		3C3F8F5DE0CA3D1D15DB72BF /* ImeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EA2B2354E7290611F546A6 /* ImeTests.swift */; };
@@ -307,6 +308,7 @@
 		2B89D68E10F2C3E7D90E7EB3 /* ResourcePoolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourcePoolTests.swift; sourceTree = "<group>"; };
 		2C721756CABB353331797991 /* TextInputBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextInputBridgeTests.swift; sourceTree = "<group>"; };
 		2DB7273D8D9E4FC0CEA2B2F9 /* stepperValue-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "stepperValue-light.png"; sourceTree = "<group>"; };
+		2F0716DAA174181B96477357 /* CompareInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareInputTests.swift; sourceTree = "<group>"; };
 		2F92999C23EF791D3461CCDD /* SwiftMultiplatformLabTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SwiftMultiplatformLabTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3009564E28521FD45CBC9D16 /* BasicsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicsScreen.swift; sourceTree = "<group>"; };
 		30A4349CD7BE04B18C6284C2 /* CupertinoInventoryParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CupertinoInventoryParityTests.swift; sourceTree = "<group>"; };
@@ -581,6 +583,7 @@
 				24A293DEB58C7BDA34F07B8D /* CompareFocusTests.swift */,
 				B819842584DE8855A13D3FDC /* CompareFoundationPartsTests.swift */,
 				EF86704060394978BD4D86E4 /* CompareGestureTests.swift */,
+				2F0716DAA174181B96477357 /* CompareInputTests.swift */,
 				69B3855393FB1A6D24EBA254 /* CompareLazyTests.swift */,
 				C4499481FF2020448BC1243D /* CompareListsTests.swift */,
 				E6EC6BA9B3AAE24B0BFD859F /* CompareLookaheadTests.swift */,
@@ -1068,6 +1071,7 @@
 				36ACFEB02478CD626655DBF6 /* CompareFocusTests.swift in Sources */,
 				1DF121F20B90CF91B5B8CE48 /* CompareFoundationPartsTests.swift in Sources */,
 				0EB85CD71AA715545DE9AD14 /* CompareGestureTests.swift in Sources */,
+				37D2822F12284EA98EA840FD /* CompareInputTests.swift in Sources */,
 				2E05943478F36385EADEF4A3 /* CompareLazyTests.swift in Sources */,
 				A39B0E5EECF09D89E04B99E5 /* CompareListsTests.swift in Sources */,
 				ADF3E77E86AD4D9DA37F545E /* CompareLookaheadTests.swift in Sources */,
@@ -1249,7 +1253,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_49692A63-3489-48D2-85A7-512AC25089AD" /* LabParts */;
+			productRef = "TEMP_F8D6C362-EBF3-41C8-A5F6-5F70E4BE9593" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1636,7 +1640,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_49692A63-3489-48D2-85A7-512AC25089AD" /* LabParts */ = {
+		"TEMP_F8D6C362-EBF3-41C8-A5F6-5F70E4BE9593" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};

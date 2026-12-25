@@ -26,7 +26,10 @@ final class OwnerObserver {
     private var handle: ApplyObserverHandle?
 
     init() {
-        handle = Snapshot.registerApplyObserver { [weak self] changed in self?.onChanged(changed) }
+        // What reads the states lives on the main thread; a state may be written on another.
+        handle = Snapshot.registerApplyObserver { [weak self] changed in
+            if Thread.isMainThread { self?.onChanged(changed) } else { DispatchQueue.main.async { self?.onChanged(changed) } }
+        }
     }
 
     /// Runs `block`, attributing every state read inside it to `target`.
@@ -43,6 +46,7 @@ final class OwnerObserver {
             if !known {
                 list.append(entry)
                 self.entries[id] = list
+                self.prune()
             }
         }, block)
     }
@@ -68,6 +72,14 @@ final class OwnerObserver {
             (c as? DrawCacheState)?.valid = false
             layer?.markDirty()
         }, block)
+    }
+
+    /// Forgets what is no longer there (Compose's clearInvalidObservations), each time as many states again have been read.
+    private var pruneAt = 512
+    private func prune() {
+        guard entries.count > pruneAt else { return }
+        entries = entries.compactMapValues { l in let live = l.filter { $0.target != nil }; return live.isEmpty ? nil : live }
+        pruneAt = max(512, entries.count * 2)
     }
 
     private func onChanged(_ ids: Set<ObjectIdentifier>) {
