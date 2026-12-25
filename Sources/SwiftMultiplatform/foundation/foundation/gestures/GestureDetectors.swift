@@ -425,10 +425,31 @@ public extension PointerInputScope {
         try await detectDrag(.vertical, onDragStart, onDragEnd, onDragCancel) { c, d in onVerticalDrag(c, d.y) }
     }
 
+    /// Compose's `detectDragGestures(orientationLock, …)`: `orientationLock` is the axis the slop is measured along (nil: any way;
+    /// the drag itself moves freely), `onDragStart` gets the down, the change that passed the slop and what was over it,
+    /// `onDragEnd` the change that lifted, and `shouldAwaitTouchSlop` false starts at the down.
+    func detectDragGestures(orientationLock: Orientation?,
+                            onDragStart: @escaping (_ down: PointerInputChange, _ slopTriggerChange: PointerInputChange, _ overSlopOffset: CGPoint) -> Void = { _, _, _ in },
+                            onDragEnd: @escaping (_ change: PointerInputChange) -> Void = { _ in },
+                            onDragCancel: @escaping () -> Void = {},
+                            shouldAwaitTouchSlop: @escaping () -> Bool = { true },
+                            onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
+        try await dragGesture(orientationLock, alongAxis: false, onDragStart, onDragEnd, onDragCancel, immediately: { !shouldAwaitTouchSlop() }, onDrag)
+    }
+
     /// `immediately`: no slop, for something that still moves (Compose's startDragImmediately).
     func detectDrag(_ orientation: Orientation?, _ onDragStart: @escaping (CGPoint) -> Void,
                             _ onDragEnd: @escaping () -> Void, _ onDragCancel: @escaping () -> Void, immediately: @escaping () -> Bool = { false },
                             _ onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
+        try await dragGesture(orientation, alongAxis: true, { _, drag, _ in onDragStart(drag.position) }, { _ in onDragEnd() }, onDragCancel,
+                              immediately: immediately, onDrag)
+    }
+
+    /// `alongAxis`: the drag's amounts are only along `orientation`.
+    private func dragGesture(_ orientation: Orientation?, alongAxis: Bool,
+                             _ onDragStart: @escaping (PointerInputChange, PointerInputChange, CGPoint) -> Void,
+                             _ onDragEnd: @escaping (PointerInputChange) -> Void, _ onDragCancel: @escaping () -> Void,
+                             immediately: @escaping () -> Bool, _ onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
         claimGestures(orientation == nil ? .drag : orientation == .horizontal ? .horizontal : .vertical)
         try await awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
@@ -436,7 +457,7 @@ public extension PointerInputScope {
             let now = immediately()
             if now {
                 down.consume()
-                onDragStart(down.position)
+                onDragStart(down, down, .zero)
                 onDrag(down, .zero)
             }
             var slopped = now ? down : try await scope.awaitSlop(down.id, down.type, orientation: orientation) { change, over in
@@ -452,21 +473,21 @@ public extension PointerInputScope {
                 slopped = try await scope.awaitSlop(down.id, down.type, orientation: orientation, moved: CGPoint(x: at.x - down.position.x, y: at.y - down.position.y)) { change, _ in
                     change.consume()
                     overSlop = change.positionChangeIgnoreConsumed()
-                    if orientation == .horizontal { overSlop.y = 0 } else if orientation == .vertical { overSlop.x = 0 }
+                    if alongAxis, orientation == .horizontal { overSlop.y = 0 } else if alongAxis, orientation == .vertical { overSlop.x = 0 }
                 }
             }
             guard let drag = slopped else { return }
             if drag !== down {
-                onDragStart(drag.position)
+                onDragStart(down, drag, overSlop)
                 onDrag(drag, overSlop)
             }
             let ended = try await scope.drag(drag.id) { change in
                 var d = change.positionChange()
-                if orientation == .horizontal { d.y = 0 } else if orientation == .vertical { d.x = 0 }
+                if alongAxis, orientation == .horizontal { d.y = 0 } else if alongAxis, orientation == .vertical { d.x = 0 }
                 onDrag(change, d)
                 change.consume()
             }
-            if ended { onDragEnd() } else { onDragCancel() }
+            if ended { onDragEnd(scope.currentEvent.changes.first { $0.id == drag.id } ?? drag) } else { onDragCancel() }
         }
     }
 

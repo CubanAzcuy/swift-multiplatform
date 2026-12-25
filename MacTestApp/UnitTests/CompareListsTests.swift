@@ -471,3 +471,22 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // LazyGridItemInfo.span, row and column.
+    func testAGridItemSaysItsRowColumnAndSpan() throws {
+        let state = LazyGridState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(count: 3, span: { _, i in GridItemSpan(i == 0 ? 2 : 1) }) { _ in Box(Modifier.fillMaxWidth().height(20)) {} }
+                }
+            }
+            try t.waitForIdle()
+            let items = state.layoutInfo.visibleItemsInfo
+            XCTAssertEqual(items.map(\.span), [2, 1, 1])
+            XCTAssertEqual(items.map(\.row), [0, 0, 1])
+            XCTAssertEqual(items.map(\.column), [0, 2, 0])
+        }
+    }
+}

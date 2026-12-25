@@ -24,6 +24,8 @@ public struct LazyListItemInfo: Equatable {
     public var lane: Int = 0
     public var crossOffset: CGFloat = 0
     public var crossSize: CGFloat = 0
+    /// Grids: how many cells of its line the item takes (Compose's LazyGridItemInfo.span).
+    public internal(set) var span = 1
     /// Its place along the scroll: the index in a list, the row of a vertical grid.
     var line: Int = 0
     var isVertical = true
@@ -1664,6 +1666,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                                         offset: p.main - mainStartPad, size: size)
             item.lane = p.lane; item.crossOffset = p.cross; item.crossSize = p.crossSize
             item.line = isGrid && !staggered ? lineOf(p.index) : p.index; item.isVertical = vertical
+            if isGrid, !staggered, lineStarts != nil { item.span = lineSpans[p.index] }
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
