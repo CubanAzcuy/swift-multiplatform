@@ -127,6 +127,11 @@ protocol AnyDerivedState: AnyObject {
     func dependencyChanged() -> Bool
 }
 
+/// A derived state among the states another was made of: its own are reported too.
+private protocol NestedDependencies: AnyObject {
+    func reportNested(snapshotHeard: Bool)
+}
+
 struct WeakDerived { weak var value: AnyDerivedState? }
 /// A weak reference that a `@Sendable` callback carries back to the main thread; only read it there.
 package struct WeakMainRef<T: AnyObject>: @unchecked Sendable {
@@ -139,7 +144,7 @@ private var derivedTokenCounter = 0
 /// Compose's DerivedState: cached, recomputed only when a dependency's record changes. Validity is
 /// checked per snapshot by comparing dependency record tokens, so a snapshot that modified a dependency
 /// gets its own value while everyone else keeps the cache.
-public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenProvider, ComposeState {
+public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependencies, SnapshotTokenProvider, ComposeState {
     private struct Cache {
         let value: T
         let deps: [(object: StateObject, token: Int)]
@@ -174,6 +179,9 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
     private func compute(_ snap: Snapshot) -> Cache {
         var seen = Set<ObjectIdentifier>()
         var objects: [StateObject] = []
+        let ts = SnapshotThreadLocal.state
+        ts.derivedDepth += 1
+        defer { ts.derivedDepth -= 1 }
         var v = Snapshot.observeReads({ obj in
             if seen.insert(ObjectIdentifier(obj)).inserted { objects.append(obj) }
         }, calculation)
@@ -189,8 +197,13 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
     public var value: T {
         Snapshot.recordRead(self)
         let snap = Snapshot.current
-        if let c = SnapshotEngine.withLock({ cache }), depsValid(c, snap) { hand(c.value, cached: true); return c.value }
+        if let c = SnapshotEngine.withLock({ cache }), depsValid(c, snap) {
+            hand(c.value, cached: true)
+            reportDependencies(c, snapshotHeard: false)
+            return c.value
+        }
         let fresh = compute(snap)
+        reportDependencies(fresh, snapshotHeard: true)
         // Cache when this value is also the global one (the snapshot didn't modify any dependency).
         let global = SnapshotEngine.withLock { SnapshotEngine.global }
         if snap.isGlobal || fresh.deps.allSatisfy({ SnapshotEngine.token(of: $0.object, in: global) == $0.token }) {
@@ -199,7 +212,26 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
         } else {
             hand(fresh.value, cached: false)
         }
+        if SnapshotThreadLocal.state.derivedDepth == 0 { Snapshot.notifyObjectsInitialized() }
         return fresh.value
+    }
+
+    /// Compose reports the states a derived state was made of to the read observers, also when nothing is calculated. Only those
+    /// the app registered: the runtime's own follow the derived state. Nothing is done while there are none.
+    private func reportDependencies(_ c: Cache, snapshotHeard: Bool) {
+        let ts = SnapshotThreadLocal.state
+        let snapshot = snapshotHeard ? nil : ts.current?.readObserver
+        guard snapshot != nil || !ts.dependencyObservers.isEmpty else { return }
+        if case .some(.none) = ts.readObservers.last { return }          // withoutReadObservation
+        for d in c.deps {
+            for f in ts.dependencyObservers { f(d.object) }
+            snapshot?(d.object)
+            (d.object as? NestedDependencies)?.reportNested(snapshotHeard: snapshotHeard)
+        }
+    }
+
+    func reportNested(snapshotHeard: Bool) {
+        if let c = SnapshotEngine.withLock({ cache }) { reportDependencies(c, snapshotHeard: snapshotHeard) }
     }
 
     /// Remembers what a reader was given, so that it hears of a change that somebody else looked at first.
@@ -650,7 +682,8 @@ final class SnapshotFlowBox<T> {
 }
 
 /// Compose's `snapshotFlow`: the block's result, then each new one when a state it read changes (distinct values only). Cold: the block
-/// runs when collection starts, each collector on its own, until that collector ends its loop or is cancelled.
+/// runs on the main thread when the collector comes for a value, so changes made while it is busy are one value; each collector runs it
+/// on its own, until it ends its loop or is cancelled.
 public func snapshotFlow<T>(_ block: @escaping () -> T) -> SnapshotFlow<T> { SnapshotFlow(block) }
 
 public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
@@ -661,23 +694,89 @@ public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
         self.manager = manager
     }
 
-    public func makeAsyncIterator() -> AsyncIterator {
-        let (stream, continuation) = AsyncStream<Element>.makeStream(bufferingPolicy: .bufferingNewest(1))     // a slow collector gets the latest value only
-        SnapshotFlowBox.collect(block, continuation, manager)
-        return AsyncIterator(base: stream.makeAsyncIterator(), collection: Collection { continuation.finish() })
-    }
+    public func makeAsyncIterator() -> AsyncIterator { AsyncIterator(collector: Collector(block, manager)) }
 
     public struct AsyncIterator: AsyncIteratorProtocol {
-        var base: AsyncStream<Element>.Iterator
-        let collection: Collection
-        public mutating func next() async -> Element? { await base.next() }
+        let collector: Collector
+        public mutating func next() async -> Element? {
+            while true {
+                // The first value waits for nothing; each later one for a change since the block last ran.
+                if collector.started {
+                    guard await collector.changes.next() != nil else { return nil }
+                }
+                if Task.isCancelled { return nil }
+                if let value = await MainActor.run(resultType: Box.self, body: { [collector] in Box(collector.run()) }).value { return value }
+            }
+        }
+        private struct Box: @unchecked Sendable {
+            let value: Element?
+            init(_ value: Element?) { self.value = value }
+        }
     }
 
-    /// Ends the collection when its iterator goes: a `break` out of the loop stops the block from being run.
-    final class Collection {
-        private let end: () -> Void
-        init(_ end: @escaping () -> Void) { self.end = end }
-        deinit { end() }
+    /// One collection. It ends with its iterator: a `break` out of the loop stops the changes from being followed.
+    final class Collector: @unchecked Sendable {
+        private let block: () -> Element
+        private let manager: SnapshotFlowManager?
+        var changes: AsyncStream<Void>.Iterator
+        private let changed: AsyncStream<Void>.Continuation
+        private(set) var started = false
+        private var handle: ApplyObserverHandle?
+        private var subscription = 0
+        private var deps = Set<ObjectIdentifier>()
+        private var last: Element?
+        /// Changes that arrive while the block runs, when what it reads isn't known yet.
+        private let lock = NSLock()
+        private var early: Set<ObjectIdentifier>?
+
+        init(_ block: @escaping () -> Element, _ manager: SnapshotFlowManager?) {
+            self.block = block
+            self.manager = manager
+            let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            changes = stream.makeAsyncIterator()
+            changed = continuation
+        }
+
+        private func heard(_ states: Set<ObjectIdentifier>) {
+            lock.lock()
+            let running = early != nil
+            early?.formUnion(states)
+            let read = !running && !deps.isDisjoint(with: states)
+            lock.unlock()
+            if read { changed.yield() }
+        }
+
+        /// The block's value, or nil when it is the one handed over before.
+        func run() -> Element? {
+            if !started {
+                started = true
+                let listen = { [weak self] (states: Set<ObjectIdentifier>) in self?.heard(states) ?? () }
+                if let manager { subscription = manager.subscribe(listen) } else { handle = Snapshot.registerApplyObserver(listen) }
+            }
+            lock.lock()
+            early = []
+            lock.unlock()
+            var reads = Set<ObjectIdentifier>()
+            let value = Snapshot.observeReads({ reads.insert(ObjectIdentifier($0)) }, block)
+            manager?.watch(subscription, reads)
+            lock.lock()
+            deps = reads
+            let again = !reads.isDisjoint(with: early ?? [])
+            early = nil
+            lock.unlock()
+            if again { changed.yield() }
+            if let last, areEqual(last, value) { return nil }
+            last = value
+            return value
+        }
+
+        deinit {
+            handle?.dispose()
+            changed.finish()
+            guard let manager, started else { return }
+            let id = subscription
+            if Thread.isMainThread { manager.unsubscribe(id) } else { nonisolated(unsafe) let m = manager; DispatchQueue.main.async { m.unsubscribe(id) } }
+        }
     }
 }
 

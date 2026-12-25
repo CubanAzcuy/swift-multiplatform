@@ -172,9 +172,6 @@ final class EffectsTests: XCTestCase {
     }
 
     func testCommit2() {
-        // Compose forgets in the reverse of slot order over the whole pass: b1, b2, a2, a1. Ours forgets a removed group's when its parent
-        // ends, after the siblings behind it have run: b2, a2, b1, a1. Everything is disposed before anything is remembered, as there.
-        XCTExpectFailure("onForgotten order of a removed group against a later sibling's")
         let mount = mutableStateOf(true)
         var logHistory: [String] = []
         func log(_ x: String) { logHistory.append(x) }
