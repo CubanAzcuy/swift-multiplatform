@@ -40,6 +40,16 @@ public struct Shape: Equatable {
     }
     let kind: Kind
 
+    /// Compose's CircleShape is RoundedCornerShape(50 percent): the two are equal.
+    public static func == (a: Shape, b: Shape) -> Bool { a.kind == b.kind || (a.isHalfRounded && b.isHalfRounded) }
+    private var isHalfRounded: Bool {
+        switch kind {
+        case .circle: return true
+        case let .rounded(ts, te, be, bs, percent, _): return percent && ts == 50 && te == 50 && be == 50 && bs == 50
+        default: return false
+        }
+    }
+
     public static let rectangle = Shape(kind: .rectangle)
     public static let circle = Shape(kind: .circle)
 
