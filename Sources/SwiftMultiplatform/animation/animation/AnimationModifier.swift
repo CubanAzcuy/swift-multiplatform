@@ -36,15 +36,25 @@ final class SizeAnimationNode: ModifierNode, LayoutModifierNode {
     private var anim: Animatable<CGSize>?
     private var target: CGSize?
     private var task: Task<Void, Never>?
+    private var lookaheadSize: CGSize?
+    private var lookaheadConstraints: Constraints?
 
     init(_ e: SizeAnimationElement) { spec = e.animationSpec; alignment = e.alignment; listener = e.finishedListener; clock = e.clock }
 
-    override func onDetach() { task?.cancel(); task = nil }
-    override func onReset() { task?.cancel(); task = nil; anim = nil; target = nil }
+    override func onDetach() { task?.cancel(); task = nil; lookaheadSize = nil; lookaheadConstraints = nil }
+    override func onReset() { task?.cancel(); task = nil; anim = nil; target = nil; lookaheadSize = nil; lookaheadConstraints = nil }
 
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
-        let p = measurable.measure(constraints)
-        let natural = CGSize(width: p.width, height: p.height)
+        // Compose: the lookahead pass measures straight to the end, and the animation goes to what it found.
+        if (measurable as? LayoutNode.ChainMeasurable)?.ctx.lookahead == true {
+            let p = measurable.measure(constraints)
+            lookaheadConstraints = constraints
+            lookaheadSize = CGSize(width: p.width, height: p.height)
+            return layout(p.width, p.height) { _ in p.place(.zero) }
+        }
+        let p = measurable.measure(lookaheadConstraints ?? constraints)
+        let measured = CGSize(width: p.width, height: p.height)
+        let natural = lookaheadSize ?? measured
         if anim == nil {
             anim = Animatable(natural, converter: .size, clock: clock)
             target = natural
@@ -58,7 +68,7 @@ final class SizeAnimationNode: ModifierNode, LayoutModifierNode {
             }
         }
         let size = constraints.constrain(anim!.value)          // observed: each frame re-measures this node
-        let off = alignment.align(natural, size, layoutDirection)
+        let off = alignment.align(measured, size, layoutDirection)
         return layout(size.width, size.height) { _ in p.place(off) }
     }
 }

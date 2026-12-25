@@ -148,6 +148,9 @@ extension LayoutNode {
             let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
             let r = block.fn(IntrinsicStandIn(of: m, kind: kind), c)
             return kind.isWidth ? r.width : r.height
+        case .skipToLookaheadSize(let spec):
+            if !ctx.lookahead, spec.enabled(), let la = lookaheadElements[k]?.size { return kind.isWidth ? la.width : la.height }
+            return next(other)
         case .node:
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
                 let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)

@@ -473,7 +473,7 @@ public struct Modifier: Equatable {
         case approachLayout(ApproachSpec)
         case sharedBounds(SharedElementSpec)                    // sharedElement / sharedBounds
         case sharedOverlay(SharedOverlaySpec)                   // renderInSharedTransitionScopeOverlay
-        case skipToLookaheadSize(SharedTransitionScope)
+        case skipToLookaheadSize(SkipToLookaheadSizeSpec)
         case offsetBlock(Lambda<() -> CGPoint>)                 // reads state in placement: relayout only
         case absoluteOffsetBlock(Lambda<() -> CGPoint>)         // as offsetBlock, not mirrored in right-to-left
         case sizeIn(minW: CGFloat?, maxW: CGFloat?, minH: CGFloat?, maxH: CGFloat?, enforceIncoming: Bool)

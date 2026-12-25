@@ -210,6 +210,10 @@ public final class Transition<S: Equatable>: FrameDriven {
     private var children: [ObjectIdentifier: () -> TransitionChild?] = [:]
     weak var parent: TransitionChildHost?
     var driver: FrameDriver?
+    /// Where the last seek put it.
+    private(set) var seekPlayTimeNanos: Int64 = 0
+    /// At rest: nothing to seek or run to, here or above.
+    var isSettled: Bool { parent?.isSettledHost ?? (state.currentBox.untrackedValue == state.targetBox.untrackedValue) }
     /// Its own state, or the parent's: a child of a seekable transition is moved by the seek too.
     var isSeekable: Bool { state is SeekableTransitionState<S> || (parent?.isSeekableHost ?? false) }
 
@@ -294,6 +298,7 @@ public final class Transition<S: Equatable>: FrameDriven {
     func seek(fraction: Float) { seek(fraction: fraction, totalNanos: seekDurationNanos()) }
 
     func seek(fraction: Float, totalNanos total: Int64) {
+        seekPlayTimeNanos = Int64(Double(total) * Double(fraction))
         for a in animations.values { a.seek(fraction: fraction, totalNanos: total) }
         for c in children.values { c()?.seekChild(fraction: fraction, totalNanos: total) }
         let running = fraction > 0 && fraction < 1
@@ -305,6 +310,7 @@ public final class Transition<S: Equatable>: FrameDriven {
 protocol TransitionChildHost: AnyObject {
     func childNeedsFrames()
     var isSeekableHost: Bool { get }
+    var isSettledHost: Bool { get }
     /// The play time of the transition at the top: a child that has finished gets a new target at that time.
     var hostPlayTimeNanos: Int64 { get }
 }
@@ -318,6 +324,7 @@ protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
 
 extension Transition: TransitionChildHost {
     var isSeekableHost: Bool { isSeekable }
+    var isSettledHost: Bool { isSettled }
     var hostPlayTimeNanos: Int64 { parent?.hostPlayTimeNanos ?? playTimeNanos }
     func childNeedsFrames() {
         if !runningBox.untrackedValue { runningBox.value = true }
@@ -340,6 +347,10 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
     let valueBox: MutableState<T>
     public var value: T { valueBox.value }
     public private(set) var animationSpec: AnimationSpec
+    #if os(Android) || os(Linux)
+    /// Compose's default visibility threshold of the value's type, for the spring of an interruption.
+    var interruptionThreshold: Float = 0.01
+    #endif
     public private(set) var animation: TargetBasedAnimation<T>
     private var offset: Int64 = 0
     var isFinished = true
@@ -361,6 +372,16 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
         animationSpec = spec
         guard converter.toVector(target) != converter.toVector(animation.targetValue) else { return }
         let vel = isFinished ? [] : animation.getVelocityVectorFromNanos(max(0, playTime - offset))
+        #if os(Android) || os(Linux)
+        // Compose: what is cut short goes on with its own spec only if that is a spring, else with the default one.
+        var spec = spec
+        if !isFinished {
+            switch spec {
+            case .spring, .delayedSpring: break
+            default: spec = .spring(visibilityThreshold: interruptionThreshold)
+            }
+        }
+        #endif
         animation = TargetBasedAnimation(animationSpec: spec, typeConverter: converter, initialValue: valueBox.untrackedValue,
                                          targetValue: target, initialVelocityVector: vel)
         offset = playTime
