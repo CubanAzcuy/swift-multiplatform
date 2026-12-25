@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, with DropdownMenu of AndroidMenu.android.kt. Not here yet: the smaller sizes for a mouse.
+// Modified for SwiftMultiplatform: translated to Swift, with DropdownMenu of AndroidMenu.android.kt.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -43,11 +43,13 @@ public func DropdownMenu(expanded: Bool, onDismissRequest: @escaping () -> Void,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [expanded, SameClosure(f: onDismissRequest), modifier, offset, scrollState as Any, properties, shape as Any, containerColor as Any, tonalElevation, shadowElevation, border as Any, SameClosure(f: content)]) {
         let state = remember(file: file, line: line, column: column) { MutableTransitionState(false) }
+        // Remembered here, so a long menu opens again where it was.
+        let ownScroll = rememberScrollState(file: file, line: line, column: column &+ 1)
         if state.targetState != expanded { state.targetState = expanded }
         guard state.currentState || state.targetState else { return }
         let provider = remember(offset.x, offset.y, file: file, line: line, column: column) { DropdownMenuPositionProvider(offset, .Below, horizontalMargin: 0) }
         Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
-            DropdownMenuContent(modifier, state, { provider.transformOrigin }, scrollState ?? rememberScrollState(), shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
+            DropdownMenuContent(modifier, state, { provider.transformOrigin }, scrollState ?? ownScroll, shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
                                 tonalElevation, shadowElevation, border, content)
         }
     }

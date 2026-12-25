@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: fractions of size are width(fraction:), PaddingValues are EdgeInsets, no FontSynthesis (the port has no such type).
+// Modified for SwiftMultiplatform: translated to Swift: fractions of size are width(fraction:), PaddingValues are EdgeInsets.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime

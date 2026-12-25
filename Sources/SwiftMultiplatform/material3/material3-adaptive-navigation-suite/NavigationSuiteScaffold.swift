@@ -161,8 +161,9 @@ public func NavigationSuiteScaffoldLayout(
     content: @escaping () -> Void
 ) {
     let own = rememberNavigationSuiteScaffoldState(file: file, line: line, column: column), state = state ?? own
-    let animationProgress = CGFloat(animateFloatAsState(state.currentValue == .Hidden ? 0 : 1, animationSpec: suiteSpring,
-                                                        file: file, line: line, column: column))
+    // Read while measuring: hiding and showing don't recompose.
+    let progress = animateFloatState(state.currentValue == .Hidden ? 0 : 1, animationSpec: suiteSpring,
+                                     file: file, line: line, column: column)
     Layout(.empty, file: file, line: line, column: column, content: {
         // Each in a Box, so the Surface's minimum constraints stay with the Box.
         Box(Modifier.empty.layoutId("navigationSuite")) { navigationSuite() }
@@ -170,6 +171,7 @@ public func NavigationSuiteScaffoldLayout(
         Box(Modifier.empty.layoutId("content")) { content() }
     }) { (scope: MeasureScope, measurables: [Measurable], constraints: Constraints) -> MeasureResult in
         func part(_ id: String) -> Measurable { measurables.first { $0.layoutId == AnyHashable(id) }! }
+        let animationProgress = CGFloat(progress.value)
         let loose = Constraints(minW: 0, maxW: constraints.maxWidth, minH: 0, maxH: constraints.maxHeight)
         let navigation = part("navigationSuite").measure(loose)
         let action = part("primaryActionContent").measure(loose)

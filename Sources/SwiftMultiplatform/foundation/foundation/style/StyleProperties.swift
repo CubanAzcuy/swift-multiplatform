@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; no fontSynthesis (the port has no such types).
+// Modified for SwiftMultiplatform: translated to Swift.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime

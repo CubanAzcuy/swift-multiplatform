@@ -213,6 +213,7 @@ public final class ZoomableState: @unchecked Sendable {
 
     func endZoomGesture() {
         zoomingState.value = false
+        panningState.value = false
         // Over-zoomed / under-zoomed: spring the scale back to the clamped bound and the offset back
         // into range simultaneously (critically damped, stiffness 260).
         let minS = minScaleState.untrackedValue, maxS = maxScaleState.untrackedValue

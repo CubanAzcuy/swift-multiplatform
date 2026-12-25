@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: strokes of the caller's own and the styling fix behind a flag.
+// Modified for SwiftMultiplatform: translated to Swift. Not here yet: the styling fix behind a flag.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime

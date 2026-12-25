@@ -65,7 +65,7 @@ public final class TextFieldState {
         let old = b.text, was = b.selection
         block(b)
         // The app's own text or selection ends what an input method was composing.
-        if b.text != old || b.selection != was { b.composition = nil }
+        if !b.text.sameCharacters(old) || b.selection != was { b.composition = nil }
         commit(b, undoable: true, transformation: nil)
     }
 
@@ -258,7 +258,7 @@ public final class TextFieldBuffer {
     public var hasSelection: Bool { !selection.collapsed }
     public func asCharSequence() -> String { text }
     public func charAt(_ i: Int) -> Character {
-        Character(UnicodeScalar(NSString(string: text).character(at: i)) ?? " ")
+        Character(UnicodeScalar(NSString(string: text).character(at: i)) ?? "\u{FFFD}")      // half a pair is not whitespace
     }
 
     public func replace(_ start: Int, _ end: Int, _ replacement: String) {

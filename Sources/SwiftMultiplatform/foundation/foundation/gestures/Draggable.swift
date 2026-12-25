@@ -362,14 +362,14 @@ final class AnchoredScrollScope<T: Hashable>: ScrollScope {
 /// Compose's AnchoredDraggableState: an offset between anchors that settles to one of them.
 public final class AnchoredDraggableState<T: Hashable> {
     #if os(Android) || os(Linux)
-    private let anchorsState: MutableState<DraggableAnchors<T>>, dragTargetState = mutableStateOf(T?.none)
+    private let anchorsState: MutableState<DraggableAnchors<T>>
     public private(set) var anchors: DraggableAnchors<T> { get { anchorsState.value } set { anchorsState.value = newValue } }
-    /// Where a drag or an animation is going, so what depends on `targetValue` changes when it starts, not when it is half way.
-    private var dragTarget: T? { get { dragTargetState.value } set { if dragTargetState.untrackedValue != newValue { dragTargetState.value = newValue } } }
     #else
     public private(set) var anchors: DraggableAnchors<T>
-    private var dragTarget: T?
     #endif
+    /// Where a drag or an animation is going, so what depends on `targetValue` changes when it starts, not when it is half way.
+    private let dragTargetState = mutableStateOf(T?.none)
+    private var dragTarget: T? { get { dragTargetState.value } set { if dragTargetState.untrackedValue != newValue { dragTargetState.value = newValue } } }
     /// Held by a finger: new anchors don't move it.
     private(set) var held = false
     let offsetState = mutableStateOf(CGFloat.nan)

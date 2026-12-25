@@ -31,8 +31,8 @@ public func GlassSlider(value: Float, onValueChange: @escaping (Float) -> Void, 
             return true
         }
         .focusable(interactionSource: source)
-        .pointerInput(ObjectIdentifier(width), rtl) { scope in try await scope.detectTapGestures(onTap: { p in now.value.1(at(p.x)); now.value.2?() }) }
-        .pointerInput(ObjectIdentifier(source), rtl) { scope in
+        .pointerInput(ObjectIdentifier(width), rtl, range.lowerBound, range.upperBound, step) { scope in try await scope.detectTapGestures(onTap: { p in now.value.1(at(p.x)); now.value.2?() }) }
+        .pointerInput(ObjectIdentifier(source), rtl, range.lowerBound, range.upperBound, step) { scope in
             try await scope.detectHorizontalDragGestures(onDragStart: { p in dragged.value = true; now.value.1(at(p.x)) }, onDragEnd: { dragged.value = false; now.value.2?() }, onDragCancel: { dragged.value = false; now.value.2?() },
                                                          onHorizontalDrag: { c, _ in c.consume(); now.value.1(at(c.position.x)) })
         }

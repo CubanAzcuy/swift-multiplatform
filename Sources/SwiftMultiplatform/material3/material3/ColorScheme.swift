@@ -288,8 +288,9 @@ extension MaterialColorScheme {
         case tertiaryContainer: return onTertiaryContainer
         case errorContainer: return onErrorContainer
         case inverseSurface: return inverseOnSurface
-        case surface, surfaceBright, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest, surfaceContainerLow, surfaceContainerLowest, surfaceDim: return onSurface
+        case surface: return onSurface
         case surfaceVariant: return onSurfaceVariant
+        case surfaceBright, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest, surfaceContainerLow, surfaceContainerLowest, surfaceDim: return onSurface
         case primaryFixed, primaryFixedDim: return onPrimaryFixed
         case secondaryFixed, secondaryFixedDim: return onSecondaryFixed
         case tertiaryFixed, tertiaryFixedDim: return onTertiaryFixed

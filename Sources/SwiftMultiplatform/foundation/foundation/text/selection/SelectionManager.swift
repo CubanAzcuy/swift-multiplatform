@@ -447,8 +447,8 @@ public final class SelectionManager: SelectionStateHost {
             if isInTouchMode { hapticFeedBack?.performHapticFeedback(.textHandleMove) }
             #endif
         }
-        #if canImport(UIKit)
         restoring = nil
+        #if canImport(UIKit)
         hideMenu()
         #endif
     }

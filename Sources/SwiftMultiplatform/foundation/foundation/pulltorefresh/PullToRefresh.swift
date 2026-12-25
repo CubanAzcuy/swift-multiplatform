@@ -131,7 +131,7 @@ public func PullToRefreshBox(isRefreshing: Bool, onRefresh: @escaping () -> Void
     ptr.onRefresh = { refresh.fn() }
     ptr.enabled = enabled
     ptr.clock = c.composition.recomposer?.frameClock
-    restartable(key, [isRefreshing, modifier, enabled, ObjectIdentifier(ptr)] as [Any] + [content as Any]) {
+    restartable(key, [isRefreshing, modifier, enabled, ObjectIdentifier(ptr)] as [Any] + [content as Any, indicator as Any]) {
         LaunchedEffect(isRefreshing) { _ in await ptr.refreshingChanged(isRefreshing) }
         Box(modifier.clipToBounds().nestedScroll(ptr).onSizeChanged { ptr.containerHeight = max(1, $0.height) }) {
             // Indicator in the revealed gap (drawn under the content's top edge).

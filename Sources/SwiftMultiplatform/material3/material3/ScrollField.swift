@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. SnapPosition.Center is made with content padding; no focus ring shape.
+// Modified for SwiftMultiplatform: translated to Swift. SnapPosition.Center is made with content padding.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -94,7 +94,7 @@ func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modif
     // The chosen page rests in the middle: Compose's SnapPosition.Center, made here with padding above and below.
     BoxWithConstraints(surface, file: file, line: line, column: column) { constraints in
         let padding = max(0, PixelGrid.halved(constraints.maxH - itemHeight))
-        VerticalPager(state: state.pagerState, Modifier.empty.fillMaxSize(), contentPadding: EdgeInsets(left: 0, top: padding, right: 0, bottom: padding), pageSize: .fixed(itemHeight),
+        VerticalPager(state: state.pagerState, Modifier.empty.fillMaxHeight(), contentPadding: EdgeInsets(left: 0, top: padding, right: 0, bottom: padding), pageSize: .fixed(itemHeight),
                       horizontalAlignment: .center, userScrollEnabled: enabled) { page in
             let index = page % state.itemCount
             let isSelected = state.pagerState.currentPage == page
@@ -114,7 +114,7 @@ public struct ScrollFieldColors: Equatable {
 public enum ScrollFieldDefaults {
     public static let ScrollFieldHeight: CGFloat = 120
     static let ItemHeight: CGFloat = 52
-    public static var shape: Shape { LocalMaterialShapes.current.large }
+    public static var shape: Shape { ShapeDefaults.Large }
 
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
                               disabledContentColor: Color? = nil, disabledSelectedContentColor: Color? = nil) -> ScrollFieldColors {

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: a tint that is read while drawing. The Apple half is cupertino/Icon.swift.
+// Modified for SwiftMultiplatform: translated to Swift. The Apple half is cupertino/Icon.swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime

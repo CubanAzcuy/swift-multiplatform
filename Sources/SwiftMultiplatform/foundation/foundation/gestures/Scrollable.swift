@@ -462,8 +462,14 @@ struct ScrollableElement: ModifierNodeElement {
     static func == (a: Self, b: Self) -> Bool {
         a.state === b.state && a.vertical == b.vertical && a.enabled == b.enabled && a.reverseDirection == b.reverseDirection
             && isSameOverscroll(a.overscrollEffect, b.overscrollEffect) && a.interactionSource === b.interactionSource && same(a.flingBehavior, b.flingBehavior)
+            && sameSpec(a.bringIntoViewSpec, b.bringIntoViewSpec)
     }
     /// The same object; a value counts as changed.
+    // A class by identity; a value counts as changed.
+    private static func sameSpec(_ a: BringIntoViewSpec?, _ b: BringIntoViewSpec?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return (a as AnyObject) === (b as AnyObject)
+    }
     private static func same(_ a: FlingBehavior?, _ b: FlingBehavior?) -> Bool {
         guard let a, let b else { return a == nil && b == nil }
         return (a as AnyObject) === (b as AnyObject)

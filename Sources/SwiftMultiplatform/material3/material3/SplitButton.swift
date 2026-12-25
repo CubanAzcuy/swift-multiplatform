@@ -179,9 +179,13 @@ public enum SplitButtonDefaults {
     private static func half(_ modifier: Modifier, _ enabled: Bool, _ shapes: SplitButtonShapes, _ checked: Bool, _ colors: ButtonColors, _ elevation: ComponentElevation?, _ border: BorderStroke?, _ padding: EdgeInsets,
                              _ source: MutableInteractionSource?, _ action: Action, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = source ?? own, pressed = source.collectIsPressedAsState().value
-        var shape = shapes.shape
-        key(EqualKey(shapes), file: file, line: line, column: column) {
-            shape = rememberAnimatedShape(pressed ? shapes.pressedShape ?? shapes.shape : checked ? shapes.checkedShape ?? shapes.shape : shapes.shape, MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+        let wanted = pressed ? shapes.pressedShape ?? shapes.shape : checked ? shapes.checkedShape ?? shapes.shape : shapes.shape
+        var shape = wanted
+        // A morph knows corner radii only: other shapes are drawn as they are.
+        if ![shapes.shape, shapes.pressedShape, shapes.checkedShape].contains(where: { $0?.isFreeForm == true }) {
+            key(EqualKey(shapes), file: file, line: line, column: column) {
+                shape = rememberAnimatedShape(wanted, MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+            }
         }
         let ink = enabled ? colors.contentColor : colors.disabledContentColor, shadow = elevation?.shadowElevation(enabled: enabled, source, file: file, line: line, column: column) ?? 0
         let state = shape, direction = LocalLayoutDirection.current
@@ -196,9 +200,9 @@ public enum SplitButtonDefaults {
         interactiveSurface(m, shape, enabled ? colors.containerColor : colors.disabledContainerColor, ink, 0, shadow, border, {
             switch action {
             case .click(let f), .trailingClick(let f):
-                return $0.clickable(interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .button, file: file, line: line, column: column, onClick: f)
+                return $0.childSemantics(file: file, line: line, column: column).clickable(interactionSource: source, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, role: .button, file: file, line: line, column: column, onClick: f)
             case .toggle(let f):
-                return $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .button, file: file, line: line, column: column, onValueChange: f)
+                return $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: source, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, role: .button, file: file, line: line, column: column, onValueChange: f)
             }
         }, file, line, column) {
             ProvideTextStyle(MaterialThemeValues.typography.labelLarge) {

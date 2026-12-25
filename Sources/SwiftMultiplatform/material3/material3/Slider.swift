@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: the focus ring that a RippleThemeConfiguration asks for.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -73,8 +73,8 @@ private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float)
     state.isFocused = focused
     let pad: CGFloat = ring && focused ? InsetFocusRingPadding : 0
     state.gestureChange = { changed.value($0) }
-    input = input.draggable(state.turns, orientation: state.orientation, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.isDragging = true },
-                            onDragStopped: { _ in state.isDragging = false; finished.value?() }, reverseDirection: reversed)
+    input = input.draggable(state.turns, orientation: state.orientation, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.byFinger = true; state.isDragging = true },
+                            onDragStopped: { _ in state.byFinger = false; state.isDragging = false; finished.value?() }, reverseDirection: reversed)
     Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: vertical ? SliderTokens.inactiveTrackHeight : SliderTokens.handleWidth, minHeight: vertical ? SliderTokens.handleWidth : SliderTokens.inactiveTrackHeight)
             .sliderSemantics(state, enabled, { changed.value($0) }, { finished.value?() }).focusable(enabled, interactionSource: source)
             .slideOnKeyEvents(enabled, state.steps, state.trackRange, reversed, vertical, { state.value }, { changed.value($0) }, { finished.value?() }, file, line, column).then(input),
@@ -204,12 +204,14 @@ private extension PointerInputScope {
             start = toStart != toEnd ? toStart < toEnd : state.rawOffsetStart > x
             let p = PressInteraction.Press(pressPosition: down.position)
             press = p; source().tryEmit(p)
-            // Compose's awaitHorizontalPointerSlopOrCancellation: only sideways movement counts.
-            var over = CGPoint.zero
-            let moved = try await scope.awaitSlop(down.id, down.type, orientation: .horizontal) { change, beyond in
-                over.x = beyond.x + copysign(slop, beyond.x); change.consume()
-            }
-            if moved != nil {
+            // As Compose: past the slop any way, then sideways drags and up or down is left to others.
+            var over = CGPoint.zero, last: PointerInputChange?
+            repeat {
+                last = try await scope.awaitPointerEvent().changes.first
+                if let d = last?.positionChange() { over.x += d.x; over.y += d.y }
+            } while last?.pressed == true && over.x * over.x + over.y * over.y < slop * slop
+            if let drag = last, abs(over.x) > abs(over.y) {
+                drag.consume()
                 endPress(false)
                 if toEnd < slop, toStart < slop { start = state.isRtl ? over.x >= 0 : over.x < 0 }
                 let begun = DragInteraction.Start()
@@ -223,7 +225,7 @@ private extension PointerInputScope {
                 state.isDragging = false; dragStart = nil
                 finished()
                 source().tryEmit(success ? DragInteraction.Stop(start: begun) : DragInteraction.Cancel(start: begun))
-            } else if scope.currentEvent.changes.allSatisfy({ !$0.pressed && !$0.isConsumed }) {
+            } else if last?.pressed == false {
                 endPress(true)
                 state.onDrag(start, x - (start ? state.rawOffsetStart : state.rawOffsetEnd), onValueChange)
                 finished()
@@ -331,11 +333,12 @@ public final class SliderState: DraggableState {
     /// The finger's deltas and `drag`'s take turns here: a finger stops a drag of the app's.
     private(set) lazy var turns = DefaultDraggableState { [weak self] d in self?.dispatchRawDelta(d, self?.gestureChange) }
     var gestureChange: ((Float) -> Void)?
+    var byFinger = false
     /// Kotlin's `drag(dragPriority) { dragBy(pixels) }`: moves the value while `isDragging` is true.
     @MainActor public func drag(_ dragPriority: MutatePriority = .default, _ block: @escaping @MainActor ((CGFloat) -> Void) async -> Void) async {
         await turns.drag(dragPriority) { [self] _ in
             isDragging = true
-            defer { if !Task.isCancelled { isDragging = false } }
+            defer { isDragging = byFinger }      // a finger that took over keeps it
             await block { [weak self] d in if !Task.isCancelled { self?.dispatchRawDelta(d, nil) } }
         }
     }

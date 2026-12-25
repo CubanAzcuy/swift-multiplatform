@@ -35,12 +35,15 @@ private final class GlassPillPlaces {
         guard count > 0 else { return nil }
         let q = max(0, min(CGFloat(count - 1), p)), i = Int(q), t = q - CGFloat(i)
         guard let a = tabs[i], let b = tabs[min(i + 1, count - 1)] else { return nil }
-        let past = (p - q) * a.width          // a little further than the last tab, as the finger pulls
+        let past = (p - q) * a.width * direction          // a little further than the last tab, as the finger pulls
         return CGRect(x: a.minX + (b.minX - a.minX) * t + past, y: a.minY, width: a.width + (b.width - a.width) * t, height: a.height)
     }
+    /// -1 where the tabs run from the right, as the Row lays them out in right-to-left.
+    private var direction: CGFloat { count > 1 && (tabs[0]?.midX ?? 0) > (tabs[1]?.midX ?? 0) ? -1 : 1 }
     /// The finger's place, counted in tabs. Past an end it gives a little and no more.
     func position(of x: CGFloat) -> CGFloat {
-        let centres = (0..<count).compactMap { tabs[$0]?.midX }
+        let s = direction, x = x * s
+        let centres = (0..<count).compactMap { tabs[$0].map { $0.midX * s } }
         guard centres.count == count, let first = centres.first, let last = centres.last else { return CGFloat(selected) }
         if x <= first || x >= last {
             let end = x <= first ? first : last, d = (x - end) * 0.35, most: CGFloat = 7
@@ -68,7 +71,9 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
     let follow = AnimationSpec.spring(dampingRatio: 1, stiffness: 1300, visibilityThreshold: 0.002)
     let up = AnimationSpec.spring(dampingRatio: 0.72, stiffness: 480, visibilityThreshold: 0.001)
     let down = AnimationSpec.spring(dampingRatio: 0.88, stiffness: 420, visibilityThreshold: 0.001)
-    LaunchedEffect(selected) { _ in _ = await at.animateTo(Float(selected), animationSpec: travel) }
+    // Also after every drag: a caller may refuse the tab the pill was let go on.
+    let released = remember { mutableStateOf(0) }
+    LaunchedEffect([selected, released.value]) { _ in _ = await at.animateTo(Float(selected), animationSpec: travel) }
     Row(Modifier.empty.selectableGroup().focusGroup().drawBehind { s in
         guard let rest = places.rect(at: CGFloat(at.value + slip.value)) else { return }
         let l = CGFloat(lift.value), long = 1 + CGFloat(stretch.value)

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. English strings, Saver as RestorableValue.
+// Modified for SwiftMultiplatform: translated to Swift. Saver as RestorableValue.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -92,9 +92,10 @@ public enum DateRangePickerDefaults {
         restartable(siteKey(file, line, column), [selectedStartDateMillis as Any, selectedEndDateMillis as Any, displayMode, dateFormatter, modifier, contentColor as Any]) {
             let color = contentColor ?? DatePickerDefaults.colors().headlineContentColor, locale = defaultLocale()
             let start = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale), end = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale)
-            let spokenStart = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale, forContentDescription: true) ?? composeString("m3c_date_picker_no_selection_description", "None")
-            let spokenEnd = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale, forContentDescription: true) ?? composeString("m3c_date_picker_no_selection_description", "None")
-            let description = "Start date: \(spokenStart), End date: \(spokenEnd)"
+            let none = displayMode == .picker ? composeString("m3c_date_picker_no_selection_description", "None") : composeString("m3c_date_input_no_input_description", "None")
+            let spokenStart = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale, forContentDescription: true) ?? none
+            let spokenEnd = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale, forContentDescription: true) ?? none
+            let description = "\(composeString("m3c_date_range_picker_start_headline", "Start date")): \(spokenStart), \(composeString("m3c_date_range_picker_end_headline", "End date")): \(spokenEnd)"
             Row(modifier.clearAndSetSemantics(file: file, line: line, column: column) { $0.liveRegion = .polite; $0.contentDescription = description },
                 horizontalArrangement: .spacedBy(4), verticalAlignment: .center, file: file, line: line, column: column) {
                 Text(start ?? composeString("m3c_date_range_picker_start_headline", "Start date"), color: color)

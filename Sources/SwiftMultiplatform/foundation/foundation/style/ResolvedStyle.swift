@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: values are kept in points (layout here is in points, so nothing is converted by density when resolving); animated properties are one bit set; no fontSynthesis.
+// Modified for SwiftMultiplatform: translated to Swift: values are kept in points (layout here is in points, so nothing is converted by density when resolving); animated properties are one bit set.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime

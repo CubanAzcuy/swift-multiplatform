@@ -65,14 +65,15 @@ public func GlassSearchField(query: String, onQueryChange: @escaping (String) ->
     let requester = remember(file: file, line: line, column: column) { FocusRequester() }, focus = LocalFocusManager.current
     let open = animateFloatState(expanded.value ? 1 : 0, animationSpec: tween(durationMillis: 260), file: file, line: line, column: column), style = GlassText.style(16, .normal, colors.onGlass), shape = Shape.rounded(height / 2)
     let isOpen = expanded.value
-    LaunchedEffect(isOpen, file: file, line: line, column: column) { _ in if isOpen, !startExpanded { requester.requestFocus() } }
+    let asked = remember(file: file, line: line, column: column &+ 2) { GlassRef(false) }      // opened by a tap, not by startExpanded
+    LaunchedEffect(isOpen, file: file, line: line, column: column) { _ in if isOpen, !startExpanded || asked.value { requester.requestFocus() } }
     // The width is worked out while measuring, so opening doesn't recompose.
     Row(modifier.layout(file: file, line: line, column: column) { child, k in
         let full = expandedWidth ?? (k.maxW.isFinite ? k.maxW : 480), w = min(max(PixelGrid.round(height + (full - height) * CGFloat(open.value)), k.minW), k.maxW)
         let p = child.measure(Constraints(minW: w, maxW: w, minH: height, maxH: height))
         return SwiftMultiplatform.layout(w, height) { _ in p.place(x: 0, y: 0) }
     }.clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.2 : 0.3), blur: 6, border: 0.3)
-        .clickable(enabled: !isOpen, onClickLabel: placeholder, role: .button, file: file, line: line, column: column) { expanded.value = true }.padding(horizontal: glassSearchInset(height)), spacing: 8, verticalAlignment: .center, file: file, line: line, column: column) {
+        .clickable(enabled: !isOpen, onClickLabel: placeholder, role: .button, file: file, line: line, column: column) { asked.value = true; expanded.value = true }.padding(horizontal: glassSearchInset(height)), spacing: 8, verticalAlignment: .center, file: file, line: line, column: column) {
 #if os(Android) || os(Linux)
         // In a square of its own, so that the icon is in the middle of the closed button whatever its size.
         Box(Modifier.empty.size(24), contentAlignment: .center) { icon() }

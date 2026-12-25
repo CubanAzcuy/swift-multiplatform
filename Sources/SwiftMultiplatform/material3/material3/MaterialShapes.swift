@@ -65,11 +65,18 @@ public extension Morph {
     }
 }
 
+/// Holds the polygon: an address alone could be another one's later.
+private struct PolygonKey: Hashable {
+    let polygon: RoundedPolygon
+    static func == (a: Self, b: Self) -> Bool { a.polygon == b.polygon }
+    func hash(into hasher: inout Hasher) { hasher.combine(polygon.cubics.count) }
+}
+
 public extension RoundedPolygon {
     /// The polygon's outline, starting at `startAngle`; one path, remembered.
     func toPath(startAngle: Int = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Path {
         let path = remember(file: file, line: line, column: column) { Path() }
-        return remember(ObjectIdentifier(self), startAngle, file: file, line: line, column: column) {
+        return remember(PolygonKey(polygon: self), startAngle, file: file, line: line, column: column) {
             toPath(path, startAngle: Float(startAngle), repeatPath: false, closePath: true)
             return path
         }

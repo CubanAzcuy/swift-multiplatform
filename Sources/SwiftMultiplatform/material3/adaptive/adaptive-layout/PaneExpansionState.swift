@@ -299,9 +299,11 @@ public final class PaneExpansionState: DraggableState {
         await animateToInternal(anchor.position, leftVelocity)
     }
 
+    private var animation = 0
     @MainActor private func animateToInternal(_ offset: CGFloat, _ initialVelocity: CGFloat) async {
         isSettling = true
-        let mine = data
+        animation &+= 1
+        let mine = data, turn = animation
         await animate(initialValue: Float(currentMeasuredDraggingOffset), targetValue: Float(offset), initialVelocity: Float(initialVelocity),
                       animationSpec: anchoringAnimationSpec) { value, _ in
             #if os(Android) || os(Linux)
@@ -311,7 +313,8 @@ public final class PaneExpansionState: DraggableState {
             #endif
             if !isDragging, data === mine, !Task.isCancelled { setDraggingOffset(at) }
         }
-        if Task.isCancelled || data !== mine { return }
+        // As Compose's `finally`: cancelled or not, the latest animation ends on its target.
+        if turn != animation || data !== mine { return }
         if !isDragging { setDraggingOffset(offset) }
         isSettling = false
     }

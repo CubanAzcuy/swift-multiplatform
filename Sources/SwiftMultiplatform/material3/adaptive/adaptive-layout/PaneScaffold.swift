@@ -65,10 +65,10 @@ struct PaneMarginsImpl: Equatable {
     let fixed: EdgeInsets, rulers: [RectRulers]
     static func == (a: Self, b: Self) -> Bool { a.fixed == b.fixed && a.rulers.count == b.rulers.count && zip(a.rulers, b.rulers).allSatisfy { $0 === $1 } }
     /// The pane's bounds in a scaffold of `parent`'s size. `scope` is the scaffold's placement, where the rulers are read.
-    func apply(_ b: CGRect, parent: CGSize, _ scope: PlacementScope?) -> CGRect {
+    func apply(_ b: CGRect, parent: CGSize, _ layoutDirection: LayoutDirection, _ scope: PlacementScope?) -> CGRect {
         func read(_ ruler: Ruler, _ without: CGFloat) -> CGFloat { scope?.current(ruler, without) ?? without }
-        var left = max(b.minX, fixed.left), top = max(b.minY, fixed.top)
-        var right = min(b.maxX, parent.width - fixed.right), bottom = min(b.maxY, parent.height - fixed.bottom)
+        var left = max(b.minX, fixed.calculateLeftPadding(layoutDirection)), top = max(b.minY, fixed.top)
+        var right = min(b.maxX, parent.width - fixed.calculateRightPadding(layoutDirection)), bottom = min(b.maxY, parent.height - fixed.bottom)
         for r in rulers {
             left = max(left, read(r.left, 0)); top = max(top, read(r.top, 0))
             right = min(right, read(r.right, .greatestFiniteMagnitude)); bottom = min(bottom, read(r.bottom, .greatestFiniteMagnitude))

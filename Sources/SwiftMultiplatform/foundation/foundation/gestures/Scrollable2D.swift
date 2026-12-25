@@ -212,6 +212,8 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     @PointerInputActor func receiveTrackpad(_ scope: PointerInputScope) async throws {
         try await scope.awaitPointerEventScope { events in
             var way = CGPoint.zero, scrolling = false
+            // Removed or disabled mid swipe: no end will come.
+            defer { if scrolling { self.dragStopped(.Zero) } }
             let tracker = VelocityTracker()
             while true {
                 let e = try await events.awaitPointerEvent()

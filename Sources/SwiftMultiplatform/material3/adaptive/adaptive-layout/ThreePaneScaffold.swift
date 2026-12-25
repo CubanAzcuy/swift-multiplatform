@@ -29,14 +29,19 @@ func ThreePaneScaffold(modifier: Modifier, scaffoldDirective: PaneScaffoldDirect
                        primaryPane: @escaping (ThreePaneScaffoldPaneScope) -> Void,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let scaffoldState = remember { MutableThreePaneScaffoldState(scaffoldValue) }
-    LaunchedEffect(AnyHashable(scaffoldValue.hashed)) { _ in await scaffoldState.animateTo(scaffoldValue) }
+    // By the value's own `==`: a new scrim or drag state counts, though the panes read the same.
+    let seen = remember { SeenScaffoldValue(scaffoldValue) }
+    if seen.value != scaffoldValue { seen.value = scaffoldValue; seen.version &+= 1 }
+    LaunchedEffect(AnyHashable(seen.version)) { _ in await scaffoldState.animateTo(scaffoldValue) }
     ThreePaneScaffold(modifier: modifier, scaffoldDirective: scaffoldDirective, scaffoldState: scaffoldState, paneOrder: paneOrder,
                       secondaryPane: secondaryPane, tertiaryPane: tertiaryPane, paneExpansionState: paneExpansionState,
                       paneExpansionDragHandle: paneExpansionDragHandle, primaryPane: primaryPane, file: file, line: line, column: column)
 }
 
-private extension ThreePaneScaffoldValue {
-    var hashed: String { "\(primary) \(secondary) \(tertiary)" }
+private final class SeenScaffoldValue {
+    var value: ThreePaneScaffoldValue
+    var version = 0
+    init(_ value: ThreePaneScaffoldValue) { self.value = value }
 }
 
 func ThreePaneScaffold(modifier: Modifier, scaffoldDirective: PaneScaffoldDirective, scaffoldState: any ThreePaneScaffoldState,
@@ -248,10 +253,10 @@ private struct ThreePaneContentMeasure {
         } else if !directive.excludedBounds.isEmpty {
             var partitions: [CGRect] = []
             var actualLeft = outer.minX, actualRight = outer.maxX
-            let origin = placement.coordinates?.positionInRoot ?? .zero
+            let origin = placement.coordinates?.windowToLocal(.zero) ?? .zero      // hinges are in the window's coordinates
             // Hinge bounds are taken to be sorted from left to right and not to overlap.
             for hinge in directive.excludedBounds {
-                let excluded = hinge.offsetBy(dx: -origin.x, dy: -origin.y)
+                let excluded = hinge.offsetBy(dx: origin.x, dy: origin.y)
                 if excluded.minX <= actualLeft {
                     actualLeft = max(actualLeft, excluded.maxX)
                 } else if excluded.maxX >= actualRight {
@@ -363,7 +368,7 @@ private struct ThreePaneContentMeasure {
 
     private func measureAndPlace(_ pane: PaneMeasurable, _ scaffoldBounds: CGRect) {
         if let b = pane.measuredBounds, let margins = pane.data.paneMargins {
-            pane.measuredBounds = margins.apply(b, parent: scaffoldBounds.size, PlacementScope.current)
+            pane.measuredBounds = margins.apply(b, parent: scaffoldBounds.size, layoutDirection, PlacementScope.current)
         }
         var bounds = pane.measuredBounds ?? .zero
         if pane.data.isAnimatedPane && pane.value != .Hidden {

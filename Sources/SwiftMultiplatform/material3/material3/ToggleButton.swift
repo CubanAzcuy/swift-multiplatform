@@ -68,13 +68,17 @@ private func toggleButton(_ checked: Bool, _ change: @escaping (Bool) -> Void, _
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = source ?? own
     let shapes = given ?? ToggleButtonDefaults.shapesFor(height), pressed = source.collectIsPressedAsState().value
     let ink = colors.contentColor(enabled, checked), shadow = elevation?.shadowElevation(enabled: enabled, source, file: file, line: line, column: column) ?? 0
-    var shape = shapes.shape
-    key(EqualKey(shapes), file: file, line: line, column: column) {
-        shape = rememberAnimatedShape(pressed ? shapes.pressedShape : checked ? shapes.checkedShape : shapes.shape, MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+    let wanted = pressed ? shapes.pressedShape : checked ? shapes.checkedShape : shapes.shape
+    var shape = wanted
+    // A morph knows corner radii only: other shapes are drawn as they are.
+    if ![shapes.shape, shapes.pressedShape, shapes.checkedShape].contains(where: { $0.isFreeForm }) {
+        key(EqualKey(shapes), file: file, line: line, column: column) {
+            shape = rememberAnimatedShape(wanted, MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        }
     }
     let line_ = animateBorderStrokeAsState(border)
     interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, colors.containerColor(enabled, checked), ink, 0, shadow, line_, {
-        $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
+        $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
     }, file, line, column) {
         ProvideTextStyle(ButtonDefaults.textStyleFor(height)) {
             Row(Modifier.empty.defaultMinSize(minHeight: height).paddingRelative(padding ?? ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: icon != nil)), horizontalArrangement: .center, verticalAlignment: .center) {

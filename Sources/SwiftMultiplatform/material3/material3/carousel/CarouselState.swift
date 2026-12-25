@@ -22,6 +22,8 @@ import SwiftMultiplatformRuntime
 public final class CarouselState: Scrollable, RestorableValue {
     let pagerState: PagerState
     var itemCount: () -> Int
+    /// The last count seen, so that a new one invalidates.
+    private let countState = mutableStateOf(0)
     /// The carousel's page size and keylines, once one is composed.
     var pageSize: CarouselPageSize?
     /// An item (and fraction of it) to move to at the next measure, when the keylines are known.
@@ -39,11 +41,17 @@ public final class CarouselState: Scrollable, RestorableValue {
         self.itemCount = itemCount
         pagerState = PagerState(listState: LazyListState(firstVisibleItemIndex: currentItem), pageCount: itemCount)
         pending = (currentItem, currentItemOffsetFraction)
-        pagerState.pageCountProvider = { [unowned self] in self.itemCount() }
+        pagerState.pageCountProvider = { [unowned self] in self.count }
+        countState.value = itemCount()
     }
 
     private var listState: LazyListState { pagerState.listState }
-    private var count: Int { itemCount() }
+    private var count: Int { _ = countState.value; return itemCount() }
+    func update(itemCount: @escaping () -> Int) {
+        self.itemCount = itemCount
+        let new = itemCount()
+        if countState.untrackedValue != new { countState.value = new }
+    }
     var strategy: Strategy { pageSize?.strategy ?? .empty }
 
     // MARK: Positions, in the pager's whole pixels
@@ -117,8 +125,11 @@ public final class CarouselState: Scrollable, RestorableValue {
 
     /// Jumps to `item`.
     public func scrollToItem(_ item: Int) {
+        // Its turn ends an animated scroll still running.
+        guard let turn = listState.scrollMutex.take(.default) else { return }
+        defer { listState.scrollMutex.end(turn) }
         listState.stopFling()
-        pending = (item, 0)
+        pending = (min(max(0, item), max(0, count - 1)), 0)
         geometry.value = geometry.untrackedValue + 1
         listState.anchorKey = nil
         listState.node?.requestLayout()
@@ -216,7 +227,7 @@ public final class CarouselState: Scrollable, RestorableValue {
 public func rememberCarouselState(initialItem: Int = 0, file: StaticString = #fileID, line: UInt = #line,
                                   column: UInt = #column, itemCount: @escaping () -> Int) -> CarouselState {
     let state = rememberSaveable(file: file, line: line, column: column) { CarouselState(currentItem: initialItem, itemCount: itemCount) }
-    state.itemCount = itemCount
+    state.update(itemCount: itemCount)
     return state
 }
 #endif

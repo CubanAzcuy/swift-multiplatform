@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; isSnackbarStylingFixEnabled is off, as in the original. Not here yet: the tooltip of the close button.
+// Modified for SwiftMultiplatform: translated to Swift; isSnackbarStylingFixEnabled is off, as in the original.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime

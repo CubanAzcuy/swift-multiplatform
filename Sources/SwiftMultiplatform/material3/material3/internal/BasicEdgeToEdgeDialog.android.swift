@@ -32,7 +32,7 @@ func BasicEdgeToEdgeDialog(_ onDismissRequest: @escaping () -> Void, _ propertie
     spec.back = back
     spec.window = AndroidWindowAttributes(properties)
     spec.window.darkStatusBarIcons = lightStatusBars; spec.window.darkNavigationBarIcons = lightNavigationBars
-    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(Modifier.empty.secureWindow(properties.securePolicy)) }, content: {
+    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(Modifier.empty.secureWindow(properties.securePolicy).semantics { $0.dialog() }) }, content: {
         CompositionLocalProvider(LocalBackDispatcher.provides(back)) {
             #if !os(Android)      // Android: the dialog's own window has them
             SystemBarIcons(dark: lightStatusBars)
