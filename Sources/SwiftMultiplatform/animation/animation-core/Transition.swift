@@ -108,11 +108,16 @@ public final class MutableTransitionState<S: Equatable>: TransitionState<S> {
 }
 
 /// Compose's SeekableTransitionState: the transition follows `fraction` (predictive back, scrubbing) until
-/// `animateTo` or `snapTo` finishes it.
+/// `animateTo` or `snapTo` finishes it. A new target in the middle of a segment starts from where that one was going.
 public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     let fractionBox = mutableStateOf(Float(0))
     /// Counts the calls: a newer one ends the one that runs, as Compose's mutex.
     private var token = 0
+    /// The segments that were cut off and still run to their end, for the values the new one starts from.
+    private var initialValueRuns: [SeekingAnimationState] = []
+    /// Of `animateTo`.
+    private var currentRun: SeekingAnimationState?
+    private var lastFrameNanos: Int64?
     public override init(_ initialState: S) { super.init(initialState) }
     /// Observable: how far the seek is from currentState (0) to targetState (1).
     public var fraction: Float { fractionBox.value }
@@ -122,11 +127,18 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     public func seekTo(_ fraction: Float, targetState: S? = nil) async {
         token += 1
         let my = token
-        if let t = targetState, t != targetBox.untrackedValue { targetBox.value = t; fractionBox.value = 0 }
+        if let t = targetState, t != targetBox.untrackedValue {
+            moveAnimationToInitialState()
+            targetBox.value = t
+        } else {
+            currentRun = nil
+        }
         fractionBox.value = min(max(fraction, 0), 1)
+        if initialValueRuns.isEmpty { lastFrameNanos = nil }
         await composed(my)
         guard my == token, !Task.isCancelled else { return }
         transition?.seek(fraction: fractionBox.value)
+        await runAnimations(my)
     }
 
     /// Animates the rest of the way to `targetState` (default: the current target), then settles there.
@@ -134,33 +146,20 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     public func animateTo(_ targetState: S? = nil, animationSpec: AnimationSpec? = nil) async {
         token += 1
         let my = token
-        if let t = targetState, t != targetBox.untrackedValue { targetBox.value = t; fractionBox.value = 0 }
+        if let t = targetState, t != targetBox.untrackedValue {
+            let old = targetBox.untrackedValue
+            moveAnimationToInitialState()
+            fractionBox.value = 0
+            targetBox.value = t
+            if currentBox.untrackedValue != old { currentBox.value = old }
+        }
         await composed(my)
         guard my == token, !Task.isCancelled else { return }
-        let start = fractionBox.value
-        if let tr = transition, start < 1 {
-            if let animationSpec {
-                await animate(initialValue: start, targetValue: 1, animationSpec: animationSpec) { [weak self, weak tr] v, _ in
-                    guard let self, my == self.token else { return }
-                    self.fractionBox.value = v
-                    tr?.seek(fraction: v)
-                }
-            } else {
-                // The segment's length is known once the new target has been composed, so it is asked for on every frame.
-                let target = targetBox.value
-                var began: Int64?, waited = 0
-                while !Task.isCancelled && my == token && targetBox.untrackedValue == target && currentBox.untrackedValue != target {
-                    let now = await withFrameNanos()
-                    guard my == token, !Task.isCancelled else { return }
-                    let total = tr.seekDurationNanos()
-                    if total <= 0 { waited += 1; if waited > 2 { break }; continue }
-                    if began == nil { began = now }
-                    let v = min(1, start + Float(Double(now - began!) / Double(total)))
-                    fractionBox.value = v
-                    tr.seek(fraction: v)
-                    if v >= 1 { break }
-                }
+        if transition != nil, currentBox.untrackedValue != targetBox.untrackedValue || !initialValueRuns.isEmpty {
+            if fractionBox.value < 1 && (currentRun == nil || currentRun?.spec != animationSpec) {
+                currentRun = makeRun(animationSpec)
             }
+            await runAnimations(my)
             if Task.isCancelled || my != token { return }
         }
         settle(at: targetBox.value)
@@ -168,6 +167,78 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
 
     /// Jumps to `targetState` (default: the current target).
     public func snapTo(_ targetState: S? = nil) async { token += 1; settle(at: targetState ?? targetBox.value) }
+
+    /// A run from the fraction where it is to 1, with the speed of the one it takes over from.
+    private func makeRun(_ spec: AnimationSpec?) -> SeekingAnimationState {
+        var velocity: Float = 0
+        if let running = currentRun, running.progressNanos > 0 {
+            if let animation = running.animation { velocity = animation.getVelocityVectorFromNanos(running.progressNanos).first ?? 0 }
+            else if running.durationNanos > 0 { velocity = Float(1e9 / Double(running.durationNanos)) }
+        }
+        let run = SeekingAnimationState()
+        run.spec = spec
+        run.start = fractionBox.value
+        run.value = run.start
+        if let spec {
+            run.animation = TargetBasedAnimation(animationSpec: spec, typeConverter: .float, initialValue: run.start, targetValue: 1,
+                                                 initialVelocityVector: [velocity])
+        }
+        return run
+    }
+
+    /// The segment that runs now goes on by itself: the next one takes its values as where to start.
+    private func moveAnimationToInitialState() {
+        guard let transition else { return }
+        var run = currentRun
+        currentRun = nil
+        if run == nil {
+            let total = transition.seekDurationNanos(), f = fractionBox.value
+            if total <= 0 || f >= 1 || currentBox.untrackedValue == targetBox.untrackedValue { return }
+            let new = SeekingAnimationState()
+            new.start = f
+            new.value = f
+            run = new
+        }
+        guard let run else { return }
+        // From here on it runs evenly to its end, over what was left of it.
+        run.durationNanos = transition.seekDurationNanos()
+        initialValueRuns.append(run)
+        transition.setInitialAnimations(run)
+    }
+
+    @MainActor
+    private func runAnimations(_ my: Int) async {
+        var waited = 0
+        while my == token && !Task.isCancelled && (currentRun != nil || initialValueRuns.contains { !$0.isComplete }) {
+            let scale = MotionDurationScale.scaleFactor
+            if scale <= 0 {
+                for run in initialValueRuns { run.value = 1; run.isComplete = true }
+                currentRun = nil
+                fractionBox.value = 1
+                transition?.seek(fraction: 1)
+                return
+            }
+            let now = await withFrameNanos()
+            guard my == token, !Task.isCancelled, let transition else { return }
+            // The segment's length is known once the new target has been composed, so it is asked for on every frame.
+            let total = transition.seekDurationNanos()
+            let delta = lastFrameNanos.map { Int64(Double(now - $0) / Double(scale)) } ?? 0
+            for run in initialValueRuns where !run.isComplete { run.advance(delta, total: run.durationNanos) }
+            if let run = currentRun {
+                if total <= 0 && run.animation == nil {
+                    waited += 1
+                    if waited > 2 { currentRun = nil }
+                    continue
+                }
+                run.durationNanos = total
+                run.advance(delta, total: total)
+                fractionBox.value = run.value
+                if run.value >= 1 { currentRun = nil }
+            }
+            lastFrameNanos = now
+            transition.seek(fraction: fractionBox.value)
+        }
+    }
 
     /// Waits until the composition has seen the new target: its animations don't know where to go before.
     @MainActor private func composed(_ my: Int) async {
@@ -178,10 +249,32 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     }
 
     private func settle(at s: S) {
+        currentRun = nil
+        lastFrameNanos = nil
+        if !initialValueRuns.isEmpty { initialValueRuns = []; transition?.clearInitialAnimations() }
         targetBox.value = s
         transition?.seek(fraction: 1)
         currentBox.value = s
         fractionBox.value = 0
+    }
+}
+
+/// Compose's SeekableTransitionState.SeekingAnimationState: a segment's fraction while it runs by the clock.
+final class SeekingAnimationState {
+    var progressNanos: Int64 = 0
+    var spec: AnimationSpec?
+    var animation: TargetBasedAnimation<Float>?
+    var start: Float = 0
+    var value: Float = 0
+    var durationNanos: Int64 = 0
+    var isComplete = false
+
+    func advance(_ delta: Int64, total: Int64) {
+        progressNanos += delta
+        let length = animation.map { $0.durationNanos } ?? Int64((1 - Double(start)) * Double(total))
+        if length <= 0 || progressNanos >= length { value = 1; isComplete = true; return }
+        let v = animation.map { $0.getValueFromNanos(progressNanos) } ?? start + (1 - start) * Float(Double(progressNanos) / Double(length))
+        value = v.isNaN ? 1 : min(max(v, 0), 1)
     }
 }
 
@@ -330,6 +423,16 @@ public class Transition<S: Equatable>: FrameDriven {
         return !done
     }
 
+    /// SeekableTransitionState's new segment: what runs now gives the values it starts from.
+    func setInitialAnimations(_ run: SeekingAnimationState) {
+        for a in animations.values { (a as? TransitionInitialValues)?.setInitialValueAnimation(run) }
+        for c in children.values { c()?.setInitialChildAnimations(run) }
+    }
+    func clearInitialAnimations() {
+        for a in animations.values { (a as? TransitionInitialValues)?.clearInitialAnimation() }
+        for c in children.values { c()?.clearInitialChildAnimations() }
+    }
+
     func seekDurationNanos() -> Int64 {
         max(animations.values.map(\.seekDurationNanos).max() ?? 0, children.values.compactMap { $0()?.childSeekDurationNanos }.max() ?? 0)
     }
@@ -359,9 +462,15 @@ protocol TransitionChild: AnyObject {
     var needsFrames: Bool { get }
     var childSeekDurationNanos: Int64 { get }
     func seekChild(fraction: Float, totalNanos: Int64)
+    func setInitialChildAnimations(_ run: SeekingAnimationState)
+    func clearInitialChildAnimations()
     func advanceChild(_ playTime: Int64) -> Bool
 }
 protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
+protocol TransitionInitialValues: AnyObject {
+    func setInitialValueAnimation(_ run: SeekingAnimationState)
+    func clearInitialAnimation()
+}
 
 extension Transition: TransitionChildHost {
     var isSeekableHost: Bool { isSeekable }
@@ -380,10 +489,12 @@ extension Transition: TransitionChild {
     func advanceChild(_ playTime: Int64) -> Bool { !advance(to: playTime) }
     var childSeekDurationNanos: Int64 { seekDurationNanos() }
     func seekChild(fraction: Float, totalNanos: Int64) { seek(fraction: fraction, totalNanos: totalNanos) }
+    func setInitialChildAnimations(_ run: SeekingAnimationState) { setInitialAnimations(run) }
+    func clearInitialChildAnimations() { clearInitialAnimations() }
 }
 
 /// Compose's Transition.TransitionAnimationState: one value animated by a transition.
-public final class TransitionAnimationState<T>: TransitionAnimation, TransitionOffsetResettable, ComposeState {
+public final class TransitionAnimationState<T>: TransitionAnimation, TransitionOffsetResettable, TransitionInitialValues, ComposeState {
     public let label: String
     let converter: TwoWayConverter<T>
     let valueBox: MutableState<T>
@@ -455,11 +566,32 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
         if converter.toVector(valueBox.untrackedValue) != converter.toVector(target) { valueBox.value = target }
     }
 
-    var seekDurationNanos: Int64 {
-        TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget).durationNanos
+    /// The segment that was cut off when a seekable transition got another target.
+    private var initialValueRun: (animation: TargetBasedAnimation<T>, run: SeekingAnimationState)?
+    func setInitialValueAnimation(_ run: SeekingAnimationState) {
+        if converter.toVector(animation.targetValue) != converter.toVector(animation.initialValue) { initialValueRun = (animation, run) }
+        else { initialValueRun = (TargetBasedAnimation(animationSpec: .snap(), typeConverter: converter, initialValue: valueBox.untrackedValue,
+                                                       targetValue: valueBox.untrackedValue), run) }
     }
+    func clearInitialAnimation() { initialValueRun = nil }
+
+    private func segmentAnimation() -> TargetBasedAnimation<T> {
+        guard let initialValueRun else {
+            return TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget)
+        }
+        let old = initialValueRun.animation, run = initialValueRun.run
+        let time = Int64(Double(run.durationNanos) * Double(run.value))
+        let from = old.getValueFromNanos(time)
+        // Going on to where it went already: it only follows that run.
+        if converter.toVector(old.targetValue) == converter.toVector(seekTarget) {
+            return TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: from, targetValue: from)
+        }
+        return TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: from, targetValue: seekTarget,
+                                    initialVelocityVector: run.value >= 1 ? [] : old.getVelocityVectorFromNanos(time))
+    }
+    var seekDurationNanos: Int64 { segmentAnimation().durationNanos }
     func seek(fraction: Float, totalNanos: Int64) {
-        let a = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget)
+        let a = segmentAnimation()
         animation = a
         offset = 0
         valueBox.value = a.getValueFromNanos(Int64(Double(totalNanos) * Double(fraction)))

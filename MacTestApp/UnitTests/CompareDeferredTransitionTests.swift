@@ -202,4 +202,30 @@ final class CompareDeferredTransitionTests: XCTestCase {
         XCTAssertGreaterThan(Int(try corner(false)[0]), 240)          // white
         XCTAssertLessThan(Int(try corner(true)[0]), 220)              // under the green overlay
     }
+
+    func testSeekingToAnotherTargetBlendsFromTheSegmentItCutsOff() throws {
+        let state = SeekableTransitionState(0), step = mutableStateOf(0)
+        var value: Float = 0
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let transition = rememberTransition(state)
+                let v = transition.animateFloat(transitionSpec: { _ in .tween(durationMillis: 1000, easing: .linear) }) { [0, 100, -100][$0] }
+                value = v.value
+                LaunchedEffect(step.value) { _ in
+                    if step.value == 1 { await state.seekTo(0.5, targetState: 1) }
+                    if step.value == 2 { await state.seekTo(0, targetState: 2) }
+                }
+            }
+            t.mainClock.autoAdvance = false
+            step.value = 1
+            t.mainClock.advanceTimeBy(64)
+            XCTAssertEqual(value, 50, accuracy: 0.5)
+            step.value = 2
+            t.mainClock.advanceTimeBy(48)
+            XCTAssertGreaterThan(value, 45)                 // not back at 0: the cut off segment runs on to 100
+            XCTAssertEqual(state.currentState, 0)
+            t.mainClock.advanceTimeBy(1000)
+            XCTAssertEqual(value, 100, accuracy: 1)
+        }
+    }
 }
