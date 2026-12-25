@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. A tooltip with an action takes the focus with TalkBack on, as in Compose; not yet when Tab is pressed.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -38,8 +38,8 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
                 if f.isFocused { focused.value = true; scope.launch { await state.show(.preventUserInput) } } else if focused.value, state.isVisible { focused.value = false; state.dismiss() }
             }.onPreviewKeyEvent { e in
                 if !state.isVisible { keyboard.value = false; return false }
-                if hasAction, e.type == .keyDown, e.key == .Tab { keyboard.value = true; return true }
-                guard e.key == .Escape else { return false }
+                if hasAction, !e.isShiftPressed, e.type == .keyDown, e.key == .Tab { keyboard.value = true; return true }
+                guard e.type == .keyDown, e.key == .Escape else { return false }
                 focused.value = false; state.dismiss()
                 return true
             }
@@ -56,7 +56,7 @@ private extension Modifier {
         pointerInput(ObjectIdentifier(state), "press") { scope in
             try await scope.awaitEachGesture { scope in
                 let down = try await scope.awaitFirstDown(pass: .initial)
-                if down.type == .mouse { return }
+                guard down.type == .touch || down.type == .stylus else { return }
                 do { _ = try await scope.withTimeout(scope.viewConfiguration.longPressTimeoutMillis) { try await $0.waitForUpOrCancellation(pass: .initial) } } catch is PointerEventTimeoutCancellationException {
                     // It stays for its time, and for as long as the finger does.
                     let press = LongPress()
