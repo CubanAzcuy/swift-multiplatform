@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="Kotlin Compose" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <profileable android:shell="true" />
         <activity android:showWhenLocked="true" android:turnScreenOn="true" android:name=".KtActivity" android:exported="true" android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"
             android:configChanges="orientation|screenSize|uiMode|keyboard|keyboardHidden">
             <intent-filter>

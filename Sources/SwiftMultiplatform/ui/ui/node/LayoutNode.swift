@@ -151,7 +151,13 @@ public final class LayoutNode {
 
     private(set) var modifier = Modifier.empty
     var slots: [ChainSlot?] = []
-    private(set) var text: TextPayload?
+    private(set) var text: TextPayload? {
+        get { textBox?.payload }
+        set { textBox = newValue.map(TextBox.init) }
+    }
+    /// The payload is large: drawing reads it where it is, without a copy.
+    private final class TextBox { var payload: TextPayload; init(_ p: TextPayload) { payload = p } }
+    private var textBox: TextBox?
     /// TextSubstitutionValue: text shown in the place of the node's own while `showing`.
     private(set) var textSubstitution: (text: AnnotatedString, showing: Bool)?
     /// Lines from the last measure (word wrap + maxLines).
@@ -826,7 +832,7 @@ public final class LayoutNode {
         var t = t
         t.fontScale = TextLayouter.shared.override(LocalDensity.value(in: compositionLocals))
 #endif
-        guard t != text else { text?.onTextLayout = t.onTextLayout; return }
+        guard t != text else { textBox?.payload.onTextLayout = t.onTextLayout; return }
         // Other text takes the substitution of the old one with it.
         if text?.text != t.text { textSubstitution = nil }
         let layoutChanged = !t.layoutEquals(text)
@@ -1419,29 +1425,7 @@ public final class LayoutNode {
             let at = align.align(s, size, layoutDirection)
             childOffsets[k] = CGPoint(x: wrapW ? at.x : 0, y: wrapH ? at.y : 0)
         case let .aspectRatio(r, heightFirst):
-            // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.
-            func fitsW(_ w: CGFloat) -> CGSize? {
-                guard w.isFinite, w > 0 else { return nil }
-                let h = PixelGrid.round(w / r)
-                return h >= c.minH && h <= c.maxH ? CGSize(width: w, height: h) : nil
-            }
-            func fitsH(_ h: CGFloat) -> CGSize? {
-                guard h.isFinite, h > 0 else { return nil }
-                let w = PixelGrid.round(h * r)
-                return w >= c.minW && w <= c.maxW ? CGSize(width: w, height: h) : nil
-            }
-            let attempts: [() -> CGSize?] = heightFirst
-                ? [{ fitsH(c.maxH) }, { fitsW(c.maxW) }, { fitsH(c.minH) }, { fitsW(c.minW) }]
-                : [{ fitsW(c.maxW) }, { fitsH(c.maxH) }, { fitsW(c.minW) }, { fitsH(c.minH) }]
-            var found: CGSize?
-            for a in attempts { if let s = a() { found = s; break } }
-            // Nothing keeps to both: the ratio goes first (AspectRatioNode.findSize without enforceConstraints).
-            if found == nil {
-                func byW(_ w: CGFloat) -> CGSize? { let h = w.isFinite ? PixelGrid.round(w / r) : 0; return h > 0 ? CGSize(width: w, height: h) : nil }
-                func byH(_ h: CGFloat) -> CGSize? { let w = h.isFinite ? PixelGrid.round(h * r) : 0; return w > 0 ? CGSize(width: w, height: h) : nil }
-                found = heightFirst ? byH(c.maxH) ?? byW(c.maxW) ?? byH(c.minH) ?? byW(c.minW) : byW(c.maxW) ?? byH(c.maxH) ?? byW(c.minW) ?? byH(c.minH)
-            }
-            if let fixed = found {
+            if let fixed = Self.aspectRatioSize(r, heightFirst: heightFirst, c) {
                 let s = measureChain(k + 1, Constraints.fixed(width: fixed.width, height: fixed.height), ctx)
                 size = c.constrain(s)
                 raw = s
@@ -1497,6 +1481,34 @@ public final class LayoutNode {
         if measures { measuredRaw = raw ?? size }
         chainSizes[k] = size
         return size
+    }
+
+    /// Its own function: `measureChain` runs for every element, and what a closure in it captures is put on the heap each time, also for
+    /// elements that never get there.
+    private static func aspectRatioSize(_ r: CGFloat, heightFirst: Bool, _ c: Constraints) -> CGSize? {
+        // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.
+        func fitsW(_ w: CGFloat) -> CGSize? {
+            guard w.isFinite, w > 0 else { return nil }
+            let h = PixelGrid.round(w / r)
+            return h >= c.minH && h <= c.maxH ? CGSize(width: w, height: h) : nil
+        }
+        func fitsH(_ h: CGFloat) -> CGSize? {
+            guard h.isFinite, h > 0 else { return nil }
+            let w = PixelGrid.round(h * r)
+            return w >= c.minW && w <= c.maxW ? CGSize(width: w, height: h) : nil
+        }
+        let attempts: [() -> CGSize?] = heightFirst
+            ? [{ fitsH(c.maxH) }, { fitsW(c.maxW) }, { fitsH(c.minH) }, { fitsW(c.minW) }]
+            : [{ fitsW(c.maxW) }, { fitsH(c.maxH) }, { fitsW(c.minW) }, { fitsH(c.minH) }]
+        var found: CGSize?
+        for a in attempts { if let s = a() { found = s; break } }
+        // Nothing keeps to both: the ratio goes first (AspectRatioNode.findSize without enforceConstraints).
+        if found == nil {
+            func byW(_ w: CGFloat) -> CGSize? { let h = w.isFinite ? PixelGrid.round(w / r) : 0; return h > 0 ? CGSize(width: w, height: h) : nil }
+            func byH(_ h: CGFloat) -> CGSize? { let w = h.isFinite ? PixelGrid.round(h * r) : 0; return w > 0 ? CGSize(width: w, height: h) : nil }
+            found = heightFirst ? byH(c.maxH) ?? byW(c.maxW) ?? byH(c.minH) ?? byW(c.minW) : byW(c.maxW) ?? byH(c.maxH) ?? byW(c.minW) ?? byH(c.minH)
+        }
+        return found
     }
 
     func measureContent(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
@@ -2166,15 +2178,15 @@ public final class LayoutNode {
             k += 1
         }
         if unplacedAt != nil { return }
-        if case .text = kind, text != nil, let layout = textLayout {
+        if case .text = kind, let box = textBox, let layout = textLayout {
             let rect = local(contentRect)
             #if os(Android) || os(Linux)
-            let clips = text!.overflow != .visible      // Compose's: an ellipsis text that still doesn't fit is cut too
+            let clips = box.payload.overflow != .visible      // Compose's: an ellipsis text that still doesn't fit is cut too
             #else
-            let clips = text!.overflow == .clip
+            let clips = box.payload.overflow == .clip
             #endif
             let clip = clips && layout.hasVisualOverflow ? rect.size : nil
-            r.addTextLayout(layout, origin: rect.origin, color: text!.drawColor(), clipSize: clip, paint: TextPaint(text!.style))
+            r.addTextLayout(layout, origin: rect.origin, color: box.payload.drawColor(), clipSize: clip, paint: TextPaint(box.payload.style))
         }
         for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }
         if let scope = sharedOverlayScope { scope.recordOverlay(into: r) }

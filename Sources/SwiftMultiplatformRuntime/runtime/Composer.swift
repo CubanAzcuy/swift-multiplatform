@@ -366,7 +366,8 @@ public final class Composer {
     static let movableBodyKey = 0x4D0F_B0D1
 
     public unowned let composition: Composition
-    var table: SlotTable { composition.table }
+    /// The composition's own. Kept here too: asking through `composition` counts a reference each time, and every group asks several times.
+    let table: SlotTable
 
     struct KeyInfo {
         let key: Int, objectKey: AnyHashable?, index: Int, data: Int, nodes: Int, size: Int, dataSize: Int
@@ -506,7 +507,7 @@ public final class Composer {
     /// For errors that happen later, in layout or draw.
     public var errorContext: CompositionErrorContext { CompositionErrorContext(composition: composition) }
 
-    init(composition: Composition) { self.composition = composition }
+    init(composition: Composition) { self.composition = composition; table = composition.table }
 
     public var currentLocals: LocalMap { frames.last?.locals ?? composition.parentLocals }
     /// Hash of the group-key path to the current position: stable across recompositions and launches,
