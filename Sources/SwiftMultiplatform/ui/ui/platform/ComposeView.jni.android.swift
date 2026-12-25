@@ -645,6 +645,10 @@ public func backStarted(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jf
 public func backProgressed(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat, _ progress: jfloat, _ edge: jint) { host?.progressBack(backEvent(x, y, progress, edge)) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_backCancelled")
 public func backCancelled(_ e: JNIEnvironment, _ cls: jclass) { host?.cancelBack() }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_overlayArea")
+public func overlayArea(_ e: JNIEnvironment, _ cls: jclass, _ x: jint, _ y: jint, _ w: jint, _ h: jint) { host?.setOverlayArea(x: x, y: y, width: w, height: h) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_touchedBeyondWindows")
+public func touchedBeyondWindows(_ e: JNIEnvironment, _ cls: jclass) { MainActor.assumeIsolated { host?.touchedBeyondWindows() } }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_hasDialog")
 public func hasDialog(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.hasDialog == true ? 1 : 0 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_goBack")

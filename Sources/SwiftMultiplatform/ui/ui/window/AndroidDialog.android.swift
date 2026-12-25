@@ -41,7 +41,7 @@ func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
 
 extension ComposeView {
     /// A dialog's own window decides about the status bar's icons, and it asks for light ones.
-    public var hasDialog: Bool { overlayNodes.contains { if case .dialog = $0.overlay?.kind { true } else { false } } }
+    public var hasDialog: Bool { windowsArea == nil && overlayNodes.contains { if case .dialog = $0.overlay?.kind { true } else { false } } }
 }
 
 /// How Android's window manager shows and hides a dialog (Animation.Material.Dialog: popup_enter_material and popup_exit_material).

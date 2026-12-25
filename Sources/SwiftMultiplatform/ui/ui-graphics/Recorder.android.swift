@@ -15,6 +15,8 @@ enum Op {
     static let textStyle: Int32 = 30
     /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
     static let maskBlur: Int32 = 32, vertices: Int32 = 31
+    /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
+    static let windows: Int32 = 60
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
