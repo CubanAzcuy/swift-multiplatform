@@ -99,7 +99,7 @@ public final class ExposedDropdownMenuBoxScope {
             if state.targetState != expanded { state.targetState = expanded }
             guard state.currentState || state.targetState else { return }
             let provider = remember(self.free.top, self.free.bottom, file: file, line: line, column: column) { ExposedDropdownMenuPositionProvider(bottom: self.free.bottom) }
-            let reader = LocalAccessibilityManager.current.isVoiceOverRunning, typing = self.type.value == .PrimaryEditable || self.type.value == .SecondaryEditable && !reader
+            let reader = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning, typing = self.type.value == .PrimaryEditable || self.type.value == .SecondaryEditable && !reader
             var properties = PopupProperties(focusable: !typing || self.alwaysFocusable.value)
             properties.notTouchModal = !reader
             Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
