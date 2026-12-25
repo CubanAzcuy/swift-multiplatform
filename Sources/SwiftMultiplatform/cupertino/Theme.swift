@@ -96,6 +96,7 @@ public struct Typography: Equatable {
             // `lineHeight` stays unspecified: a single line is as high as the font. Between lines SwiftUI adds the style's own
             // leading (iOS 26.5, exact for every style at every size), which the font made from the size alone doesn't have.
             t.styleLeading = TextStyle.StyleLeading(size: ui.pointSize, leading: ui.leading)
+            t.textDirection = .content         // UIKit and SwiftUI go by the text, Compose by the layout
             return t
         }
         return Typography(largeTitle: s(.largeTitle), title1: s(.title1), title2: s(.title2), title3: s(.title3),
