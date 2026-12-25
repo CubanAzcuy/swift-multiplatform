@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 /// What an item of a lazy list gives to its content as `LocalPinnableContainer`. It pins the item of the list outside too.
 final class LazyListPinnableItem: PinnableContainer {
-    private weak var host: LazyListHost?
+    private(set) weak var host: LazyListHost?
     private weak var root: LayoutNode?
     var parent: PinnableContainer?
     init(_ host: LazyListHost, _ root: LayoutNode) { self.host = host; self.root = root }
@@ -45,6 +45,9 @@ final class LazyListPinnableItem: PinnableContainer {
 public final class LazyLayoutPinnedItemList: RandomAccessCollection {
     private let items = SnapshotStateList<LazyLayoutPinnedItem>()
     public init() {}
+    #if os(Android)
+    deinit { ViewFactoryHolder.releaseKept(of: ObjectIdentifier(self)) }      // its layout left
+    #endif
     public var startIndex: Int { 0 }
     public var endIndex: Int { items.count }
     public subscript(i: Int) -> LazyLayoutPinnedItem { items[i] }
@@ -73,7 +76,7 @@ public func LazyLayoutPinnableItem(key: AnyHashable?, index: Int, pinnedItemList
 private final class PinnableItem: PinnableContainer, PinnedHandle, LazyLayoutPinnedItem {
     let key: AnyHashable?
     var index = -1
-    private let list: LazyLayoutPinnedItemList
+    let list: LazyLayoutPinnedItemList
     private var pins = 0, isDisposed = false
     private var parentHandle: PinnedHandle?
     var parent: PinnableContainer? {
@@ -99,4 +102,12 @@ private final class PinnableItem: PinnableContainer, PinnedHandle, LazyLayoutPin
     func dispose() { isDisposed = true; pins = 0; unpin() }
     private func unpin() { list.release(self); parentHandle?.release(); parentHandle = nil }
 }
+
+#if os(Android)
+/// The lazy layout that reuses the content around `pinnable`: what it keeps for reuse goes when that leaves.
+func reuseOwner(_ pinnable: PinnableContainer?) -> AnyObject? {
+    if let item = pinnable as? LazyListPinnableItem { return item.host }
+    return (pinnable as? PinnableItem)?.list
+}
+#endif
 #endif

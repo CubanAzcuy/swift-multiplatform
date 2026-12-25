@@ -126,7 +126,8 @@ public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier 
     let overlay = properties.placedAsOverlay
     let shown = LocalInteropVisible.current
     let cover = LocalInteropCover.current
-    SideEffect {
+    // Weakly: an item composed ahead of time keeps its effects until it is shown, and the view owns it.
+    SideEffect { [weak host] in
         container.cover = cover
         if container.hiddenByComposition != !shown {
             container.hiddenByComposition = !shown
