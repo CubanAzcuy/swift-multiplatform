@@ -57,6 +57,8 @@ final class TextFieldController: PlatformTextInputClient {
     /// The field's `scrollState`: how far a one line field's text is pushed left.
     var scrollState = ScrollState()
     var viewportWidth: CGFloat = .infinity
+    /// The selection the field last scrolled to: a cursor that moves without new text is followed too.
+    var followedSelection: TextRange?
     let caretEpoch = mutableStateOf(0)
     let handlesVisible = mutableStateOf(false)
     let revealIndex = mutableStateOf(-1)
@@ -513,6 +515,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 // TextFieldTextLayoutModifier: a state field is told at every measure; a value field (CoreTextField) only of a new layout.
                 if onValueChange == nil, let l = c.layout { onTextLayout?(l) }
                 c.viewportWidth = cons.maxW
+                if c.followedSelection != c.state.selection { c.followedSelection = c.state.selection; c.ensureCaretVisible() }
                 return MeasureResult(width: min(max(p.width, cons.minW), cons.maxW), height: p.height,
                                      contentOffset: CGPoint(x: -scroll.value, y: 0))
             }

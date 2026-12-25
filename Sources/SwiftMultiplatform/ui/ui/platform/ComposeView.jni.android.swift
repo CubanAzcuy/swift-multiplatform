@@ -67,7 +67,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private(set) var bridge: jclass!
-nonisolated(unsafe) private var warmTextID: jmethodID!
+nonisolated(unsafe) private var warmTextID: jmethodID!, measuredPartID: jmethodID!
 nonisolated(unsafe) private var edgeID: jmethodID!, watchFramesID: jmethodID!, frameRateID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 private var host: ComposeView! { ComposeView.current }
@@ -136,9 +136,23 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
                 jvalue(i: look.minWidth), jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits), jvalue(f: look.fontScale)]
     let id = jni.pointee.CallStaticIntMethodA!(env, bridge, measureID, args)
     jni.pointee.DeleteLocalRef!(env, js)
-    let w = textBuffer!, n = Int(w[0])
+    guard textBuffer[2] & 2 != 0 else { return readMeasured(id, textBuffer) }
+    // More lines than the shared buffer holds: they come in pieces.
+    let total = Int(textBuffer[3])
+    var all: [Int32] = []
+    all.reserveCapacity(total)
+    while all.count < total {
+        jni.pointee.CallStaticVoidMethodA!(env, bridge, measuredPartID, [jvalue(i: Int32(all.count))])
+        all.append(contentsOf: UnsafeBufferPointer(start: textBuffer, count: min(16 * 1024, total - all.count)))
+    }
+    return all.withUnsafeMutableBufferPointer { readMeasured(id, $0.baseAddress!) }
+}
+
+/// The lines and placeholders that Kotlin's `keep` found.
+private func readMeasured(_ id: Int32, _ w: UnsafeMutablePointer<Int32>) -> MeasuredText {
+    let n = Int(w[0])
     func f(_ i: Int) -> Float { Float(bitPattern: UInt32(bitPattern: w[i])) }
-    var out = MeasuredText(id: id, width: f(1), lines: [], exceeded: w[2] != 0)
+    var out = MeasuredText(id: id, width: f(1), lines: [], exceeded: w[2] & 1 != 0)
     for i in 0..<n { let o = 3 + i * 8; out.lines.append((f(o), f(o + 1), f(o + 2), f(o + 3), f(o + 4), Int(w[o + 5]), Int(w[o + 6]))); out.flags.append(w[o + 7]) }
     let places = 3 + n * 8
     out.placeholders = (0..<Int(w[places])).map { i in
@@ -257,6 +271,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
             return swiftString(env, r)
         }
         measureText = measure
+        measuredPartID = jni.pointee.GetStaticMethodID!(e, cls, "measuredPart", "(I)V")
         warmTextID = jni.pointee.GetStaticMethodID!(e, cls, "measureTextInBackground", "(Ljava/util/concurrent/Executor;Ljava/lang/String;FIZIIFFIF)V")
         warmText = warm
         connectBitmaps(e, cls)

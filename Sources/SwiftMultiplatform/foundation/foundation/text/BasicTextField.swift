@@ -112,7 +112,7 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
-                  onKeyboardAction: legacyActions(keyboardActions, keyboardOptions.imeAction),
+                  onKeyboardAction: legacyActions(keyboardActions, singleLine && keyboardOptions.imeAction == .unspecified ? .done : keyboardOptions.imeAction),
                   lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: VisualOutput(visualTransformation), decorator: decorationBox,
                   secure: secure, onValueChange: { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } },
@@ -134,7 +134,7 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
-                  onKeyboardAction: legacyActions(keyboardActions, keyboardOptions.imeAction),
+                  onKeyboardAction: legacyActions(keyboardActions, singleLine && keyboardOptions.imeAction == .unspecified ? .done : keyboardOptions.imeAction),
                   lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush,
                   outputTransformation: VisualOutput(visualTransformation, styled: value.annotatedString), decorator: decorationBox,
