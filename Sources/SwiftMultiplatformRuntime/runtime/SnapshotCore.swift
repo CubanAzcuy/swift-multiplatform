@@ -509,7 +509,10 @@ enum SnapshotEngine {
             }
             return true
         }
-        return ok ? .success : .failure(snap)
+        guard ok else { return .failure(snap) }
+        // Compose tells its snapshot observers of a nested apply too.
+        for observer in observers { observer.onApplied(snap, Array(snap.modified.values)) }
+        return .success
     }
 
     static func dispose(_ snap: Snapshot) {
