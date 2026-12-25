@@ -48,6 +48,12 @@ public final class VerticalAlignmentLine: AlignmentLine {
     public init(merger: @escaping (CGFloat, CGFloat) -> CGFloat) { super.init(horizontal: false, merger: merger) }
 }
 
+/// The line of `alignBy` with a block: asked of the child itself, in a Row or a Column.
+final class BlockAlignmentLine: AlignmentLine {
+    let position: (Placeable) -> CGFloat
+    init(_ position: @escaping (Placeable) -> CGFloat) { self.position = position; super.init(horizontal: true, merger: { a, _ in a }) }
+}
+
 /// Baseline of the first line of text.
 public let FirstBaseline = HorizontalAlignmentLine(merger: { min($0, $1) })
 /// Baseline of the last line of text.
@@ -276,6 +282,9 @@ public extension Modifier {
     func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
     /// In a Column: align this child so its `line` lines up with the other `alignBy` children.
     func alignBy(_ line: VerticalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
+    /// Compose's `alignBy { measured -> }` (RowScope, ColumnScope): the line's position is what the block says for this child, from
+    /// its top in a Row and its start in a Column.
+    func alignBy(_ alignmentLineBlock: @escaping (Placeable) -> CGFloat) -> Modifier { adding(.alignBy(BlockAlignmentLine(alignmentLineBlock))) }
     /// Compose's `Modifier.alignByBaseline()` (RowScope).
     func alignByBaseline() -> Modifier { alignBy(FirstBaseline) }
 
@@ -661,6 +670,13 @@ public func BoxWithConstraints(_ modifier: Modifier = .empty, contentAlignment: 
         let w = box.first?.width ?? constraints.minW, h = box.first?.height ?? constraints.minH
         return scope.layout(w, h) { _ in for p in box { p.place(x: 0, y: 0) } }
     }
+}
+
+/// What Compose's BoxWithConstraintsScope answers; the content of `BoxWithConstraints` is given the constraints themselves, which
+/// have `minWidth`, `maxWidth`, `minHeight` and `maxHeight`. The scope's BoxScope functions are on `Modifier`.
+public typealias BoxWithConstraintsScope = Constraints
+public extension Constraints {
+    var constraints: Constraints { self }
 }
 
 // MARK: - Lookahead

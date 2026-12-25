@@ -195,3 +195,44 @@ final class CompareLayoutTests: XCTestCase {
         }
     }
 }
+
+/// Arrangements of one's own, `alignBy` with a block and the sizes a flow layout answers.
+@MainActor
+final class CompareFoundationLayoutTests: XCTestCase {
+    func testAnArrangementOfOnesOwnAndAlignByABlock() throws {
+        let backwards = Arrangement { total, sizes, _ in
+            var x = total
+            return sizes.map { x -= $0; return x }
+        }
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Row(Modifier.width(100), horizontalArrangement: backwards) {
+                    Box(Modifier.size(20, 30).alignBy { $0.measuredHeight }.testTag("a"))
+                    Box(Modifier.size(20, 20).alignBy { $0.measuredHeight / 2 }.testTag("b"))
+                }
+            }
+            try t.waitForIdle()
+            let a = try t.onNodeWithTag("a").getBoundsInRoot(), b = try t.onNodeWithTag("b").getBoundsInRoot()
+            XCTAssertEqual([a.minX, b.minX], [80, 60])
+            XCTAssertEqual([a.minY, b.minY], [0, 20])
+        }
+    }
+
+    func testAFlowRowAnswersItsOwnIntrinsics() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Column {
+                    FlowRow(Modifier.width(IntrinsicSize.Max).testTag("max"), horizontalArrangement: .spacedBy(10)) { for _ in 0..<3 { Box(Modifier.size(40, 10)) } }
+                    FlowRow(Modifier.width(IntrinsicSize.Min).testTag("min"), maxLines: 1) { for _ in 0..<3 { Box(Modifier.size(40, 10)) } }
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        FlowRow(Modifier.width(100).testTag("tall")) { for _ in 0..<3 { Box(Modifier.size(40, 10)) } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("max").getBoundsInRoot().width, 140)
+            XCTAssertEqual(try t.onNodeWithTag("min").getBoundsInRoot().width, 120)
+            XCTAssertEqual(try t.onNodeWithTag("tall").getBoundsInRoot().height, 20)
+        }
+    }
+}
