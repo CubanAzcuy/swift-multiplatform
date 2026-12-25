@@ -11,7 +11,6 @@ import SwiftMultiplatformRuntime
 // SelectionAdjustment.CharacterWithWordAccelerate, TextFieldMagnifier. Kotlin shows what `overlays` says: each handle in a window of
 // its own, the menu as Android's floating toolbar.
 
-enum TextHandleKind: Int32 { case cursor = 0, start, end }
 enum TextToolbarState { case none, cursor, selection }
 /// The numbers are AndroidTextContextMenuToolbarProvider's.
 public enum TextMenuItem: Int32 {

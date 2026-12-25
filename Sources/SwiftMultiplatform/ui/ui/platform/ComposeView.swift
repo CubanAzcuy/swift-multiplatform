@@ -1545,7 +1545,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     weak var copySource: SelectionManager?
     public override func copy(_ sender: Any?) { copySource?.copy() }
     public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(UIResponderStandardEditActions.copy(_:)) { return copySource?.selection.untrackedValue != nil }
+        if action == #selector(UIResponderStandardEditActions.copy(_:)) { return copySource?.selection != nil }
         return super.canPerformAction(action, withSender: sender)
     }
     /// Hosts the UITextInput responder for focused text fields.

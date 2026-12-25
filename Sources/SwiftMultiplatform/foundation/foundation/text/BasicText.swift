@@ -94,14 +94,6 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     let drawColor = style.color ?? LocalContentColor.current      // `color` is asked while drawing
     var mod = modifier
     var callback = onTextLayout
-#if canImport(UIKit)
-    if let manager = LocalSelectionRegistrar.current {
-        let (m, onLayout) = selectableTextModifier(manager, text, mod, file: file, line: line, column: column)
-        mod = m
-        let user = callback
-        callback = { onLayout($0); user?($0) }
-    }
-#endif
     var shown = text, linkHovered = false
     var linkScope: TextLinkScope?
     if !text.linkAnnotations.isEmpty {
@@ -124,7 +116,6 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
 #endif
     }
     if FontLoads.used { FontLoads.compose(shown, style) }
-#if os(Android) || os(Linux)
     // After the links, so that the selection is innermost and hears of a press first.
     var selecting: ObjectIdentifier?
     if let manager = LocalSelectionRegistrar.current {
@@ -133,9 +124,6 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     }
     var inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, SameFunction(color), maxLines, minLines, softWrap, overflow, autoSize as Any]
     if let selecting { inputs.append(selecting) }      // entering or leaving a container sets the node up again
-#else
-    let inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, SameFunction(color), maxLines, minLines, softWrap, overflow, autoSize as Any]
-#endif
     restartable(siteKey(file, line, column), inputs) {
         let mod = mod.materialized(basicTextNodeKey)
 #if os(Android)

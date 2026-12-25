@@ -31,10 +31,6 @@ protocol SelectionStateHost: AnyObject {
     func extendSelectionByWord()
     func getSelectableTexts() -> [AnnotatedString]
     func setSelection(_ range: TextRange)
-#if canImport(UIKit)
-    /// The selection as a saveable list, with those of the Android side; nil without one.
-    var savedSelection: [Int]? { get }
-#endif
 }
 
 /// Compose's SelectionState: what is selected in one SelectionContainer, and changes to it from code.
@@ -52,7 +48,6 @@ public final class SelectionState {
 
     public init() {}
 
-#if os(Android) || os(Linux)
     /// The container's selection, as it was last: what the Saver keeps.
     var selection: Selection?
 
@@ -73,23 +68,6 @@ public final class SelectionState {
             return state
         })
     }
-#endif
-
-#if canImport(UIKit)
-    /// A restored selection that its container has not taken yet.
-    var restored: [Int]?
-
-    /// Compose's `SelectionState.Saver`. The texts follow from the anchors, so they are not saved.
-    public static var Saver: SwiftMultiplatformRuntime.Saver<SelectionState, Any> {
-        SwiftMultiplatformRuntime.Saver(save: { state -> Any? in
-            state.host.untrackedValue?.savedSelection ?? state.restored
-        }, restore: { saved in
-            let state = SelectionState()
-            if let w = saved as? [Int], w.count == 7 { state.restored = w }
-            return state
-        })
-    }
-#endif
 
     public var selectedTexts: [AnnotatedString] { host.value?.selectedTexts ?? [] }
     public func selectAll() { manager?.selectAll() }
