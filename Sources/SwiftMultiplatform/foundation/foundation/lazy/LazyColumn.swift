@@ -44,6 +44,8 @@ public struct LazyListLayoutInfo: Equatable {
     public var mainAxisItemSpacing: CGFloat = 0
     public var reverseLayout = false
     public var orientation: Orientation = .vertical
+    /// Compose's LazyGridLayoutInfo.maxSpan: how many cells a line has; 0 for a list.
+    public var maxSpan = 0
 }
 
 /// Compose's LazyGrid names over the shared lazy engine.
@@ -1273,16 +1275,22 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var start: [CGFloat] = []
         var endsBefore: [CGFloat] = []    // lanes × n: lane ends before item i
         var valid = 0
+        var lastKey: AnyHashable?         // of item main.count - 1, to tell items added at the end
         var measuredSum: CGFloat = 0, measuredCount = 0
         var estimate: CGFloat { measuredCount > 0 ? measuredSum / CGFloat(measuredCount) : 100 }
     }
     private var sg = Stagger()
 
     private func sgReset(_ n: Int, lanes: Int, cross: CGFloat) {
-        // Keep measured sizes by index when only the data identity changed but the count/lanes did not.
-        let keep = sg.lanes == lanes && sg.crossKey == cross && sg.main.count == n
+        // Keep measured sizes by index when only the data identity changed but the count/lanes did not, or items were added at the
+        // end (the same lanes as before for what was there).
+        let old = sg.main.count, same = sg.lanes == lanes && sg.crossKey == cross
+        let keep = same && old == n
+        let appended = same && old > 0 && n > old && sg.lastKey == provider.key(old - 1)
         sg.provider = provider; sg.lanes = lanes; sg.crossKey = cross
-        if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
+        sg.lastKey = provider.key(n - 1)
+        if appended { sg.main += Array(repeating: -1, count: n - old) }
+        else if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
         sg.lane = Array(repeating: 0, count: n); sg.start = Array(repeating: 0, count: n)
         sg.endsBefore = Array(repeating: 0, count: n * lanes); sg.valid = 0
     }
@@ -1455,6 +1463,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         info.afterContentPadding = mainEndPad
         info.mainAxisItemSpacing = spacing
         info.reverseLayout = reverse
+        info.maxSpan = isGrid && !staggered ? laneCount : 0
         info.orientation = vertical ? .vertical : .horizontal
         info.visibleItemsInfo = (zip(placed, placed.dropFirst()).allSatisfy { $0.index < $1.index } ? placed : placed.sorted { $0.index < $1.index }).map { p in
             let size = vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width

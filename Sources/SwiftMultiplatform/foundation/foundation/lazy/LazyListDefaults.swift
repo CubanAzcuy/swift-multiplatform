@@ -29,6 +29,10 @@ public enum LazyListDefaults {
     }
 }
 
+/// Grids and staggered grids share the list's state, so their defaults are the list's.
+public typealias LazyGridDefaults = LazyListDefaults
+public typealias LazyStaggeredGridDefaults = LazyListDefaults
+
 func defaultCacheWindow(_ state: LazyListState) -> DefaultLazyLayoutCacheWindow {
     DefaultLazyLayoutCacheWindow { [weak state] in state?.layoutInfoState.untrackedValue.visibleLinesAverageMainAxisSize() ?? 0 }
 }

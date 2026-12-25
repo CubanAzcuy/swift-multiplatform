@@ -419,3 +419,29 @@ extension CompareLazyTests {
         }
     }
 }
+extension CompareLazyTests {
+    // LazyStaggeredGridLaneInfo: items added at the end don't move what is on screen to other lanes.
+    func testAStaggeredGridKeepsItsLanesWhenItemsAreAdded() throws {
+        let count = mutableStateOf(40), state = LazyStaggeredGridState()
+        try run({
+            let n = count.value
+            LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                l.items(count: n) { self.box("i\($0)", 10, CGFloat(30 + ($0 * 37) % 90)) }
+            }
+        }) { t in
+            state.scrollBy(400); try t.waitForIdle()
+            let before = state.layoutInfo.visibleItemsInfo.map { [CGFloat($0.index), $0.offset, $0.crossOffset] }
+            count.value = 80; try t.waitForIdle()
+            let after = state.layoutInfo.visibleItemsInfo.map { [CGFloat($0.index), $0.offset, $0.crossOffset] }
+            XCTAssertEqual(Array(after.prefix(before.count)), before)
+        }
+    }
+
+    // LazyGridLayoutInfo.maxSpan.
+    func testGridLayoutInfoHasItsMaxSpan() throws {
+        let state = LazyGridState()
+        try run({ LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize(), state: state) { l in l.items(count: 9) { self.box("i\($0)", 10, 20) } } }) { _ in
+            XCTAssertEqual(state.layoutInfo.maxSpan, 3)
+        }
+    }
+}
