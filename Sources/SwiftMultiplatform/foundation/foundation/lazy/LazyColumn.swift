@@ -784,6 +784,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private var parentKey = 0
     private var restoredByStableKey: [String: [Int: Any]] = [:]
 
+    /// Compose's compositeKeyHashCode where the list is. An item's goes on from it and its own key, as Compose's
+    /// `SaveableStateProvider(key)` mixes it in: what items `retain` must not be taken for another's.
+    var keyHash = 0
+    private func itemKeyHash(_ key: AnyHashable) -> Int { keyHash &* 31 &+ ((key.base as? DefaultLazyKey)?.index ?? stableHash(key)) }
+
     func connect(parent: SaveableStateRegistry?, key: Int) {
         guard parentToken == nil, let parent else { return }
         parentRegistry = parent
@@ -886,6 +891,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             s.key = key
             s.registry.reset(restored: takeSaved(key))   // same object: the item's locals map stays valid
             if s.localsVersion != localsVersion { s.composition.parentLocals = itemLocals(s) }
+            s.composition.parentKeyHash = itemKeyHash(key)
             s.root.resetModifierNodes()
             s.composition.setContentWithReuse(provider.content(index))
         } else {
@@ -897,6 +903,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             s = Slot(root: root, composition: comp, key: key, contentType: type)
             s.registry = SaveableStateRegistry(restored: takeSaved(key))
             comp.parentLocals = itemLocals(s)
+            comp.parentKeyHash = itemKeyHash(key)
             comp.setContent(provider.content(index))
         }
         s.generation = generation
@@ -2241,6 +2248,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             slot.composition.parentLocals = itemLocals(slot)
         }
         if fromPool { slot.root.resetModifierNodes() }
+        slot.composition.parentKeyHash = itemKeyHash(key)
         return (slot, fromPool)
     }
 
@@ -2434,6 +2442,7 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     let recomposer = c.composition.recomposer
     let host = c.rememberImpl(key &+ 2, keys: []) { LazyListHost(recomposer: recomposer) }
     LazyListHost.composedCount &+= 1           // lets a parent's prefetch see it contains a lazy layout
+    host.keyHash = c.currentCompositeKeyHash &* 31 &+ key
     host.connect(parent: LocalSaveableStateRegistry.current, key: c.currentCompositeKeyHash &* 31 &+ key)
     let locals = c.currentLocals, localsUnchanged = c.localsUnchanged
     let intervalContent = c.rememberImpl(key &+ 3, keys: []) { LazyListItemProviderState() }

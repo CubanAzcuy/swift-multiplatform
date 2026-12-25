@@ -474,6 +474,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     private var usedOrder: [AnyHashable] = []
     private var lastResult: MeasureResult?
 
+    /// Compose's compositeKeyHashCode where the SubcomposeLayout is: the slots' key hashes go on from it.
+    var keyHash = 0
     init(recomposer: Recomposer?) { self.recomposer = recomposer }
     public static func == (a: SubcomposeHost, b: SubcomposeHost) -> Bool { a === b }
 
@@ -497,6 +499,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let root = LayoutNode(kind: .layoutGroup)
         let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root), recomposer: recomposer,
                                parentLocals: locals)
+        comp.parentKeyHash = keyHash
         return Slot(root: root, composition: comp)
     }
 
@@ -664,6 +667,7 @@ public func SubcomposeLayout(_ modifier: Modifier = .empty, state: SubcomposeLay
     let key = siteKey(file, line, column)
     let recomposer = c.composition.recomposer
     let host = c.rememberImpl(key &+ 1, keys: []) { SubcomposeHost(recomposer: recomposer) }
+    host.keyHash = c.currentCompositeKeyHash
     let locals = c.currentLocals
     let modifier = modifier.materialized(key)
     emitNode(key, .subcompose(host), update: { node in

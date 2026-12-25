@@ -216,11 +216,24 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
             store(fresh)
             now = fresh
         }
-        let changed = SnapshotEngine.withLock {
+        let (changed, everyReaderHadOld) = SnapshotEngine.withLock {
             defer { differs = false; told = now!.value; toldVersion = version }
-            return differs || toldVersion != version && !isEqual(old, now!.value)
+            return (differs || toldVersion != version && !isEqual(old, now!.value), !differs)
         }
+        if changed { noteChange(from: everyReaderHadOld ? old : nil) }
         return changed
+    }
+
+    /// For the scopes this change reaches (RecomposeScope.invalidate): whether `old`, which they have, is the value again when
+    /// recomposition comes to them. nil: not every reader had it. Made only on a change, so that reading costs nothing.
+    private func noteChange(from old: T?) {
+        let id = ObjectIdentifier(self)
+        guard let old else { SnapshotEngine.changedDerived[id] = .some(nil); return }
+        guard SnapshotEngine.changedDerived[id] == nil else { return }
+        SnapshotEngine.changedDerived[id] = .some({ [weak self] in
+            guard let self else { return false }
+            return isEqual(old, Snapshot.withoutReadObservation { self.value })
+        })
     }
 
     func snapshotToken(in snap: Snapshot) -> Int {
@@ -444,9 +457,7 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Seque
     private var current: Set<Element> { SnapshotEngine.readValue(self, as: Set<Element>.self) }
     private func mutate(_ f: (inout Set<Element>) -> Void) { SnapshotEngine.write(self, as: Set<Element>.self) { f(&$0.value) } }
     func mergeRecords(previous: StateRecord, current: StateRecord, applied: StateRecord) -> StateRecord? {
-        // Sets merge when both sides made the same change.
-        let c = current as! ValueRecord<Set<Element>>, a = applied as! ValueRecord<Set<Element>>
-        return c.value == a.value ? current : nil
+        nil                 // as in Compose: two snapshots that changed one set conflict, also with the same change
     }
 
     public func contains(_ e: Element) -> Bool { Snapshot.recordRead(self); return current.contains(e) }

@@ -527,7 +527,11 @@ public final class Composer {
             Snapshot.pushReadObserver { [unowned self] state in self.recordRead(state) }
         }
         writePositions = [:]
-        Snapshot.pushWriteObserver { [unowned self] state in self.writePositions[ObjectIdentifier(state)] = self.reads.count }
+        Snapshot.pushWriteObserver { [unowned self] state in
+            let id = ObjectIdentifier(state)
+            self.writePositions[id] = self.reads.count
+            self.invalidateAhead(id)
+        }
     }
 
     private func end() -> PendingComposition {
@@ -556,6 +560,16 @@ public final class Composer {
         releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
         movableInserts = []
         return pending
+    }
+
+    /// Compose's imminent invalidation: a scope further on in the table that read what this pass writes runs in this pass. What it
+    /// reads then comes after the write, so applying does not invalidate it again (`satisfiedReads`).
+    private func invalidateAhead(_ state: ObjectIdentifier) {
+        guard !composition.isComposingConcurrently, composition.observations.isRead(state),
+              let next = frames.last(where: { !$0.inserting })?.reader else { return }
+        for scope in composition.observations.scopes(for: state) {
+            if let anchor = scope.anchor, anchor.isValid, anchor.location >= next { scope.invalidate(by: state) }
+        }
     }
 
     /// For each state written in this pass: the scopes whose reads of it all came after its last write.

@@ -299,8 +299,28 @@ public final class Recomposer {
         }
     }
 
+    #if os(Android) || os(Linux)
+    private var frameNumber = 0
+    #endif
+
+    #if os(Android) || os(Linux)
+    /// No cap: it ends, since every pass composes another composition (or moves content).
+    private func passLimit(_ maxPasses: Int) -> Int { .max }
+    private func takeInvalid() -> [Composition] {
+        let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated && $0.composedInFrame != frameNumber }
+        for c in dirty { c.composedInFrame = frameNumber }         // Compose's `alreadyComposed`
+        return dirty
+    }
+    #else
+    private func passLimit(_ maxPasses: Int) -> Int { maxPasses }
+    private func takeInvalid() -> [Composition] {
+        compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
+    }
+    #endif
+
     /// Applies pending writes and recomposes every invalid composition, parents first
-    /// (registration order), repeating while compositions invalidate each other.
+    /// (registration order), repeating while compositions invalidate each other. On Android and Linux, as in Compose, each
+    /// composition is composed once: what invalidates it again after that waits for the next frame.
     ///
     /// A host that composes more during layout (lazy items, SubcomposeLayout) passes
     /// `deferMovableContent` and calls `finishMovableContent()` after layout.
@@ -310,9 +330,14 @@ public final class Recomposer {
         frameEndCallbacks.markFrameStarted()
         defer { frameEndCallbacks.markFrameComplete() }
         var didWork = false
-        for _ in 0..<maxPasses {
+        #if os(Android) || os(Linux)
+        frameNumber &+= 1
+        #endif
+        var passes = 0
+        while passes < passLimit(maxPasses) {
+            passes += 1
             Snapshot.sendApplyNotifications()
-            let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
+            let dirty = takeInvalid()
             if dirty.isEmpty {
                 // Everything that could leave has left: put moved state where it goes (Compose's order).
                 if movableStore.insertMoved() { didWork = true; continue }
@@ -322,6 +347,9 @@ public final class Recomposer {
             didWork = true
         }
         if !deferMovableContent, finishMovableContent() { didWork = true }
+        #if os(Android) || os(Linux)
+        if hasPendingWork { requestFrame() }
+        #endif
         return didWork
     }
 
