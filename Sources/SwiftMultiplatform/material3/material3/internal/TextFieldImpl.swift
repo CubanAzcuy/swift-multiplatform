@@ -62,7 +62,10 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
                 let empty = remember(ObjectIdentifier(state)) { derivedStateOf { state.text.isEmpty } }.value
                 var isEmpty = empty
                 if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); isEmpty = b.text.isEmpty } else if let visual, !empty { isEmpty = visual.filter(AnnotatedString(state.text)).text.text.isEmpty }
-                commonDecorationBox(isEmpty, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors) {
+                commonDecorationBox(isEmpty, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors, visualText: {
+                    if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); return b.text }
+                    return visual?.filter(AnnotatedString(state.text)).text.text ?? state.text
+                }) {
                     if outlined { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
                     else { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
                 }
@@ -74,7 +77,7 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
 private enum InputPhase { case focused, unfocusedEmpty, unfocusedNotEmpty }
 
 func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ singleLine: Bool, _ enabled: Bool, _ isError: Bool, _ source: InteractionSource,
-                                 _ padding: EdgeInsets, _ colors: TextFieldColors, _ container: @escaping () -> Void) {
+                                 _ padding: EdgeInsets, _ colors: TextFieldColors, visualText: (() -> String)? = nil, _ container: @escaping () -> Void) {
     let focused = source.collectIsFocusedAsState().value, type = LocalMaterialTypography.current, large = type.bodyLarge, small = type.bodySmall
     let change = updateTransition(focused ? InputPhase.focused : isEmpty ? .unfocusedEmpty : .unfocusedNotEmpty, label: "TextFieldInputState"), expands = slots.label != nil && position.showExpandedLabel
     let spatial = MotionSchemeKeyTokens.fastSpatial, fast = MotionSchemeKeyTokens.fastEffects, slow = MotionSchemeKeyTokens.slowEffects
@@ -84,6 +87,10 @@ func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ posit
     }
     let affix = change.animateFloat(transitionSpec: { _ in fast }, label: "PrefixSuffixOpacity") { $0 == .unfocusedEmpty && expands ? 0 : 1 }
     let labelInk = change.animateColor(transitionSpec: { _ in fast }, label: "LabelContentColor") { _ in colors.label(enabled, isError, focused) }
+    // With a colour in only one of the two label styles, the text style's colour moves between them.
+    let styleInk = (large.color == nil) == (small.color == nil) ? nil : change.animateColor(transitionSpec: { _ in fast }, label: "LabelTextStyleColor") {
+        ($0 == .focused ? small.color : large.color) ?? colors.label(enabled, isError, focused)
+    }
     let showHint = remember { derivedStateOf { hint.value > 0 } }.value, showAffix = remember { derivedStateOf { affix.value > 0 } }.value
     let rtl = LocalLayoutDirection.current == .rtl, cutout = remember { mutableStateOf(CGSize.zero) }, cut = position.isCutout, above = position.isAbove, half = minimizedLabelHalfHeight()
     let iconPadding = max(0, (LocalMinimumInteractiveComponentSize.current - SmallIconButtonTokens.iconSize) / 2)
@@ -91,26 +98,10 @@ func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ posit
     let prefix = showAffix ? slots.prefix : nil, suffix = showAffix ? slots.suffix : nil, placeholder = isEmpty && showHint ? slots.placeholder : nil
     let line = Modifier.empty.heightIn(min: 24).wrapContentHeight(), room = line.padding(start: prefix == nil ? start : 0, end: suffix == nil ? end : 0)
 
-    Layout(content: {
-        Box(cut ? Modifier.empty.layoutId(Part.container).outlineCutout(cutout, position.minimized, padding, rtl: rtl) : Modifier.empty.layoutId(Part.container), propagateMinConstraints: true, content: container)
-        if let icon = slots.leading { Box(Modifier.empty.layoutId(Part.leading).minimumInteractiveComponentSize(), contentAlignment: .center) { CompositionLocalProvider(LocalContentColor.provides(colors.leadingIcon(enabled, isError, focused)), content: icon) } }
-        if let icon = slots.trailing { Box(Modifier.empty.layoutId(Part.trailing).minimumInteractiveComponentSize(), contentAlignment: .center) { CompositionLocalProvider(LocalContentColor.provides(colors.trailingIcon(enabled, isError, focused)), content: icon) } }
-        if let prefix { Box(Modifier.empty.layoutId(Part.prefix).then(line).padding(start: start, end: 2)) { ProvideContentColorTextStyle(colors.prefix(enabled, isError, focused), large, content: prefix) } }
-        if let suffix { Box(Modifier.empty.layoutId(Part.suffix).then(line).padding(start: 2, end: end)) { ProvideContentColorTextStyle(colors.suffix(enabled, isError, focused), large, content: suffix) } }
-        if let label = slots.label {
-            Box(Modifier.empty.layoutId(Part.label).layout { m, k in
-                let p = m.measure(Constraints(minW: k.minW, maxW: k.maxW, minH: k.constrainHeight(PixelGrid.round(24 - 8 * CGFloat(progress.value))), maxH: k.maxH))
-                return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
-            }.wrapContentHeight().then(above ? Modifier.empty.padding(start: 4, end: 4, bottom: 4) : cut ? .empty : Modifier.empty.padding(start: start, end: end))) {
-                LabelStyle(progress, labelInk, large, small, label)
-            }
-        }
-        if let placeholder { Box(Modifier.empty.layoutId(Part.placeholder).then(room)) { ProvideContentColorTextStyle(colors.placeholder(enabled, isError, focused), large, content: placeholder) } }
-        Box(Modifier.empty.layoutId(Part.field).then(room), propagateMinConstraints: true) { inner() }
-        if let supporting = slots.supporting {
-            Box(Modifier.empty.layoutId(Part.supporting).heightIn(min: 16).wrapContentHeight().padding(start: 16, top: 4, end: 16)) { ProvideContentColorTextStyle(colors.supportingText(enabled, isError, focused), small, content: supporting) }
-        }
-    }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
+    // With a prefix or a suffix a screen reader gets the shown text alone.
+    let spoken = prefix != nil || suffix != nil ? visualText?() ?? "" : ""
+    let field = spoken.isEmpty ? room : room.semantics { $0.text = [spoken] }
+    let measure: (MeasureScope, [Measurable], Constraints) -> MeasureResult = { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
         func part(_ p: Part) -> Measurable? { parts.first { $0.layoutId == AnyHashable(p) } }
         func mix(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + PixelGrid.round((b - a) * f) }
         let R = PixelGrid.round, p = CGFloat(progress.value), padTop = R(padding.top), bottom = R(padding.bottom), loose = Constraints(maxW: k.maxW, maxH: k.maxH)
@@ -172,18 +163,82 @@ func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ posit
             supporting?.placeRelative(x: 0, y: over + height)
         }
     }
+    Layout(measurePolicy: TextFieldMeasurePolicy(block: measure, cutout: cut, above: above, padding: padding, halfLabel: half, progress: progress)) {
+        Box(cut ? Modifier.empty.layoutId(Part.container).outlineCutout(cutout, position.minimized, padding, rtl: rtl) : Modifier.empty.layoutId(Part.container), propagateMinConstraints: true, content: container)
+        if let icon = slots.leading { Box(Modifier.empty.layoutId(Part.leading).minimumInteractiveComponentSize(), contentAlignment: .center) { CompositionLocalProvider(LocalContentColor.provides(colors.leadingIcon(enabled, isError, focused)), content: icon) } }
+        if let icon = slots.trailing { Box(Modifier.empty.layoutId(Part.trailing).minimumInteractiveComponentSize(), contentAlignment: .center) { CompositionLocalProvider(LocalContentColor.provides(colors.trailingIcon(enabled, isError, focused)), content: icon) } }
+        if let prefix { Box(Modifier.empty.layoutId(Part.prefix).then(line).padding(start: start, end: 2)) { ProvideContentColorTextStyle(colors.prefix(enabled, isError, focused), large, content: prefix) } }
+        if let suffix { Box(Modifier.empty.layoutId(Part.suffix).then(line).padding(start: 2, end: end)) { ProvideContentColorTextStyle(colors.suffix(enabled, isError, focused), large, content: suffix) } }
+        if let label = slots.label {
+            Box(Modifier.empty.layoutId(Part.label).layout { m, k in
+                let p = m.measure(Constraints(minW: k.minW, maxW: k.maxW, minH: k.constrainHeight(PixelGrid.round(24 - 8 * CGFloat(progress.value))), maxH: k.maxH))
+                return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
+            }.wrapContentHeight().then(above ? Modifier.empty.padding(start: 4, end: 4, bottom: 4) : cut ? .empty : Modifier.empty.padding(start: start, end: end))) {
+                LabelStyle(progress, labelInk, styleInk, large, small, label)
+            }
+        }
+        if let placeholder { Box(Modifier.empty.layoutId(Part.placeholder).then(room)) { ProvideContentColorTextStyle(colors.placeholder(enabled, isError, focused), large, content: placeholder) } }
+        Box(Modifier.empty.layoutId(Part.field).then(field), propagateMinConstraints: true) { inner() }
+        if let supporting = slots.supporting {
+            Box(Modifier.empty.layoutId(Part.supporting).heightIn(min: 16).wrapContentHeight().padding(start: 16, top: 4, end: 16)) { ProvideContentColorTextStyle(colors.supportingText(enabled, isError, focused), small, content: supporting) }
+        }
+    }
+}
+
+/// The fields' intrinsic sizes, as TextFieldMeasurePolicy and OutlinedTextFieldMeasurePolicy give them.
+private struct TextFieldMeasurePolicy: MeasurePolicy {
+    let block: (MeasureScope, [Measurable], Constraints) -> MeasureResult
+    let cutout, above: Bool, padding: EdgeInsets, halfLabel: CGFloat, progress: TransitionAnimationState<Float>
+
+    func measure(_ scope: MeasureScope, _ measurables: [Measurable], _ constraints: Constraints) -> MeasureResult { block(scope, measurables, constraints) }
+    func minIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { width(measurables) { $0.minIntrinsicWidth(height) } }
+    func maxIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { width(measurables) { $0.maxIntrinsicWidth(height) } }
+    func minIntrinsicHeight(_ measurables: [Measurable], _ width: CGFloat) -> CGFloat? { height(measurables, width) { $0.minIntrinsicHeight($1) } }
+    func maxIntrinsicHeight(_ measurables: [Measurable], _ width: CGFloat) -> CGFloat? { height(measurables, width) { $0.maxIntrinsicHeight($1) } }
+
+    private func width(_ parts: [Measurable], _ of: (Measurable) -> CGFloat) -> CGFloat {
+        func size(_ p: Part) -> CGFloat { parts.first { $0.layoutId == AnyHashable(p) }.map(of) ?? 0 }
+        let p = CGFloat(progress.value), label = size(.label), affixes = size(.prefix) + size(.suffix)
+        let middle = max(size(.field) + affixes, size(.placeholder) + affixes, cutout ? label + PixelGrid.round(-label * p) : label)
+        let wrapped = size(.leading) + middle + size(.trailing)
+        return cutout ? max(wrapped, PixelGrid.round((label + padding.left + padding.right) * p)) : wrapped
+    }
+
+    private func height(_ parts: [Measurable], _ width: CGFloat, _ of: (Measurable, CGFloat) -> CGFloat) -> CGFloat {
+        func part(_ p: Part) -> Measurable? { parts.first { $0.layoutId == AnyHashable(p) } }
+        var remaining = width
+        func take(_ m: Measurable) { if remaining != .infinity { remaining = max(0, remaining - m.maxIntrinsicWidth(.infinity)) } }
+        func icon(_ p: Part) -> CGFloat { guard let m = part(p) else { return 0 }; take(m); return of(m, width) }
+        func affix(_ p: Part) -> CGFloat { guard let m = part(p) else { return 0 }; let h = of(m, remaining); take(m); return h }
+        let p = CGFloat(progress.value), leading = icon(.leading), trailing = icon(.trailing)
+        let labelWidth = cutout && width != .infinity ? remaining + PixelGrid.round((width - remaining) * p) : remaining
+        let label = part(.label).map { of($0, labelWidth) } ?? 0, prefix = affix(.prefix), suffix = affix(.suffix)
+        let field = part(.field).map { of($0, remaining) } ?? 0, hint = part(.placeholder).map { of($0, remaining) } ?? 0
+        let supporting = part(.supporting).map { of($0, width) } ?? 0
+        let input = max(field, hint, prefix, suffix, above ? 0 : label + PixelGrid.round(-label * p))
+        let inside: CGFloat
+        if cutout {
+            inside = PixelGrid.round(padding.top + (max(padding.top, label / 2) - padding.top) * p + input + padding.bottom)
+        } else {
+            let floated = label > 0 && !above ? max(PixelGrid.round(halfLabel * 2), PixelGrid.round(label * CGFloat(emphasizedAccelerate.transform(Float(p))))) : 0
+            inside = PixelGrid.round(padding.top + padding.bottom) + floated + input
+        }
+        return (above ? label : 0) + max(leading, trailing, inside) + supporting
+    }
 }
 
 private enum Part: Hashable { case container, leading, trailing, prefix, suffix, label, placeholder, field, supporting }
 private let emphasizedAccelerate = CubicBezierEasing(0.3, 0, 0.8, 0.15)
 
 /// The label's own scope, so that only it is composed again while its size moves.
-private func LabelStyle(_ progress: TransitionAnimationState<Float>, _ ink: TransitionAnimationState<Color>, _ large: TextStyle, _ small: TextStyle, _ content: @escaping () -> Void) {
-    ProvideContentColorTextStyle(ink.value, lerp(large, small, progress.value), content: content)
+private func LabelStyle(_ progress: TransitionAnimationState<Float>, _ ink: TransitionAnimationState<Color>, _ styleInk: TransitionAnimationState<Color>?, _ large: TextStyle, _ small: TextStyle, _ content: @escaping () -> Void) {
+    var style = lerp(large, small, progress.value)
+    if let styleInk { style.color = styleInk.value }
+    ProvideContentColorTextStyle(ink.value, style, content: content)
 }
 
 /// Half the height of the label's line when it is small.
-func minimizedLabelHalfHeight() -> CGFloat { let s = LocalMaterialTypography.current.bodySmall; return (s.lineHeight.isSpecified ? s.lineHeight.toPoints(fontSize: s.size) ?? 16 : 16) / 2 }
+func minimizedLabelHalfHeight() -> CGFloat { let h = LocalMaterialTypography.current.bodySmall.lineHeight; return (h.isSp ? h.value : 16) / 2 }
 
 extension Constraints {
     /// As the original's `Constraints.offset`.

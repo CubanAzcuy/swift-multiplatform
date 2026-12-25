@@ -30,7 +30,7 @@ public enum TextFieldDefaults {
             let colors = colors ?? TextFieldDefaults.colors()
             let text = visualTransformation.map { $0.filter(AnnotatedString(value)).text.text } ?? value
             commonDecorationBox(text.isEmpty, innerTextField, .inside(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), singleLine, enabled, isError, interactionSource,
-                                contentPadding ?? (label == nil ? TextFieldDefaults.contentPaddingWithoutLabel() : TextFieldDefaults.contentPaddingWithLabel()), colors, container ?? { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
+                                contentPadding ?? (label == nil ? TextFieldDefaults.contentPaddingWithoutLabel() : TextFieldDefaults.contentPaddingWithLabel()), colors, visualText: { text }, container ?? { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
         }
     }
     /// The same as a decorator for a `BasicTextField` over a `TextFieldState`.
@@ -46,7 +46,7 @@ public enum TextFieldDefaults {
             var inside = false
             if case .inside = labelPosition { inside = true }
             commonDecorationBox(text.isEmpty, inner, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), lineLimits == .singleLine, enabled, isError, interactionSource,
-                                contentPadding ?? (label != nil && inside ? TextFieldDefaults.contentPaddingWithLabel() : TextFieldDefaults.contentPaddingWithoutLabel()), colors,
+                                contentPadding ?? (label != nil && inside ? TextFieldDefaults.contentPaddingWithLabel() : TextFieldDefaults.contentPaddingWithoutLabel()), colors, visualText: { text },
                                 container ?? { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors) })
         }
     }
@@ -204,7 +204,7 @@ public enum OutlinedTextFieldDefaults {
             let colors = colors ?? OutlinedTextFieldDefaults.colors()
             let text = visualTransformation.map { $0.filter(AnnotatedString(value)).text.text } ?? value
             commonDecorationBox(text.isEmpty, innerTextField, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), singleLine, enabled, isError, interactionSource,
-                                contentPadding ?? OutlinedTextFieldDefaults.contentPaddingWithoutLabel(), colors, container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
+                                contentPadding ?? OutlinedTextFieldDefaults.contentPaddingWithoutLabel(), colors, visualText: { text }, container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
         }
     }
     /// The same as a decorator for a `BasicTextField` over a `TextFieldState`.
@@ -220,7 +220,7 @@ public enum OutlinedTextFieldDefaults {
             var inside = false
             if case .inside = labelPosition { inside = true }
             commonDecorationBox(text.isEmpty, inner, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), lineLimits == .singleLine, enabled, isError, interactionSource,
-                                contentPadding ?? (label != nil && inside ? OutlinedTextFieldDefaults.contentPaddingWithLabel() : OutlinedTextFieldDefaults.contentPaddingWithoutLabel()), colors,
+                                contentPadding ?? (label != nil && inside ? OutlinedTextFieldDefaults.contentPaddingWithLabel() : OutlinedTextFieldDefaults.contentPaddingWithoutLabel()), colors, visualText: { text },
                                 container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors) })
         }
     }
