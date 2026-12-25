@@ -90,7 +90,7 @@ public func HtmlCasesScreen() {
             for r in t.spanStyles {
                 let s = r.item
                 var m = 0
-                if s.fontWeight == .Bold { m |= 1 }
+                if s.fontWeight == .bold { m |= 1 }
                 if s.fontStyle == .italic { m |= 2 }
                 if let d = s.textDecoration { if d.contains(.underline) { m |= 4 }; if d.contains(.lineThrough) { m |= 8 } }
                 if s.fontSize.isSpecified { m |= 32 }

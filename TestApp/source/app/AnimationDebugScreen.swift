@@ -13,7 +13,7 @@ public func AnimationDebugScreen() {
         SharedTransitionLayout(Modifier.empty.fillMaxSize().background(Color(1, 1, 1))) { scope in
             AnimatedContent(big.value) { av, isBig in
                 let shared = Modifier.empty.sharedBounds(scope.rememberSharedContentState(key: "card"), animatedVisibilityScope: av,
-                                                         boundsTransform: { _, _ in .tween(durationMillis: 2000) })
+                                                         boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 2000) })
                 Box(Modifier.empty.fillMaxSize()) {
                     Box((isBig ? Modifier.empty.offset(x: 120, y: 360) : Modifier.empty.offset(x: 30, y: 60)).then(shared)
                         .size(isBig ? 200 : 90, isBig ? 160 : 90).background(isBig ? Color(0.6, 0.8, 1) : Color(1, 0.8, 0.6)))
