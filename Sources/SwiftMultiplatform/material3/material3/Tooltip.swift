@@ -38,6 +38,8 @@ public final class TooltipScope: PopupPositionProvider {
     struct Placed: Equatable { var tooltip = CGRect.zero, anchor = CGRect.zero, window = CGSize.zero }
     let placed = mutableStateOf(Placed())
     init(_ provider: PopupPositionProvider) { self.provider = provider }
+    /// The provider the box was given, for a caret of your own.
+    public func obtainPositionProvider() -> PopupPositionProvider { provider }
     public func calculatePosition(anchorBounds: CGRect, windowSize: CGSize, layoutDirection: LayoutDirection, popupContentSize: CGSize) -> CGPoint {
         let at = provider.calculatePosition(anchorBounds: anchorBounds, windowSize: windowSize, layoutDirection: layoutDirection, popupContentSize: popupContentSize)
         let new = Placed(tooltip: CGRect(origin: at, size: popupContentSize), anchor: anchorBounds, window: windowSize)
@@ -140,6 +142,43 @@ public enum TooltipDefaults {
     /// Beside the anchor on that side, or on the other one when there is no room.
     public static func rememberTooltipPositionProvider(_ positioning: TooltipAnchorPosition, spacingBetweenTooltipAndAnchor: CGFloat = 4, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PopupPositionProvider {
         remember(positioning, spacingBetweenTooltipAndAnchor, file: file, line: line, column: column) { TooltipPositionProviderImpl(positioning, PixelGrid.round(spacingBetweenTooltipAndAnchor)) }
+    }
+}
+
+public extension TooltipDefaults {
+    static func rememberPlainTooltipPositionProvider(spacingBetweenTooltipAndAnchor: CGFloat = 4, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PopupPositionProvider {
+        anchored(spacingBetweenTooltipAndAnchor, file, line, column) { a, _, p in a.minX + PixelGrid.halved(a.width - p.width) }
+    }
+    static func rememberRichTooltipPositionProvider(spacingBetweenTooltipAndAnchor: CGFloat = 4, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PopupPositionProvider {
+        anchored(spacingBetweenTooltipAndAnchor, file, line, column) { a, w, p in
+            // From the anchor's start; from its end, or centred, when the screen's edge is in the way.
+            var x = a.minX
+            if x + p.width > w.width { x = a.maxX - p.width; if x < 0 { x = a.minX + PixelGrid.halved(a.width - p.width) } }
+            return x
+        }
+    }
+    static func rememberTooltipPositionProvider(spacingBetweenTooltipAndAnchor: CGFloat = 4, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PopupPositionProvider {
+        anchored(spacingBetweenTooltipAndAnchor, file, line, column) { a, w, p in
+            let x = a.minX + PixelGrid.halved(a.width - p.width)
+            if x < 0 { return a.minX }
+            return x + p.width > w.width ? a.maxX - p.width : x
+        }
+    }
+    /// Above the anchor, or below it when there is no room.
+    private static func anchored(_ spacing: CGFloat, _ file: StaticString, _ line: UInt, _ column: UInt,
+                                 _ x: @escaping (CGRect, CGSize, CGSize) -> CGFloat) -> PopupPositionProvider {
+        let space = PixelGrid.round(spacing)
+        return remember(space, file: file, line: line, column: column) { AboveTooltipPositionProvider(space, x) }
+    }
+}
+
+private final class AboveTooltipPositionProvider: PopupPositionProvider {
+    let space: CGFloat, x: (CGRect, CGSize, CGSize) -> CGFloat
+    init(_ space: CGFloat, _ x: @escaping (CGRect, CGSize, CGSize) -> CGFloat) { self.space = space; self.x = x }
+    func calculatePosition(anchorBounds a: CGRect, windowSize w: CGSize, layoutDirection: LayoutDirection, popupContentSize p: CGSize) -> CGPoint {
+        var y = a.minY - p.height - space
+        if y < 0 { y = a.maxY + space }
+        return CGPoint(x: x(a, w, p), y: y)
     }
 }
 
