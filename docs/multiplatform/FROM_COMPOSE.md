@@ -4,7 +4,7 @@ Names, behaviour and folders follow Jetpack Compose 1.13.1. This page has what i
 
 ## What may confuse you
 
-**A plain `for` loop needs `key`, more than in Kotlin.** A value belongs to its place in the code, so the turns of one loop are told apart only by their order. Without a key, a state can end up with the wrong row when rows come, go or move. Kotlin has that too, but its compiler also puts a group around every `if` in the loop; Swift's doesn't:
+**A plain `for` loop needs `key`, as in Kotlin.** A value belongs to its place in the code, and in a loop also to the turn: first row, second row. Without a key, a state stays with its position, so it ends up with the wrong row when rows come, go or move:
 
 ```swift
 for movie in movies {
@@ -48,7 +48,7 @@ A function can have only one macro that rewrites its body.
 
 - **Apple's feel on Apple.** Scrolling, buttons, segments, glass, sheets and default shadows on iPhone, iPad, Mac and Apple TV are timed and measured against Apple's controls, not Android's. Android follows Google.
 - **Movable content** moves between the compositions of one screen as in Compose. Its bodies all run again after a move. Where the new place is composed during layout before the old one has let go, it is filled after layout, in the same frame. A `SubcomposeLayout` slot kept for reuse gives its movable content up. Between two `ComposeView`s it starts fresh.
-- **Saved keys** come from the place in the code and the keys around it, without Compose's position of each group.
+- **Saved keys** come from the place in the code, the turn of each loop and the keys around it. Compose uses the position of each group instead. Both find the same value again after a restart.
 - **Pasting long styled text.** Compose 1.13.1 can damage styles when more than 500 characters are missing in its buffer. Ours makes enough room.
 
 ## Not here

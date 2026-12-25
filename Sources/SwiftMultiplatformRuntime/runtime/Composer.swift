@@ -553,13 +553,15 @@ public final class Composer {
         return end()
     }
 
-    private var savedCallSite = 0
+    private var savedCallSite = 0, savedTurns = CallSite.Turns()
 
     private func begin(full: Bool, reusing: Bool) {
         precondition(!isComposing, "A composition cannot be composed re-entrantly")
         isComposing = true
         savedCallSite = CallSite.current
-        CallSite.current = 0                 // every composition starts from the same salt
+        savedTurns = ComposeThreadState.current.turns
+        CallSite.current = 0                 // every composition starts from the same salt, also one made inside a loop
+        ComposeThreadState.current.turns = CallSite.Turns()
         fullPass = full
         self.reusing = reusing
         ops = []; changes = []; remembered = []; forgotten = []; forgottenAt = []; sideEffects = []
@@ -598,6 +600,7 @@ public final class Composer {
         Snapshot.popWriteObserver()
         ComposeThreadState.current.composers.removeLast()
         CallSite.current = savedCallSite
+        ComposeThreadState.current.turns = savedTurns
         isComposing = false
         reusing = false
         passObserver?.onEndComposition(composition)

@@ -56,6 +56,20 @@ final class CallSiteTests: SaveableCompositionTestCase {
         XCTAssertEqual(kept.values["two"]?.value, 0)
     }
 
+    /// A list or a `SubcomposeLayout` inside a loop composes its content on its own: its keys may not hang on the turn it starts in.
+    func testACompositionStartedInALoopHasTheSameKeysInEveryTurn() {
+        var keys: [Int] = [], count = 0
+        for _ in 0..<3 {
+            let saved = CallSite.enterTurn(&count), turn = ComposeThreadState.current.turns.all
+            let root = TNode("root"), composition = Composition(rootNode: root, applier: TApplier(root), recomposer: Recomposer())
+            composition.setContent { keys.append(siteKey("file", 1, 1)) }
+            XCTAssertEqual(ComposeThreadState.current.turns.all, turn, "and the loop goes on where it was")
+            composition.dispose()
+            CallSite.leaveTurn(saved)
+        }
+        XCTAssertEqual(Set(keys).count, 1)
+    }
+
     func testRowsWithoutAKeyKeepTheirOwnValues() {
         let open = mutableStateOf([true, true, true]), kept = Kept()
         setRestorableContent { Rows(open, kept) }
