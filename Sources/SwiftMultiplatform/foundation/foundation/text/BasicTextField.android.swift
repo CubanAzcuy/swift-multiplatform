@@ -593,11 +593,19 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         var ten = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
                         ten.fontScale = TextLayouter.shared.override(density)
                         let least = TextLayouter.shared.layout(ten).size
+                        var most = cons.maxH, lowest = cons.minH
+                        // HeightInLinesModifier: from three lines of the style, whatever is typed.
+                        if vertical && (minLines > 1 || maxLines != .max) {
+                            var three = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH\nHHHHHHHHHH\nHHHHHHHHHH"), style: textStyle, maxLines: 3, softWrap: true, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
+                            three.fontScale = TextLayouter.shared.override(density)
+                            let l = TextLayouter.shared.layout(three)
+                            let top = l.getLineBottom(0) - l.getLineTop(0), middle = l.getLineBottom(1) - l.getLineTop(1), bottom = l.getLineBottom(2) - l.getLineTop(2)
+                            if minLines > 1 { lowest = min(max(heightFromThreeLines(top, middle, bottom, minLines), cons.minH), cons.maxH) }
+                            if maxLines != .max { most = min(max(heightFromThreeLines(top, middle, bottom, maxLines), cons.minH), cons.maxH) }
+                        }
                         let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
                         _ = state.selection; _ = focused.value
-                        var most = cons.maxH
-                        if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
-                        let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
+                        let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(lowest, min(max(p.height, least.height), most))
                         let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
                         _ = c.scrollState.value       // after `follow` wrote it: an app's scrollTo lays the field out again
                         return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))

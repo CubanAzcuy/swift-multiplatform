@@ -17,6 +17,11 @@ import SwiftMultiplatformFoundation
 /// Compose's LocalCursorBlinkEnabled: false shows a steady cursor (Android and Linux fields; Apple's caret is its own).
 public let LocalCursorBlinkEnabled = staticCompositionLocalOf { true }
 
+/// Compose's `computeHeightFromThreeLines` (HeightInLinesModifier.kt): `count` lines of the field's own style.
+func heightFromThreeLines(_ top: CGFloat, _ middle: CGFloat, _ bottom: CGFloat, _ count: Int) -> CGFloat {
+    (top + middle * CGFloat(max(count - 2, 0)) + bottom * CGFloat(min(count - 1, 1))).rounded()
+}
+
 /// Compose's TextFieldDecorator: wraps the inner text field (labels, placeholders, borders).
 #if os(Android) || os(Linux)
 public typealias TextFieldDecorator = (_ innerTextField: @escaping () -> Void) -> Void      // a decoration may keep it, as Material's do

@@ -633,3 +633,12 @@ extension CompareTextTests {
         }
     }
 }
+
+extension CompareTextTests {
+    // HeightInLinesModifier: the first line, the middle ones as the second, the last one.
+    func testHeightFromThreeLines() {
+        XCTAssertEqual(heightFromThreeLines(21, 20, 22, 1), 21)
+        XCTAssertEqual(heightFromThreeLines(21, 20, 22, 2), 43)
+        XCTAssertEqual(heightFromThreeLines(21, 20, 22, 4), 83)
+    }
+}
