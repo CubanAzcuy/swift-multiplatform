@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: keeping the handle out of the system's back gesture.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -37,6 +37,11 @@ public extension Modifier {
             if let click = probe.onClick?.action {
                 m = m.clickable(interactionSource: interactionSource, indication: nil, onClick: { _ = click() })
             }
+        }
+        #if os(Android) || os(Linux)
+        m = m.systemGestureExclusion()
+        #endif
+        if let semanticsProperties {
             m = m.semantics(mergeDescendants: true, file: file, line: line, column: column, semanticsProperties)
         } else {
             m = m.semantics(mergeDescendants: true, file: file, line: line, column: column) { s in

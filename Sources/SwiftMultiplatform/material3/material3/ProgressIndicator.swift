@@ -111,7 +111,7 @@ public func CircularProgressIndicator(modifier: Modifier = .empty, color: Color?
                                       strokeCap: StrokeCap = .round, gapSize: CGFloat = ProgressIndicatorDefaults.CircularIndicatorTrackGapSize,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [modifier, color as Any, strokeWidth, trackColor as Any, strokeCap, gapSize]) {
-        let color = color ?? ProgressIndicatorDefaults.circularColor, track = trackColor ?? Color(0, 0, 0, 0)
+        let color = color ?? ProgressIndicatorDefaults.circularColor, track = trackColor ?? ProgressIndicatorDefaults.circularIndeterminateTrackColor
         let transition = rememberInfiniteTransition()
         let globalRotation = transition.animateFloat(initialValue: 0, targetValue: 1080, animationSpec: circularIndeterminateGlobalRotationAnimationSpec)
         let additionalRotation = transition.animateFloat(initialValue: 0, targetValue: 360, animationSpec: circularIndeterminateRotationAnimationSpec)
@@ -146,15 +146,20 @@ public enum ProgressIndicatorDefaults {
     public static let LinearTrackStopIndicatorSize = LinearProgressIndicatorTokens.stopSize
     public static let LinearIndicatorTrackGapSize = LinearProgressIndicatorTokens.trackActiveSpace
     /// The dot (or square) at the end of the track.
-    public static func drawStopIndicator(_ d: DrawScope, stopSize: CGFloat, color: Color, strokeCap: StrokeCap, rtl: Bool = false) {
+    public static func drawStopIndicator(_ d: DrawScope, stopSize: CGFloat, color: Color, strokeCap: StrokeCap, rtl: Bool? = nil) {
         let stop = min(stopSize, d.size.height), offset = min((d.size.height - stop) / 2, 6), right = d.size.width - offset
-        let x = rtl ? offset : right - stop
+        let x = rtl ?? (d.layoutDirection == .rtl) ? offset : right - stop
         if strokeCap == .round { d.drawCircle(color, radius: stop / 2, center: CGPoint(x: x + stop / 2, y: d.size.height / 2)) }
         else { d.drawRect(color, topLeft: CGPoint(x: x, y: (d.size.height - stop) / 2), size: CGSize(width: stop, height: stop)) }
     }
     public static let CircularStrokeWidth = CircularProgressIndicatorTokens.activeThickness
     public static let CircularIndicatorTrackGapSize = CircularProgressIndicatorTokens.trackActiveSpace
     public static var circularColor: Color { LocalMaterialColorScheme.current.primary }
+    public static var circularTrackColor: Color { .clear }
+    public static var circularIndeterminateTrackColor: Color { .clear }
+    public static let LinearStrokeCap = StrokeCap.round, CircularDeterminateStrokeCap = StrokeCap.round, CircularIndeterminateStrokeCap = StrokeCap.round
+    /// What an app animates `progress` with: `animateFloatAsState(progress, ProgressIndicatorDefaults.ProgressAnimationSpec)`.
+    public static let ProgressAnimationSpec = AnimationSpec.spring(dampingRatio: Spring.DampingRatioNoBouncy, stiffness: Spring.StiffnessVeryLow, visibilityThreshold: 1.0 / 1000)
     public static var circularDeterminateTrackColor: Color { LocalMaterialColorScheme.current.secondaryContainer }
 }
 

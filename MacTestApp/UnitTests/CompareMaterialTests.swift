@@ -108,3 +108,21 @@ final class CompareMaterialCornerSizeTests: XCTestCase {
         XCTAssertEqual(shape.radii(for: size, .rtl), SIMD4<Float>(4, 10, 10, 0))
     }
 }
+
+final class CompareMaterialPaneMarginsTests: XCTestCase {
+    @MainActor func testPaneStaysInsideTheFixedMarginsAndTheRulers() throws {
+        let rulers = RectRulers(); var got = CGRect.zero
+        let margins = PaneMarginsImpl(fixed: EdgeInsets(left: 8, top: 0, right: 0, bottom: 30), rulers: [rulers])
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                Box(Modifier.empty.layout { m, c in
+                    let p = m.measure(c)
+                    return layout(p.width, p.height, rulers: { $0.provides(rulers.top, 20); $0.provides(rulers.right, 90) }) { _ in p.place(x: 0, y: 0) }
+                }.size(100, 100)) {
+                    Layout(content: {}) { _, _, _ in layout(100, 100) { s in got = margins.apply(CGRect(x: 0, y: 0, width: 100, height: 100), parent: CGSize(width: 100, height: 100), s) } }
+                }
+            }
+            XCTAssertEqual(got, CGRect(x: 8, y: 20, width: 82, height: 50))
+        }
+    }
+}

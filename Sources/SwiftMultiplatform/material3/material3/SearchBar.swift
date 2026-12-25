@@ -121,7 +121,8 @@ private func focusWhenOpen(_ state: SearchBarState, _ focus: FocusRequester) {
 private func expandedFullScreen(_ state: SearchBarState, _ properties: DialogProperties, _ inputField: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (@escaping () -> Void, SearchBarBack) -> Void) {
     guard state.isExpanded else { return }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
-    edgeToEdgeDialog({ scope.launch { await state.animateToCollapsed() } }, dismissOnBackPress: properties.dismissOnBackPress, file, line, column) {
+    let light = LocalContentColor.current.luminance() < 0.5
+    BasicEdgeToEdgeDialog({ scope.launch { await state.animateToCollapsed() } }, properties, lightStatusBars: light, lightNavigationBars: light, file, line, column) {
         let focus = remember { FocusRequester() }, back = remember { SearchBarBack() }
         PredictiveBackHandler(enabled: properties.dismissOnBackPress && !back.done.value) { progress in
             for await event in progress {
@@ -575,7 +576,7 @@ private func mix(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + Pixe
 /// A Surface whose shape changes while it is drawn, without composing it again.
 private func morphingSurface(_ part: SearchPart, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat, _ shape: @escaping () -> Shape) {
     let scheme = LocalMaterialColorScheme.current
-    Box(Modifier.empty.layoutId(part).graphicsLayer { g in g.shape = shape(); g.clip = true; g.shadowElevation = shadow }.background(color == scheme.surface ? scheme.surfaceColorAtElevation(tonal) : color).pointerInput(true) { _ in }) {}
+    Box(Modifier.empty.layoutId(part).graphicsLayer { g in g.shape = shape(); g.clip = true; g.shadowElevation = shadow }.background(color == scheme.surface && LocalTonalElevationEnabled.current ? scheme.surfaceColorAtElevation(tonal) : color).pointerInput(true) { _ in }) {}
 }
 
 private func dockedLayout(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ modifier: Modifier, _ shape: Shape, _ dropdown: (shape: Shape, gap: CGFloat)?, _ c: SearchBarColors, _ tonal: CGFloat, _ shadow: CGFloat, _ content: @escaping () -> Void) {

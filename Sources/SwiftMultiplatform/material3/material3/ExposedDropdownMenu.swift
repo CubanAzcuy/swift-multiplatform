@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, with the Android part. The scope's modifiers are functions of the scope. A menu that can have the focus keeps touches outside it from what is below. Labels are not translated.
+// Modified for SwiftMultiplatform: translated to Swift, with the Android part. The scope's modifiers are functions of the scope. Labels are not translated.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -99,7 +99,9 @@ public final class ExposedDropdownMenuBoxScope {
             guard state.currentState || state.targetState else { return }
             let provider = remember(self.free.top, self.free.bottom, file: file, line: line, column: column) { ExposedDropdownMenuPositionProvider(bottom: self.free.bottom) }
             let reader = LocalAccessibilityManager.current.isVoiceOverRunning, typing = self.type.value == .PrimaryEditable || self.type.value == .SecondaryEditable && !reader
-            Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: PopupProperties(focusable: !typing || self.alwaysFocusable.value), file: file, line: line, column: column) {
+            var properties = PopupProperties(focusable: !typing || self.alwaysFocusable.value)
+            properties.notTouchModal = !reader
+            Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
                 DropdownMenuContent(modifier.then(self.exposedDropdownSize(matchAnchorWidth)), state, { provider.transformOrigin }, scrollState ?? rememberScrollState(), shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
                                     tonalElevation, shadowElevation, border, content)
             }

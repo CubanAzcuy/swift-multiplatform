@@ -112,7 +112,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
     /// Dark clock and icons in the system bars, for a light app (Android's isAppearanceLightStatusBars). They follow the phone's own theme until set.
-    public func setDarkSystemBarIcons(_ dark: Bool) { ime(.systemBarIcons, dark ? 1 : 0) }
+    public func setDarkSystemBarIcons(_ dark: Bool) { darkSystemBarIcons = dark; ime(.systemBarIcons, dark ? 1 : 0) }
+    /// What was last asked for; nil while they follow the phone's theme.
+    private(set) var darkSystemBarIcons: Bool?
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
     private var boundaries: [Weak<LayoutNode>] = []

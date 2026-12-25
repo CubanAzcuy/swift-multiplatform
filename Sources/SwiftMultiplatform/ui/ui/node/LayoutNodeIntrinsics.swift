@@ -270,6 +270,8 @@ struct OverlaySpec: Equatable {
     #if os(Android) || os(Linux)
     /// The Back handlers of what is in this window.
     var back: BackDispatcher?
+    /// Android's FLAG_NOT_TOUCH_MODAL: a focusable popup that lets a touch outside it go on to what is below.
+    var notTouchModal = false
     #endif
     /// Compared by identity: a remembered provider is the same one.
     struct Placing: Equatable {

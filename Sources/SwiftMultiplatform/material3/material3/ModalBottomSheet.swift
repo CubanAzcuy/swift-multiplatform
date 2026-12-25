@@ -13,16 +13,33 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, with ModalBottomSheet.android.kt; the dialog is a layer in the same view.
+// Modified for SwiftMultiplatform: translated to Swift, with ModalBottomSheet.android.kt; the dialog is internal/BasicEdgeToEdgeDialog.android.swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+/// The dialog's window: whether it can be in screenshots, what closes it, and dark (`true`) or light system bar icons (nil follows the content colour).
 public struct ModalBottomSheetProperties: Equatable {
+    public var securePolicy: SecureFlagPolicy
     public var shouldDismissOnBackPress, shouldDismissOnClickOutside: Bool
-    public init(shouldDismissOnBackPress: Bool = true, shouldDismissOnClickOutside: Bool = true) { self.shouldDismissOnBackPress = shouldDismissOnBackPress; self.shouldDismissOnClickOutside = shouldDismissOnClickOutside }
+    var isAppearanceLightStatusBars: Bool?, isAppearanceLightNavigationBars: Bool?
+    public init(securePolicy: SecureFlagPolicy = .inherit, shouldDismissOnBackPress: Bool = true, shouldDismissOnClickOutside: Bool = true) {
+        self.securePolicy = securePolicy
+        self.shouldDismissOnBackPress = shouldDismissOnBackPress; self.shouldDismissOnClickOutside = shouldDismissOnClickOutside
+    }
+    public init(isAppearanceLightStatusBars: Bool, isAppearanceLightNavigationBars: Bool, securePolicy: SecureFlagPolicy = .inherit,
+                shouldDismissOnBackPress: Bool = true, shouldDismissOnClickOutside: Bool = true) {
+        self.init(securePolicy: securePolicy, shouldDismissOnBackPress: shouldDismissOnBackPress, shouldDismissOnClickOutside: shouldDismissOnClickOutside)
+        self.isAppearanceLightStatusBars = isAppearanceLightStatusBars; self.isAppearanceLightNavigationBars = isAppearanceLightNavigationBars
+    }
 }
-public enum ModalBottomSheetDefaults { public static let properties = ModalBottomSheetProperties() }
+public enum ModalBottomSheetDefaults {
+    public static let properties = ModalBottomSheetProperties()
+    @available(*, deprecated, message: "'isFocusable' param is no longer used. Use properties without this parameter.")
+    public static func properties(securePolicy: SecureFlagPolicy = .inherit, isFocusable: Bool = true, shouldDismissOnBackPress: Bool = true) -> ModalBottomSheetProperties {
+        ModalBottomSheetProperties(securePolicy: securePolicy, shouldDismissOnBackPress: shouldDismissOnBackPress)
+    }
+}
 
 /// A sheet over the whole screen, with what is behind it darkened. It opens by itself; `onDismissRequest` is called once it has gone, and must take it out of the composition.
 public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, sheetState: SheetState? = nil, sheetMaxWidth: CGFloat = BottomSheetDefaults.SheetMaxWidth, sheetGesturesEnabled: Bool = true,
@@ -54,7 +71,11 @@ private func modalSheet(_ onDismissRequest: @escaping () -> Void, _ modifier: Mo
             if state.currentValue == .expanded, state.hasPartiallyExpandedState { scope.launch { await state.partialExpand() } } else { scope.launch { await state.hide(); dismissed.value() } }
             return
         }
-        edgeToEdgeDialog(settleToDismiss, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column) {
+        let content_ = contentColor ?? contentColorFor(containerColor ?? BottomSheetDefaults.ContainerColor)
+        let darkContent = content_ != .clear && content_.luminance() <= 0.5
+        BasicEdgeToEdgeDialog(settleToDismiss, DialogProperties(dismissOnBackPress: properties.shouldDismissOnBackPress, securePolicy: properties.securePolicy),
+                              lightStatusBars: properties.isAppearanceLightStatusBars ?? darkContent,
+                              lightNavigationBars: properties.isAppearanceLightNavigationBars ?? darkContent, file, line, column) {
             let insets = contentWindowInsets()
             Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
                 let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
@@ -71,17 +92,5 @@ private func modalSheet(_ onDismissRequest: @escaping () -> Void, _ modifier: Mo
 
 public func rememberModalBottomSheetState(skipPartiallyExpanded: Bool = false, confirmValueChange: @escaping (SheetValue) -> Bool = { _ in true }, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SheetState {
     rememberSheetState(skipPartiallyExpanded ? [.hidden, .expanded] : [.hidden, .partiallyExpanded, .expanded], confirmValueChange, .hidden, false, file, line, column)
-}
-
-/// A window over the whole screen, without a scrim of its own (BasicEdgeToEdgeDialog).
-func edgeToEdgeDialog(_ onDismissRequest: @escaping () -> Void, dismissOnBackPress: Bool, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
-    let key = siteKey(file, line, column)
-    guard let c = Composer.current else { return }
-    _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
-    var spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: dismissOnBackPress, focusable: true)
-    // A window of its own takes Back for what is in it, as a dialog's dispatcher does.
-    let back = c.rememberImpl(key &+ 3, keys: []) { BackDispatcher() }
-    spec.back = back
-    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: { CompositionLocalProvider(LocalBackDispatcher.provides(back), content: content) })
 }
 #endif

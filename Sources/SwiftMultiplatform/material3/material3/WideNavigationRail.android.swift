@@ -13,19 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift as a layer in the same view. Not here yet: the secure flag and the system bar icon colours.
+// Modified for SwiftMultiplatform: translated to Swift as a layer in the same view.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 public struct ModalWideNavigationRailProperties: Equatable {
+    public var securePolicy: SecureFlagPolicy
     public var shouldDismissOnBackPress: Bool
-    public init(shouldDismissOnBackPress: Bool = true) { self.shouldDismissOnBackPress = shouldDismissOnBackPress }
+    public init(securePolicy: SecureFlagPolicy = .inherit, shouldDismissOnBackPress: Bool = true) {
+        self.securePolicy = securePolicy; self.shouldDismissOnBackPress = shouldDismissOnBackPress
+    }
 }
 
 /// The layer over the whole screen. Back goes to `onDismissRequest`; the scrim handles taps.
 func ModalWideNavigationRailDialog(_ onDismissRequest: @escaping () -> Void, _ properties: ModalWideNavigationRailProperties,
                                    _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
-    edgeToEdgeDialog(onDismissRequest, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column, content)
+    let light = !isSystemInDarkTheme()
+    BasicEdgeToEdgeDialog(onDismissRequest, DialogProperties(dismissOnBackPress: properties.shouldDismissOnBackPress, securePolicy: properties.securePolicy),
+                          lightStatusBars: light, lightNavigationBars: light, file, line, column, content)
 }
 #endif

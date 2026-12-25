@@ -58,9 +58,12 @@ public enum ButtonGroupDefaults {
     public static let connectedButtonCheckedShape: Shape = .circle
 
     // For toggle buttons that sit together as one: the first, those in between and the last.
-    public static func connectedLeadingButtonShapes() -> ToggleButtonShapes { ToggleButtonShapes(shape: connectedLeadingButtonShape, pressedShape: connectedLeadingButtonPressShape, checkedShape: connectedButtonCheckedShape) }
-    public static func connectedMiddleButtonShapes() -> ToggleButtonShapes { ToggleButtonShapes(shape: .rounded(8), pressedShape: connectedMiddleButtonPressShape, checkedShape: connectedButtonCheckedShape) }
-    public static func connectedTrailingButtonShapes() -> ToggleButtonShapes { ToggleButtonShapes(shape: connectedTrailingButtonShape, pressedShape: connectedTrailingButtonPressShape, checkedShape: connectedButtonCheckedShape) }
+    public static func connectedLeadingButtonShapes(shape: Shape = ButtonGroupDefaults.connectedLeadingButtonShape, pressedShape: Shape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+                                                      checkedShape: Shape = ButtonGroupDefaults.connectedButtonCheckedShape) -> ToggleButtonShapes { ToggleButtonShapes(shape: shape, pressedShape: pressedShape, checkedShape: checkedShape) }
+    public static func connectedMiddleButtonShapes(shape: Shape = ShapeDefaults.Small, pressedShape: Shape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+                                                      checkedShape: Shape = ButtonGroupDefaults.connectedButtonCheckedShape) -> ToggleButtonShapes { ToggleButtonShapes(shape: shape, pressedShape: pressedShape, checkedShape: checkedShape) }
+    public static func connectedTrailingButtonShapes(shape: Shape = ButtonGroupDefaults.connectedTrailingButtonShape, pressedShape: Shape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
+                                                      checkedShape: Shape = ButtonGroupDefaults.connectedButtonCheckedShape) -> ToggleButtonShapes { ToggleButtonShapes(shape: shape, pressedShape: pressedShape, checkedShape: checkedShape) }
 
     /// The button that opens the menu with what didn't fit.
     public static func OverflowIndicator(_ menu: ButtonGroupMenuState, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,

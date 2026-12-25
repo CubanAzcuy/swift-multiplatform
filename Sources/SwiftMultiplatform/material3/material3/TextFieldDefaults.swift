@@ -13,17 +13,48 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift.
+// Modified for SwiftMultiplatform: translated to Swift. Labels are plain content: there is no TextFieldLabelScope.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 public enum TextFieldDefaults {
     public static let MinHeight: CGFloat = 56, MinWidth: CGFloat = 280
+    /// Material's decoration around a `BasicTextField` of your own: `value` is its text, `innerTextField` what its decoration box gives.
+    public static func DecorationBox(value: String, innerTextField: @escaping () -> Void, enabled: Bool, singleLine: Bool, visualTransformation: VisualTransformation?,
+                                     interactionSource: InteractionSource, isError: Bool = false, label: (() -> Void)? = nil, placeholder: (() -> Void)? = nil,
+                                     leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil,
+                                     supportingText: (() -> Void)? = nil, shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil,
+                                     container: (() -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        restartable(siteKey(file, line, column), [value, SameClosure(f: innerTextField), enabled, singleLine, SameValue(visualTransformation), interactionSource, isError, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), shape as Any, colors as Any, contentPadding as Any, SameClosure(f: container)]) {
+            let colors = colors ?? TextFieldDefaults.colors()
+            let text = visualTransformation.map { $0.filter(AnnotatedString(value)).text.text } ?? value
+            commonDecorationBox(text.isEmpty, innerTextField, .inside(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), singleLine, enabled, isError, interactionSource,
+                                contentPadding ?? (label == nil ? TextFieldDefaults.contentPaddingWithoutLabel() : TextFieldDefaults.contentPaddingWithLabel()), colors, container ?? { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
+        }
+    }
+    /// The same as a decorator for a `BasicTextField` over a `TextFieldState`.
+    public static func decorator(state: TextFieldState, enabled: Bool, lineLimits: TextFieldLineLimits, outputTransformation: OutputTransformation?, interactionSource: InteractionSource,
+                                 labelPosition: TextFieldLabelPosition = .inside(), label: (() -> Void)? = nil, placeholder: (() -> Void)? = nil,
+                                 leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil,
+                                 supportingText: (() -> Void)? = nil, isError: Bool = false, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil,
+                                 container: (() -> Void)? = nil) -> TextFieldDecorator {
+        { inner in
+            let colors = colors ?? TextFieldDefaults.colors()
+            var text = state.text
+            if let outputTransformation { let b = TextFieldBuffer(text: state.text, selection: state.selection); outputTransformation.transformOutput(b); text = b.text }
+            var inside = false
+            if case .inside = labelPosition { inside = true }
+            commonDecorationBox(text.isEmpty, inner, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), lineLimits == .singleLine, enabled, isError, interactionSource,
+                                contentPadding ?? (label != nil && inside ? TextFieldDefaults.contentPaddingWithLabel() : TextFieldDefaults.contentPaddingWithoutLabel()), colors,
+                                container ?? { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors) })
+        }
+    }
     public static func contentPaddingWithLabel(start: CGFloat = 16, end: CGFloat = 16, top: CGFloat = 8, bottom: CGFloat = 8) -> EdgeInsets { EdgeInsets(left: start, top: top, right: end, bottom: bottom) }
     public static func contentPaddingWithoutLabel(start: CGFloat = 16, top: CGFloat = 16, end: CGFloat = 16, bottom: CGFloat = 16) -> EdgeInsets { EdgeInsets(left: start, top: top, right: end, bottom: bottom) }
     public static let UnfocusedIndicatorThickness: CGFloat = 1, FocusedIndicatorThickness: CGFloat = 2
     public static var shape: Shape { FilledTextFieldTokens.containerShape(LocalMaterialShapes.current) }
+    public static var roundedShape: Shape { LocalMaterialShapes.current.fromToken(.cornerMedium) }
     public static func colors(focusedTextColor: Color? = nil, unfocusedTextColor: Color? = nil, disabledTextColor: Color? = nil, errorTextColor: Color? = nil,
         focusedContainerColor: Color? = nil, unfocusedContainerColor: Color? = nil, disabledContainerColor: Color? = nil, errorContainerColor: Color? = nil,
         cursorColor: Color? = nil, errorCursorColor: Color? = nil, focusedIndicatorColor: Color? = nil, unfocusedIndicatorColor: Color? = nil,
@@ -133,23 +164,66 @@ public enum TextFieldDefaults {
         restartable(siteKey(file, line, column), [enabled, isError, interactionSource, modifier, colors as Any, shape as Any, focusedIndicatorLineThickness, unfocusedIndicatorLineThickness]) {
             let c = colors ?? TextFieldDefaults.colors(), focused = interactionSource.collectIsFocusedAsState().value, shape = shape ?? TextFieldDefaults.shape, effects = MotionSchemeKeyTokens.fastEffects
             let back = animateColorAsState(c.container(enabled, isError, focused), animationSpec: effects, file: file, line: line, column: column)
-            let ink = animateColorAsState(c.indicator(enabled, isError, focused), animationSpec: enabled ? effects : .snap(), file: file, line: line, column: column &+ 1)
-            let direction = LocalLayoutDirection.current
+            Box(modifier.background(back, shape: shape).indicatorLine(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: c, textFieldShape: shape,
+                focusedIndicatorLineThickness: focusedIndicatorLineThickness, unfocusedIndicatorLineThickness: unfocusedIndicatorLineThickness, file: file, line: line, column: column), file: file, line: line, column: column) {}
+        }
+    }
+}
+
+public extension Modifier {
+    /// The line below a filled text field, cut to its shape. `TextFieldDefaults.Container` has it already.
+    func indicatorLine(enabled: Bool, isError: Bool, interactionSource: InteractionSource, colors: TextFieldColors? = nil, textFieldShape: Shape? = nil,
+                       focusedIndicatorLineThickness: CGFloat = TextFieldDefaults.FocusedIndicatorThickness, unfocusedIndicatorLineThickness: CGFloat = TextFieldDefaults.UnfocusedIndicatorThickness,
+                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        composed { _ in
+            let c = colors ?? TextFieldDefaults.colors(), focused = interactionSource.collectIsFocusedAsState().value, shape = textFieldShape ?? TextFieldDefaults.shape
+            let ink = animateColorAsState(c.indicator(enabled, isError, focused), animationSpec: enabled ? MotionSchemeKeyTokens.fastEffects : .snap(), file: file, line: line, column: column &+ 1)
             let wide = animateDpAsState(focused && enabled ? focusedIndicatorLineThickness : unfocusedIndicatorLineThickness, animationSpec: enabled ? MotionSchemeKeyTokens.fastSpatial : .snap(), file: file, line: line, column: column)
-            Box(modifier.background(back, shape: shape).drawWithContent { s in
+            let direction = LocalLayoutDirection.current
+            return Modifier.empty.drawWithContent { s in
                 s.drawContent()
                 guard wide > 0 else { return }
                 var square = shape == .rectangle
                 if case let .rounded(_, _, be, bs, _, _) = shape.kind { square = be == 0 && bs == 0 }
                 let line = { s.drawRect(ink, topLeft: CGPoint(x: 0, y: s.size.height - wide), size: CGSize(width: s.size.width, height: wide)) }
                 if square { line() } else { s.clipPath(shape.createOutline(size: s.size, layoutDirection: direction).path, line) }
-            }, file: file, line: line, column: column) {}
+            }
         }
     }
 }
 
 public enum OutlinedTextFieldDefaults {
     public static let MinHeight: CGFloat = 56, MinWidth: CGFloat = 280
+    /// Material's decoration around a `BasicTextField` of your own: `value` is its text, `innerTextField` what its decoration box gives.
+    public static func DecorationBox(value: String, innerTextField: @escaping () -> Void, enabled: Bool, singleLine: Bool, visualTransformation: VisualTransformation?,
+                                     interactionSource: InteractionSource, isError: Bool = false, label: (() -> Void)? = nil, placeholder: (() -> Void)? = nil,
+                                     leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil,
+                                     supportingText: (() -> Void)? = nil, shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil,
+                                     container: (() -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        restartable(siteKey(file, line, column), [value, SameClosure(f: innerTextField), enabled, singleLine, SameValue(visualTransformation), interactionSource, isError, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), shape as Any, colors as Any, contentPadding as Any, SameClosure(f: container)]) {
+            let colors = colors ?? OutlinedTextFieldDefaults.colors()
+            let text = visualTransformation.map { $0.filter(AnnotatedString(value)).text.text } ?? value
+            commonDecorationBox(text.isEmpty, innerTextField, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), singleLine, enabled, isError, interactionSource,
+                                contentPadding ?? OutlinedTextFieldDefaults.contentPaddingWithoutLabel(), colors, container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
+        }
+    }
+    /// The same as a decorator for a `BasicTextField` over a `TextFieldState`.
+    public static func decorator(state: TextFieldState, enabled: Bool, lineLimits: TextFieldLineLimits, outputTransformation: OutputTransformation?, interactionSource: InteractionSource,
+                                 labelPosition: TextFieldLabelPosition = .cutout(), label: (() -> Void)? = nil, placeholder: (() -> Void)? = nil,
+                                 leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil,
+                                 supportingText: (() -> Void)? = nil, isError: Bool = false, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil,
+                                 container: (() -> Void)? = nil) -> TextFieldDecorator {
+        { inner in
+            let colors = colors ?? OutlinedTextFieldDefaults.colors()
+            var text = state.text
+            if let outputTransformation { let b = TextFieldBuffer(text: state.text, selection: state.selection); outputTransformation.transformOutput(b); text = b.text }
+            var inside = false
+            if case .inside = labelPosition { inside = true }
+            commonDecorationBox(text.isEmpty, inner, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), lineLimits == .singleLine, enabled, isError, interactionSource,
+                                contentPadding ?? (label != nil && inside ? OutlinedTextFieldDefaults.contentPaddingWithLabel() : OutlinedTextFieldDefaults.contentPaddingWithoutLabel()), colors,
+                                container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors) })
+        }
+    }
     public static func contentPaddingWithLabel(start: CGFloat = 16, end: CGFloat = 16, top: CGFloat = 8, bottom: CGFloat = 8) -> EdgeInsets { EdgeInsets(left: start, top: top, right: end, bottom: bottom) }
     public static func contentPaddingWithoutLabel(start: CGFloat = 16, top: CGFloat = 16, end: CGFloat = 16, bottom: CGFloat = 16) -> EdgeInsets { EdgeInsets(left: start, top: top, right: end, bottom: bottom) }
     public static let UnfocusedBorderThickness: CGFloat = 1, FocusedBorderThickness: CGFloat = 2
