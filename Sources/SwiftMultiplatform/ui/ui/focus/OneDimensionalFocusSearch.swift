@@ -90,7 +90,9 @@ extension FocusTargetNode {
         while let x = n {
             if let l = x.beyondBoundsLayout {
                 if search(x) { return true }
+                let before = focused.focusOwner?.focused
                 if l.layout(way, { (scope) -> Bool? in
+                    if focused.focusOwner?.focused !== before { return true }      // an item took the focus itself
                     let found = search(x)
                     return found || !scope.hasMoreContent ? found : nil
                 }) == true { return true }

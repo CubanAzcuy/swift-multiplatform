@@ -99,6 +99,7 @@ final class PencilInteractionBridge: NSObject, UIPencilInteractionDelegate {
     func handlers(at point: CGPoint?) -> [(PencilInteractionNode, LayoutNode)] {
         var out: [(PencilInteractionNode, LayoutNode)] = []
         func visit(_ n: LayoutNode) {
+            guard n.isPlaced else { return }      // kept or composed ahead: not on screen
             for c in n.drawOrder.reversed() { visit(c) }
             if let p = point, !n.frame.contains(p) { return }
             for m in n.allModifierNodes { if let h = m as? PencilInteractionNode { out.append((h, n)) } }

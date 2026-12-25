@@ -97,6 +97,7 @@ struct NestedScrollElement: ModifierNodeElement {
     func create() -> NestedScrollNode { let n = NestedScrollNode(); update(n); return n }
     func update(_ node: NestedScrollNode) {
         node.connection = connection
+        if let old = node.dispatcher, old !== dispatcher, old.node === node { old.node = nil }      // a replaced one is detached
         node.dispatcher = dispatcher
         dispatcher?.node = node
     }
@@ -171,7 +172,7 @@ enum ScrollChainEntry {
             case let .scrollable(s, vertical):
                 // An outer scrollable consumes its child's leftover (finger direction → scroll delta).
                 let d = vertical ? left.y : left.x
-                guard d != 0 else { continue }
+                guard d != 0, !s.isScrollInProgress else { continue }      // one that scrolls by itself is left alone (performRawScroll)
                 let used = -s.dispatchRawDelta(-d)
                 if vertical { left.y -= used; total.y += used } else { left.x -= used; total.x += used }
             }

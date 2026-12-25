@@ -15,7 +15,8 @@ import SwiftMultiplatformFoundation
 // Kotlin resumes the handler coroutine synchronously while an event is dispatched, so what it consumes
 // is visible to the next handler in the same pass. Swift continuations resume on an executor, so
 // pointer handlers run on `PointerInputActor`, whose executor is drained synchronously on the main
-// thread during dispatch: same ordering as Compose.
+// thread during dispatch: same ordering as Compose. That holds from iOS 18, tvOS 18 and macOS 15: on 17 and 14 a resume
+// takes a thread hop, and what a handler consumes is seen after the dispatch.
 
 /// Serial executor drained on the main thread during pointer dispatch (and soon after any other resume).
 final class PointerInputExecutor: SerialExecutor, @unchecked Sendable {
@@ -50,6 +51,9 @@ final class PointerInputExecutor: SerialExecutor, @unchecked Sendable {
         draining = false
         lock.unlock()
     }
+
+    /// A `drain` follows at once: what is queued until then needs none posted to the main queue.
+    func drainComes() { lock.lock(); scheduled = true; lock.unlock() }
 
     /// Runs queued pointer-handler work now, until every handler is suspended again.
     func drain() {
@@ -127,7 +131,6 @@ public struct ViewConfiguration: Equatable {
 
 public let LocalViewConfiguration = staticCompositionLocalOf { ViewConfiguration() }
 
-/// Receiver of a `pointerInput` block (Compose's PointerInputScope).
 /// Which gestures a pointerInput handler will take over from an enclosing scroll (UIKit's pan recognizer).
 /// Compose arbitrates by consumption, child first; on iOS the host's pan recognizer sees touches before
 /// our handlers run, so handlers declare up front what they claim and the pan doesn't start for it.
@@ -147,6 +150,7 @@ public struct GestureClaim: OptionSet, Sendable {
     static let connection = GestureClaim(rawValue: 16)
 }
 
+/// Receiver of a `pointerInput` block (Compose's PointerInputScope).
 @PointerInputActor
 public final class PointerInputScope {
     nonisolated(unsafe) unowned let node: SuspendingPointerInputNode
@@ -444,7 +448,9 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         }
         lastReceivedOrder = order
         awaiters.removeAll { $0.pass == pass }
-        for a in ready { a.cont.resume(returning: event) }
+        PointerInputExecutor.shared.drainComes()
+        // Main goes to the one that waited last first (Compose's forEachCurrentPointerHandler).
+        if pass == .main { for a in ready.reversed() { a.cont.resume(returning: event) } } else { for a in ready { a.cont.resume(returning: event) } }
         PointerInputExecutor.shared.drain()
     }
 

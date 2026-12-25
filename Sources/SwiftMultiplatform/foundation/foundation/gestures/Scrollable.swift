@@ -566,6 +566,7 @@ final class NodeScrollable: TakesTurns {
     var canScrollForward: Bool { (flips ? s?.canScrollBackward : s?.canScrollForward) ?? false }
     var canScrollBackward: Bool { (flips ? s?.canScrollForward : s?.canScrollBackward) ?? false }
     func setScrollInProgress(_ active: Bool) { s?.setScrollInProgress(active) }
+    var isScrollInProgress: Bool { s?.isScrollInProgress ?? false }
 }
 
 public extension Modifier {
