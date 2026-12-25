@@ -217,8 +217,10 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         for entry in entries.values {
             let elements = entry.liveElements
             for node in elements {
-                guard let spec = node.sharedElement(in: self) else { continue }
-                let at = node.coordinates(upTo: 0)
+                // Drawn with the element, as Compose does: not for one that isn't shown.
+                guard node.sharedRender != .hidden, let spec = node.sharedElement(in: self),
+                      let k = node.modifier.elements.firstIndex(where: { if case .sharedBounds(let s) = $0 { return s === spec }; return false }) else { continue }
+                let at = node.chainCoordinates(k)
                 let origin = CGPoint(x: at.positionInRoot.x - base.x, y: at.positionInRoot.y - base.y)
                 let current = entry.animating && node.sharedRender != .normal ? entry.drawnBounds ?? CGRect(origin: origin, size: at.size)
                     : CGRect(origin: origin, size: at.size)
@@ -867,8 +869,9 @@ extension LayoutNode {
     }
 
     /// Approach placement: steps the bounds animation (target element) and returns the content offset that puts
-    /// it at the animated position (`current`: the element's position in scope coordinates).
-    func placeShared(_ k: Int, _ spec: SharedElementSpec, current: CGPoint) -> CGPoint {
+    /// it at the animated position (`current`: the element's position in scope coordinates, `inNode`: in this node, whose layer
+    /// scales it: an offset or padding outside the element isn't scaled with it).
+    func placeShared(_ k: Int, _ spec: SharedElementSpec, current: CGPoint, inNode o: CGPoint) -> CGPoint {
         let entry = spec.state.entry
         guard entry.isRegistered(self) else { return .zero }
         let isTarget = entry.target === self
@@ -879,7 +882,7 @@ extension LayoutNode {
                 let to = gesture.transformed(rest, scale: gesture.activeScale, offset: gesture.activeOffset, spec.state.scope.root)
                 if sharedRender != .normal {
                     let scale = CGFloat(gesture.activeScale)
-                    setSharedScale((ScaleFactor(scale, scale), CGPoint(x: to.minX - current.x, y: to.minY - current.y)))
+                    setSharedScale((ScaleFactor(scale, scale), CGPoint(x: to.minX - current.x + o.x * (1 - scale), y: to.minY - current.y + o.y * (1 - scale))))
                 }
                 return .zero
             }
@@ -910,16 +913,16 @@ extension LayoutNode {
             setSharedScale(nil)
             return CGPoint(x: b.minX - current.x, y: b.minY - current.y)
         case let .scaleToBounds(contentScale, alignment):
-            // Content keeps its lookahead size and is scaled into the animated bounds about its top-left.
+            // Content keeps its lookahead size and is scaled into the animated bounds about the element's top-left.
             let src = lookaheadElements[k]?.size ?? b.size
             let f = src.width > 0 && src.height > 0 ? contentScale.computeScaleFactor(src, b.size) : ScaleFactor(1, 1)
             let scaled = CGSize(width: src.width * f.scaleX, height: src.height * f.scaleY)
             let at = alignment.align(scaled, b.size)
-            setSharedScale((f, CGPoint(x: b.minX + at.x - current.x, y: b.minY + at.y - current.y)))
+            setSharedScale((f, CGPoint(x: b.minX + at.x - current.x + o.x * (1 - f.scaleX), y: b.minY + at.y - current.y + o.y * (1 - f.scaleY))))
             // ContentScale.Crop outside the overlay: the layer itself cuts off what reaches past the bounds (the overlay clips
             // by cropPath).
             if contentScale == .crop && sharedRender == .normal && f.scaleX > 0 && f.scaleY > 0 {
-                setSharedCrop(spec, CGRect(x: -at.x / f.scaleX, y: -at.y / f.scaleY, width: b.width / f.scaleX, height: b.height / f.scaleY))
+                setSharedCrop(spec, CGRect(x: o.x - at.x / f.scaleX, y: o.y - at.y / f.scaleY, width: b.width / f.scaleX, height: b.height / f.scaleY))
             }
             return .zero
         }

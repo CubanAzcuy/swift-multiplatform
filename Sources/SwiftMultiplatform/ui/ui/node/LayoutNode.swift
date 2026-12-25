@@ -1633,7 +1633,7 @@ public final class LayoutNode {
                 ctx.observer.layout(self) { spec.scope.trackOverlay(self, spec) }
             case .sharedBounds(let spec) where !ctx.lookahead:
                 let base = spec.state.scope.root?.frame.origin ?? .zero
-                let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y))
+                let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y), inNode: o)
                 o.x += d.x; o.y += d.y
             case .animateBounds(let spec) where !ctx.lookahead:
                 // Positions in the scope's coordinates (Compose: lookaheadScopeCoordinates), so moving

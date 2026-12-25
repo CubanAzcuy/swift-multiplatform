@@ -68,6 +68,11 @@ final class SharedTransitionTests: XCTestCase {
             XCTAssertLessThan(sx, 0.95, "entering content (120 wide) is scaled down into the smaller animated bounds")
             XCTAssertGreaterThan(from.isolationLayer?.props.scaleX ?? 1, 1.05, "exiting content (40 wide) is scaled up")
             XCTAssertNotEqual(from.sharedRender, .hidden, "sharedBounds draws both")
+            // Both show on the bounds between the two, although an offset stands outside the shared element.
+            let a = try rect(t, "to"), b = try rect(t, "from")
+            XCTAssertEqual(a.minX, b.minX, accuracy: 0.6)
+            XCTAssertEqual(a.width, b.width, accuracy: 0.6)
+            XCTAssertEqual((a.minX - 10) / 50, (a.width - 40) / 80, accuracy: 0.03, "as far along as it has grown")
             t.mainClock.autoAdvance = true
             try t.waitForIdle()
             XCTAssertEqual(to.isolationLayer?.props.scaleX ?? 1, 1, accuracy: 0.001, "reset when done")

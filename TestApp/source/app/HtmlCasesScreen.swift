@@ -79,6 +79,49 @@ private let htmlCases: [String] = [
     "<b a=1 a=2>y</b>z",
     "<tt>m</tt>x",
     "<cite>c</cite><dfn>d</dfn>x",
+    "x<<b>y</b>z",
+    "<b>x</>y",
+    "<b>x</b >y",
+    "a\nb",
+    "a \t b",
+    "<![CDATA[a &amp; <b>]]>c",
+    "<![CDATA[open",
+    "<b>x</b\n>y",
+    "<b>1<p>2</p>3</b>4",
+    "<strong>1<p>2</p>3</strong>4",
+    "<i>1<p>2</p>3</i>4",
+    "<em>1<p>2</p>3</em>4",
+    "<cite>1<p>2</p>3</cite>4",
+    "<dfn>1<p>2</p>3</dfn>4",
+    "<u>1<p>2</p>3</u>4",
+    "<s>1<p>2</p>3</s>4",
+    "<strike>1<p>2</p>3</strike>4",
+    "<del>1<p>2</p>3</del>4",
+    "<big>1<p>2</p>3</big>4",
+    "<small>1<p>2</p>3</small>4",
+    "<tt>1<p>2</p>3</tt>4",
+    "<sub>1<p>2</p>3</sub>4",
+    "<sup>1<p>2</p>3</sup>4",
+    "<font color=red>1<p>2</p>3</font>4",
+    "<span style=\"color:red\">1<p>2</p>3</span>4",
+    "<a href=u>1<p>2</p>3</a>4",
+    "<annotation k=v>1<p>2</p>3</annotation>4",
+    "<foo>1<p>2</p>3</foo>4",
+    "<div><b>1</div>2</b>3",
+    "<p><b>1<p>2</b>3",
+    "<b>1<div>2<p>3</div>4</b>5",
+    "<b>1<ul><li>2</li></ul>3</b>4",
+    "<i><b>1<p>2</i>3</b>4",
+    "<h2><i>1</h2>2</i>3",
+    "<b>1<h3>2</h3>3</b>4",
+    "<b>1<blockquote>2</b>3</blockquote>4",
+    "<a href=u>1<b>2<p>3</b>4</a>5",
+    "<u>1<br>2</u>3",
+    "<div><annotation k=v>1</div>2</annotation>3",
+    "<p>1</p></p>2",
+    "<b>1</div>2</b>3",
+    "a<=b>c",
+    "a<é>b",
 ]
 
 @Composable
@@ -98,6 +141,7 @@ public func HtmlCasesScreen() {
                 if s.color != nil { m |= 128 }
                 for k in r.start..<r.end { mask[k] |= m }
             }
+            for a in t.getStringAnnotations(start: 0, end: units.count) where a.tag == "k" { for k in a.start..<a.end { mask[k] |= 256 } }
             for l in t.linkAnnotations { for k in l.start..<l.end { mask[k] |= 16 } }
             print("HTMLCASE ours \(i) \(units.map { String($0) }.joined(separator: ",")) \(mask.map { String($0) }.joined(separator: ","))")
         }

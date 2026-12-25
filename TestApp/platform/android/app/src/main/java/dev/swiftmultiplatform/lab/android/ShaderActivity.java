@@ -26,7 +26,14 @@ public class ShaderActivity extends Activity {
     /** Android's reading of each case: the text's units, then what each has (as HtmlCasesScreen.swift). */
     private static void printHtml() {
         for (int i = 0; i < HtmlCases.ALL.length; i++) {
-            android.text.Spanned t = android.text.Html.fromHtml("<ContentHandlerReplacementTag />" + HtmlCases.ALL[i], android.text.Html.FROM_HTML_MODE_COMPACT);
+            android.text.Spanned t = android.text.Html.fromHtml("<ContentHandlerReplacementTag />" + HtmlCases.ALL[i], android.text.Html.FROM_HTML_MODE_COMPACT, null, (opening, tag, out, reader) -> {
+                if (!tag.equals("annotation")) return;
+                if (opening) { out.setSpan(new Object[0], out.length(), out.length(), android.text.Spanned.SPAN_MARK_MARK); return; }
+                Object[][] marks = out.getSpans(0, out.length(), Object[].class);
+                if (marks.length == 0) return;
+                int from = out.getSpanStart(marks[marks.length - 1]); out.removeSpan(marks[marks.length - 1]);
+                if (from < out.length()) out.setSpan(new android.text.Annotation("k", "v"), from, out.length(), 0);
+            });
             int[] mask = new int[t.length()];
             for (Object s : t.getSpans(0, t.length(), Object.class)) {
                 int m = 0;
@@ -37,6 +44,7 @@ public class ShaderActivity extends Activity {
                 else if (s instanceof android.text.style.RelativeSizeSpan) m = 32;
                 else if (s instanceof android.text.style.SuperscriptSpan || s instanceof android.text.style.SubscriptSpan) m = 64;
                 else if (s instanceof android.text.style.ForegroundColorSpan) m = 128;
+                else if (s instanceof android.text.Annotation) m = 256;
                 for (int k = t.getSpanStart(s); k < t.getSpanEnd(s); k++) mask[k] |= m;
             }
             StringBuilder a = new StringBuilder(), b = new StringBuilder();

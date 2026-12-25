@@ -41,7 +41,8 @@ private struct HtmlReader {
     private var units = 0
     private var last: Character = "\n"
     /// Elements still open: what each does when it ends, given where the text then is.
-    private var open: [(tag: String, start: Int, end: (inout HtmlReader, Int) -> Void)] = []
+    private typealias Element = (tag: String, start: Int, end: (inout HtmlReader, Int) -> Void)
+    private var open: [Element] = []
     private var bulletIndentation = 0
     private var bulletStart: (level: Int, start: Int)?
     init(linkStyles: TextLinkStyles?, linkInteractionListener: ((LinkAnnotation) -> Void)?) {
@@ -57,7 +58,7 @@ private struct HtmlReader {
         var out = "", previous = last
         for scalar in s.unicodeScalars {
             var c = Character(scalar)
-            if scalar == " " || scalar == "\n" || scalar == "\r" || scalar == "\t" {
+            if scalar == " " || scalar == "\n" || scalar == "\r" {
                 if previous == " " || previous == "\n" { continue }
                 c = " "
             }
@@ -74,8 +75,19 @@ private struct HtmlReader {
         let s = Array(html.unicodeScalars)
         var i = 0, text = ""
         while i < s.count {
-            if s[i] == "<", i + 1 < s.count, s[i + 1].properties.isAlphabetic || s[i + 1] == "/" || s[i + 1] == "!" || s[i + 1] == "?" {
+            // Anything but a space after `<` begins a tag for TagSoup, a digit too.
+            if s[i] == "<", i + 1 < s.count, s[i + 1] != "<", !s[i + 1].properties.isWhitespace {
                 characters(decodeEntities(text)); text = ""
+                let raw = Array("<![CDATA[".unicodeScalars)
+                if s[i...].starts(with: raw) {
+                    var j = i + raw.count
+                    while j < s.count, !(j + 2 < s.count && s[j] == "]" && s[j + 1] == "]" && s[j + 2] == ">") { j += 1 }
+                    var content = ""
+                    content.unicodeScalars.append(contentsOf: s[(i + raw.count)..<j])
+                    characters(content)
+                    i = j + 3
+                    continue
+                }
                 if i + 3 < s.count, s[i + 1] == "!", s[i + 2] == "-", s[i + 3] == "-" {
                     var j = i + 4
                     while j + 2 < s.count, !(s[j] == "-" && s[j + 1] == "-" && s[j + 2] == ">") { j += 1 }
@@ -131,8 +143,14 @@ private struct HtmlReader {
             while i < s.count, !stop(s[i]) { w.unicodeScalars.append(s[i]); i += 1 }
             return w
         }
+        if closing {
+            // Everything up to the `>` is the name, without what no name has (Parser.makeName); none ends what was opened last.
+            var name = ""
+            name.unicodeScalars.append(contentsOf: s.dropFirst().filter { $0.properties.isAlphabetic || $0.properties.numericType != nil || "-_.:".unicodeScalars.contains($0) })
+            if let name = name.isEmpty ? open.last?.tag : name.lowercased() { end(name) }
+            return
+        }
         let name = word { isSpace($0) || $0 == "/" }.lowercased()
-        if closing { end(name); return }
         var attributes: [(String, String)] = []
         var selfClosing = false
         while i < s.count {
@@ -166,10 +184,11 @@ private struct HtmlReader {
         newline()
         let align: TextAlign? = css["text-align"].flatMap { ["start": .start, "center": .center, "end": .end][$0] }
         push(tag) { r, start in
+            // A heading's characters, not the line end behind them (Html.endHeading).
+            if let style, start < r.units { r.builder.addStyle(style, start: start, end: r.units) }
             r.newline()
             guard start < r.units else { return }
             if let align { r.builder.addStyle(ParagraphStyle(textAlign: align), start: start, end: r.units) }
-            if let style { r.builder.addStyle(style, start: start, end: r.units) }
         }
     }
 
@@ -181,7 +200,12 @@ private struct HtmlReader {
             if pair.count == 2 { css[pair[0]] = pair[1] }
         }
         // A paragraph or a heading holds no block: TagSoup ends it first.
-        if isBlock(name) || name == "li" || name == "ul" || name == "ol" { endOpen { $0 == "p" || isHeading($0) } }
+        // The inline elements around it end before it and begin again inside.
+        let isBlockLevel = isBlock(name) || name == "li" || name == "ul" || name == "ol"
+        let inline = isBlockLevel ? endInline() : []
+        if isBlockLevel { endOpen { $0 == "p" || isHeading($0) } }
+        defer { begin(inline) }
+        if name == "a" { endOpen { $0 == "a" } }        // no link in a link
         switch name {
         case "br": push(name) { r, _ in r.put("\n") }
         case "p", "div", "blockquote": block(name, css)
@@ -228,9 +252,27 @@ private struct HtmlReader {
         if name == "ul" { commitBullet(); bulletIndentation -= 1; return }
         if name == "li" { commitBullet(); return }
         guard let i = open.lastIndex(where: { $0.tag == name }) else { return }
-        // The blocks still open inside a block end with it; inline elements go on (TagSoup starts them again).
-        if isBlock(name) { while open.count > i + 1, let j = open[(i + 1)...].lastIndex(where: { isBlock($0.tag) }) { close(j) } }
+        guard isBlock(name) else { close(i); return }
+        // What is still open inside a block ends with it; TagSoup starts the inline elements again.
+        var inline: [Element] = []
+        while open.count > i + 1 {
+            inline = endInline() + inline
+            if open.count > i + 1 { close(open.count - 1) }
+        }
         close(i)
+        begin(inline)
+    }
+    /// Ends the inline elements up to the innermost other one; those that begin again, outermost first.
+    private mutating func endInline() -> [Element] {
+        var ended: [Element] = []
+        while let last = open.last, last.tag == "a" || restarting.contains(last.tag) {
+            if last.tag != "a" { ended.insert(last, at: 0) }
+            close(open.count - 1)
+        }
+        return ended
+    }
+    private mutating func begin(_ elements: [Element]) {
+        for e in elements { open.append((e.tag, units, e.end)) }
     }
     private mutating func close(_ i: Int) {
         let element = open.remove(at: i)
@@ -256,6 +298,8 @@ private struct HtmlReader {
     }
 }
 
+/// The inline elements TagSoup begins again after a block cut them off (F_RESTART).
+private let restarting: Set<String> = ["b", "strong", "i", "em", "cite", "dfn", "u", "s", "strike", "del", "big", "small", "tt", "sub", "sup", "font", "span"]
 private func isHeading(_ name: String) -> Bool { name.count == 2 && name.first == "h" && ("1"..."6").contains(name.last ?? "0") }
 private func isBlock(_ name: String) -> Bool { name == "p" || name == "div" || name == "blockquote" || isHeading(name) }
 
