@@ -96,6 +96,10 @@ enum HeadlessText {
             return Float(i)
         case .width: return p.width
         case .rtl: return 0
+        case .longestWord:
+            var most = 0, run = 0
+            for u in p.units { run = u == 32 || u == 10 ? 0 : run + 1; most = max(most, run) }
+            return Float(most) * p.char
         case .boxLeft, .boxRight:
             guard let l = p.lines.last(where: { $0.start <= a }) else { return 0 }
             return l.left + Float(min(a - l.start + (what == .boxRight ? 1 : 0), l.end - l.start)) * p.char

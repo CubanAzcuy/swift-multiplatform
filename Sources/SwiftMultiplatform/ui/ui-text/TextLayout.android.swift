@@ -102,6 +102,13 @@ extension TextLayoutResult {
         return TextRange(Int(queryText(id, .wordStart, o, 0)), Int(queryText(id, .wordEnd, o, 0)))
     }
 
+    /// LayoutIntrinsics.minIntrinsicWidth: of the ten longest pieces between places a line may break, the widest.
+    var longestWord: CGFloat {
+        if let parts = rendered?.parts, !parts.isEmpty { return parts.map(\.result.longestWord).max() ?? 0 }
+        guard let id = rendered?.id else { return 0 }
+        return PixelGrid.ceil(CGFloat(queryText(id, .longestWord, 0, 0)) / textScale)
+    }
+
     /// The paragraph that `offset` is in; nil for text that is one layout.
     private func part(at offset: Int) -> (result: TextLayoutResult, start: Int, top: CGFloat)? {
         rendered.flatMap { r in r.parts.last { $0.start <= offset } ?? r.parts.first }
@@ -139,7 +146,7 @@ struct MeasuredText {
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
-enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl, boxLeft, boxRight }
+enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl, boxLeft, boxRight, longestWord }
 var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 var querySelection: ((Int32, Int32, Int32) -> [(line: Int, left: Float, right: Float)])!
 
@@ -505,25 +512,7 @@ public final class TextLayouter {
     }
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
         if FontLoads.used { FontLoads.observe(style.fontFamily, text.spanStyles) }
-        // Compose takes the pieces between line break opportunities and measures the ten longest. Spans stay on them.
-        var pieces: [(start: Int, end: Int)] = [], start = 0, at = 0
-        func cut(_ end: Int) { if end > start { pieces.append((start, end)) }; start = end }
-        for c in text.text.unicodeScalars {
-            let next = at + (c.value > 0xFFFF ? 2 : 1)
-            switch c.value {
-            case 32, 9, 10, 13, 0x2028, 0x2029: cut(at); start = next
-            case 0x2D, 0x2F, 0x2010, 0x2013: cut(next)
-            case 0x2E80...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF:
-                // Each ideograph or kana may start a line; closing punctuation stays with what is before it.
-                if !(0x3001...0x3002).contains(c.value) { cut(at) }
-            default: break
-            }
-            at = next
-        }
-        cut(at)
-        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map {
-            layout(TextLayoutInput(text: text.subSequence($0.start, $0.end), style: style, constraints: Constraints())).maxIntrinsicWidth
-        }.max() ?? 0
+        return layout(TextLayoutInput(text: text, style: style, constraints: Constraints())).longestWord
     }
 }
 #endif

@@ -321,6 +321,7 @@ float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
             return (float)std::min(std::max((size_t)std::max(p.position, 0), l.start), end);
         }
         case 4: return t.layoutWidth;
+        case 9: return t.paragraph->getMinIntrinsicWidth();
         case 7: case 8: {
             // TextLayoutResult.getBoundingBox: the glyph's own sides, whichever way it runs.
             auto r = boxes(t, at, std::min(at + 1, t.text.size()));
