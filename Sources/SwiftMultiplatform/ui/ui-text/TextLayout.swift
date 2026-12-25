@@ -239,19 +239,24 @@ public final class TextMeasurer {
     public let defaultLayoutDirection: LayoutDirection
     /// The density whose font scale text is measured with; nil for the window's.
     public let defaultDensity: Density?
-    public init(layoutDirection: LayoutDirection = .ltr, density: Density? = nil) { defaultLayoutDirection = layoutDirection; defaultDensity = density }
+    public let defaultFontFamilyResolver: any FontFamily.Resolver
+    public init(layoutDirection: LayoutDirection = .ltr, density: Density? = nil, fontFamilyResolver: (any FontFamily.Resolver)? = nil) {
+        defaultLayoutDirection = layoutDirection; defaultDensity = density
+        defaultFontFamilyResolver = fontFamilyResolver ?? FontFamilyResolverImpl.shared
+    }
 
     public func measure(_ text: AnnotatedString, style: TextStyle = .Default, overflow: TextOverflow = .clip,
                         softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                         constraints: Constraints = Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity),
                         layoutDirection: LayoutDirection? = nil,
                         placeholders: [AnnotatedString.Range<Placeholder>] = [], density: Density? = nil,
-                        skipCache: Bool = false, defaultLocaleList: LocaleList? = nil) -> TextLayoutResult {
+                        fontFamilyResolver: (any FontFamily.Resolver)? = nil, skipCache: Bool = false, defaultLocaleList: LocaleList? = nil) -> TextLayoutResult {
         // `skipCache` changes nothing: the one cache is the layouter's, keyed by all that a layout depends on.
         var style = style
         if style.localeList == nil { style.localeList = defaultLocaleList }
         var text = text
         if !placeholders.isEmpty { text.placeholders = placeholders }
+        if FontLoads.used { FontLoads.resolve(text, style, with: fontFamilyResolver ?? defaultFontFamilyResolver) }
         var input = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap, overflow: overflow,
                                     constraints: constraints, layoutDirection: layoutDirection ?? defaultLayoutDirection)
         #if os(Android) || os(Linux)
@@ -272,7 +277,10 @@ public final class TextMeasurer {
 
 public func rememberTextMeasurer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TextMeasurer {
     let dir = LocalLayoutDirection.current, density = LocalDensity.current
-    return remember(dir, density.fontScale, file: file, line: line, column: column) { TextMeasurer(layoutDirection: dir, density: density) }
+    let resolver = LocalFontFamilyResolver.current
+    return remember(dir, density.fontScale, ObjectIdentifier(resolver), file: file, line: line, column: column) {
+        TextMeasurer(layoutDirection: dir, density: density, fontFamilyResolver: resolver)
+    }
 }
 
 extension TextLayouter {

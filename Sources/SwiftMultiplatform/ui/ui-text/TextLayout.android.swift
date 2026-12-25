@@ -155,25 +155,34 @@ enum FontFaces {
         let asked = resolvedFontWeight(weight)
         guard case .faces(let list)? = family?.kind, !list.isEmpty else { return (asked, italic) }
         let style: FontStyle = italic ? .italic : .normal
-        return (synthesis ?? .All).synthesizeTypeface(FontMatcher().matchFont(list, asked, style)[0], asked, style)
+        var face = FontMatcher().matchFont(list, asked, style)[0]
+        if family!.needsResolver {
+            guard let chosen = FontLoads.typeface(family!, asked, italic: italic)?.face else { return (asked, italic) }
+            face = chosen
+        }
+        return (synthesis ?? .All).synthesizeTypeface(face, asked, style)
     }
     static func code(_ design: FontDesign, _ family: FontFamily?, weight: FontWeight, italic: Bool) -> Int32 {
-        guard case .faces(let list)? = family?.kind, !list.isEmpty else { return design == .monospaced ? 1 : design == .serif ? 2 : 0 }
-        // The faces of one weight and style are tried in turn, one to a line: Kotlin takes the first that loads.
-        let spec = FontMatcher().matchFont(list, resolvedFontWeight(weight), italic ? .italic : .normal).map { font in
-            var settings = font.variationSettings
-            var name: String
-            switch font.source {
-            case .name(let n): name = n
-            case .file(let url):
-                name = url.path
-                // PlatformFontVariationSettings: the Bold text setting moves the weight axis too.
-                if androidFontWeightAdjustment != 0 {
-                    settings["wght"] = min(max((settings["wght"] ?? 400) + CGFloat(androidFontWeightAdjustment), 1), 1000)
-                }
+        let plain: Int32 = design == .monospaced ? 1 : design == .serif ? 2 : 0
+        let spec: String
+        switch family?.kind {
+        case .faces(let list)? where !list.isEmpty:
+            if family!.needsResolver {
+                // What the resolver has now; until a font arrives, the default in its place.
+                guard let t = FontLoads.typeface(family!, resolvedFontWeight(weight), italic: italic), let face = t.face else { return plain }
+                if case .custom = face.source { guard let own = t.own else { return plain }; spec = own.spec } else { spec = face.spec }
+            } else {
+                // The faces of one weight and style are tried in turn, one to a line: Kotlin takes the first that loads.
+                spec = FontMatcher().matchFont(list, resolvedFontWeight(weight), italic ? .italic : .normal).map(\.spec).joined(separator: "\n")
             }
-            return name + "\t" + settings.sorted { $0.key < $1.key }.map { "'\($0.key)' \($0.value)" }.joined(separator: ", ")
-        }.joined(separator: "\n")
+        case .loaded(let t)?:
+            guard let own = t.own else { return plain }
+            spec = own.spec
+        case .system?:
+            guard family!.name == "sans-serif" else { return plain }
+            spec = "sans-serif"
+        default: return plain
+        }
         if let i = faces.firstIndex(of: spec) { return Int32(i + 3) }
         faces.append(spec)
         return Int32(faces.count + 2)
@@ -241,8 +250,8 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
             covered = true
             weight = o.item.fontWeight ?? weight
             switch o.item.fontFamily?.kind {
-            case .system(let d)?: design = d; family = nil
-            case .faces?: family = o.item.fontFamily
+            case .system(let d)?: design = d; family = o.item.fontFamily?.isKept == true ? o.item.fontFamily : nil
+            case .faces?, .loaded?: family = o.item.fontFamily
             case nil: break
             }
             if let f = o.item.fontStyle { italic = f == .italic }
@@ -377,6 +386,7 @@ public final class TextLayouter {
     public func clear() { cache.removeAll(); cachePrev.removeAll() }
     func override(_ d: Density) -> Float { d.fontScale == fontScale ? 0 : Float(d.fontScale) }
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
+        if FontLoads.used { FontLoads.observe(input.style.fontFamily, input.text.spanStyles) }
         var key = input
         key.constraints.minH = 0
         // An ellipsis also cuts where the height does, when the text may have more than one line.
@@ -493,6 +503,7 @@ public final class TextLayouter {
         return a
     }
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
+        if FontLoads.used { FontLoads.observe(style.fontFamily, text.spanStyles) }
         // Compose takes the pieces between line break opportunities and measures the ten longest. Spans stay on them.
         var pieces: [(start: Int, end: Int)] = [], start = 0, at = 0
         func cut(_ end: Int) { if end > start { pieces.append((start, end)) }; start = end }

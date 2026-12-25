@@ -216,32 +216,69 @@ public enum Hyphens: Hashable { case none, auto, unspecified
     public func takeOrElse(_ block: () -> Hyphens) -> Hyphens { isSpecified ? self : block() }
 }
 
-/// One font face: a PostScript/family name or a font file (Compose's `Font(resId, weight, style)`).
+/// One font face: a PostScript/family name, a font file, an Android resource or an app's own loader (Compose's Font).
 public struct Font: Hashable {
-    public enum Source: Hashable { case name(String), file(URL) }
+    public enum Source: Hashable { case name(String), file(URL), resource(Int), custom(AndroidFont) }
     public var source: Source
     public var weight: FontWeight
     public var style: FontStyle
     public var variationSettings: [String: CGFloat]
-    public init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat] = [:]) {
+    /// How it is loaded (Compose's FontLoadingStrategy).
+    public var loadingStrategy: FontLoadingStrategy { didSet { if loadingStrategy != .Blocking { FontLoads.used = true } } }
+    /// The axes whose value is a size in sp (opsz): it grows with the font scale.
+    var densityAxes: Set<String> = []
+    /// Compose's `Font.MaximumAsyncTimeoutMillis`.
+    public static let MaximumAsyncTimeoutMillis: Int64 = 15_000
+
+    public init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat] = [:],
+                loadingStrategy: FontLoadingStrategy = .Blocking) {
         source = .name(name); self.weight = weight; self.style = style; self.variationSettings = variationSettings
+        self.loadingStrategy = loadingStrategy
+        if loadingStrategy != .Blocking { FontLoads.used = true }
     }
     /// A bundled .ttf/.otf file; registered with CTFontManager on first use. Without `variationSettings` a variable
     /// file is set to the weight and style it is declared with, as Compose's default.
-    public init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat]? = nil) {
+    public init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat]? = nil,
+                loadingStrategy: FontLoadingStrategy = .Blocking) {
         source = .file(file); self.weight = weight; self.style = style
         self.variationSettings = variationSettings ?? FontVariation.Settings(weight: weight, style: style).dictionary
+        self.loadingStrategy = loadingStrategy
+        if loadingStrategy != .Blocking { FontLoads.used = true }
+    }
+    /// Compose's `Font(resId, weight, style, loadingStrategy, variationSettings)`: a font resource of the Android app
+    /// (`R.font.…`). Other platforms have no resource ids, so it does not load there.
+    public init(resId: Int, weight: FontWeight = .normal, style: FontStyle = .normal,
+                loadingStrategy: FontLoadingStrategy = .Blocking, variationSettings: FontVariation.Settings? = nil) {
+        source = .resource(resId); self.weight = weight; self.style = style
+        self.variationSettings = [:]; self.loadingStrategy = loadingStrategy
+        set(variationSettings ?? FontVariation.Settings(weight: weight, style: style))
+        if loadingStrategy != .Blocking { FontLoads.used = true }
+    }
+    /// A font with its own loader.
+    public init(_ font: AndroidFont) {
+        source = .custom(font); weight = font.weight; style = font.style; variationSettings = [:]
+        loadingStrategy = font.loadingStrategy
+        set(font.variationSettings)
+        FontLoads.used = true
+    }
+    private mutating func set(_ settings: FontVariation.Settings) {
+        variationSettings = settings.dictionary
+        densityAxes = Set(settings.settings.filter(\.needsDensity).map(\.axisName))
     }
 }
 
 public extension Font {
     func toFontFamily() -> FontFamily { FontFamily(self) }
     /// Compose's `Font(..., variationSettings = FontVariation.Settings(...))`.
-    init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings) {
-        self.init(name, weight: weight, style: style, variationSettings: variationSettings.dictionary)
+    init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings,
+         loadingStrategy: FontLoadingStrategy = .Blocking) {
+        self.init(name, weight: weight, style: style, variationSettings: variationSettings.dictionary, loadingStrategy: loadingStrategy)
+        densityAxes = Set(variationSettings.settings.filter(\.needsDensity).map(\.axisName))
     }
-    init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings) {
-        self.init(file: file, weight: weight, style: style, variationSettings: variationSettings.dictionary)
+    init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings,
+         loadingStrategy: FontLoadingStrategy = .Blocking) {
+        self.init(file: file, weight: weight, style: style, variationSettings: variationSettings.dictionary, loadingStrategy: loadingStrategy)
+        densityAxes = Set(variationSettings.settings.filter(\.needsDensity).map(\.axisName))
     }
 }
 
@@ -270,8 +307,13 @@ public enum FontVariation {
 
     public struct Settings: Hashable {
         public let settings: [Setting]
-        public init(_ settings: Setting...) { self.settings = settings }
-        public init(_ settings: [Setting]) { self.settings = settings }
+        public init(_ settings: Setting...) { self.init(settings) }
+        public init(_ settings: [Setting]) {
+            self.settings = settings
+#if os(Android) || os(Linux)
+            precondition(Set(settings.map(\.axisName)).count == settings.count, "'axisName' must be unique")
+#endif
+        }
         public static let Empty = Settings([Setting]())
         /// These settings with `overrides` in place of the same axes, and the new axes after them.
         public func merge(_ overrides: Setting...) -> Settings { merge(overrides) }
@@ -283,7 +325,7 @@ public enum FontVariation {
             return Settings(result)
         }
         public init(weight: FontWeight, style: FontStyle, _ settings: Setting...) {
-            self.settings = [FontVariation.weight(weight.weight), FontVariation.italic(style == .italic ? 1 : 0)] + settings
+            self.init([FontVariation.weight(weight.weight), FontVariation.italic(style == .italic ? 1 : 0)] + settings)
         }
         var dictionary: [String: CGFloat] {
             var d: [String: CGFloat] = [:]
@@ -317,25 +359,44 @@ public enum FontVariation {
     }
 }
 
-/// Compose's FontFamily: a system design or a list of faces (best weight/style match is used).
+/// Compose's FontFamily: a system design, a list of faces (best weight/style match is used) or a loaded Typeface.
 public struct FontFamily: Hashable {
-    public enum Kind: Hashable { case system(FontDesign), faces([Font]) }
+    public enum Kind: Hashable { case system(FontDesign), faces([Font]), loaded(Typeface) }
     public var kind: Kind
-    public init(_ fonts: Font...) { kind = .faces(fonts) }
-    public init(_ fonts: [Font]) { kind = .faces(fonts) }
-    init(design: FontDesign) { kind = .system(design) }
+    /// Compose's GenericFontFamily.name ("sans-serif", "serif", "monospace", "cursive"); nil for other families.
+    public private(set) var name: String?
+    public init(_ fonts: Font...) { self.init(fonts) }
+    public init(_ fonts: [Font]) {
+#if os(Android) || os(Linux)
+        precondition(!fonts.isEmpty, "At least one font should be passed to FontFamily")
+#endif
+        kind = .faces(fonts)
+    }
+    /// Compose's LoadedFontFamily: `FontFamily(typeface)`.
+    public init(_ typeface: Typeface) { kind = .loaded(typeface) }
+    init(design: FontDesign, name: String? = nil) { kind = .system(design); self.name = name }
 
     public static let Default = FontFamily(design: .default)
-    public static let SansSerif = FontFamily(design: .default)
-    public static let Serif = FontFamily(design: .serif)
-    public static let Monospace = FontFamily(design: .monospaced)
+    public static let SansSerif = FontFamily(design: .default, name: "sans-serif")
+    public static let Serif = FontFamily(design: .serif, name: "serif")
+    public static let Monospace = FontFamily(design: .monospaced, name: "monospace")
     public static let Rounded = FontFamily(design: .rounded)
 #if os(Android) || os(Linux)
-    public static let Cursive = FontFamily(Font("cursive"))
+    public static let Cursive: FontFamily = { var f = FontFamily(Font("cursive")); f.name = "cursive"; return f }()
 #else
     /// iOS has no system cursive design; Snell Roundhand is the closest built-in face.
-    public static let Cursive = FontFamily(Font("SnellRoundhand"))
+    public static let Cursive: FontFamily = { var f = FontFamily(Font("SnellRoundhand")); f.name = "cursive"; return f }()
 #endif
+
+    /// Whether TextStyle keeps the family itself: a system design is kept as its role's design instead.
+    var isKept: Bool {
+        guard case .system = kind else { return true }
+#if os(Android) || os(Linux)
+        return name == "sans-serif"        // Android's "sans-serif" need not be its default typeface
+#else
+        return false
+#endif
+    }
 }
 
 /// Compose's LocaleList (BCP-47 tags); the first locale drives CoreText's language-specific shaping
@@ -629,7 +690,7 @@ public struct TextStyle: Hashable {
         if fontStyle != nil { given.insert(.italic) }
         if case .system? = fontFamily?.kind { given.insert(.design) }
         self.color = color
-        if case .faces? = fontFamily?.kind { self.fontFamily = fontFamily }
+        if fontFamily?.isKept == true { self.fontFamily = fontFamily }
         self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
         self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
         self.shadow = shadow; self.fontSynthesis = fontSynthesis
@@ -701,7 +762,8 @@ public struct TextStyle: Hashable {
         if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
         var d = design
         if let fam = fontFamily {
-            if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
+            if case .system(let sd) = fam.kind { d = sd }
+            s.fontFamily = fam.isKept ? fam : nil
         }
         let slanted = italic ?? fontStyle.map { $0 == .italic }
         s.role = role.with(weight: fontWeight, italic: slanted, design: d)
@@ -761,7 +823,8 @@ public struct TextStyle: Hashable {
         if let v = span.fontSize.toPoints(fontSize: size) { s.size = v }
         var d: FontDesign? = nil
         if let fam = span.fontFamily {
-            if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
+            if case .system(let sd) = fam.kind { d = sd }
+            s.fontFamily = fam.isKept ? fam : nil
         }
         s.role = role.with(weight: span.fontWeight, italic: span.fontStyle.map { $0 == .italic }, design: d)
         if span.fontWeight != nil { s.given.insert(.weight) }

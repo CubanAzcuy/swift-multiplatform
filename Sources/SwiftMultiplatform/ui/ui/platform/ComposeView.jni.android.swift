@@ -613,6 +613,11 @@ public func drag(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ x: jfloat
 public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat, _ stylus: jboolean) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y, stylus: stylus != 0) ?? 0 } }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_fontFace")
 public func fontFace(_ e: JNIEnvironment, _ cls: jclass, _ code: jint) -> jstring? { FontFaces.spec(Int(code)).flatMap(javaString) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_fontLoaded")
+public func fontLoaded(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ failure: jstring?) {
+    let reason = failure.map { swiftString(e, $0) }
+    MainActor.assumeIsolated { AndroidFontRequests.answered(Int(id), reason) }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_measure")

@@ -31,15 +31,22 @@ public final class MultiParagraphIntrinsics {
     public let placeholders: [AnnotatedString.Range<Placeholder>]
 
     public init(annotatedString: AnnotatedString, style: TextStyle, placeholders: [AnnotatedString.Range<Placeholder>] = [],
-                softWrap: Bool = true) {
+                softWrap: Bool = true, fontFamilyResolver: (any FontFamily.Resolver)? = nil) {
         var t = annotatedString
         if !placeholders.isEmpty { t.placeholders = placeholders }
         self.annotatedString = t; self.style = style; self.softWrap = softWrap; self.placeholders = t.placeholders
+        generation = FontLoads.generation.untrackedValue
+        if FontLoads.used { FontLoads.resolve(t, style, with: fontFamilyResolver ?? FontFamilyResolverImpl.shared) }
     }
 
     public lazy var minIntrinsicWidth: CGFloat = TextLayouter.shared.minIntrinsicWidth(text: annotatedString, style: style)
     public lazy var maxIntrinsicWidth: CGFloat = TextLayouter.shared.layout(
         TextLayoutInput(text: annotatedString, style: style, constraints: Constraints())).maxIntrinsicWidth
-    public var hasStaleResolvedFonts: Bool { false }
+    /// Whether an Async font of this text has arrived since it was measured.
+    public var hasStaleResolvedFonts: Bool {
+        FontLoads.used && (style.fontFamily?.needsResolver == true || annotatedString.spanStyles.contains { $0.item.fontFamily?.needsResolver == true })
+            && FontLoads.generation.value != generation
+    }
+    private let generation: Int
 }
 #endif

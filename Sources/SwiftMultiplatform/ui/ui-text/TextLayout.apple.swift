@@ -164,7 +164,10 @@ final class FontResolver {
         case .system(let design):
             ui = systemUIFont(size: size, weight: w, italic: italic, design: design)
         case .faces(let faces):
-            ui = face(faces, weight: w, italic: italic, size: size, slants: slants)
+            ui = family.needsResolver ? resolved(family, weight: w, italic: italic, size: size, slants: slants)
+                : face(faces, weight: w, italic: italic, size: size, slants: slants)
+        case .loaded(let typeface):
+            ui = loaded(typeface, weight: w, italic: italic, size: size, slants: slants)
         }
         var ct = ui as CTFont
         if let features, !features.isEmpty {
@@ -191,15 +194,27 @@ final class FontResolver {
 
     private func face(_ faces: [Font], weight: FontWeight, italic: Bool, size: CGFloat, slants: Bool) -> UIFont {
         guard !faces.isEmpty else { return .systemFont(ofSize: size) }
-        let best = FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)[0]
+        // The faces of one weight and style are tried in turn: the first that is there.
+        let matched = FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)
+        let best = matched.count > 1 ? matched.first { named($0, size) != nil } ?? matched[0] : matched[0]
+        return styled(named(best, size) ?? .systemFont(ofSize: size, weight: weight.uiWeight),
+                      best, italic: italic, size: size, slants: slants)
+    }
+
+    private func named(_ font: Font, _ size: CGFloat) -> UIFont? {
         var name: String?
-        switch best.source {
+        switch font.source {
         case .name(let n): name = n
         case .file(let url): name = register(url).first
+        case .resource, .custom: return nil
         }
         // Never hand a dot-prefixed private PostScript name to UIFont(name:) (TimesNewRomanPSMT fallback).
-        var ui = name.flatMap { $0.hasPrefix(".") ? nil : UIFont(name: $0, size: size) }
-                      ?? .systemFont(ofSize: size, weight: weight.uiWeight)
+        return name.flatMap { $0.hasPrefix(".") ? nil : UIFont(name: $0, size: size) }
+    }
+
+    /// `ui` as the face `best`: its variation settings, and a slant made up where it has none.
+    private func styled(_ base: UIFont, _ best: Font, italic: Bool, size: CGFloat, slants: Bool) -> UIFont {
+        var ui = base
         if !best.variationSettings.isEmpty {
             var variation: [NSNumber: CGFloat] = [:]
             for (tag, v) in best.variationSettings {
@@ -216,11 +231,40 @@ final class FontResolver {
         return ui
     }
 
+    /// A family with fonts that are not simply there: what the resolver has for it now.
+    private func resolved(_ family: FontFamily, weight: FontWeight, italic: Bool, size: CGFloat, slants: Bool) -> UIFont {
+        guard let typeface = FontLoads.typeface(family, weight, italic: italic), let best = typeface.face else {
+            return systemUIFont(size: size, weight: weight, italic: italic, design: .default)
+        }
+        var ui: UIFont?
+        if let native = typeface.native { ui = CTFontCreateCopyWithAttributes(native, size, nil, nil) as UIFont }
+        else if let own = typeface.own { ui = named(own, size) }
+        let fallback = UIFont.systemFont(ofSize: size, weight: weight.uiWeight)
+        // A loader has set its own axes; a name or file takes the face's.
+        if case .custom = best.source { return styled(ui ?? fallback, typeface.own ?? Font(""), italic: false, size: size, slants: false)
+            .slanted(italic && slants && best.style != .italic, size) }
+        return styled(ui ?? fallback, best, italic: italic, size: size, slants: slants)
+    }
+
+    /// Compose's LoadedFontFamily: the typeface at the weight and slant asked for.
+    private func loaded(_ typeface: Typeface, weight: FontWeight, italic: Bool, size: CGFloat, slants: Bool) -> UIFont {
+        var ui: UIFont?
+        if let native = typeface.native { ui = CTFontCreateCopyWithAttributes(native, size, nil, nil) as UIFont }
+        else if let own = typeface.own { ui = named(own, size).map { styled($0, own, italic: false, size: size, slants: false) } }
+        guard var ui else { return systemUIFont(size: size, weight: weight, italic: italic, design: .default) }
+        if weight.weight >= 600, let d = ui.fontDescriptor.withSymbolicTraits(ui.fontDescriptor.symbolicTraits.union(.traitBold)) {
+            ui = UIFont(descriptor: d, size: size)
+        }
+        return ui.slanted(italic && slants && !ui.fontDescriptor.symbolicTraits.contains(.traitItalic), size)
+    }
+
     /// Whether `family` has no bold face for `weight`, so that the letters are widened (FontSynthesis). The weight asked for,
     /// not the Bold Text setting's: iOS leaves an app's own fonts alone there.
     func fakesBold(_ family: FontFamily, _ weight: FontWeight, italic: Bool, synthesis: FontSynthesis?) -> Bool {
         guard case .faces(let faces) = family.kind, !faces.isEmpty, weight.weight >= 600 else { return false }
-        return (synthesis ?? .All).synthesizesWeight(FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)[0], weight)
+        let best = family.needsResolver ? FontLoads.typeface(family, weight, italic: italic)?.face
+            : FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)[0]
+        return best.map { (synthesis ?? .All).synthesizesWeight($0, weight) } ?? false
     }
 
     /// Registers a font file once; returns its PostScript names.
@@ -248,6 +292,15 @@ final class FontResolver {
     }
 }
 
+private extension UIFont {
+    /// A made-up oblique, when `on`.
+    func slanted(_ on: Bool, _ size: CGFloat) -> UIFont {
+        guard on else { return self }
+        var m = CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)
+        return CTFontCreateCopyWithAttributes(self as CTFont, size, &m, nil) as UIFont
+    }
+}
+
 // MARK: - Layout
 
 /// Lays out text (Compose's TextDelegate / MultiParagraph) with a two-generation result cache.
@@ -266,6 +319,7 @@ public final class TextLayouter {
     }
 
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
+        if FontLoads.used { FontLoads.observe(input.style.fontFamily, input.text.spanStyles) }
         // Height only matters for ellipsis; width only when wrapping/ellipsizing. Normalizing the key lets a
         // text measured under different irrelevant constraints (Row/Column passes, intrinsics) hit the cache.
         var key = input
@@ -309,6 +363,7 @@ public final class TextLayouter {
 
     /// Widest unbreakable word (Compose's minIntrinsicWidth).
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
+        if FontLoads.used { FontLoads.observe(style.fontFamily, text.spanStyles) }
         let key = IntrinsicKey(text: text, size: style.size, role: style.role, family: style.fontFamily,
                                spacing: style.letterSpacing, features: style.fontFeatureSettings, paragraph: style.paragraph,
                                transform: style.textGeometricTransform)

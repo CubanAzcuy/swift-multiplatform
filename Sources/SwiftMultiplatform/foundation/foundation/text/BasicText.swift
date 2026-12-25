@@ -115,6 +115,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
         if linkHovered { mod = mod.pointerHoverIcon(.Hand) }
 #endif
     }
+    if FontLoads.used { FontLoads.compose(shown, style) }
 #if os(Android) || os(Linux)
     // After the links, so that the selection is innermost and hears of a press first.
     var selecting: ObjectIdentifier?

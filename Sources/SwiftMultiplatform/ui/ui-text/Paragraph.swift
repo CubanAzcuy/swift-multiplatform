@@ -105,8 +105,9 @@ public final class Paragraph: TextParagraphQueries {
     public convenience init(text: String, style: TextStyle, constraints: Constraints,
                             spanStyles: [AnnotatedString.Range<SpanStyle>] = [],
                             placeholders: [AnnotatedString.Range<Placeholder>] = [], maxLines: Int = .max,
-                            overflow: TextOverflow = .clip) {
-        self.init(paragraphIntrinsics: ParagraphIntrinsics(text: text, style: style, spanStyles: spanStyles, placeholders: placeholders),
+                            overflow: TextOverflow = .clip, fontFamilyResolver: (any FontFamily.Resolver)? = nil) {
+        self.init(paragraphIntrinsics: ParagraphIntrinsics(text: text, style: style, spanStyles: spanStyles, placeholders: placeholders,
+                                                          fontFamilyResolver: fontFamilyResolver),
                   constraints: constraints, maxLines: maxLines, overflow: overflow)
     }
 }
