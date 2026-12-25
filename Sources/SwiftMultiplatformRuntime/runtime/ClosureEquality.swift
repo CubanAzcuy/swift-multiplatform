@@ -313,12 +313,8 @@ private struct ClosureLayout {
 
     /// A captured function is described as the compiler lowers it: its types, then `Ieg` (escaping, context borrowed), letters, `_`.
     private static func loweredFunction(_ name: UnsafePointer<UInt8>, _ n: Int) -> Bool {
-        #if os(Android) || os(Linux)
-        let shortest = 4                                   // `Ieg_`: a function of nothing that gives nothing back
-        #else
-        let shortest = 5
-        #endif
-        guard n >= shortest, name[n - 1] == UInt8(ascii: "_") else { return false }
+        // The shortest is `Ieg_`: a function of nothing that gives nothing back.
+        guard n >= 4, name[n - 1] == UInt8(ascii: "_") else { return false }
         var i = n - 2
         while i > 0, name[i] >= UInt8(ascii: "A"), name[i] <= UInt8(ascii: "z"), name[i] != UInt8(ascii: "I") { i -= 1 }
         return name[i] == UInt8(ascii: "I") && name[i + 1] == UInt8(ascii: "e") && name[i + 2] == UInt8(ascii: "g")

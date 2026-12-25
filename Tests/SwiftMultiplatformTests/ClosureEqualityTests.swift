@@ -58,6 +58,22 @@ final class ClosureEqualityTests: XCTestCase {
         XCTAssertFalse(same({ 1 } as () -> Int, { 2 } as () -> Int))
     }
 
+    // A captured `() -> Void`, as a button's onClick inside the content that shows the button.
+    private func action(_ r: Ref, _ n: Int) -> () -> Void { { r.n += n } }
+    private func wrapping(_ f: @escaping () -> Void) -> () -> Int { { f(); return 1 } }
+    private func wrapping(maybe f: (() -> Void)?) -> () -> Int { { f?(); return 1 } }
+
+    func testACapturedActionIsCompared() {
+        let r = Ref(), o = Ref()
+        XCTAssertTrue(same(wrapping(action(r, 1)), wrapping(action(r, 1))))
+        XCTAssertFalse(same(wrapping(action(r, 1)), wrapping(action(r, 2))))
+        XCTAssertFalse(same(wrapping(action(r, 1)), wrapping(action(o, 1))))
+        XCTAssertFalse(same(wrapping({ r.n += 1 }), wrapping({ o.n += 1 })))
+        XCTAssertTrue(same(wrapping(maybe: action(r, 1)), wrapping(maybe: action(r, 1))))
+        XCTAssertFalse(same(wrapping(maybe: action(r, 1)), wrapping(maybe: action(r, 2))))
+        XCTAssertFalse(same(wrapping(maybe: action(r, 1)), wrapping(maybe: nil)))
+    }
+
     private struct Maybe { let f: (() -> String)? }
 
     func testInStructs() {
