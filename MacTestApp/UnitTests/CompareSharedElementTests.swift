@@ -295,4 +295,56 @@ final class CompareSharedElementTests: XCTestCase {
         XCTAssertEqual(decay.getValueFromNanos(d, initialValue: [0], initialVelocity: [1000])[0],
                        decay.getTargetValue(initialValue: [0], initialVelocity: [1000])[0], accuracy: 1)
     }
+
+    // Scrolling is taken out of animateBounds in grids, pagers and right-to-left lists too: what scrolls moves at once.
+    private func assertScrollIsNotAnimated(by expected: CGPoint, _ content: @escaping (LookaheadScopeRef) -> (() -> Void),
+                                           line: UInt = #line) throws {
+        var scroll: (() -> Void)?
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                LookaheadScope { scope in scroll = content(scope) }
+            }
+            try t.waitForIdle()
+            let before = try rect(t, "item").origin
+            t.mainClock.autoAdvance = false
+            scroll?()
+            t.mainClock.advanceTimeBy(32)
+            let after = try rect(t, "item").origin
+            XCTAssertEqual(after.x, before.x + expected.x, accuracy: 1, line: line)
+            XCTAssertEqual(after.y, before.y + expected.y, accuracy: 1, line: line)
+        }
+    }
+
+    private func item(_ scope: LookaheadScopeRef, _ i: Int, tagged: Int = 1) -> Modifier {
+        let slow = Modifier.animateBounds(scope, boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 1000, easing: .linear) })
+        return i == tagged ? slow.testTag("item") : slow
+    }
+
+    func testScrollingARightToLeftListIsNotAnimated() throws {
+        try assertScrollIsNotAnimated(by: CGPoint(x: 30, y: 0)) { scope in
+            let state = rememberLazyListState()
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                LazyRow(Modifier.size(200, 50), state: state) { $0.items(count: 30) { i in Box(self.item(scope, i).size(60, 40)) } }
+            }
+            return { state.scrollBy(30) }
+        }
+    }
+
+    func testScrollingAGridIsNotAnimated() throws {
+        try assertScrollIsNotAnimated(by: CGPoint(x: 0, y: -30)) { scope in
+            let state = rememberLazyGridState()
+            LazyVerticalGrid(columns: .Fixed(2), Modifier.size(200, 100), state: state) { $0.items(count: 40) { i in Box(self.item(scope, i, tagged: 3).size(60, 40)) } }
+            return { state.scrollBy(30) }
+        }
+    }
+
+    func testScrollingAPagerIsNotAnimated() throws {
+        try assertScrollIsNotAnimated(by: CGPoint(x: -30, y: 0)) { scope in
+            let state = rememberPagerState(pageCount: { 5 })
+            HorizontalPager(state: state, Modifier.size(200, 50)) { i in
+                Box(Modifier.fillMaxSize()) { Box(Modifier.offset(x: 100, y: 0).then(self.item(scope, i, tagged: 0)).size(60, 40)) }
+            }
+            return { _ = state.dispatchRawDelta(30) }
+        }
+    }
 }
