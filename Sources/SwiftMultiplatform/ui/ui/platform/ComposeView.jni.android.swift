@@ -575,7 +575,7 @@ public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstrin
         if what == 1 { let n = Int32(s.utf16.count); for (i, v) in [0, n, 0, n, 0, 0, 0, 0, 0].enumerated() { textBuffer[i] = v } }
         return javaString(what == 0 ? s : "")
     }
-    if what == 0 { return javaString(host.inputConnection?.text ?? f.shownText) }
+    if what == 0 { return javaString(host.inputConnection?.text ?? f.keyboardText) }
     if what == 1 {
         for (i, v) in f.describe().enumerated() { textBuffer[i] = v }
         // A wrapper around the connection may answer with another selection.

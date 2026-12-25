@@ -111,9 +111,6 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
     // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`). Applied here and now,
     // also while the keyboard is composing, as Compose's EditProcessor.reset.
     if !state.text.sameCharacters(value) { state.replaceByApp(value, state.selection.coerceIn(0, value.utf16.count)) }
-#if os(Android) || os(Linux)
-    keepLegacyHistory(state)
-#endif
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -142,9 +139,6 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
     } else if state.selection != value.selection || value.composition == nil && state.composition != nil {
         state.restore(value.text, value.selection, composition: value.composition == nil ? nil : state.composition)
     }
-#if os(Android) || os(Linux)
-    keepLegacyHistory(state)
-#endif
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -154,20 +148,15 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                   outputTransformation: VisualOutput(visualTransformation, styled: value.annotatedString), decorator: decorationBox,
                   secure: secure, onValueChange: { s in
                       // An edit drops the styles, as Compose's EditProcessor does; a moved cursor keeps them.
-                      let v = TextFieldValue(annotatedString: s.text.sameCharacters(value.text) ? value.annotatedString : AnnotatedString(s.text),
-                                             selection: s.selection, composition: s.composition)
+                      var annotated = s.text.sameCharacters(value.text) ? value.annotatedString : AnnotatedString(s.text)
+#if os(Android) || os(Linux)
+                      // Cut, paste and undo keep them, as TextFieldSelectionManager does.
+                      if let a = s.valueAnnotated, a.text.sameCharacters(s.text) { annotated = a }
+#endif
+                      let v = TextFieldValue(annotatedString: annotated, selection: s.selection, composition: s.composition)
                       if v != value { onValueChange(v) }
                   }, interactionSource: interactionSource, file: file, line: line, column: column)
 }
-
-#if os(Android) || os(Linux)
-/// CoreTextField's `undoManager.snapshotIfNeeded(value)`, at every composition of a value-based field.
-private func keepLegacyHistory(_ state: TextFieldState) {
-    let history = state.undoState.legacy ?? LegacyUndoManager()
-    state.undoState.legacy = history
-    history.snapshotIfNeeded(TextFieldValue(text: state.text, selection: state.selection))
-}
-#endif
 
 private func legacyActions(_ a: KeyboardActions, _ ime: ImeAction) -> KeyboardActionHandler? {
     guard let h = a.handler(for: ime) else { return nil }

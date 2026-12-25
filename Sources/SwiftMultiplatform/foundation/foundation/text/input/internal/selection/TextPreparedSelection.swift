@@ -38,9 +38,10 @@ final class SelectionMovementDeletionContext {
     init(_ field: AndroidTextField) {
         self.field = field; textLayoutResult = field.layout
         visibleTextLayoutHeight = field.innerBounds.height
-        text = field.shownText; length = text.utf16.count
+        // The value-based field moves through its own text and maps only for the layout (TextFieldPreparedSelection).
+        text = field.keyboardText; length = text.utf16.count
         let n = length, s = field.state.selection
-        initialValue = TextRange(Swift.min(field.d(s.start), n), Swift.min(field.d(s.end), n))
+        initialValue = TextRange(Swift.min(field.k(s.start), n), Swift.min(field.k(s.end), n))
         selection = initialValue
     }
 
@@ -68,7 +69,7 @@ final class SelectionMovementDeletionContext {
             let old = selection.end, p = proposed()
             var new = p < 0 ? old : p
             // Around text an OutputTransformation added or replaced, the cursor goes past it or changes sides.
-            if let map = field.offsetMap, new != old {
+            if let map = field.offsetMap, !field.valueBased, new != old {
                 let next = map.nextCursor(new, from: old)
                 new = next.cursor
                 wedgeEnd = next.end ?? wedgeEnd
@@ -111,10 +112,10 @@ final class SelectionMovementDeletionContext {
     @discardableResult func moveCursorToLineLeftSide() -> SelectionMovementDeletionContext { isLtr() ? moveCursorToLineStart() : moveCursorToLineEnd() }
     @discardableResult func moveCursorToLineRightSide() -> SelectionMovementDeletionContext { isLtr() ? moveCursorToLineEnd() : moveCursorToLineStart() }
     @discardableResult func moveCursorToLineStart() -> SelectionMovementDeletionContext {
-        moveCursorTo { textLayoutResult.map { $0.getLineStart($0.getLineForOffset(selection.min)) } ?? 0 }
+        moveCursorTo { textLayoutResult.map { fromLayout($0.getLineStart($0.getLineForOffset(inLayout(selection.min)))) } ?? 0 }
     }
     @discardableResult func moveCursorToLineEnd() -> SelectionMovementDeletionContext {
-        moveCursorTo { textLayoutResult.map { $0.getLineEnd($0.getLineForOffset(selection.max), visibleEnd: true) } ?? length }
+        moveCursorTo { textLayoutResult.map { fromLayout($0.getLineEnd($0.getLineForOffset(inLayout(selection.max)), visibleEnd: true)) } ?? length }
     }
     @discardableResult func moveCursorUpByPage() -> SelectionMovementDeletionContext { moveCursorTo(resetCachedX: false) { jumpByPagesOffset(-1) } }
     @discardableResult func moveCursorDownByPage() -> SelectionMovementDeletionContext { moveCursorTo(resetCachedX: false) { jumpByPagesOffset(1) } }
@@ -124,56 +125,59 @@ final class SelectionMovementDeletionContext {
     @discardableResult func deleteMovement() -> SelectionMovementDeletionContext {
         applyIfNotEmpty(resetCachedX: false) {
             let r = initialValue.collapsed ? TextRange(initialValue.start, selection.end) : initialValue
-            let a = field.s(r.min), b = field.s(r.max)
+            let a = field.valueBased ? r.min : field.s(r.min), b = field.valueBased ? r.max : field.s(r.max)
             field.editAsUser(restartIfChanged: false) { buffer in buffer.composition = nil; buffer.delete(a, b); buffer.selection = TextRange(a) }
             let now = field.state.selection
-            selection = TextRange(field.d(now.start), field.d(now.end))
+            selection = TextRange(field.k(now.start), field.k(now.end))
             wedgeEnd = false
         }
     }
 
+    /// An offset moved through here, as the layout counts it, and back.
+    private func inLayout(_ o: Int) -> Int { field.valueBased ? field.d(o) : o }
+    private func fromLayout(_ o: Int) -> Int { field.valueBased ? field.s(o) : o }
     private func isLtr() -> Bool {
         guard let l = textLayoutResult, l.lineCount > 0 else { return true }
-        return l.getParagraphDirection(selection.end) != .rtl
+        return l.getParagraphDirection(inLayout(selection.end)) != .rtl
     }
     private func charOffset(_ offset: Int) -> Int { Swift.min(offset, length - 1) }
     private func getNextWordOffsetForLayout() -> Int {
         guard let l = textLayoutResult else { return length }
-        var current = selection.end
+        var current = inLayout(selection.end)
         while current < length {
             let word = l.getWordBoundary(charOffset(current))
-            if word.end > current { return word.end }
+            if word.end > current { return fromLayout(word.end) }
             current += 1
         }
         return length
     }
     private func getPrevWordOffsetForLayout() -> Int {
         guard let l = textLayoutResult else { return 0 }
-        var current = selection.end
+        var current = inLayout(selection.end)
         while current > 0 {
             let word = l.getWordBoundary(charOffset(current))
-            if word.start < current { return word.start }
+            if word.start < current { return fromLayout(word.start) }
             current -= 1
         }
         return 0
     }
     private func jumpByLinesOffset(_ lines: Int) -> Int {
         guard let l = textLayoutResult else { return lines < 0 ? Int.min : Int.max }
-        let current = selection.end
+        let current = inLayout(selection.end)
         let x = field.preparedSelectionState.cachedX ?? l.getCursorRect(current).minX
         field.preparedSelectionState.cachedX = x
         let target = l.getLineForOffset(current) + lines
         if target < 0 { return Int.min }
         if target >= l.lineCount { return Int.max }
         let y = l.getLineBottom(target) - 1 / textScale
-        if isLtr() && x >= l.getLineRight(target) || !isLtr() && x <= l.getLineLeft(target) { return l.getLineEnd(target, visibleEnd: true) }
-        return l.getOffsetForPosition(CGPoint(x: x, y: y))
+        if isLtr() && x >= l.getLineRight(target) || !isLtr() && x <= l.getLineLeft(target) { return fromLayout(l.getLineEnd(target, visibleEnd: true)) }
+        return fromLayout(l.getOffsetForPosition(CGPoint(x: x, y: y)))
     }
     private func jumpByPagesOffset(_ pages: Int) -> Int {
         guard let l = textLayoutResult, l.lineCount > 0 else { return initialValue.end }
-        let r = l.getCursorRect(initialValue.end).offsetBy(dx: 0, dy: CGFloat(pages) * visibleTextLayoutHeight)
+        let r = l.getCursorRect(inLayout(initialValue.end)).offsetBy(dx: 0, dy: CGFloat(pages) * visibleTextLayoutHeight)
         let separator = l.getLineBottom(l.getLineForVerticalPosition(r.minY))
-        return l.getOffsetForPosition(CGPoint(x: r.minX, y: abs(r.minY - separator) > abs(r.maxY - separator) ? r.minY : r.maxY))
+        return fromLayout(l.getOffsetForPosition(CGPoint(x: r.minX, y: abs(r.minY - separator) > abs(r.maxY - separator) ? r.minY : r.maxY)))
     }
 }
 #endif

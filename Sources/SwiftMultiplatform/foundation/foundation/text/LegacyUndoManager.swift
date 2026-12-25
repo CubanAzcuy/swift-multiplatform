@@ -27,6 +27,13 @@ private let SNAPSHOTS_INTERVAL_MILLIS: Int64 = 5000
 
 private func timeNowMillis() -> Int64 { Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
 
+extension AnnotatedString {
+    /// TextFieldSelectionManager's cut and paste: the text before the selection, `piece`, the text after it, each with its styles.
+    func replacing(_ start: Int, _ end: Int, with piece: AnnotatedString) -> AnnotatedString {
+        subSequence(0, start) + piece + subSequence(end, length)
+    }
+}
+
 final class LegacyUndoManager {
     let maxStoredCharacters: Int
     private var undoStack: [TextFieldValue] = []        // the newest is last

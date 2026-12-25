@@ -26,8 +26,8 @@ final class ImeEditCommandScope {
     private var commands: [(TextFieldBuffer) -> Void] = []
     init(_ field: AndroidTextField) { self.field = field }
 
-    private func mapFromTransformed(_ r: TextRange) -> TextRange { field.offsetMap.map { TextRange($0.toSource(r.start), $0.toSource(r.end)) } ?? r }
-    private func mapToTransformed(_ r: TextRange) -> TextRange { field.offsetMap.map { TextRange($0.toDisplay(r.start), $0.toDisplay(r.end)) } ?? r }
+    private func mapFromTransformed(_ r: TextRange) -> TextRange { (field.valueBased ? nil : field.offsetMap).map { TextRange($0.toSource(r.start), $0.toSource(r.end)) } ?? r }
+    private func mapToTransformed(_ r: TextRange) -> TextRange { (field.valueBased ? nil : field.offsetMap).map { TextRange($0.toDisplay(r.start), $0.toDisplay(r.end)) } ?? r }
 
     func beginBatchEdit() -> Bool { depth += 1; return true }
     func edit(_ block: @escaping (TextFieldBuffer) -> Void) { _ = beginBatchEdit(); commands.append(block); _ = endBatchEdit() }
@@ -80,7 +80,7 @@ final class ImeEditCommandScope {
         guard before >= 0, after >= 0 else { return }
         edit { [self] b in
             // The keyboard counts in the text it sees, which an OutputTransformation may have changed.
-            func visible() -> Int { field.offsetMap?.toDisplay(b.length) ?? b.length }
+            func visible() -> Int { mapToTransformed(TextRange(b.length)).max }
             let sel = mapToTransformed(b.selection)
             let end = sel.max.addingReportingOverflow(after)
             let a = mapFromTransformed(TextRange(sel.max, min(end.overflow ? .max : end.partialValue, visible())))

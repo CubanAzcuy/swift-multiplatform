@@ -109,7 +109,7 @@ extension AndroidTextField {
         case .CENTER: host?.ime(.showKeyboard)
         }
         if command == .UP || command == .DOWN || command == .LEFT_CHAR || command == .RIGHT_CHAR { consumed = c.initialValue != c.selection }
-        if c.selection != c.initialValue { select(TextRange(s(c.selection.start), s(c.selection.end))) }
+        if c.selection != c.initialValue { select(valueBased ? c.selection : TextRange(s(c.selection.start), s(c.selection.end))) }
         if let end = c.wedgeEnd { setWedge(end: end) }
         return consumed
     }

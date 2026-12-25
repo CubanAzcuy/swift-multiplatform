@@ -143,6 +143,9 @@ public final class TextFieldState {
         restore(new, sel.coerceIn(0, new.utf16.count), replaced: (a, a + n, replacement.utf16.count))
     }
 
+    /// The value-based field's text with its styles (`TextFieldValue.annotatedString`), on Android and Linux.
+    var valueAnnotated: AnnotatedString?
+
     /// A value-based field's app gave another text than the field has.
     func replaceByApp(_ text: String, _ sel: TextRange) {
 #if os(Android) || os(Linux)
@@ -378,8 +381,9 @@ public final class UndoState {
     public func undo() {
         if owner?.cancelComposing() == true { return }
         if let legacy, let owner {
-            legacy.makeSnapshot(TextFieldValue(text: owner.text, selection: owner.selection))
-            if let value = legacy.undo() { owner.restore(value.text, value.selection) }
+            legacy.makeSnapshot(TextFieldValue(annotatedString: owner.valueAnnotated.flatMap { $0.text.sameCharacters(owner.text) ? $0 : nil } ?? AnnotatedString(owner.text),
+                                               selection: owner.selection))
+            if let value = legacy.undo() { owner.valueAnnotated = value.annotatedString; owner.restore(value.text, value.selection) }
             changed()
             return
         }
@@ -389,7 +393,7 @@ public final class UndoState {
     }
     public func redo() {
         if let legacy, let owner {
-            if let value = legacy.redo() { owner.restore(value.text, value.selection) }
+            if let value = legacy.redo() { owner.valueAnnotated = value.annotatedString; owner.restore(value.text, value.selection) }
             changed()
             return
         }

@@ -30,6 +30,17 @@ public final class AndroidTextField {
     weak var focusManager: FocusManager?
     var layout: TextLayoutResult?
     var offsetMap: OffsetMap?
+    /// The value-based field (Compose's CoreTextField): its keyboard, its keys and its accessibility services work on the
+    /// text as the app gave it, not as the VisualTransformation shows it.
+    var valueBased = false
+    /// An offset of the state's text as the keyboard counts it.
+    func k(_ o: Int) -> Int { valueBased ? o : d(o) }
+    var keyboardText: String { valueBased ? state.text : shownText }
+    /// The value-based field's text with its styles: what copy, cut and paste keep (TextFieldSelectionManager).
+    var annotatedText: AnnotatedString {
+        if let a = state.valueAnnotated, a.text.sameCharacters(state.text) { return a }
+        return AnnotatedString(state.text)
+    }
     /// What a handwriting gesture would select or delete, in the offsets of the text as shown.
     struct GesturePreview: Equatable { var range: TextRange; var deletion: Bool }
     let gesturePreview = mutableStateOf(GesturePreview?.none)
@@ -233,7 +244,7 @@ public final class AndroidTextField {
     }
     func notifyKeyboard(restart: Bool) {
         guard focused, host?.textField === self else { return }
-        let sel = TextRange(d(state.selection.min), d(state.selection.max)), comp = state.composition.map { TextRange(d($0.min), d($0.max)) }
+        let sel = TextRange(k(state.selection.min), k(state.selection.max)), comp = state.composition.map { TextRange(k($0.min), k($0.max)) }
         if restart { host?.ime(.restart) }
         else if sent == nil || sent!.0 != sel || sent!.1 != comp { host?.ime(.updateSelection, sel.min, sel.max, comp?.min ?? -1, comp?.max ?? -1) }
         // A keyboard that watches the extracted text hears about new text also where the selection stayed.
@@ -299,7 +310,7 @@ public final class AndroidTextField {
         let type = numbers[o.keyboardType] ?? 0
         let action: Int32 = [.none: 1, .go: 2, .search: 3, .send: 4, .previous: 5, .next: 6, .done: 7][o.imeAction] ?? 0
         let caps: Int32 = [.characters: 1, .words: 2, .sentences: 3][o.capitalization] ?? 0
-        return [Int32(d(s.min)), Int32(d(s.max)), Int32(d(s.start)), Int32(d(s.end)), type, action, caps, o.autoCorrectEnabled != false ? 1 : 0, singleLine ? 1 : 0]
+        return [Int32(k(s.min)), Int32(k(s.max)), Int32(k(s.start)), Int32(k(s.end)), type, action, caps, o.autoCorrectEnabled != false ? 1 : 0, singleLine ? 1 : 0]
     }
     func imeAction(_ a: ImeAction) {
         let fm = focusManager, action = a == .default || a == .unspecified ? effectiveAction : a
@@ -394,7 +405,7 @@ public final class AndroidTextField {
         guard !state.text.isEmpty else { return }
         let r = whole ? paragraph(s(o)) : words(o, o)
         ui.remember(raw: o, o); select(r); ui.toolbar = .selection
-        touchDrag?.from = r.start
+        touchDrag?.from = d(r.start)
     }
     func dragSelection(to root: CGPoint) {
         guard var t = touchDrag, let l = layout, !state.text.isEmpty else { return }
@@ -410,7 +421,7 @@ public final class AndroidTextField {
             ui.toolbar = .selection
         }
         ui.remember(raw: a, b)
-        if t.from < 0, !r.collapsed { t.from = r.start }
+        if t.from < 0, !r.collapsed { t.from = d(r.start) }
         if r != was {
             host?.ime(.hapticTextHandleMove); t.only = false
             t.acting = r.start != was.start && r.end == was.end ? .start : r.start == was.start && r.end != was.end ? .end : r.start + r.end > was.start + was.end ? .end : .start
@@ -482,6 +493,8 @@ public final class AndroidTextField {
     }
     /// `merge`: typing joins the undo step before it; cut and paste are steps of their own (NeverMerge).
     func replaceSelection(_ t: String, merge: Bool = true) {
+        // TextFieldSelectionManager's cut and paste keep the styles around what they change; typing drops them all.
+        if valueBased, !merge { let old = annotatedText, r = state.selection; state.valueAnnotated = old.replacing(r.min, r.max, with: AnnotatedString(t)) }
         preparedSelectionState.resetCachedX()
         editAsUser(restartIfChanged: true, merge: merge) { b in
             let r = b.selection
@@ -493,7 +506,19 @@ public final class AndroidTextField {
         // A contentReceiver around the field gets the clip first, whatever it holds.
         if let configuration = textNode?.receiveContentConfiguration(), let host, let entry = AndroidClipboardManager(view: host).getClip() {
             receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .clipboard)) { [weak self] in self?.replaceSelection($0, merge: false) }
+        } else if valueBased, let host, let a = AndroidClipboardManager(view: host).getAnnotatedText(), !a.text.isEmpty {
+            paste(a)
         } else if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t, merge: false) }
+    }
+    /// TextFieldSelectionManager.paste(AnnotatedString): the pasted text keeps its styles.
+    private func paste(_ a: AnnotatedString) {
+        let r = state.selection
+        state.valueAnnotated = annotatedText.replacing(r.min, r.max, with: a)
+        preparedSelectionState.resetCachedX()
+        editAsUser(restartIfChanged: true, merge: false) { b in
+            let r = b.selection
+            b.composition = nil; b.replace(r.min, r.max, a.text); b.selection = TextRange(r.min + a.length)
+        }
     }
     /// What a keyboard sends that is not text, such as a picture. True when a contentReceiver took some of it.
     /// TextFieldState's userCommit and suggestionSelected: the text as the keyboard last left it. Any other edit makes it differ.
@@ -506,7 +531,12 @@ public final class AndroidTextField {
     }
     func copy() {
         let r = state.selection
-        if !r.collapsed, !secure { _ = host?.clipboard(NSString(string: state.text).substring(with: NSRange(location: r.min, length: r.length))) }
+        guard !r.collapsed, !secure else { return }
+        if valueBased, let host, !annotatedText.spanStyles.isEmpty {
+            AndroidClipboardManager(view: host).setText(annotatedText.subSequence(r.min, r.max))
+        } else {
+            _ = host?.clipboard(NSString(string: state.text).substring(with: NSRange(location: r.min, length: r.length)))
+        }
     }
 }
 
@@ -522,6 +552,13 @@ private func contentType(_ t: UITextContentType) -> ContentType {
 }
 
 struct SelectionWedgeAffinity: Equatable { var start, end: Bool }
+
+/// CoreTextField's `undoManager.snapshotIfNeeded(value)`, at every composition of a value-based field.
+private func keepLegacyHistory(_ state: TextFieldState) {
+    let history = state.undoState.legacy ?? LegacyUndoManager()
+    state.undoState.legacy = history
+    history.snapshotIfNeeded(TextFieldValue(annotatedString: state.valueAnnotated ?? AnnotatedString(state.text), selection: state.selection))
+}
 
 func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool, inputTransformation: InputTransformation?,
                    textStyle: TextStyle, keyboardOptions given: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,
@@ -542,6 +579,11 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
+        c.valueBased = onValueChange != nil
+        if c.valueBased {
+            state.valueAnnotated = (outputTransformation as? VisualOutput)?.source
+            keepLegacyHistory(state)
+        }
         c.rtl = LocalLayoutDirection.current == .rtl
         c.textLocales = textStyle.localeList ?? LocalLocaleList.current
         c.interceptor = LocalChainedPlatformTextInputInterceptor.current
@@ -700,14 +742,14 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
-                s.editableText = c.shownText; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
+                s.editableText = c.shownText; s.textSelectionRange = c.k(state.selection.min)..<c.k(state.selection.max)
                 // The text before any transformation, a password's too, as Compose gives it; and the layout.
                 s.inputText = AnnotatedString(state.text)
                 s.getTextLayoutResult { results in
                     guard let layout = c.layout else { return false }
                     results.append(layout); return true
                 }
-                s.textCompositionRange = state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
+                s.textCompositionRange = state.composition.map { TextRange(c.k($0.min), c.k($0.max)) }
                 s.inputTextSuggestionState = InputTextSuggestionState(isCommittedByInputMethodEditor: c.imeCommit?.text == state.text,
                                                                       isTransliterationSuggestionSelected: c.imeCommit?.suggestion == true)
                 c.transformation?.applySemantics(s)
@@ -865,10 +907,10 @@ final class TextFieldInputRequest: PlatformTextInputMethodRequest {
 final class TextFieldInputConnection: InputConnection {
     weak var field: AndroidTextField?
     init(_ field: AndroidTextField?) { self.field = field }
-    var text: String { field?.shownText ?? "" }
+    var text: String { field?.keyboardText ?? "" }
     var selection: TextRange {
         guard let f = field else { return TextRange(0) }
-        return TextRange(f.d(f.state.selection.min), f.d(f.state.selection.max))
+        return TextRange(f.k(f.state.selection.min), f.k(f.state.selection.max))
     }
     private func run(_ call: (ImeEditCommandScope) -> Void) -> Bool {
         guard let f = field else { return false }

@@ -31,18 +31,20 @@ extension AndroidTextField {
         }
         let sel = TextRange(d(state.selection.min), d(state.selection.max))
         let comp = state.composition.map { TextRange(d($0.min), d($0.max)) }
-        var out: [Int32] = [Int32(sel.min), Int32(sel.max), Int32(comp?.min ?? -1), Int32(comp?.max ?? -1)]
+        // What the keyboard counts in; the places are those of the text as shown (LegacyCursorAnchorInfoBuilder).
+        let own = state.composition.map { TextRange(k($0.min), k($0.max)) }
+        var out: [Int32] = [Int32(k(state.selection.min)), Int32(k(state.selection.max)), Int32(own?.min ?? -1), Int32(own?.max ?? -1)]
         out += local(visibleText)
         out += local(CGRect(origin: outerOrigin, size: outerSize))
         let cursor = l.getCursorRect(sel.min)
         let x = Swift.min(Swift.max(cursor.minX, 0), l.size.width)
         out += [f(x * px), f(cursor.minY * px), f(cursor.maxY * px), l.getBidiRunDirection(sel.min) == .rtl ? 1 : 0]
-        let composing = comp.map { Swift.min($0.max, l.length) - Swift.min($0.min, l.length) } ?? 0
+        let composing = valueBased ? own?.length ?? 0 : comp.map { Swift.min($0.max, l.length) - Swift.min($0.min, l.length) } ?? 0
         let count = Swift.min(Swift.max(composing, 0), 1000)
         out.append(Int32(count))
         if let comp {
             for i in 0..<count {
-                let at = comp.min + i, r = l.getBoundingBox(at)
+                let at = valueBased ? Swift.min(d((own?.min ?? 0) + i), Swift.max(l.length - 1, 0)) : comp.min + i, r = l.getBoundingBox(at)
                 out += [f(r.minX * px), f(r.minY * px), f(r.maxX * px), f(r.maxY * px), l.getBidiRunDirection(at) == .rtl ? 1 : 0]
             }
         }

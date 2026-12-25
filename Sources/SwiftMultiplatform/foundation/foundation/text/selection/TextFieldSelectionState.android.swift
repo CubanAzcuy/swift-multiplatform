@@ -255,7 +255,9 @@ final class AndroidTextFieldSelection {
 
     /// The system's items for the selection, a bit for each TextMenuItem.
     private func availableItems() -> Int32 {
-        let sel = shownSelection, full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
+        let sel = shownSelection
+        // All selected: of the value's own text in a value-based field, of the shown text otherwise.
+        let full = field.valueBased ? field.state.selection.length == field.state.text.utf16.count : sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
         return (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
     }
     private func systemItems(_ items: Int32) -> [TextContextMenuItem] {
