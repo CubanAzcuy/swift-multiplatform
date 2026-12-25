@@ -158,18 +158,16 @@ final class InteropGroupNode: ModifierNode, FocusPropertiesModifierNode {
     func applyFocusProperties(_ properties: FocusProperties) {
         properties.canFocus = false
         properties.onEnter = { [unowned self] scope in
-            // toAndroidFocusDirection
-            let direction: Int32 = switch scope.requestedFocusDirection {
-            case .up: 33
-            case .down: 130
-            case .left: 17
-            case .right: 66
-            case .next: 2
-            case .previous: 1
-            default: 0
+            let direction = FocusOwner.androidDirection(scope.requestedFocusDirection)
+            // What had the focus, seen from the view, in pixels: the view picks what is nearest to it.
+            var from: [JavaValue] = [.int(0), .int(0), .int(0), .int(0)], known = false
+            if let focused = focusOwner?.getFocusRect(), let view = ComposeView.current?.viewRects[id] {
+                let s = PixelGrid.scale
+                from = [focused.minX - view.minX, focused.minY - view.minY, focused.maxX - view.minX, focused.maxY - view.minY].map { .int(Int32(($0 * s).rounded())) }
+                known = true
             }
             entering = true
-            if JavaObject.call("dev.swiftmultiplatform.Bridge", "viewRequestFocus", .int(id), .int(direction)).bool != true { scope.cancelFocusChange() }
+            if JavaObject.call("dev.swiftmultiplatform.Bridge", "viewRequestFocus", .int(id), .int(direction), .bool(known), from[0], from[1], from[2], from[3]).bool != true { scope.cancelFocusChange() }
             entering = false
         }
         properties.onExit = { [unowned self] _ in _ = JavaObject.call("dev.swiftmultiplatform.Bridge", "viewClearFocus", .int(id)) }

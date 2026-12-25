@@ -564,6 +564,15 @@ public func measureContent(_ e: JNIEnvironment, _ cls: jclass, _ minW: jint, _ m
         return jlong(size.0) << 32 | jlong(UInt32(bitPattern: size.1))
     }
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_enterFocus")
+public func enterFocus(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ hasRect: jboolean, _ l: jint, _ t: jint, _ r: jint, _ b: jint) {
+    let rect = hasRect != 0 ? CGRect(x: CGFloat(l), y: CGFloat(t), width: CGFloat(r - l), height: CGFloat(b - t)) : nil
+    MainActor.assumeIsolated { host?.enterFocus(direction, from: rect) }
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocusFromView")
+public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint) -> jboolean {
+    MainActor.assumeIsolated { host?.moveFocusFromView(direction) == true ? 1 : 0 }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_lifecycle")

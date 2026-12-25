@@ -183,6 +183,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         rootNode.owner = self; rootNode.isolate(); rootNode.windowRulers = RulerSource(rootNode, 0); rootNode.windowRulers?.update(WindowInsetsRulersProvider.result(windowInsets))
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
+        // requestOwnerFocus: the Android view has the focus while something in it does, so another view lets go of its own.
+        focusOwner.onFocusGained = { [unowned self] in ime(.focusView) }
+        focusOwner.leaveView = { [unowned self] direction in
+            #if os(Android)
+            JavaObject.call("dev.swiftmultiplatform.Bridge", "leaveView", .int(number), .int(FocusOwner.androidDirection(direction))).bool == true
+            #else
+            false
+            #endif
+        }
         InputModeManager.shared.onChange = { mode in ComposeView.all.values.forEach { $0.focusOwner.inputModeChanged(mode) } }
         overlayClosed = { let view = ComposeView.current; Task { @MainActor in view?.focusOwner.restoreBeneath() } }
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
@@ -356,6 +365,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return semantics.perform(id, action, x, y, text)
     }
     public func clearFocus() { focusOwner.clearFocus() }
+    /// The view got the focus by a direction key from another Android view: the content's first target on that side takes it.
+    /// `direction` is Android's, the rectangle what had the focus before, in pixels of this view.
+    public func enterFocus(_ direction: Int32, from rect: CGRect?) {
+        guard focusOwner.focused == nil, let d = FocusOwner.direction(android: direction) else { return }
+        _ = focusOwner.takeFocus(d, rect.map { CGRect(x: $0.minX / scale, y: $0.minY / scale, width: $0.width / scale, height: $0.height / scale) })
+        requestFrame()
+    }
+    /// Focus search from an embedded view (AndroidComposeView.focusSearch): the next target in the content.
+    public func moveFocusFromView(_ direction: Int32) -> Bool {
+        guard let d = FocusOwner.direction(android: direction) else { return false }
+        defer { requestFrame() }
+        return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false)
+    }
 
     /// A key, in AndroidComposeView's order: previews, the text field, the modifiers from the focus up, then the focus moves.
     /// `code`, `meta` and `unicode` are Android's.

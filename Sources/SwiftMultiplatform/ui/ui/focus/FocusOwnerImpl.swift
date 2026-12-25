@@ -31,6 +31,10 @@ final class FocusOwner: FocusManager {
     unowned let root: LayoutNode
     var overlays: () -> [LayoutNode] = { [] }
     var onFocusGained: () -> Void = {}
+    #if os(Android) || os(Linux)
+    /// Moves Android's focus on to the next view outside the content's; false when there is none.
+    var leaveView: (FocusDirection) -> Bool = { _ in false }
+    #endif
     init(root: LayoutNode) { self.root = root }
 
     // MARK: What has the focus
@@ -298,7 +302,26 @@ final class FocusOwner: FocusManager {
         case .Escape: direction = .exit
         default: return false
         }
+        // AndroidComposeView: at the end of the content Tab goes on to the view after it, and comes around only if there is none.
+        guard direction.is1dFocusSearch else { return moveFocus(direction) }
+        if moveFocus(direction, wrapAroundForOneDimensionalFocus: false) { return true }
+        if leaveView(direction) { return true }
         return moveFocus(direction)
+    }
+    /// Android's FOCUS_* of a direction; 0 where it has none.
+    static func androidDirection(_ d: FocusDirection) -> Int32 {
+        switch d {
+        case .up: 33
+        case .down: 130
+        case .left: 17
+        case .right: 66
+        case .next: 2
+        case .previous: 1
+        default: 0
+        }
+    }
+    static func direction(android d: Int32) -> FocusDirection? {
+        [33: .up, 130: .down, 17: .left, 66: .right, 2: .next, 1: .previous][d]
     }
     #else
     /// A key, then what the Mac and iPad do with it: Tab and the arrows move the focus, Escape ends it.
