@@ -37,6 +37,16 @@ bool get(int32_t id, SkBitmap &b) {
 }
 // The SkImage of each bitmap that was drawn, made again only after the bitmap changed: RasterFromBitmap copies the pixels.
 std::map<int32_t, std::pair<uint32_t, sk_sp<SkImage>>> made;      // under `lock`
+// android.graphics.ColorSpace.Named's numbers; what Skia has no equal of stays sRGB.
+sk_sp<SkColorSpace> spaceOf(int named) {
+    switch (named) {
+        case 1: case 3: return SkColorSpace::MakeSRGBLinear();
+        case 5: return SkColorSpace::MakeRGB(SkNamedTransferFn::kRec2020, SkNamedGamut::kRec2020);
+        case 7: return SkColorSpace::MakeRGB(SkNamedTransferFn::kSRGB, SkNamedGamut::kDisplayP3);
+        case 10: return SkColorSpace::MakeRGB(SkNamedTransferFn::k2Dot2, SkNamedGamut::kAdobeRGB);
+        default: return SkColorSpace::MakeSRGB();
+    }
+}
 SkImageInfo argb(int w, int h) { return SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kUnpremul_SkAlphaType, SkColorSpace::MakeSRGB()); }
 }
 
@@ -52,10 +62,12 @@ sk_sp<SkImage> image(int32_t id) {
 }
 
 int32_t sc_image_create(int32_t width, int32_t height, int32_t config, bool alpha, const int32_t *pixels) {
+    int32_t space = config >> 4;          // the colour space rides above the config's number
+    config &= 15;
     if (config == 4) return 0;          // Android can't make an empty HARDWARE bitmap; Compose fails there too.
     SkColorType type = config == 1 ? kAlpha_8_SkColorType : config == 2 ? kRGB_565_SkColorType : config == 3 ? kRGBA_F16_SkColorType : kN32_SkColorType;
     SkBitmap b;
-    if (!b.tryAllocPixels(SkImageInfo::Make(width, height, type, alpha && config != 2 ? kPremul_SkAlphaType : kOpaque_SkAlphaType, SkColorSpace::MakeSRGB()))) return 0;
+    if (!b.tryAllocPixels(SkImageInfo::Make(width, height, type, alpha && config != 2 ? kPremul_SkAlphaType : kOpaque_SkAlphaType, spaceOf(space)))) return 0;
     b.eraseColor(alpha ? SK_ColorTRANSPARENT : SK_ColorBLACK);
     if (pixels) b.writePixels(SkPixmap(argb(width, height), pixels, width * 4));
     return keep(b);
