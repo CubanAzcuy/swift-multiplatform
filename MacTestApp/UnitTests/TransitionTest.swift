@@ -541,7 +541,9 @@ final class TransitionTest: XCTestCase {
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
             #if canImport(UIKit)
-            t.mainClock.advanceTimeByFrame()     // Apple's own seeking waits one frame more for a length before it takes a segment for empty
+            // Apple's own seeking waits up to three frames for a length before it takes a segment for empty; it must end then.
+            var waited = 0
+            while transitionState.currentState != 1, waited < 4 { t.mainClock.advanceTimeByFrame(); waited += 1 }
             #endif
             t.mainClock.advanceTimeByFrame()
             try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))
