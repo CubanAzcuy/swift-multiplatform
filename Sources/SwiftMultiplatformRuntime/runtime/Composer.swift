@@ -1074,11 +1074,27 @@ public final class Composer {
         return check()
     }
 
+    /// Android and Linux ask as Compose does: only for content being inserted or reused, and never for a body that was
+    /// put off before, so a slice runs all of those. Apple keeps its shorter slices, which hold a frame's time better.
+    func shouldDeferBody(_ scope: RecomposeScope) -> Bool {
+        #if os(Android) || os(Linux)
+        if failure != nil { return true }
+        guard let check = shouldPause, !scope.isPaused, reusing || frames[frames.count - 1].inserting else { return false }
+        return check()
+        #else
+        return shouldDeferBody()
+        #endif
+    }
+
     /// Leaves the restart group's children as they are and, in a pausable pass, queues the body for the
     /// next slice (its parameters were already stored).
     public func deferBody(_ scope: RecomposeScope) {
         scope.used = true                // its body is run from its block
-        if failure == nil { pausedScopes.append(scope) }
+        if failure == nil {
+            pausedScopes.append(scope)
+            scope.isPaused = true
+            if reusing { scope.pausedReusing = true }
+        }
         finishOwnSlots()
         skipRemaining()
     }
@@ -1108,6 +1124,13 @@ public final class Composer {
 
     public func runBody(_ scope: RecomposeScope, _ content: () -> Void) {
         bodiesRunThisPass += 1
+        // Put off while its content was being reused: it is reused when it runs, not compared with what it was.
+        let wasReusing = reusing
+        if scope.isPaused {
+            scope.isPaused = false
+            if scope.pausedReusing { scope.pausedReusing = false; reusing = true }
+        }
+        defer { reusing = wasReusing }
         if !frames[frames.count - 1].inserting, !reusing { Composer.recomposedBodies &+= 1 }
         ran.append(scope)
         if scope.isInvalid { undo.append { scope.isInvalid = true } }

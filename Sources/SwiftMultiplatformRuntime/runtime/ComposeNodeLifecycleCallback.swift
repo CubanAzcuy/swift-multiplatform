@@ -33,5 +33,6 @@ final class LeavingNode: RememberObserver {
     private let node: ComposeNodeLifecycleCallback, released: Bool
     init(_ node: ComposeNodeLifecycleCallback, released: Bool) { self.node = node; self.released = released }
     func onRemembered() {}
+    func deactivates(_ other: AnyObject) -> Bool { !released && node === other }
     func onForgotten() { released ? node.onRelease() : node.onDeactivate() }
 }

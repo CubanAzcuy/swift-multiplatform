@@ -205,7 +205,7 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     #endif
     if !changed && c.canSkip(scope) {
         c.skipToGroupEnd()
-    } else if c.shouldDeferBody() {
+    } else if c.shouldDeferBody(scope) {
         c.deferBody(scope)               // pausable slice boundary, or the pass already failed
     } else {
         c.runBody(scope, content)

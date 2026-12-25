@@ -79,7 +79,8 @@ class ParityTestCase: XCTestCase {
 
 // MARK: - 2.1.8 PausableComposition
 
-final class PausableCompositionTests: ParityTestCase {
+/// Ours; Google's PausableCompositionTests are in their own file.
+final class PausableSliceTests: ParityTestCase {
     private func content() {
         Restartable("root") {
             for i in 0..<5 {
