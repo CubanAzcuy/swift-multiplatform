@@ -83,7 +83,7 @@ public struct URL: Hashable, Sendable, CustomStringConvertible {
         let (authority, path, rest) = parts
         var p = String(path)
         if !p.isEmpty && !p.hasSuffix("/") { p += "/" } else if p.isEmpty && authority != nil { p = "/" }
-        p += URL.encode(component, keeping: URL.pathBytes)
+        p += URL.encode(String(component.drop { $0 == "/" }), keeping: URL.pathBytes)
         if isDirectory && !p.hasSuffix("/") { p += "/" }
         return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p + rest)
     }

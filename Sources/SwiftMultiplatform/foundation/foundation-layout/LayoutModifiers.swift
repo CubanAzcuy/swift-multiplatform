@@ -87,7 +87,12 @@ public extension Modifier {
 
 
     // Parent data (RowScope/ColumnScope/BoxScope in Compose).
-    func weight(_ w: CGFloat, fill: Bool = true) -> Modifier { adding(.weight(w, fill: fill)) }
+    func weight(_ w: CGFloat, fill: Bool = true) -> Modifier {
+        #if os(Android) || os(Linux)
+        precondition(w > 0, "invalid weight; must be greater than zero")
+        #endif
+        return adding(.weight(w, fill: fill))
+    }
     func align(_ a: Alignment) -> Modifier { adding(.align(a)) }
     func matchParentSize() -> Modifier { adding(.matchParentSize) }
 }

@@ -1215,7 +1215,8 @@ public struct StartOffset: Equatable {
 /// Compose's `infiniteRepeatable(animation, repeatMode, initialStartOffset)`.
 public func infiniteRepeatable(_ animation: AnimationSpec, repeatMode: RepeatMode = .restart,
                                initialStartOffset: StartOffset = StartOffset(0)) -> AnimationSpec {
-    .repeatable(iterations: .max, animation: animation, repeatMode: repeatMode, initialStartOffsetMillis: initialStartOffset.encodedMillis)
+    if animation.durationNanos == 0 { rejectArgument("infinite-repeat-zero", "Animation to be infinitely repeated cannot have a 0-duration") }
+    return .repeatable(iterations: .max, animation: animation, repeatMode: repeatMode, initialStartOffsetMillis: initialStartOffset.encodedMillis)
 }
 /// Compose's `repeatable(iterations, animation, repeatMode, initialStartOffset)`.
 public func repeatable(iterations: Int, animation: AnimationSpec, repeatMode: RepeatMode = .restart,

@@ -691,7 +691,7 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
     let accent = colors.controlTint(tint ?? currentTint)
     guard let value, style != .circular else {
         Column(modifier, spacing: 8, horizontalAlignment: .center) {
-            ActivityIndicator(style: .medium)
+            ActivityIndicator(style: .medium, color: tint ?? LocalTint.current)
             if let title { Text(title, color: colors.secondaryLabel) }
         }
         return
@@ -816,6 +816,7 @@ public func LabeledContent(_ title: String, modifier: Modifier = .empty, content
 public func PageControl(numberOfPages: Int, currentPage: some BindingConvertible<Int>, modifier: Modifier = .empty,
                         currentPageIndicatorTint: Color? = nil, pageIndicatorTint: Color? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let count = max(0, numberOfPages), last = max(0, count - 1)   // no pages, or fewer than none, trap nothing
     let b = currentPage.binding
     let page = b.wrappedValue
     let colors = LocalColorScheme.current
@@ -834,19 +835,19 @@ public func PageControl(numberOfPages: Int, currentPage: some BindingConvertible
         text <= 17 ? xs + (l - xs) * max(0, (text - 14) / 3) : l + (xxxl - l) * min(1, (text - 17) / 6)
     }
     let dotDiameter = sized(7.03, 7.6, 9.95), firstDot = sized(18.67, 19.29, 20.46), drop = sized(0, 0.3, 1.33)
-    let width = CGFloat(max(0, numberOfPages - 1)) * pitch + slot + 28
+    let width = CGFloat(last) * pitch + slot + 28
     Box(modifier.size(width, 25.67)
             .semantics {
-                $0.stateDescription = "page \(page + 1) of \(numberOfPages)"
-                $0.customActions = [CustomAccessibilityAction(label: "Next page") { b.wrappedValue = min(numberOfPages - 1, b.value + 1); return true },
+                $0.stateDescription = "page \(page + 1) of \(count)"
+                $0.customActions = [CustomAccessibilityAction(label: "Next page") { b.wrappedValue = min(last, b.value + 1); return true },
                                     CustomAccessibilityAction(label: "Previous page") { b.wrappedValue = max(0, b.value - 1); return true }]
             }
             .onTap { p in
-                if p.x < width / 2 { b.wrappedValue = max(0, b.value - 1) } else { b.wrappedValue = min(numberOfPages - 1, b.value + 1) }
+                if p.x < width / 2 { b.wrappedValue = max(0, b.value - 1) } else { b.wrappedValue = min(last, b.value + 1) }
             }
             .drawBehind { s in
                 let p = CGFloat(pos.value)
-                for i in 0..<numberOfPages {
+                for i in 0..<count {
                     let t = max(0, 1 - abs(CGFloat(i) - p))
                     s.drawCircle(mix(off, on, t), radius: dotDiameter / 2,
                                  center: CGPoint(x: firstDot + CGFloat(i) * pitch, y: s.size.height / 2 + drop))

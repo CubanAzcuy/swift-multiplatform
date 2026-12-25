@@ -117,13 +117,14 @@ private func runOnMainExecutor<T>(_ block: @escaping @Sendable () async -> T) as
 /// Kotlin's `delay(ms)`: throws `CancellationError` when the task is cancelled, like Kotlin's
 /// CancellationException, so code after it doesn't run in a cancelled effect.
 public func delay(_ milliseconds: Int) async throws {
+    let milliseconds = min(max(0, milliseconds), 9_000_000_000_000)   // `delay(Int.max)` waits until cancelled, it doesn't overflow
     if let clock = FrameClock.current, clock.isVirtual {
-        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(max(0, milliseconds)) * 1_000_000
+        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(milliseconds) * 1_000_000
         while await clock.awaitFrame() < end { try Task.checkCancellation() }
         try Task.checkCancellation()
         return
     }
-    try await Task.sleep(nanoseconds: UInt64(max(0, milliseconds)) * 1_000_000)
+    try await Task.sleep(nanoseconds: UInt64(milliseconds) * 1_000_000)
 }
 
 /// Kotlin's `isActive`: false once the surrounding effect or job was cancelled.

@@ -496,10 +496,17 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Sn
     }
     public func removeAll() { if !current.isEmpty { mutate { $0.removeAll() } } }
     fileprivate func removeKeys(_ matches: (Key, Value) -> Bool) -> Bool {
-        let gone = current.filter { matches($0.key, $0.value) }.map(\.key)
-        if gone.isEmpty { return false }
-        mutate { for key in gone { $0[key] = nil } }
-        return true
+        while true {   // again when somebody wrote in between, as the list does
+            let (before, token) = SnapshotEngine.withLock { (current, SnapshotEngine.token(of: self, in: SnapshotEngine.current())) }
+            let gone = before.filter { matches($0.key, $0.value) }.map(\.key)
+            if gone.isEmpty { return false }
+            let done = SnapshotEngine.withLock {
+                guard token == SnapshotEngine.token(of: self, in: SnapshotEngine.current()) else { return false }
+                SnapshotEngine.write(self, as: [Key: Value].self, quiet: true) { for key in gone { $0.value[key] = nil } }
+                return true
+            }
+            if done { SnapshotEngine.notifyWrite(self, in: SnapshotEngine.current()); return true }
+        }
     }
     public func putAll(_ other: [Key: Value]) {
         let now = current

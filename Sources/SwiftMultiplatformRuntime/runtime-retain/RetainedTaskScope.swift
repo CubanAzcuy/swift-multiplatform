@@ -56,7 +56,7 @@ public final class RetainedTaskScope: RetainObserver {
         cancelAll()
     }
 
-    public func onUnused() { cancelAll() }
+    public func onUnused() { onRetired() }
 }
 
 /// A `RetainedTaskScope` remembered (and retained) at this call site .

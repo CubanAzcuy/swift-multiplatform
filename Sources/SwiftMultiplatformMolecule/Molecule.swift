@@ -47,6 +47,7 @@ public final class Molecule<Model>: StateObject {
     private let composition: Composition
     private let sink: MoleculeSink<Model>
     private let mode: RecompositionMode
+    private var disposed = false
     private var scheduled = false
     private var continuations: [UUID: AsyncStream<Model>.Continuation] = [:]
     private var _value: Model
@@ -103,6 +104,7 @@ public final class Molecule<Model>: StateObject {
         AsyncStream { continuation in
             let id = UUID()
             continuation.yield(_value)
+            if disposed { continuation.finish(); return }
             continuations[id] = continuation
             nonisolated(unsafe) weak var molecule = self        // only used on the main thread
             continuation.onTermination = { _ in
@@ -118,6 +120,7 @@ public final class Molecule<Model>: StateObject {
     }
 
     public func dispose() {
+        disposed = true
         composition.dispose()
         for c in continuations.values { c.finish() }
         continuations.removeAll()
@@ -257,6 +260,7 @@ public final class MoleculePresenter<T> {
         AsyncStream { continuation in
             let id = UUID()
             continuation.yield(currentValue)
+            if disposed { continuation.finish(); return }
             continuations[id] = continuation
             nonisolated(unsafe) weak var presenter = self        // only used on the main thread
             continuation.onTermination = { _ in

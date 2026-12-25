@@ -10,10 +10,11 @@ import SwiftMultiplatformRuntime
 /// A component that takes a modifier must then run, or the node never learns that it has to measure or draw again.
 extension Modifier: ParameterSnapshot {
     public var parameterSnapshot: Any {
-        guard hasLambdas else { return self }
+        guard hasLambdas || hasPlacementCallbacks else { return self }
         var generations = 0
         for e in elements {
             switch e {
+            case .onSizeChanged(let l): generations &+= l.generation
             case .layout(let l): generations &+= l.generation
             case .offsetBlock(let l), .absoluteOffsetBlock(let l): generations &+= l.generation
             case .drawBehind(let l): generations &+= l.generation

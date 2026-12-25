@@ -806,7 +806,7 @@ public struct Modifier: Equatable {
         for e in elements {
             switch e {
             case .weight(let w, let f): h.combine(1); h.combine(w); h.combine(f); any = true
-            case .align(let a): h.combine(2); h.combine(a.h); h.combine(a.v); any = true
+            case .align(let a): h.combine(2); h.combine(a); any = true   // the whole of it: a rule of one's own too
             case .matchParentSize: h.combine(3); any = true
             case .zIndex(let z): h.combine(4); h.combine(z); any = true
             case .alignBy(let l): h.combine(5); h.combine(l); any = true

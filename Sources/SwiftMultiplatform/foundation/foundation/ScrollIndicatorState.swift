@@ -35,7 +35,7 @@ private struct ScrollStateIndicator: ScrollIndicatorState, Equatable {
     let state: ScrollState
     static func == (a: Self, b: Self) -> Bool { a.state === b.state }
     var scrollOffset: CGFloat { state.reverseScrolling && state.maxValue.isFinite ? state.maxValue - state.value : state.value }
-    var contentSize: CGFloat { state.maxValue + state.viewportSize }
+    var contentSize: CGFloat { state.maxValue.isFinite ? state.maxValue + state.viewportSize : 0 }
     var viewportSize: CGFloat { state.viewportSize }
 }
 private struct LazyListIndicator: ScrollIndicatorState, Equatable {

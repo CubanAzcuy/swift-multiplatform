@@ -39,7 +39,9 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
         CupertinoHaptics.impact(.medium)
         if a.role == .destructive {
             _ = scope.launch {
-                await offset.animateTo(Float(-width.value), animationSpec: CupertinoMotion.viewSpring)
+                // Out the way it already is: a leading action to the end side.
+                let out = offset.value > 0 || offset.value == 0 && leading.contains { $0.title == a.title } ? width.value : -width.value
+                await offset.animateTo(Float(out), animationSpec: CupertinoMotion.viewSpring)
                 a.action()
                 offset.snapTo(0)
             }

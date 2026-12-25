@@ -178,7 +178,12 @@ public struct NSString {
 public struct UUID: Hashable, Sendable {
     private let a = UInt64.random(in: .min ... .max), b = UInt64.random(in: .min ... .max)
     public init() {}
-    public var uuidString: String { String(a, radix: 16) + String(b, radix: 16) }
+    /// Padded, and in Apple's 8-4-4-4-12: without the zeros two ids could read the same.
+    public var uuidString: String {
+        var s = Array([a, b].map { let h = String($0, radix: 16, uppercase: true); return String(repeating: "0", count: 16 - h.count) + h }.joined())
+        for i in [20, 16, 12, 8] { s.insert("-", at: i) }
+        return String(s)
+    }
 }
 /// A collection of bytes, so that the usual `prefix`, `first` and `map` work on it as on Foundation's.
 @frozen public struct Data: Hashable, Sendable, Codable, RandomAccessCollection, MutableCollection {

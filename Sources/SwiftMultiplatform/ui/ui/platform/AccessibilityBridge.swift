@@ -273,7 +273,7 @@ final class AccessibilityBridge {
         var out: [SemanticsAccessibilityElement] = []
         var live: [Int32: String] = [:]
         var panes: Set<String> = []
-        var announcements: [String] = []
+        var announcements: [NSAttributedString] = []
         var screenChanged = false
         var nextCache: [Int32: SemanticsAccessibilityElement] = [:]
         // The focused field's element is the view that types into it: keyboard focus (XCUITest, VoiceOver) is its.
@@ -303,8 +303,8 @@ final class AccessibilityBridge {
                 let text = [e.accessibilityLabel, e.accessibilityValue].compactMap { $0 }.joined(separator: ", ")
                 live[n.id] = text
                 if let old = liveValues[n.id], old != text, !text.isEmpty {
-                    announcements.append(text)
-                    _ = mode
+                    // A polite one waits for what is being said.
+                    announcements.append(NSAttributedString(string: text, attributes: mode == .polite ? [.accessibilitySpeechQueueAnnouncement: true] : [:]))
                 }
             }
             if let title = n.config.paneTitle {
