@@ -409,7 +409,8 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     }
     return 1
 }
-/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items. Null when no field is focused.
+/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items.
+/// 4: EditorInfo's strings. Null when no field is focused.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeField")
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
@@ -422,7 +423,23 @@ public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstrin
     if what == 0 { return javaString(f.shownText) }
     if what == 1 { for (i, v) in f.describe().enumerated() { textBuffer[i] = v } }
     if what == 2 { return javaString(f.state.text) }
+    if what == 4 { return javaString(f.editorStrings()) }
     return javaString("")
+}
+/// What a CursorAnchorInfo is built from, into the shared buffer; returns how many words.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_cursorAnchor")
+public func cursorAnchor(_ e: JNIEnvironment, _ cls: jclass) -> jint {
+    guard host != nil, let f = host.textField else { return 0 }
+    let words = f.cursorAnchorWords()
+    for (i, v) in words.enumerated() { textBuffer[i] = v }
+    return jint(words.count)
+}
+/// InputConnection.commitContent: a picture or other content from the keyboard, as ClipDatas' string.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_commitContent")
+public func commitContent(_ e: JNIEnvironment, _ cls: jclass, _ clip: jstring) -> jboolean {
+    let encoded = swiftString(e, clip)
+    guard host != nil, let f = host.textField, let data = ClipData(encoded: encoded) else { return 0 }
+    return f.commitContent(data) ? 1 : 0
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_suggested")
 public func suggested(_ e: JNIEnvironment, _ cls: jclass, _ a: jint, _ b: jint) { host.suggested(Int(a), Int(b)) }

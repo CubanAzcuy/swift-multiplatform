@@ -13,7 +13,7 @@ import SwiftMultiplatformRuntime
 /// What Swift asks of Android's input method (and Kotlin does in `Bridge.ime`).
 public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
     autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting, keepScreenOn, contentSensitive, clickSound,
-    addGestureExclusion, removeGestureExclusion, addKeepClear, removeKeepClear, secureWindow }
+    addGestureExclusion, removeGestureExclusion, addKeepClear, removeKeepClear, secureWindow, textChanged }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {
@@ -31,7 +31,7 @@ public final class AndroidTextField {
     var offsetMap: OffsetMap?
     /// The text's origin, scrolling included, and the inner field's box, in root coordinates.
     /// In the root, as laid out; what goes to Android goes through `shown` (graphicsLayers around the field).
-    var textOrigin = CGPoint.zero, innerBounds = CGRect.zero, outerOrigin = CGPoint.zero
+    var textOrigin = CGPoint.zero, innerBounds = CGRect.zero, outerOrigin = CGPoint.zero, outerSize = CGSize.zero
     var textCoordinates: LayoutCoordinates?
     func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
     func shown(_ r: CGRect) -> CGRect { textCoordinates?.shown(r) ?? r }
@@ -50,6 +50,7 @@ public final class AndroidTextField {
         return r
     }
     private var sent: (TextRange, TextRange?)?
+    private var sentText = ""
 
     // Autofill (AndroidAutofillManager.android.kt is the other half).
     let autofilled = mutableStateOf(false)
@@ -171,7 +172,9 @@ public final class AndroidTextField {
         let sel = TextRange(d(state.selection.min), d(state.selection.max)), comp = state.composition.map { TextRange(d($0.min), d($0.max)) }
         if restart { host?.ime(.restart) }
         else if sent == nil || sent!.0 != sel || sent!.1 != comp { host?.ime(.updateSelection, sel.min, sel.max, comp?.min ?? -1, comp?.max ?? -1) }
-        sent = (sel, comp)
+        // A keyboard that watches the extracted text hears about new text also where the selection stayed.
+        else if !state.text.sameCharacters(sentText) { host?.ime(.textChanged) }
+        sent = (sel, comp); sentText = state.text
     }
     func focusChanged(_ on: Bool, showKeyboard: Bool) {
         focused = on
@@ -194,6 +197,12 @@ public final class AndroidTextField {
     /// What the field shows is all the keyboard gets: dots for a password, a space for a newline on a single line.
     var shownText: String { shown(state.text) }
     var shown: (String) -> String = { $0 }
+    /// The words of EditorInfo that are not numbers: private options, the languages to hint at, and whether content other
+    /// than text is taken. Apart by 1F.
+    func editorStrings() -> String {
+        [options.platformImeOptions?.privateImeOptions ?? "", options.hintLocales?.tags.joined(separator: ",") ?? "",
+         textNode?.receiveContentConfiguration() != nil ? "1" : ""].joined(separator: "\u{1F}")
+    }
     /// Selection and options, in the order of Kotlin's ImeState.
     func describe() -> [Int32] {
         let s = state.selection, o = options
@@ -685,7 +694,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     }
                 }
             }
-            .onGloballyPositioned { c.outerOrigin = $0.layoutRect.origin }
+            .onGloballyPositioned { c.outerOrigin = $0.layoutRect.origin; c.outerSize = $0.size }
             .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         let menu = remember(file: file, line: line, column: column &+ 11) { ContextMenuState() }
         c.contextMenu = menu
