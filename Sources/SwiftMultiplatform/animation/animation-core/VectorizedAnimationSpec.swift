@@ -517,7 +517,14 @@ public final class DecayAnimation<T>: AnimationProtocol {
         return typeConverter.fromVector(initialVector.indices.map { s.getValueFromNanos(p, initialValue: initialVector[$0], initialVelocity: initialVelocityVector[$0]) })
     }
     public func getVelocityVectorFromNanos(_ p: Int64) -> [Float] {
-        if isFinishedFromNanos(p) { return initialVector.map { _ in 0 } }
+        var p = p
+        if isFinishedFromNanos(p) {
+            #if os(Android) || os(Linux)
+            p = durationNanos          // Compose: the speed it ends with, about the threshold
+            #else
+            return initialVector.map { _ in 0 }
+            #endif
+        }
         let s = animationSpec.floatDecaySpec
         return initialVector.indices.map { s.getVelocityFromNanos(p, initialValue: initialVector[$0], initialVelocity: initialVelocityVector[$0]) }
     }
@@ -587,6 +594,8 @@ public final class AnimationScope<T> {
     public var playTimeNanos: Int64 { lastFrameTimeNanos - startTimeNanos }
     public var velocity: T { typeConverter.fromVector(velocityVector) }
     var cancelled = false
+    /// Tells the AnimationState that runs with it.
+    var onCancel: (() -> Void)?
     init(_ c: TwoWayConverter<T>, value: T, velocity: [Float], target: T, start: Int64) {
         typeConverter = c; self.value = value; velocityVector = velocity; targetValue = target
         startTimeNanos = start; lastFrameTimeNanos = start
@@ -594,8 +603,6 @@ public final class AnimationScope<T> {
     /// Stops the animation at its current value (Compose's `cancelAnimation()`).
     public func cancelAnimation() { isRunning = false; cancelled = true; onCancel?() }
     public func toAnimationState() -> AnimationState<T> {
-    /// Tells the AnimationState that runs with it.
-    var onCancel: (() -> Void)?
         AnimationState(typeConverter: typeConverter, initialValue: value, initialVelocityVector: velocityVector,
                        lastFrameTimeNanos: lastFrameTimeNanos, isRunning: isRunning)
     }
@@ -627,6 +634,7 @@ func runAnimation<A: AnimationProtocol>(_ animation: A, state: AnimationState<A.
         if scope == nil {
             scope = AnimationScope(animation.typeConverter, value: animation.getValueFromNanos(0), velocity: startVelocity,
                                    target: animation.targetValue, start: now)
+            scope?.onCancel = { state?.isRunning = false }
         }
         let s = scope!
         s.lastFrameTimeNanos = now
@@ -634,7 +642,6 @@ func runAnimation<A: AnimationProtocol>(_ animation: A, state: AnimationState<A.
         let play = min(scaledPlayTime(now - s.startTimeNanos, total: total), total)
         s.value = animation.getValueFromNanos(play)
         s.velocityVector = animation.getVelocityVectorFromNanos(play)
-            scope?.onCancel = { state?.isRunning = false }
         let finished = animation.isFinishedFromNanos(play)
         if finished { s.isRunning = false }
         if let state {
