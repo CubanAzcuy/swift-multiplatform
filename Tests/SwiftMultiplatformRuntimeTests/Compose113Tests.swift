@@ -9,7 +9,7 @@ private struct WeakHolder { weak var box: Obj?; var n: Int }
 private struct UnownedHolder { unowned var box: Obj }
 private struct Empty {}
 private enum Event { case none, tapped(Obj), typed(String) }
-private struct Holder { var event: Event }
+private struct EventHolder { var event: Event }
 
 /// What Compose 1.13.1 has and we lacked, and structs without `==` as parameters.
 final class Compose113Tests: XCTestCase {
@@ -57,9 +57,9 @@ final class Compose113Tests: XCTestCase {
 
     func testAnEnumWithoutEqualsNeverHidesAChange() {
         let b = Obj(1), c = Obj(1)
-        XCTAssertFalse(areEqual(Holder(event: .tapped(b)), Holder(event: .tapped(c))))
-        XCTAssertFalse(areEqual(Holder(event: .tapped(b)), Holder(event: .none)))
-        XCTAssertFalse(areEqual(Holder(event: .typed("a")), Holder(event: .typed("b"))))
+        XCTAssertFalse(areEqual(EventHolder(event: .tapped(b)), EventHolder(event: .tapped(c))))
+        XCTAssertFalse(areEqual(EventHolder(event: .tapped(b)), EventHolder(event: .none)))
+        XCTAssertFalse(areEqual(EventHolder(event: .typed("a")), EventHolder(event: .typed("b"))))
         XCTAssertFalse(areEqual(Event.typed("a"), Event.typed("b")))
     }
 
