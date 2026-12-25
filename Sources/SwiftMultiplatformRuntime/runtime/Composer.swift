@@ -40,9 +40,15 @@ public protocol Applier: AnyObject {
     func move(parent: AnyObject, from: Int, to: Int, count: Int)
     func onEndChanges()
     func clear()
+    /// Runs a node's property update (`Updater.set`).
+    func apply(_ node: AnyObject, _ update: () -> Void)
+    /// The content around `node` is being reused.
+    func reuse(_ node: AnyObject)
 }
 
 public extension Applier {
+    func apply(_ node: AnyObject, _ update: () -> Void) { update() }
+    func reuse(_ node: AnyObject) { (node as? ComposeNodeLifecycleCallback)?.onReuse() }
     func onBeginChanges() {}
     func onEndChanges() {}
     func insertTopDown(parent: AnyObject, index: Int, node: AnyObject) { insert(parent: parent, index: index, node: node) }
@@ -89,6 +95,15 @@ open class AbstractApplier<N: AnyObject>: Applier {
     open func remove(index: Int, count: Int) { fatalError("override remove(index:count:)") }
     open func move(from: Int, to: Int, count: Int) { fatalError("override move(from:to:count:)") }
     open func onClear() {}
+    /// Runs a property update of `current`.
+    open func apply(_ update: () -> Void) { update() }
+    /// `current` is being reused.
+    open func reuse() { (current as? ComposeNodeLifecycleCallback)?.onReuse() }
+    public func apply(_ node: AnyObject, _ update: () -> Void) {
+        if let n = node as? N { current = n }
+        apply(update)
+    }
+    public func reuse(_ node: AnyObject) { focus(node); reuse() }
 
     // Applier: edits carry their parent, which becomes `current`.
     private func focus(_ parent: AnyObject) {
@@ -116,7 +131,8 @@ enum Change {
     case insertBottomUp(parent: AnyObject, index: Int, node: AnyObject)
     case remove(parent: AnyObject, index: Int, count: Int)
     case move(parent: AnyObject, from: Int, to: Int, count: Int)
-    case update(() -> Void)
+    case update(AnyObject, () -> Void)
+    case reuse(AnyObject)
 }
 
 /// FNV-1a of the file ID's bytes, cached by the static string's address: stable across app launches
@@ -700,7 +716,7 @@ public final class Composer {
         var g = frames[i].reader
         var d = frames[i].slotCursor
         while g < frames[i].end {
-            for k in d..<(d + table.dataSizes[g]) { forget(table.slots[k]) }
+            for k in d..<(d + table.dataSizes[g]) { forget(table.slots[k], deactivating: true) }
             frames[i].nodes += table.nodeCounts[g]
             d += table.dataSizes[g]
             g += table.sizes[g]
@@ -763,11 +779,13 @@ public final class Composer {
         }
     }
 
-    private func forget(_ v: Any) {
+    private func forget(_ v: Any, deactivating: Bool = false) {
         if let h = rememberedHolder(v) {
             forgotten.append(h.observer)
         } else if let s = recomposeScope(v) {
             releases.append(s)           // released on apply; an abandoned pass keeps it alive
+        } else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback {
+            forgotten.append(LeavingNode(node, released: !deactivating))
         }
     }
 
@@ -1018,21 +1036,31 @@ public final class Composer {
     /// a reused composition keeps its nodes (Compose's ReusableComposeNode).
     /// A node's key is kept apart from the keys of other groups: components that pass their own file and line on give a node and
     /// a remembered value the same key, and one must never be taken for the other when a node appears before the value.
-    public func startNode(_ key: Int, factory: () -> AnyObject) -> AnyObject {
+    /// Not `reusable` (Compose's `ComposeNode`, against `ReusableComposeNode`): a new node where content is reused.
+    public func startNode(_ key: Int, reusable: Bool = true, factory: () -> AnyObject) -> AnyObject {
         // Its own kind of key: what a modifier in the same statement remembers has the same call site, and when that goes away
         // the node must not take over its group.
-        startGroup(key ^ 0x5F3A_91C7_2D4B_E681, objectKey: nil, flags: .node)
+        if !reusable, reusing, !frames[frames.count - 1].inserting {
+            // The old one stays among what nobody takes, and goes when the group around it ends.
+            finishOwnSlots()
+            if frames[frames.count - 1].pending == nil { buildPending(frames.count - 1) }
+            insertNewGroup(key ^ 0x5F3A_91C7_2D4B_E681, nil, .node)
+        } else {
+            startGroup(key ^ 0x5F3A_91C7_2D4B_E681, objectKey: nil, flags: .node)
+        }
         let p = frames[frames.count - 2]
         let index = p.nodeBase + p.nodes
         let v = nextSlot()
         let node: AnyObject
         if v is EmptySlot {
             node = factory()
+            if node is ComposeNodeLifecycleCallback { hasLifecycleNodes = true }
             updateSlot(node)
             changes.append(.insert(parent: p.node, index: index, node: node))
             frames[frames.count - 1].createdAt = index
         } else {
             node = v as AnyObject
+            if reusing, hasLifecycleNodes, node is ComposeNodeLifecycleCallback { changes.append(.reuse(node)) }
         }
         let i = frames.count - 1
         frames[i].node = node
@@ -1045,7 +1073,9 @@ public final class Composer {
     public var parentNode: AnyObject? { frames.last?.node }
 
     /// Records a node property update, applied after composition (Compose's `Updater.set`).
-    public func recordUpdate(_ f: @escaping () -> Void) { changes.append(.update(f)) }
+    public func recordUpdate(_ f: @escaping () -> Void) {
+        changes.append(.update(frames[frames.count - 1].node, f))
+    }
 
     public func recordSideEffect(_ f: @escaping () -> Void) { sideEffects.append(f) }
 

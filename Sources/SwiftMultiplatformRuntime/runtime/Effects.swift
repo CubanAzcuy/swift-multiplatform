@@ -774,17 +774,95 @@ public struct Updater<N: AnyObject> {
     public func initialize(_ block: @escaping (N) -> Void) {
         if inserted { let node = self.node; composer.recordUpdate { block(node) } }
     }
+
+    public func initialize<V>(_ value: V, _ block: @escaping (N, V) -> Void) {
+        if inserted { let node = self.node; composer.recordUpdate { block(node, value) } }
+    }
+
+    /// Runs on every composition, to bring the node in line with something that has no value to compare.
+    public func reconcile(_ block: @escaping (N) -> Void) {
+        let node = self.node
+        composer.recordUpdate { block(node) }
+    }
 }
 
-/// Emits a node of a custom type into the composition's applier (Compose's ComposeNode).
+/// Updates that can skip (Compose's SkippableUpdater): `update` is a group of its own.
+public struct SkippableUpdater<N: AnyObject> {
+    let composer: Composer
+    let node: N
+    let inserted: Bool
+
+    public func update(_ block: (Updater<N>) -> Void) {
+        composer.startGroup(0x1e65194f)
+        block(Updater(composer: composer, node: node, inserted: inserted))
+        composer.endGroup()
+    }
+}
+
+/// Emits a node of a custom type into the composition's applier (Compose's ComposeNode). Where content is reused
+/// (`ReusableContent`) it gets a new node; `ReusableComposeNode` keeps its own.
 public func ComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                       content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), false, factory, update, false, { _ in }, content)
+}
+
+/// With updates that can skip, run after `update`.
+public func ComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                      skippableUpdate: (SkippableUpdater<N>) -> Void,
+                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                      content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), false, factory, update, true, skippableUpdate, content)
+}
+
+/// For a composition whose applier is an `E`: fails in any other (Compose's `ComposeNode<T, E>`).
+public func ComposeNode<N: AnyObject, E: Applier>(applier: E.Type, factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                                  content: () -> Void = {}) {
+    requireApplier(applier)
+    emitNode(siteKey(file, line, column), false, factory, update, false, { _ in }, content)
+}
+
+/// A node that is kept when its content is reused. It hears of it through `ComposeNodeLifecycleCallback`.
+public func ReusableComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                              content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), true, factory, update, false, { _ in }, content)
+}
+
+public func ReusableComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                              skippableUpdate: (SkippableUpdater<N>) -> Void,
+                                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                              content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), true, factory, update, true, skippableUpdate, content)
+}
+
+public func ReusableComposeNode<N: AnyObject, E: Applier>(applier: E.Type, factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                                          content: () -> Void = {}) {
+    requireApplier(applier)
+    emitNode(siteKey(file, line, column), true, factory, update, false, { _ in }, content)
+}
+
+private func requireApplier<E: Applier>(_: E.Type) {
+    precondition(composer().composition.applier is E, "Invalid applier")
+}
+
+private func emitNode<N: AnyObject>(_ key: Int, _ reusable: Bool, _ factory: () -> N, _ update: (Updater<N>) -> Void,
+                                    _ skippable: Bool,
+                                    _ skippableUpdate: (SkippableUpdater<N>) -> Void, _ content: () -> Void) {
     let c = composer()
     var created = false
-    let node = c.startNode(siteKey(file, line, column)) { created = true; return factory() } as! N
+    let node = c.startNode(key, reusable: reusable) { created = true; return factory() } as! N
     update(Updater(composer: c, node: node, inserted: created))
-    content()
+    if skippable {
+        skippableUpdate(SkippableUpdater(composer: c, node: node, inserted: created))
+        c.startGroup(0x7ab4aae9)         // what `skippableUpdate` leaves out does not move the content
+        content()
+        c.endGroup()
+    } else {
+        content()
+    }
     c.endNode()
 }
 

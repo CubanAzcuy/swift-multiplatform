@@ -229,6 +229,8 @@ final class MovableContentStore {
                     observers.append(h.observer)
                 } else if let s = recomposeScope(v) {
                     s.release()
+                } else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback {
+                    observers.append(LeavingNode(node, released: true))
                 }
             }
             for (a, _) in state.table.anchors { a.location = -1 }

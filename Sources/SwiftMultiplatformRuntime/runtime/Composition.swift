@@ -268,6 +268,8 @@ public final class Composition {
             } else if let s = recomposeScope(table.slots[k]) {
                 s.release()                     // whoever still has it can't run anything with it
                 table.slots[k] = EmptySlot.value
+            } else if hasLifecycleNodes, let node = table.slots[k] as? ComposeNodeLifecycleCallback {
+                observers.append(LeavingNode(node, released: false))       // the node stays, for reuse
             }
         }
         for o in observers.reversed() { o.onForgotten() }
@@ -289,6 +291,8 @@ public final class Composition {
                 observers.append(h.observer)
             } else if let s = recomposeScope(v) {
                 s.release()
+            } else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback {
+                observers.append(LeavingNode(node, released: true))
             }
         }
         for o in observers.reversed() { o.onForgotten() }
@@ -573,8 +577,9 @@ public final class Composition {
     }
     // MARK: Apply
 
+    /// `slices`: several passes applied at once, where a later one can forget what an earlier one remembered.
     func applyChanges(_ changes: [Change], remembered: [RememberObserver],
-                      forgotten: [RememberObserver], sideEffects: [() -> Void]) {
+                      forgotten: [RememberObserver], sideEffects: [() -> Void], slices: Bool = false) {
         if !changes.isEmpty {
             applier.onBeginChanges()
             for change in changes {
@@ -583,13 +588,15 @@ public final class Composition {
                 case let .insertBottomUp(parent, index, node): applier.insertBottomUp(parent: parent, index: index, node: node)
                 case let .remove(parent, index, count): applier.remove(parent: parent, index: index, count: count)
                 case let .move(parent, from, to, count): applier.move(parent: parent, from: from, to: to, count: count)
-                case let .update(f): f()
+                case let .update(node, f): applier.apply(node, f)
+                case let .reuse(node): applier.reuse(node)
                 }
             }
             applier.onEndChanges()
         }
-        // An observer remembered and forgotten in the same pass was never in the composition: it is abandoned.
-        let rememberedIDs = Set(remembered.map { ObjectIdentifier($0) })
+        // As in Compose, an object that moved from one slot to another hears that it was forgotten and then remembered. Only what a
+        // slice remembered and a later one dropped was never in the composition: it is abandoned.
+        let rememberedIDs = slices ? Set(remembered.map { ObjectIdentifier($0) }) : []
         var abandoned = Set<ObjectIdentifier>()
         for o in forgotten.reversed() {
             let id = ObjectIdentifier(o)
@@ -598,6 +605,17 @@ public final class Composition {
         }
         for o in remembered where !abandoned.contains(ObjectIdentifier(o)) { o.onRemembered() }
         for f in sideEffects { f() }
+    }
+
+    /// What a resumed slice remembered hears of it where it is in the content, not after everything the first slice reached
+    /// (Compose's pausing scopes in its RememberEventDispatcher).
+    func inCompositionOrder(_ observers: [RememberObserver]) -> [RememberObserver] {
+        guard observers.count > 1 else { return observers }
+        var places: [ObjectIdentifier: Int] = [:]
+        for (i, v) in table.slots.enumerated() { if let h = rememberedHolder(v) { places[ObjectIdentifier(h.observer)] = i } }
+        return observers.enumerated().sorted {
+            (places[ObjectIdentifier($0.element)] ?? .max, $0.offset) < (places[ObjectIdentifier($1.element)] ?? .max, $1.offset)
+        }.map(\.element)
     }
 
     private func stillRemembered(_ o: RememberObserver) -> Bool { table.slots.contains { rememberedHolder($0)?.observer === o } }
@@ -636,6 +654,7 @@ public final class Composition {
         var observers: [RememberObserver] = []
         for v in table.slots {
             if let h = rememberedHolder(v) { observers.append(h.observer) } else if let s = recomposeScope(v) { s.release() }
+            else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback { observers.append(LeavingNode(node, released: true)) }
         }
         for o in observers.reversed() { o.onForgotten() }
         table.reset()
@@ -778,9 +797,10 @@ public final class PausedComposition {
             c.commitBookkeeping(p)
             changes += p.changes; remembered += p.remembered; forgotten += p.forgotten; sideEffects += p.sideEffects
         }
+        if slices.count > 1 { remembered = c.inCompositionOrder(remembered) }
         c.catchUp(slices)
         c.finishPaused(self)
-        c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects)
+        c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects, slices: slices.count > 1)
         c.movableStore.applied(in: c)
         if snapshotConflict { c.invalidateAll() }
     }
