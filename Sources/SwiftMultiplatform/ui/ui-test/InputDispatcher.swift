@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; events go in through the ComposeView's own pointer, hover, wheel, key and rotary handling. A held key is not repeated: a ComposeView gets no key repeats.
+// Modified for SwiftMultiplatform: translated to Swift; events go in through the ComposeView's own pointer, hover, wheel, key and rotary handling. A held key is repeated on Android only: on Apple a ComposeView gets no key repeats.
 #if canImport(UIKit) || os(Android)
 #if os(Android)
 import SwiftMultiplatformFoundation
@@ -82,7 +82,9 @@ struct KeyInputState {
 
     func isKeyDown(_ key: Key) -> Bool { downKeys.contains(key) }
     mutating func setKeyDown(_ key: Key) { downKeys.insert(key); updateLockKeys(key) }
-    mutating func setKeyUp(_ key: Key) { downKeys.remove(key); updateLockKeys(key) }
+    mutating func setKeyUp(_ key: Key) { downKeys.remove(key); updateLockKeys(key); if repeatKey == key { repeatKey = nil } }
+    /// The last key pressed, while it is held, and when Android sends its next repeat.
+    var repeatKey: Key?, nextRepeat: Int64 = 0
     private mutating func updateLockKeys(_ key: Key) {
         switch key {
         case .CapsLock: capsLock = capsLock.next

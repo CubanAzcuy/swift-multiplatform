@@ -56,6 +56,7 @@ public final class LatencyHarness {
     /// `MTLDrawable.addPresentedHandler` (`presentedTime`); on the simulator falls back to command-buffer
     /// completion (`gpuEndTime` / `CACurrentMediaTime()`).
     public func attachPresentedHandler(to drawable: CAMetalDrawable, commandBuffer: MTLCommandBuffer? = nil) {
+        guard touchTime != nil else { return }      // no touch waits for its frame
         #if !targetEnvironment(simulator)
         drawable.addPresentedHandler { [weak self] presentedDrawable in
             let presentedTime = presentedDrawable.presentedTime > 0

@@ -85,7 +85,8 @@ public final class NestedScrollDispatcher {
     }
     @MainActor public func dispatchPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
         let now = parents
-        return await ScrollChainEntry.postFling(node?.isAttached == true ? now : lastKnownParents, consumed: consumed, available: available)
+        return await ScrollChainEntry.postFling(node?.isAttached == true ? now : lastKnownParents, consumed: consumed, available: available,
+                                                clock: (node?.owner?.rootOwner as? ComposeView)?.recomposer.frameClock)
     }
 }
 
@@ -189,7 +190,7 @@ enum ScrollChainEntry {
     }
 
     @MainActor
-    static func postFling(_ parents: [ScrollChainEntry], consumed: Velocity, available: Velocity) async -> Velocity {
+    static func postFling(_ parents: [ScrollChainEntry], consumed: Velocity, available: Velocity, clock: FrameClock? = nil) async -> Velocity {
         var left = available, total = Velocity.Zero
         for e in parents {
             switch e {
@@ -200,13 +201,20 @@ enum ScrollChainEntry {
                 // An outer scrollable takes the leftover fling (UIScrollView hands momentum to the parent).
                 let v = vertical ? left.y : left.x
                 #if os(Android) || os(Linux)
-                let least: CGFloat = 0
+                guard v != 0, s.canScrollVertically(-v) else { continue }
+                // As Google's onPostFling: the parent flings to the end and takes only what it used up, so those above get the rest.
+                var rest = -v
+                if let clock {
+                    await s.scroll { scope in rest = await ScrollableDefaults.flingBehavior().performFling(scope, initialVelocity: -v, clock: clock) }
+                } else {
+                    s.fling(velocity: -v); rest = 0
+                }
+                let used = vertical ? Velocity(0, v + rest) : Velocity(v + rest, 0)
                 #else
-                let least: CGFloat = 50     // UIScrollView: a slow rest stays where it is
-                #endif
-                guard abs(v) > least, s.canScrollVertically(-v) else { continue }
+                guard abs(v) > 50, s.canScrollVertically(-v) else { continue }     // UIScrollView: a slow rest stays where it is
                 s.fling(velocity: -v)
                 let used = vertical ? Velocity(0, v) : Velocity(v, 0)
+                #endif
                 left = left - used; total = total + used
             }
         }

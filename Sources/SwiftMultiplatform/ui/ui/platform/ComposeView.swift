@@ -1187,7 +1187,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LayoutNode.semanticsInvalidated = false
                 accessibilityBridge?.semanticsChanged()
             } else if laidOut || needsDraw, UIAccessibility.isVoiceOverRunning {
-                accessibilityBridge?.coverMayHaveChanged()
+                accessibilityBridge?.queueCoverCheck()
             }
             if needsDraw, !skipDraw {
                 needsDraw = false

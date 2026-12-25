@@ -283,9 +283,11 @@ public final class AwaitPointerEventScope {
         // Cancelling the task wakes it at once, as `suspendCancellableCoroutine` does.
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<PointerEvent, Error>) in
-                node.addAwaiter(id, pass, cont)
-                if let deadline {
-                    PointerTimeoutClock.schedule(deadline) { node.timeOut(id) }
+                node.addAwaiter(id, pass, deadline, cont)
+                // One timer a deadline: every move resumes the handler, which waits again.
+                if let deadline, node.timerDue != deadline || deadline <= PointerTimeoutClock.now() {
+                    node.timerDue = deadline
+                    PointerTimeoutClock.schedule(deadline) { node.timeOutWaiting(deadline) }
                 }
             }
         } onCancel: {
@@ -323,8 +325,10 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     public override func onDensityChange() { resetPointerInputHandler() }
     public func onViewConfigurationChange() { resetPointerInputHandler() }
     private var job: Task<Void, Never>?
-    private var awaiters: [(id: Int, pass: PointerEventPass, cont: CheckedContinuation<PointerEvent, Error>)] = []
+    private var awaiters: [(id: Int, pass: PointerEventPass, deadline: CFTimeInterval?, cont: CheckedContinuation<PointerEvent, Error>)] = []
     private var nextAwaiter = 0
+    /// The deadline a timer was last started for.
+    var timerDue: CFTimeInterval?
     var currentEvent = PointerEvent(changes: [], type: .unknown)
     var boundsSize: CGSize = .zero
     private var lastPointers: [PointerId: PointerInputChange] = [:]
@@ -371,7 +375,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     func dropBuffered() { buffered.removeAll() }
     func newAwaiterID() -> Int { nextAwaiter += 1; return nextAwaiter }
 
-    func addAwaiter(_ id: Int, _ pass: PointerEventPass, _ cont: CheckedContinuation<PointerEvent, Error>) {
+    func addAwaiter(_ id: Int, _ pass: PointerEventPass, _ deadline: CFTimeInterval?, _ cont: CheckedContinuation<PointerEvent, Error>) {
         buffered.removeAll { $0.order <= lastReceivedOrder }
         if let i = buffered.firstIndex(where: { $0.pass == pass }) {
             let b = buffered.remove(at: i)
@@ -380,7 +384,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
             cont.resume(returning: b.event)
             return
         }
-        awaiters.append((id, pass, cont))
+        awaiters.append((id, pass, deadline, cont))
     }
 
     func cancelAwaiter(_ id: Int) {
@@ -389,11 +393,13 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         PointerInputExecutor.shared.drain()
     }
 
-    func timeOut(_ id: Int) {
-        guard let i = awaiters.firstIndex(where: { $0.id == id }) else { return }
-        let a = awaiters.remove(at: i)
-        a.cont.resume(throwing: PointerEventTimeoutCancellationException())
-        PointerInputExecutor.shared.drain()
+    /// Times out whoever waits with a deadline no later than `due`.
+    func timeOutWaiting(_ due: CFTimeInterval) {
+        if timerDue == due { timerDue = nil }
+        while let i = awaiters.firstIndex(where: { $0.deadline.map { $0 <= due } == true }) {
+            awaiters.remove(at: i).cont.resume(throwing: PointerEventTimeoutCancellationException())
+            PointerInputExecutor.shared.drain()
+        }
     }
 
     private func startIfNeeded() {

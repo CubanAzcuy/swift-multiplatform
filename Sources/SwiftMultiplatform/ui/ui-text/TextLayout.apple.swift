@@ -693,10 +693,14 @@ public final class TextLayouter {
                 let locale = (style.localeList?.tags.first).map { Locale(identifier: $0) } ?? Locale.current
                 // Greedy breaks at `width` (CoreText), with optional hyphenation of the word that didn't fit.
                 struct Brk { let start: Int; let count: Int; let hyphen: Bool }
+                // Greedy lines past the limit are never shown: two more say that text follows, and leave the last shown line as it is
+                // when a lone word is moved off the end. Balanced and high quality need the whole count.
+                let strategy = ps.lineBreak?.strategy
+                let cap = maxLines == .max || strategy == .Balanced || strategy == .HighQuality ? Int.max : maxLines - raws.count + 2
                 func breaks(_ width: CGFloat) -> [Brk] {
                     var out: [Brk] = []
                     var s = 0
-                    while s < sub.length {
+                    while s < sub.length && out.count < cap {
                         let indent = out.isEmpty ? firstIndent : restIndent
                         let avail = max(1, width - indent)
                         var count = CTTypesetterSuggestLineBreak(ts, s, Double(avail))
@@ -759,7 +763,7 @@ public final class TextLayouter {
                     case nil:
                         // As SwiftUI and UILabel (NSParagraphStyle's standard strategy): no lone word on the last line when the line
                         // above can give it one. TextKit decides; it is asked only then, so other paragraphs cost nothing.
-                        if !hyphenate, lines.count <= maxLines, let last = lines.last, words(last) == 1,
+                        if !hyphenate, lines.count < cap, lines.count <= maxLines, let last = lines.last, words(last) == 1,
                            let starts = Self.standardBreaks(sub, width: wrapWidth, first: firstIndent, rest: restIndent, rtl: rtl),
                            starts.count == lines.count {
                             lines = starts.indices.map { Brk(start: starts[$0], count: ($0 + 1 < starts.count ? starts[$0 + 1] : sub.length) - starts[$0], hyphen: false) }

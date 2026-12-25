@@ -373,12 +373,18 @@ final class PointerTarget {
 
     var bounds: CGSize { layoutNode?.elementRect(index).size ?? .zero }
 
-    func dispatch(_ event: PointerEvent, _ pass: PointerEventPass) {
-        let local = PointerEvent(changes: event.changes.map { $0.local(localPoint) }, type: event.type,
-                                 platformEvent: event.platformEvent, buttons: event.buttons)
+    func dispatch(_ event: PointerEvent, _ pass: PointerEventPass) { dispatch(local: localized(event), bounds: nil, pass) }
+
+    /// The event in this handler's coordinates, its consumption shared.
+    func localized(_ event: PointerEvent) -> PointerEvent {
+        PointerEvent(changes: event.changes.map { $0.local(localPoint) }, type: event.type,
+                     platformEvent: event.platformEvent, buttons: event.buttons)
+    }
+
+    func dispatch(local: PointerEvent, bounds made: CGSize?, _ pass: PointerEventPass) {
         switch kind {
         case .node(let n):
-            n.onPointerEvent(local, pass: pass, bounds: bounds)
+            n.onPointerEvent(local, pass: pass, bounds: made ?? bounds)
         case let .clickable(cb, enabled):
             if pass == .final { cancelIfTaken(local) { cb.setPressed(false, cancelled: true) } }
             guard enabled, pass == .main else { return }
@@ -968,6 +974,8 @@ final class PointerInputDispatcher {
         var children: [HitNode] = []
         /// What the event is to this handler: a held mouse that comes or goes is an Enter or Exit.
         var type: PointerEventType = .move
+        /// The event and size in the handler's coordinates, made once and given in all three passes (Node.buildCache).
+        var local: (event: PointerEvent, bounds: CGSize)?
         init(_ target: PointerTarget) { self.target = target }
     }
 
@@ -993,10 +1001,15 @@ final class PointerInputDispatcher {
         func event(_ node: HitNode) -> PointerEvent {
             PointerEvent(changes: changes.filter { node.ids.contains($0.id) }, type: node.type, platformEvent: platform, buttons: buttons)
         }
+        func give(_ node: HitNode, _ pass: PointerEventPass) {
+            let made = node.local ?? (node.target.localized(event(node)), node.target.bounds)
+            node.local = made
+            node.target.dispatch(local: made.event, bounds: made.bounds, pass)
+        }
         func send(_ node: HitNode, _ pass: PointerEventPass) {
-            guard traced else { return node.target.dispatch(event(node), pass) }
+            guard traced else { return give(node, pass) }
             let before = changes.map(\.isConsumed)
-            node.target.dispatch(event(node), pass)
+            give(node, pass)
             if changes.map(\.isConsumed) != before { NSLog("MCGESTURE consumed by %@ in %@", "\(node.target.kind)", "\(pass)") }
         }
         // Initial on the way down and Main on the way back, one branch after the other; then Final the same way down.

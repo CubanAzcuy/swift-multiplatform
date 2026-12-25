@@ -12,7 +12,8 @@ import VisionKit
 final class LiveTextOverlayView: UIView, ImageAnalysisInteractionDelegate {
     let interaction = ImageAnalysisInteraction()
     /// The image's rect in this view (unit coordinates), from ContentScale and Alignment.
-    var contentsRectUnit = CGRect(x: 0, y: 0, width: 1, height: 1)
+    /// VisionKit is told: the image's rect arrives after the first analysis and changes with the size.
+    var contentsRectUnit = CGRect(x: 0, y: 0, width: 1, height: 1) { didSet { if contentsRectUnit != oldValue { interaction.setContentsRectNeedsUpdate() } } }
     private var analyzed: ObjectIdentifier?
     private var task: Task<Void, Never>?
     /// Analysis finished (tests / diagnostics).

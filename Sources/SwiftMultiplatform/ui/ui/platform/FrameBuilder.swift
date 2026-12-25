@@ -313,6 +313,7 @@ final class FrameBuilder {
             emitOffscreen(layer, p, world: world, pad: pad, alpha: alpha, scissor: scissor, target: target,
                           into: &commands, signature: &signature)
         } else {
+            if layer.offscreen != nil { layer.dropOffscreen() }        // a fade that ended: its textures go back to the pool
             let a = alpha * (p.compositingStrategy == .modulateAlpha ? Float(p.alpha) : 1)
             emitContent(layer, p, world: world, alpha: a, scissor: scissor, target: target,
                         into: &commands, signature: &signature)

@@ -315,19 +315,28 @@ extension ComposeView {
     }
 
     #if canImport(UIKit)
-    /// A tap outside the topmost popup dismisses it if it wants that. A focusable one keeps the tap from what is under it, as a window of its own does.
+    /// A tap outside dismisses the popups it is outside of, from the topmost down to one with the focus: that one keeps the tap from
+    /// what is under it, as a window of its own does.
     func dismissPopupIfOutside(_ p: CGPoint) -> Bool {
-        guard let top = overlayNodes.last, let spec = top.overlay, case .popup = spec.kind, !top.frame.contains(p) else { return false }
-        if spec.dismissOnClickOutside { spec.onDismissRequest?() }
-        return spec.focusable
+        for o in overlayNodes.reversed() {
+            guard let spec = o.overlay, case .popup = spec.kind, !o.frame.contains(p) else { return false }
+            if spec.dismissOnClickOutside { spec.onDismissRequest?() }
+            if spec.focusable { return true }
+        }
+        return false
     }
 
-    /// Escape / back gesture: dismisses the topmost overlay.
+    /// Escape / back gesture, as Android's windows: a popup without the focus never sees it, and what takes it keeps it,
+    /// whether it goes or not.
     @discardableResult
     func dismissTopOverlay() -> Bool {
-        guard let top = overlayNodes.last, let spec = top.overlay, spec.dismissOnBackPress,
-              let d = spec.onDismissRequest else { return false }
-        d()
+        let takes = overlayNodes.last { o in
+            guard let spec = o.overlay else { return false }
+            if case .popup = spec.kind { return spec.focusable }
+            return true
+        }
+        guard let spec = takes?.overlay else { return false }
+        if spec.dismissOnBackPress { spec.onDismissRequest?() }
         return true
     }
 

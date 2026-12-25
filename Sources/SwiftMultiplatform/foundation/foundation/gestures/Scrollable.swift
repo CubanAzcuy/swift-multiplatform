@@ -800,7 +800,7 @@ final class ScrollChain: ScrollScope {
                 guard !Task.isCancelled else { return left }
                 let consumedV = vertical ? Velocity(0, -(v - left)) : Velocity(-(v - left), 0)
                 let availV = vertical ? Velocity(0, -left) : Velocity(-left, 0)
-                let post = await ScrollChainEntry.postFling(Array(parents), consumed: consumedV, available: availV)
+                let post = await ScrollChainEntry.postFling(Array(parents), consumed: consumedV, available: availV, clock: clock)
                 return left + (vertical ? post.y : post.x)
             }
             if let overscroll = activeOverscroll {

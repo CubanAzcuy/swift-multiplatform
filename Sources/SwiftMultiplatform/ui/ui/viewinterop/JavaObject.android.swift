@@ -58,6 +58,8 @@ public final class JavaObject: Hashable {
     public static func field(_ className: String, _ name: String) -> JavaValue { Java.shared.field(nil, className, name, nil) }
 
     /// An object with that interface (or several, with commas between), whose methods `handler` runs on the main thread.
+    /// The handler is held as long as Java holds the object: capture the view it is set on weakly (`[weak view]`), or
+    /// neither of the two is ever freed.
     public static func listener(_ interface: String, _ handler: @escaping (_ method: String, _ args: [JavaValue]) -> JavaValue) -> JavaObject? {
         Java.shared.listener(interface, handler)
     }

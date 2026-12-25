@@ -1296,7 +1296,9 @@ final class BlendPipelines {
                      ("compositeVertex", "compositeFragment"),
                      ("meshVertex", "meshFragment")][kind]
         // A layer is blended in the shader: its clip must cut the result, not the source (dstIn would erase outside the shape).
-        if code >= 15 || kind == 3, let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
+        // So are the Porter-Duff modes that a see-through source or a half-covered pixel get wrong with fixed factors.
+        if code >= 15 || kind == 3 || [1, 2, 5, 6, 7, 10, 13].contains(code),
+           let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
         return build(names.0, code >= 29 ? names.1 + "V" : names.1, blending: Self.factors(code))
     }
 
