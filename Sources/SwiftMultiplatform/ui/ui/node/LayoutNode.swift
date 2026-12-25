@@ -853,16 +853,17 @@ public final class LayoutNode {
     /// anything: when that changes, `setModifier` asks the parent.
     private func standsAlone(in p: LayoutNode) -> Bool {
         guard !askedForMore, !measuredTwice, isPlaced, lastConstraints != nil, rootOwner != nil else { return false }
+        // What a slot or a content lambda holds is the child of the layout around it, as far as Compose is concerned.
         switch kind { case .layoutGroup: return false; default: break }
-        switch p.kind { case .layoutGroup, .lazyColumn, .subcompose: return false; default: return true }
+        switch p.kind { case .lazyColumn, .subcompose: return false; default: return true }
     }
 
     /// Re-measures a relayout boundary at its last constraints and places it where it was. True if its size changed, so that its parent
     /// has to be measured too.
     func remeasureAsBoundary(_ ctx: MeasureContext) -> Bool {
         guard needsMeasure, let c = lastConstraints else { return false }
-        let old = frame.size
-        if measure(c, ctx) != old, let p = parent, !isRelayoutBoundary(parent: p) { p.requestLayout(); return true }
+        let old = frame.size, oldRaw = measuredRaw
+        if measure(c, ctx) != old || measuredRaw != oldRaw, let p = parent, !isRelayoutBoundary(parent: p) { p.requestLayout(); return true }
         place(at: frame.origin, ctx)
         return false
     }
@@ -901,7 +902,9 @@ public final class LayoutNode {
 
     @discardableResult
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
-        if let p = parent {
+        if var p = parent {
+            // A group isn't measured itself: the runs that count are those of the layout around it.
+            if case .layoutGroup = p.kind, let around = p.parent { p = around }
             if askedInRun == p.measureRun, lastConstraints != c { measuredTwice = true }
             askedInRun = p.measureRun
         }

@@ -163,4 +163,35 @@ final class CompareLayoutTests: XCTestCase {
             XCTAssertEqual(at, 80)
         }
     }
+
+    // What a slot holds is measured on its own: the SubcomposeLayout only when that changes its size.
+    func testAChangeInASlotStopsWhereTheSizeStays() throws {
+        let inner = mutableStateOf(CGFloat(20))
+        var runs = 0, measures = 0
+        try run { t in
+            try t.setContent {
+                SubcomposeLayout { scope, c in
+                    runs += 1
+                    let ps = scope.subcompose("a") {
+                        // The slot's own root: nothing between it and the SubcomposeLayout.
+                        Box(Modifier.layout { m, _ in
+                            measures += 1
+                            let h = inner.value, p = m.measure(Constraints(minW: 10, maxW: 10, minH: h, maxH: h))
+                            return layout(10, min(h, 40)) { _ in p.place(x: 0, y: 0) }
+                        }.testTag("inner"))
+                    }.map { $0.measure(Constraints(maxW: c.maxW, maxH: c.maxH)) }
+                    return scope.layout(100, 100) { _ in for p in ps { p.place(x: 0, y: 0) } }
+                }
+            }
+            try t.waitForIdle()
+            var before = (runs, measures)
+            inner.value = 40; try t.waitForIdle()
+            XCTAssertEqual(runs, before.0 + 1, "the slot's root grew, so its layout measures again")
+            before = (runs, measures)
+            inner.value = 60; try t.waitForIdle()
+            XCTAssertEqual(runs, before.0, "it kept its size")
+            XCTAssertEqual(measures, before.1 + 1)
+            XCTAssertEqual(try t.onNodeWithTag("inner").getBoundsInRoot().height, 60)
+        }
+    }
 }
