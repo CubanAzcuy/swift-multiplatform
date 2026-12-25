@@ -443,9 +443,9 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     guard host != nil, let c = host.inputConnection ?? host.textField.map({ TextFieldInputConnection($0) as any InputConnection }) else { return 0 }
     let a = Int(a), b = Int(b), s = text.map { swiftString(e, $0) } ?? ""
     switch op {
-    case 1: _ = c.commitText(s, a)
+    case 1: _ = c.commitText(s, a); host.textField?.committedByKeyboard(suggestion: b != 0)
     case 2: _ = c.setComposingRegion(a, b)
-    case 3: _ = c.setComposingText(s, a)
+    case 3: _ = c.setComposingText(s, a); host.textField?.committedByKeyboard(suggestion: b != 0)
     case 4: _ = c.deleteSurroundingText(a, b)
     case 5: _ = c.deleteSurroundingTextInCodePoints(a, b)
     case 6: _ = c.setSelection(a, b)
@@ -510,10 +510,12 @@ public func cursorAnchor(_ e: JNIEnvironment, _ cls: jclass) -> jint {
 }
 /// InputConnection.commitContent: a picture or other content from the keyboard, as ClipDatas' string.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_commitContent")
-public func commitContent(_ e: JNIEnvironment, _ cls: jclass, _ clip: jstring) -> jboolean {
-    let encoded = swiftString(e, clip)
+public func commitContent(_ e: JNIEnvironment, _ cls: jclass, _ clip: jstring, _ linkUri: jstring?, _ extras: jstring) -> jboolean {
+    let encoded = swiftString(e, clip), link = linkUri.map { swiftString(e, $0) }, words = swiftString(e, extras).components(separatedBy: "\0")
+    var named: [String: String] = [:]
+    for i in stride(from: 0, to: words.count - 1, by: 2) { named[words[i]] = words[i + 1] }
     guard host != nil, let f = host.textField, let data = ClipData(encoded: encoded) else { return 0 }
-    return f.commitContent(data) ? 1 : 0
+    return f.commitContent(data, PlatformTransferableContent(linkUri: link, extras: named)) ? 1 : 0
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_suggested")
 public func suggested(_ e: JNIEnvironment, _ cls: jclass, _ a: jint, _ b: jint) { host.suggested(Int(a), Int(b)) }

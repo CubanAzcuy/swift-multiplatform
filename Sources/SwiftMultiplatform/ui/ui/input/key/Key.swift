@@ -103,6 +103,15 @@ public struct Key: Hashable, CustomStringConvertible {
     public static let NumPadPageUp = Key(-1000000007), NumPadPageDown = Key(-1000000008), NumPadInsert = Key(-1000000009)
     public static let NumPadDelete = Key(-1000000010)
 
+    #if os(Android) || os(Linux)
+    /// Compose's `Key.nativeKeyCode`: android.view.KeyEvent's KEYCODE_ number.
+    public var nativeKeyCode: Int {
+        if keyCode < 0 { return keyCode }     // the number pad's arrows without Num Lock are Compose's own
+        if keyCode >= 0x10000 { return keyCode - 0x10000 }
+        return Int(Self.hidOfAndroid.first { $0.value == keyCode }?.key ?? 0)
+    }
+    #endif
+
     /// Android's key code as a Key.
     static func android(_ code: Int32) -> Key { hidOfAndroid[code].map { Key($0) } ?? Key(android: Int(code)) }
     private static let hidOfAndroid: [Int32: Int] = [

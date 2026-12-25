@@ -431,10 +431,13 @@ public final class AndroidTextField {
         } else if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t, merge: false) }
     }
     /// What a keyboard sends that is not text, such as a picture. True when a contentReceiver took some of it.
-    func commitContent(_ clip: ClipData) -> Bool {
+    /// TextFieldState's userCommit and suggestionSelected: the text as the keyboard last left it. Any other edit makes it differ.
+    var imeCommit: (text: String, suggestion: Bool)?
+    func committedByKeyboard(suggestion: Bool) { imeCommit = (state.text, suggestion) }
+    func commitContent(_ clip: ClipData, _ platform: PlatformTransferableContent? = nil) -> Bool {
         guard editable, let configuration = textNode?.receiveContentConfiguration() else { return false }
         let entry = ClipEntry(clip)
-        return configuration.onCommitContent(TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .keyboard))
+        return configuration.onCommitContent(TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .keyboard, platformTransferableContent: platform))
     }
     func copy() {
         let r = state.selection
@@ -602,6 +605,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 // A password is marked as one, services decide what to say.
                 s.editableText = c.shownText; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
                 s.textCompositionRange = state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
+                s.inputTextSuggestionState = InputTextSuggestionState(isCommittedByInputMethodEditor: c.imeCommit?.text == state.text,
+                                                                      isTransliterationSuggestionSelected: c.imeCommit?.suggestion == true)
                 c.transformation?.applySemantics(s)
                 if c.secure { s.password() }
                 s.isEditable = c.editable

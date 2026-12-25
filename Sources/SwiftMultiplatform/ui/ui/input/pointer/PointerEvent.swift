@@ -303,6 +303,16 @@ public enum PointerIcon: Equatable {
     public static let Crosshair = PointerIcon.crosshair
 }
 
+#if os(Android)   // Android only
+public extension PointerIcon {
+    /// Compose's `PointerIcon(pointerIcon:)`: an android.view.PointerIcon object, for example one made from a bitmap.
+    init(_ pointerIcon: JavaObject) {
+        let n = JavaObject.call("dev.swiftmultiplatform.ui.input.pointer.PointerIcons", "add", .object(pointerIcon)).int
+        self = n.map { .type($0) } ?? .default
+    }
+}
+#endif
+
 // MARK: - Hit path
 
 /// One handler on a pointer's hit path.
