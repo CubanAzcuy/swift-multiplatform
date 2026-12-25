@@ -132,6 +132,8 @@ private final class AnimatedContentState<S: Equatable> {
     var mutableTransform: MutableContentTransform?
     var sizeAnim: Animatable<CGSize>?
     var sizeTarget: CGSize?
+    /// The size at the last layout.
+    var lastSize: CGSize?
     var seekedSize: SeekedSize?
     weak var clock: FrameClock?
     #if os(Android) || os(Linux)
@@ -274,6 +276,11 @@ public extension Transition {
         let enters = st.enters, exits = st.exits
         #endif
         let mutable = st.mutableTransform
+        #if os(Android) || os(Linux)
+        // As Compose, the size is a value of the transition while it runs: currentState waits for it.
+        let sizeAnimation = sizeTransform != nil && current != target ? createDeferredAnimation(.size, label: "size") : nil
+        let initialState = current
+        #endif
         Layout(mod, file: file, line: line, column: column, content: {
             for s in visibleStates {
                 let k = contentKey(s)
@@ -302,6 +309,15 @@ public extension Transition {
             let natural = targetPlaceable.map { CGSize(width: $0.width, height: $0.height) }
                 ?? CGSize(width: counted.map(\.1.width).max() ?? 0, height: counted.map(\.1.height).max() ?? 0)
             var size = natural
+            #if os(Android) || os(Linux)
+            if let sizeTransform, let sizeAnimation {
+                let last = st.lastSize ?? natural
+                size = sizeAnimation.animate(transitionSpec: { _ in sizeTransform.sizeAnimationSpec(last, natural) }) {
+                    $0 == initialState ? last : natural
+                }
+            }
+            st.lastSize = size
+            #else
             if let sizeTransform {
                 if st.sizeAnim == nil { st.sizeAnim = Animatable(natural, converter: .size, clock: st.clock); st.sizeTarget = natural }
                 if self.isSeekable && !self.isSettled {
@@ -328,6 +344,7 @@ public extension Transition {
                 }
                 size = st.seekedSize?.value ?? anim.value
             }
+            #endif
             #if os(Android) || os(Linux)
             // Compose: without a SizeTransform the container is as large as its largest content.
             if sizeTransform == nil {

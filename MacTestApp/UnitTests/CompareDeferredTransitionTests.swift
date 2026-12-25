@@ -246,4 +246,25 @@ final class CompareDeferredTransitionTests: XCTestCase {
             XCTAssertEqual(value, 100)
         }
     }
+
+    func testScrollingALazyListIsNotAnimatedByAnimateBounds() throws {
+        var list: LazyListState?
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let state = rememberLazyListState()
+                list = state
+                LookaheadScope { scope in
+                    LazyColumn(Modifier.size(300, 300), state: state) { items in
+                        items.items(count: 30) { i in Box(Modifier.animateBounds(scope).size(300, 50).testTag("row\(i)")) {} }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let before = try rect(t, "row3").minY
+            t.mainClock.autoAdvance = false
+            list?.scrollBy(40)
+            t.mainClock.advanceTimeBy(32)
+            XCTAssertEqual(try rect(t, "row3").minY, before - 40, accuracy: 0.5)
+        }
+    }
 }

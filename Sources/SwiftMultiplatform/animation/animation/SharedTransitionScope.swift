@@ -328,6 +328,9 @@ final class SharedElementEntry {
     /// A gesture moves the content of the visible element (its transition is deferred).
     var gestured = false
     var gesture: SharedMutableTransformState?
+    #if os(Android) || os(Linux)
+    var hold: (hold: SharedBoundsHold, transition: Weak<Transition<EnterExitState>>)?
+    #endif
     var targetBounds: CGRect?
     /// The visible element's.
     var transform = BoundsTransform()
@@ -390,6 +393,34 @@ final class SharedElementEntry {
         return CGRect(origin: p, size: s)
     }
 }
+
+#if os(Android) || os(Linux)
+/// Keeps a transition running until the shared bounds in it have arrived.
+final class SharedBoundsHold: TransitionAnimation {
+    private weak var entry: SharedElementEntry?
+    private var seen: CFTimeInterval = 0
+    private var still = 0
+    private init(_ entry: SharedElementEntry) { self.entry = entry }
+    /// One for each entry at a time.
+    static func hold(_ transition: Transition<EnterExitState>, _ entry: SharedElementEntry) {
+        if let old = entry.hold { old.transition.value?.remove(old.hold) }
+        let hold = SharedBoundsHold(entry)
+        entry.hold = (hold, Weak(transition))
+        transition.add(hold)
+    }
+    func advance(_ playTimeNanos: Int64) -> Bool {
+        guard let entry, entry.animating else { return true }
+        // Bounds that are no longer laid out don't move and don't hold anything up.
+        still = entry.lastStep == seen ? still + 1 : 0
+        seen = entry.lastStep
+        return still > 10
+    }
+    func seek(fraction: Float, totalNanos: Int64) {}
+    func reset() { still = 0 }
+    var seekDurationNanos: Int64 { 0 }
+    var isFinished: Bool { !(entry?.animating ?? false) }
+}
+#endif
 
 /// Compose's SharedTransitionScope.OverlayClip: how a shared element is clipped while it is drawn in the overlay.
 public struct OverlayClip {
@@ -732,6 +763,10 @@ extension LayoutNode {
                     }
                     entry.motion = now
                     entry.animating = true
+                    #if os(Android) || os(Linux)
+                    // As Compose, the bounds are a value of the transition: currentState waits for them.
+                    if let t = spec.transition, !t.isSeekable { SharedBoundsHold.hold(t, entry) }
+                    #endif
                     if let velocity = handedOff?.velocity, velocity != .zero { entry.momentum = SharedElementEntry.Momentum(velocity: velocity) }
                     entry.stopSeeking()
                     if let t = spec.transition, t.isSeekable {
