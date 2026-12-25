@@ -199,7 +199,8 @@ public struct DatePickerColors: Equatable {
 
 /// What the date pickers' states share.
 public class BaseDatePickerState {
-    public let yearRange: ClosedRange<Int>, locale: CalendarLocale
+    public internal(set) var yearRange: ClosedRange<Int>
+    public let locale: CalendarLocale
     let calendarModel: CalendarModel
     private let dates: MutableState<SelectableDates>
     let displayed: MutableState<CalendarMonth>
@@ -249,9 +250,11 @@ public final class DatePickerState: BaseDatePickerState, RestorableValue {
         }
     }
 
-    public var savedValue: Any { [selected.untrackedValue?.utcTimeMillis ?? Int64.min, displayed.untrackedValue.startUtcTimeMillis, Int64(mode.untrackedValue.rawValue)] as [Any] }
+    public var savedValue: Any { [selected.untrackedValue?.utcTimeMillis ?? Int64.min, displayed.untrackedValue.startUtcTimeMillis, Int64(mode.untrackedValue.rawValue), yearRange.lowerBound, yearRange.upperBound] as [Any] }
     public func restore(from saved: Any) {
-        guard let a = saved as? [Any], a.count == 3, let s = a[0] as? Int64, let m = a[1] as? Int64, let d = a[2] as? Int64 else { return }
+        guard let a = saved as? [Any], a.count == 5, let s = a[0] as? Int64, let m = a[1] as? Int64, let d = a[2] as? Int64,
+              let first = a[3] as? Int, let last = a[4] as? Int, first <= last else { return }
+        yearRange = first...last
         selected.value = date(s == Int64.min ? nil : s)
         displayedMonthMillis = m
         mode.value = DisplayMode(rawValue: Int(d)) ?? .picker
@@ -381,9 +384,9 @@ private func DatePickerContent(selectedDateMillis: Int64?, displayedMonthMillis:
                                currentYearFocusRequester: requesters.currentYear, onYearShiftTabPressed: { requesters.yearSelectionButton.requestFocus() },
                                onYearTabPressed: { requesters.divider.requestFocus(); focusManager.moveFocus(.next) })
                     HorizontalDivider(Modifier.empty.focusRequester(requesters.divider).onKeyEvent { event in
-                        if event.key == .DirectionUp { focusManager.moveFocus(.previous); return true }
+                        if event.key == .DirectionUp || event.key == .NumPadDirectionUp { focusManager.moveFocus(.previous); return true }
                         if event.isShiftPressed && event.key == .Tab { requesters.currentYear.requestFocus(); return true }
-                        if event.key == .DirectionDown || event.key == .Tab { focusManager.moveFocus(.next); return true }
+                        if event.key == .DirectionDown || event.key == .NumPadDirectionDown || event.key == .Tab { focusManager.moveFocus(.next); return true }
                         return false
                     }.focusTarget(), color: colors.dividerColor)
                 }
@@ -521,8 +524,8 @@ func numberOfMonthsInRange(_ yearRange: ClosedRange<Int>) -> Int { yearRange.cou
 private extension KeyEvent {
     var isTab: Bool { type == .keyDown && key == .Tab && !isShiftPressed }
     var isShiftTab: Bool { type == .keyDown && key == .Tab && isShiftPressed }
-    func isBackwards(_ rtl: Bool) -> Bool { type == .keyDown && key == (rtl ? .DirectionRight : .DirectionLeft) }
-    func isForward(_ rtl: Bool) -> Bool { type == .keyDown && key == (rtl ? .DirectionLeft : .DirectionRight) }
+    func isBackwards(_ rtl: Bool) -> Bool { type == .keyDown && (rtl ? key == .DirectionRight || key == .NumPadDirectionRight : key == .DirectionLeft || key == .NumPadDirectionLeft) }
+    func isForward(_ rtl: Bool) -> Bool { type == .keyDown && (rtl ? key == .DirectionLeft || key == .NumPadDirectionLeft : key == .DirectionRight || key == .NumPadDirectionRight) }
 }
 
 private extension Modifier {
@@ -626,6 +629,7 @@ private func YearPicker(modifier: Modifier, displayedMonthMillis: Int64, onYearS
                      enabled: selectableDates.isSelectableYear(year), description: formatString(composeString("m3c_date_picker_navigate_to_year_description", "Navigate to year %1$s"), text), colors: colors)
             }
         }
+        LaunchedEffect(ObjectIdentifier(currentYearFocusRequester)) { _ in _ = currentYearFocusRequester.requestFocus() }
     }
 }
 
@@ -682,8 +686,8 @@ private func IconButtonWithTooltip(onClick: @escaping () -> Void, icon: ImageVec
 /// A target of no size for the keyboard's focus to pass through.
 private func InvisibleDivider(_ requester: FocusRequester, _ focusManager: FocusManager, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     HorizontalDivider(Modifier.empty.size(0, 0).focusRequester(requester).onKeyEvent(file: file, line: line, column: column) { event in
-        if event.key == .DirectionUp || (event.isShiftPressed && event.key == .Tab) { focusManager.moveFocus(.previous); return true }
-        if event.key == .DirectionDown || event.key == .Tab { focusManager.moveFocus(.next); return true }
+        if event.key == .DirectionUp || event.key == .NumPadDirectionUp || (event.isShiftPressed && event.key == .Tab) { focusManager.moveFocus(.previous); return true }
+        if event.key == .DirectionDown || event.key == .NumPadDirectionDown || event.key == .Tab { focusManager.moveFocus(.next); return true }
         return false
     }.focusTarget(), color: .clear, file: file, line: line, column: column)
 }

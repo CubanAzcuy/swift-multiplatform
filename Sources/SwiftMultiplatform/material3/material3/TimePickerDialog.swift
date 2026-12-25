@@ -181,4 +181,10 @@ public enum TimePickerDisplayMode: Int, Hashable {
     case picker = 0, input = 1, scroll = 2
     public static let Picker = TimePickerDisplayMode.picker, Input = TimePickerDisplayMode.input, Scroll = TimePickerDisplayMode.scroll
 }
+
+extension TimePickerDisplayMode: CustomStringConvertible {
+    public var description: String {
+        switch self { case .picker: "Picker"; case .input: "Input"; case .scroll: "Scroll" }
+    }
+}
 #endif
