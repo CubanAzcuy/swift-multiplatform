@@ -46,7 +46,10 @@ extension LayoutNode {
             bounds(modifier.elements.count); c.isTraversalGroup = true
             c.collectionInfo = host.collectionInfo
             // Compose gives an estimate here too; services only look at "at the start" and "at the end".
-            let v = CGFloat(s.index) * 500 + s.offset, r = (v, v + (s.canScrollForward ? 100 : 0), s.reverseLayout)
+            var v = CGFloat(s.index) * 500 + s.offset, max = v + (s.canScrollForward ? 100 : 0)
+            // A pager knows where it is (Compose's LazyLayoutSemanticState of a pager).
+            if host.isPager { (v, max) = host.pagerScrollRange }
+            let r = (v, max, s.reverseLayout)
             if host.vertical { out.vertical = r } else { out.horizontal = r }
             out.viewport = host.viewportLength
             let vertical = host.vertical
@@ -55,6 +58,7 @@ extension LayoutNode {
                 guard i >= 0, i < count else { return false }
                 s.scrollToItem(i); return true
             }
+            c.indexForKey = { [weak host] in host?.indexForKey($0) ?? -1 }
             if host.userScrollEnabled { c.scrollBy { dx, dy in Task { @MainActor in await s.animateScrollBy(vertical ? dy : dx) }; return true } }
         }
         for (k, e) in modifier.elements.enumerated().reversed() {

@@ -310,4 +310,34 @@ final class CompareLazyTests: XCTestCase {
         await state.scroll(.userInput) { s in _ = s.scrollBy(CGPoint(x: 3, y: 4)); XCTAssertTrue(state.isScrollInProgress) }
         XCTAssertEqual(at, CGPoint(x: 3, y: 4)); XCTAssertFalse(state.isScrollInProgress)
     }
+
+    // LazyLayoutBeyondBoundsProviderModifierNode: one item more each time, until the block has what it looks for.
+    func testALayoutBeyondBoundsComposesItemByItem() throws {
+        let s = LazyListState(); var composed = Set<Int>()
+        try run({ LazyColumn(Modifier.fillMaxSize(), state: s) { l in l.items(count: 100) { i in composed.insert(i); self.box("i\(i)") } } }) { t in
+            let host = try XCTUnwrap(s.node?.lazyHost)
+            var steps = 0
+            let found: Bool? = host.layout(.after) { _ in steps += 1; return composed.contains(10) ? true : nil }
+            XCTAssertEqual(found, true); XCTAssertEqual(steps, 3); XCTAssertFalse(composed.contains(11))
+            // Not across the list, and two viewports at most.
+            steps = 0
+            XCTAssertNil(host.layout(.left) { _ -> Bool? in steps += 1; return nil }); XCTAssertEqual(steps, 0)
+            XCTAssertNil(host.layout(.after) { _ -> Bool? in steps += 1; return nil }); XCTAssertEqual(steps, 16)
+            try t.waitForIdle()
+            XCTAssertEqual(s.firstVisibleItemIndex, 0); XCTAssertEqual(s.layoutInfo.visibleItemsInfo.last?.index, 7)
+        }
+    }
+}
+extension CompareLazyTests {
+    // lazyLayoutSemantics: indexForKey, which performScrollToKey asks.
+    func testScrollingToAKey() throws {
+        let s = LazyListState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s) { l in l.items(Array(0..<100), key: { "k\($0)" }) { i in Box(Modifier.size(100, 50)) {} } } }
+            try t.onNodeWithTag("list").performScrollToKey("k40")
+            try t.waitForIdle()
+            XCTAssertEqual(s.firstVisibleItemIndex, 40)
+            XCTAssertThrowsError(try t.onNodeWithTag("list").performScrollToKey("none"))
+        }
+    }
 }

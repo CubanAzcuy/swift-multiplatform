@@ -336,7 +336,17 @@ protocol FocusOwnerProvider: AnyObject { var focusOwner: FocusOwner { get } }
 
 /// ComposeView's focus state (Compose's FocusOwner): the focused target and focus search.
 final class FocusOwner: FocusManager {
-    weak var focused: FocusTargetNode?
+    weak var focused: FocusTargetNode? {
+        didSet {
+            #if os(Android) || os(Linux)
+            // Compose's focusable pins the lazy list items around it while it has the focus.
+            if focused !== oldValue { unpinFocused?(); unpinFocused = focused?.owner.flatMap { lazyPin($0) } }
+            #endif
+        }
+    }
+    #if os(Android) || os(Linux)
+    private var unpinFocused: (() -> Void)?
+    #endif
     unowned let root: LayoutNode
     var overlays: () -> [LayoutNode] = { [] }
     var onFocusGained: () -> Void = {}

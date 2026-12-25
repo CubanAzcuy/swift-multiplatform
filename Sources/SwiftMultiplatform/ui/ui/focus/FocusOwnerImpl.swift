@@ -100,14 +100,6 @@ extension FocusOwner {
 
     func inputModeChanged(_ mode: InputMode) {
         if mode == .touch, let f = focused, !f.searchProperties.canFocus { clearFocus(force: true) }
-        if mode == .keyboard {
-            // Lazy lists compose a line past each end for the search.
-            func visit(_ n: LayoutNode) {
-                if case .lazyColumn = n.kind { n.requestLayout() }
-                for c in n.children { visit(c) }
-            }
-            visit(root)
-        }
     }
 
     private func requester(_ direction: FocusDirection, of t: FocusTargetNode) -> FocusRequester {
