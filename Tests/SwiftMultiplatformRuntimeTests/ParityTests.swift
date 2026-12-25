@@ -832,3 +832,24 @@ final class UsedScopeTests: ParityTestCase {
         XCTAssertEqual([outer, inner, other], [2, 2, 1])
     }
 }
+
+// MARK: - Compose's cancel and join
+
+final class RecomposerCancelTests: ParityTestCase {
+    @MainActor
+    func testCancelEndsTheEffectsAndJoinWaitsForThem() async {
+        var ended = false
+        composition.setContent {
+            LaunchedEffect(0) { _ in
+                try? await Task.sleep(nanoseconds: 3_600_000_000_000)
+                ended = true
+            }
+        }
+        await Task.yield()
+        XCTAssertFalse(ended)
+        recomposer.cancel()
+        await recomposer.join()
+        XCTAssertTrue(ended)
+        XCTAssertEqual(recomposer.currentState, .shutDown)
+    }
+}
