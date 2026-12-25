@@ -96,6 +96,9 @@ enum HeadlessText {
             return Float(i)
         case .width: return p.width
         case .rtl: return 0
+        case .boxLeft, .boxRight:
+            guard let l = p.lines.last(where: { $0.start <= a }) else { return 0 }
+            return l.left + Float(min(a - l.start + (what == .boxRight ? 1 : 0), l.end - l.start)) * p.char
         }
     }
 }

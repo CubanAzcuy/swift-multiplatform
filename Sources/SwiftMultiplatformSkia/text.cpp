@@ -311,6 +311,11 @@ float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
             return (float)std::min(std::max((size_t)std::max(p.position, 0), l.start), end);
         }
         case 4: return t.layoutWidth;
+        case 7: case 8: {
+            // TextLayoutResult.getBoundingBox: the glyph's own sides, whichever way it runs.
+            auto r = boxes(t, at, std::min(at + 1, t.text.size()));
+            return r.empty() ? horizontal(t, at) : what == 7 ? r.front().rect.left() : r.front().rect.right();
+        }
         case 6: { auto r = boxes(t, at, at + 1); return !r.empty() && r.front().direction == TextDirection::kRtl ? 1 : 0; }
         default: {
             auto word = [&](size_t i) { char16_t c = t.text[i]; return c > 127 ? c != 0x00A0 && !(c >= 0x2000 && c <= 0x206F) : std::isalnum((int)c) != 0; };

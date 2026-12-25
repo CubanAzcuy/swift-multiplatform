@@ -71,10 +71,11 @@ extension TextLayoutResult {
     }
 
     public func getBoundingBox(_ offset: Int) -> CGRect {
-        guard !lines.isEmpty else { return .zero }
-        let li = getLineForOffset(offset), l = lines[li]
-        let x1 = getHorizontalPosition(offset)
-        let x2 = offset + 1 >= l.end && li < lines.count - 1 ? l.x + l.width : getHorizontalPosition(Swift.min(offset + 1, length))
+        guard !lines.isEmpty, let id = rendered?.id else { return .zero }
+        if let p = part(at: offset) { return p.result.getBoundingBox(offset - p.start).offsetBy(dx: 0, dy: p.top) }
+        let l = lines[getLineForOffset(offset)], at = Int32(Swift.min(Swift.max(0, offset), length))
+        // TextLayout.getBoundingBox: a character's own sides, at the end of a wrapped line too and whichever way it runs.
+        let x1 = CGFloat(queryText(id, .boxLeft, at, 0)) / textScale, x2 = CGFloat(queryText(id, .boxRight, at, 0)) / textScale
         return CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top)
     }
 
@@ -138,7 +139,7 @@ struct MeasuredText {
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
-enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl }
+enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl, boxLeft, boxRight }
 var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 var querySelection: ((Int32, Int32, Int32) -> [(line: Int, left: Float, right: Float)])!
 
