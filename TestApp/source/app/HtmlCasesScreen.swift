@@ -82,7 +82,7 @@ private let htmlCases: [String] = [
     "x<<b>y</b>z",
     "<b>x</>y",
     "<b>x</b >y",
-    "a\nb",
+    "a\r\nb",
     "a \t b",
     "<![CDATA[a &amp; <b>]]>c",
     "<![CDATA[open",
