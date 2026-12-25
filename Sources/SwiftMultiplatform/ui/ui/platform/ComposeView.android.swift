@@ -81,6 +81,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var composition: Composition?
     /// ui-test drives the clock: this view's own frames lay out and draw, and send no animation frame.
     var manualFrames = false
+    /// Layouts and layers that moved.
+    private var layoutChanges: Int32 = 0
     /// ui-test hears of every view before it composes (Compose's ViewRootForTest.onViewCreatedCallback).
     nonisolated(unsafe) static var onViewCreatedForTest: ((ComposeView) -> Void)?
 #if os(Android)
@@ -614,6 +616,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
+    #if os(Android)
+    /// Another number after anything that can change a content capture service's picture: a layout, a moved layer, changed
+    /// semantics (Compose's onLayoutChange and onSemanticsChange).
+    var contentVersion: Int32 { layoutChanges &+ LayoutNode.semanticsChanges }
+    #endif
 
     /// The pending layout and what hears of it: callbacks, positions and rects.
     private func runLayout() {
@@ -648,6 +655,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
         let moved = positionWatch.changed
+        if laidOut || moved { layoutChanges &+= 1 }
         if moved {
             // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
             positionWatch.report(self, postLayout)
