@@ -52,7 +52,7 @@ enum Mac {
         switch s { case .mini: return 8; case .small: return 10; case .regular: return 12; case .large: return 14; case .extraLarge: return 18 }
     }
     static func fontSize(_ s: ControlSize) -> CGFloat { switch s { case .mini: return 9; case .small: return 11; default: return 13 } }
-    static func text(_ s: ControlSize = LocalControlSize.current) -> TextStyle { var t = TextStyle(size: fontSize(s)); t.textDirection = .content; return t }
+    static func text(_ s: ControlSize = LocalControlSize.current) -> TextStyle { TextStyle(size: fontSize(s)) }
     /// Rounded up to regular, a capsule from large on.
     static func shape(_ s: ControlSize) -> Shape {
         switch s { case .mini: return .continuous(4); case .small: return .continuous(5); case .regular: return .continuous(6); default: return .capsule }
