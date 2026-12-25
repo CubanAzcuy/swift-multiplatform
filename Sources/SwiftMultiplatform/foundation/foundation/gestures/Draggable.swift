@@ -132,6 +132,41 @@ public extension Modifier {
                    onDragStopped: @escaping (CGFloat) -> Void = { _ in },
                    reverseDirection: Bool = false,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        draggableNode(state, orientation: orientation, enabled: enabled, interactionSource: interactionSource, startDragImmediately: startDragImmediately,
+                      onDragStarted: { p, _ in onDragStarted(p) }, onDragStopped: { v, _ in onDragStopped(v) },
+                      reverseDirection: reverseDirection, file: file, line: line, column: column)
+    }
+
+    /// The same with Compose's suspending `onDragStarted` and `onDragStopped`: each runs in a task of the element's, cancelled when it leaves.
+    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+                   interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
+                   onDragStarted: @escaping @MainActor (CGPoint) async -> Void,
+                   onDragStopped: @escaping @MainActor (CGFloat) async -> Void = { _ in },
+                   reverseDirection: Bool = false,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        draggableNode(state, orientation: orientation, enabled: enabled, interactionSource: interactionSource, startDragImmediately: startDragImmediately,
+                      onDragStarted: { p, tasks in tasks.launch { await onDragStarted(p) } },
+                      onDragStopped: { v, tasks in tasks.launch { await onDragStopped(v) } },
+                      reverseDirection: reverseDirection, file: file, line: line, column: column)
+    }
+
+    /// Only `onDragStopped` suspends.
+    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+                   interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
+                   onDragStarted: @escaping (CGPoint) -> Void = { _ in },
+                   onDragStopped: @escaping @MainActor (CGFloat) async -> Void,
+                   reverseDirection: Bool = false,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        draggableNode(state, orientation: orientation, enabled: enabled, interactionSource: interactionSource, startDragImmediately: startDragImmediately,
+                      onDragStarted: { p, _ in onDragStarted(p) }, onDragStopped: { v, tasks in tasks.launch { await onDragStopped(v) } },
+                      reverseDirection: reverseDirection, file: file, line: line, column: column)
+    }
+
+    private func draggableNode(_ state: DraggableState, orientation: Orientation, enabled: Bool,
+                               interactionSource: MutableInteractionSource?, startDragImmediately: Bool,
+                               onDragStarted: @escaping (CGPoint, TaskScope) -> Void,
+                               onDragStopped: @escaping (CGFloat, TaskScope) -> Void,
+                               reverseDirection: Bool, file: StaticString, line: UInt, column: UInt) -> Modifier {
         guard enabled else { return self }
         let started = memoLambda(file, line, column, onDragStarted)
         let stopped = memoLambda(file, line, column, onDragStopped)
@@ -158,7 +193,7 @@ public extension Modifier {
             let turns = state as? DragTurns
             var turn: MutatorMutex.Turn?
             let start: (CGPoint) -> Void = { p in
-                active = true; way = 0; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p)
+                active = true; way = 0; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p, scope.node.coroutineScope)
             }
             let finish: (Bool) -> Void = { cancelled in
                 active = false
@@ -169,7 +204,7 @@ public extension Modifier {
                 v = Velocity(min(max(v.x, -most), most), min(max(v.y, -most), most))
                 #endif
                 session.end(interactionSource, cancelled: cancelled)
-                stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
+                stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign, scope.node.coroutineScope)
             }
             defer { if active { finish(true) } }        // taken away in the middle of a drag
             scope.node.indirectDrag = IndirectPointerInputDragCycleDetector(IndirectDrag(
@@ -180,10 +215,17 @@ public extension Modifier {
                     active = false
                     turns?.dragMutex.end(turn)
                     session.end(interactionSource, cancelled: false)
-                    stopped.fn((vertical ? v.y : v.x) * sign)
+                    stopped.fn((vertical ? v.y : v.x) * sign, scope.node.coroutineScope)
                 },
                 cancelled: { finish(true) }))
+            #if os(Android) || os(Linux)
+            // Compose's DragStarted: where the slop was crossed, less what went past it.
+            try await scope.dragGesture(vertical ? .vertical : .horizontal, alongAxis: true,
+                                        { _, change, over in start(CGPoint(x: change.position.x - over.x, y: change.position.y - over.y)) },
+                                        { _ in finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
+            #else
             try await scope.detectDrag(vertical ? .vertical : .horizontal, start, { finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
+            #endif
         }
     }
 

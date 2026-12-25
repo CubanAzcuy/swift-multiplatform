@@ -196,4 +196,20 @@ final class ComparePointerTests: XCTestCase {
             XCTAssertEqual(seen, ["enter stylus"])
         }
     }
+
+    // Draggable's onDragStarted and onDragStopped suspend in Compose; both forms exist here.
+    func testDraggableTakesSuspendingCallbacks() throws {
+        var started: [CGPoint] = [], stopped = 0, moved: CGFloat = 0
+        let state = DefaultDraggableState { moved += $0 }
+        try run({
+            Box(Modifier.size(100, 100).testTag("box").draggable(state, orientation: .horizontal,
+                                                                onDragStarted: { p in await Task.yield(); started.append(p) },
+                                                                onDragStopped: { _ in await Task.yield(); stopped += 1 })) {}
+        }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 10, y: 50)); $0.moveTo(CGPoint(x: 80, y: 50)); $0.up() }
+            try t.waitUntil { stopped == 1 }
+            XCTAssertEqual(started.count, 1)
+            XCTAssertGreaterThan(moved, 0)
+        }
+    }
 }
