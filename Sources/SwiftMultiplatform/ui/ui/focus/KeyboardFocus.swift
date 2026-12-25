@@ -104,7 +104,7 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
 
     /// A Mac's Tab goes to controls only if "Keyboard navigation" is on in its settings.
     override var isReachableForSystem: Bool { !spec.mac || KeyboardNavigation.reachesControls }
-    override var isReachable: Bool { isReachableForSystem && focusOwner?.usesKeys == true }
+    override var isReachable: Bool { isReachableForSystem && (focusOwner?.usesKeys == true || InputModeManager.shared.current == .keyboard) }
 
     /// The ring may be drawn by another modifier, in a layer of its own.
     private func redrawRing() {

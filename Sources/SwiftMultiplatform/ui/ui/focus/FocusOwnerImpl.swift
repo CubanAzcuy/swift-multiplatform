@@ -362,7 +362,11 @@ final class FocusOwner: FocusManager {
     }
     /// A touch: what only the keyboard can focus lets go, text fields stay.
     func touched() {
+        #if canImport(UIKit) && !os(tvOS)
+        guard usesKeys || InputModeManager.shared.current == .keyboard else { return }      // keyboard mode an app asked for ends too
+        #else
         guard usesKeys else { return }
+        #endif
         usesKeys = false
         #if canImport(UIKit)
         InputModeManager.shared.set(.touch)
