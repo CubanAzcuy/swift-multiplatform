@@ -143,6 +143,8 @@ public final class LayoutNode {
     private(set) var textSubstitution: (text: AnnotatedString, showing: Bool)?
     /// Lines from the last measure (word wrap + maxLines).
     private(set) var textLayout: TextLayoutResult?
+    /// Only while ParagraphLayoutCache.enabled.
+    private var paragraphCache: ParagraphLayoutCache?
     var lazyHost: LazyListHost?
     /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
     var prefetchState: LazyLayoutPrefetchState?
@@ -774,6 +776,7 @@ public final class LayoutNode {
         let layoutChanged = !t.layoutEquals(text)
         let contentChanged = text.map { $0.text.text != t.text.text } ?? true
         text = t
+        paragraphCache?.markDirty()
         invalidateDrawContent()
         if contentChanged { invalidateSemantics() }   // the text is the node's accessibility label
         if layoutChanged { requestLayout() }
@@ -808,6 +811,7 @@ public final class LayoutNode {
 
     private func substituteText(_ s: (text: AnnotatedString, showing: Bool)?) {
         textSubstitution = s
+        paragraphCache?.markDirty()
         invalidateSemantics()
         requestLayout()
         invalidateDrawContent()
@@ -1434,8 +1438,15 @@ public final class LayoutNode {
         switch kind {
         case .text:
             guard let t = shownText else { return .zero }
-            let layout = t.autoSize.map { TextLayouter.shared.layout(t.input(c, layoutDirection), autoSize: $0) }
-                ?? TextLayouter.shared.layout(t.input(c, layoutDirection))
+            let layout: TextLayoutResult
+            if ParagraphLayoutCache.enabled, look == nil, ParagraphLayoutCache.takes(t) {
+                let cache = paragraphCache ?? ParagraphLayoutCache()
+                paragraphCache = cache
+                layout = cache.layoutWithConstraints(t, c, layoutDirection)
+            } else {
+                layout = t.autoSize.map { TextLayouter.shared.layout(t.input(c, layoutDirection), autoSize: $0) }
+                    ?? TextLayouter.shared.layout(t.input(c, layoutDirection))
+            }
             if ctx.lookahead, look?.twoPass == true { return layout.size }
             if layout !== textLayout {
                 textLayout = layout

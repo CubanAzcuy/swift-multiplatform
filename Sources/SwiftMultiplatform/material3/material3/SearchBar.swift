@@ -18,6 +18,10 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+/// The speed measurement's switch (SM_SURFACE_COLOR_IN_COMPOSITION=1): the bar's colour read while composing, so that a change recomposes.
+/// Off (the default) it is Compose's colour producer, read while drawing.
+var searchBarColorReadsInComposition = getenv("SM_SURFACE_COLOR_IN_COMPOSITION") != nil
+
 /// The closed search bar. A tap on it opens `state`; show an `Expanded…SearchBar` with the same state and field next to it.
 public func SearchBar(state: SearchBarState, inputField: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, colors: SearchBarColors? = nil, tonalElevation: CGFloat = SearchBarDefaults.TonalElevation,
                       shadowElevation: CGFloat = SearchBarDefaults.ShadowElevation, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -64,7 +68,9 @@ public func AppBarWithSearch(state: SearchBarState, inputField: @escaping () -> 
         let over = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { derivedStateOf { (scrollBehavior?.overlappedFraction() ?? 0) > 0.01 } }.value
         let back = animateValueAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, converter: .color, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
         let bar = over ? c.scrolledSearchBarContainerColor ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
-        Surface(backgroundColor: { back.value }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
+        var colorNow: () -> Color = { back.value }
+        if searchBarColorReadsInComposition { let now = back.value; colorNow = { now } }
+        Surface(backgroundColor: colorNow, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
                 tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
             Row(Modifier.empty.paddingRelative(contentPadding), verticalAlignment: .center) {
                 if let navigationIcon {

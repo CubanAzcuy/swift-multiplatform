@@ -410,7 +410,7 @@ public final class TextLayouter {
     var misses = 0
     /// The user's font size setting that the measured texts were made for.
     var fontScale: CGFloat = 1
-    public func clear() { cache.removeAll(); cachePrev.removeAll() }
+    public func clear() { ParagraphLayoutCache.epoch &+= 1; cache.removeAll(); cachePrev.removeAll() }
     func override(_ d: Density) -> Float { d.fontScale == fontScale ? 0 : Float(d.fontScale) }
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
         if FontLoads.used { FontLoads.observe(input.style.fontFamily, input.text.spanStyles) }

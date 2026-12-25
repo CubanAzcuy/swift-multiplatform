@@ -315,6 +315,7 @@ public final class TextLayouter {
     private var minIntrinsics: [IntrinsicKey: CGFloat] = [:]
 
     public func clear() {
+        ParagraphLayoutCache.epoch &+= 1
         cache.removeAll(); cachePrev.removeAll(); minIntrinsics.removeAll(); attrCache.removeAll(); FontResolver.shared.reset()
     }
 
