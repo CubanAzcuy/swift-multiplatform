@@ -53,8 +53,11 @@ final class TextContextMenuDataNode: ModifierNode {
 extension LayoutNode {
     /// The menu of the text in this node: `own` items first, then what the modifiers around it add, nearest first.
     func collectTextContextMenuData(own: [TextContextMenuKeys]) -> TextContextMenuData {
+        textContextMenuData(own.map { TextContextMenuComponent(key: $0) })
+    }
+    func textContextMenuData(_ own: [TextContextMenuComponent]) -> TextContextMenuData {
         let scope = TextContextMenuBuilderScope()
-        for k in own { scope.addComponent(TextContextMenuComponent(key: k)) }
+        for c in own { scope.addComponent(c) }
         var node: LayoutNode? = self
         while let n = node {
             for case let m as TextContextMenuDataNode in n.allModifierNodes.reversed() {

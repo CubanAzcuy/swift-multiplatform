@@ -46,7 +46,7 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
             { manager.onRelease(); manager.hasFocus = false }
         }
         let menu = remember(file: file, line: line, column: column &+ 4) { ContextMenuState() }
-        let mod = manager.modifier(modifier.contextMenuGestures(menu), file: file, line: line, column: column &+ 2)
+        let mod = manager.modifier(modifier.contextMenuGestures { if !manager.showDropdownMenu($0) { menu.status = .open(offset: $0) } }, file: file, line: line, column: column &+ 2)
         // SimpleLayout: as large as the largest child, all children at the top left.
         Layout(mod, file: file, line: line, column: column, content: {
             CompositionLocalProvider(LocalSelectionRegistrar.provides(manager), file: file, line: line, column: column &+ 3) { content() }

@@ -425,7 +425,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let sel = c.state.selection
                 let hit = c.layout.map { l in !sel.collapsed && l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains { $0.contains(down.position) } } ?? false
                 if !hit { selectWord(at: down.position) }
-                service?.showMenu(c, at: c.onScreen(down.position), targetRect: c.selectionBounds())
+                if service?.showDropdownMenu(c, at: c.onScreen(down.position)) != true { service?.showMenu(c, at: c.onScreen(down.position), targetRect: c.selectionBounds()) }
                 return
             }
             service?.hideMenu()

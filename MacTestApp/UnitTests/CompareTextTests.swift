@@ -149,4 +149,63 @@ final class CompareTextTests: XCTestCase {
         XCTAssertNil(SelectionState.anchor(forGlobalOffset: 10, lengths: [5, 4]))
         XCTAssertEqual(SelectionState().selectedTexts, [])
     }
+
+    // TextContextMenuProvider / TextToolbar: a menu the app provides gets the system's items, with what they do.
+    private final class AppMenu: TextContextMenuProvider, TextToolbar {
+        var items: [TextContextMenuItem] = [], shown = 0, hidden = 0
+        var copy: (() -> Void)?, cut: (() -> Void)?
+        var status = TextToolbarStatus.Hidden
+        func showTextContextMenu(_ dataProvider: TextContextMenuDataProvider) async {
+            shown += 1
+            items = dataProvider.data().components.compactMap { $0 as? TextContextMenuItem }
+        }
+        func showMenu(rect: CGRect, onCopyRequested: (() -> Void)?, onPasteRequested: (() -> Void)?, onCutRequested: (() -> Void)?,
+                      onSelectAllRequested: (() -> Void)?) { shown += 1; copy = onCopyRequested; cut = onCutRequested; status = .Shown }
+        func hide() { hidden += 1; status = .Hidden }
+    }
+
+    private func menuNode(_ value: ProvidedValue) throws -> LayoutNode {
+        var at: LayoutCoordinates?
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                CompositionLocalProvider(value) {
+                    Box(Modifier.size(10, 10).onGloballyPositioned { at = $0 }) {}
+                }
+            }
+            try t.waitForIdle()
+        }
+        return try XCTUnwrap(at?.node)
+    }
+
+    func testAppTextContextMenu() async throws {
+        let app = AppMenu()
+        let node = try menuNode(LocalTextContextMenuToolbarProvider.provides(app))
+        let requester = ToolbarRequester()
+        var copied = 0, closed = 0
+        requester.systemItems = { [textContextMenuSystemItem(.copy) { copied += 1 }] }
+        requester.onClose = { closed += 1 }
+        XCTAssertTrue(requester.show(node))
+        for _ in 0..<20 where closed == 0 { await Task.yield() }
+        XCTAssertEqual(app.shown, 1); XCTAssertEqual(closed, 1)
+        XCTAssertEqual(app.items.map(\.label), ["Copy"])
+        struct Session: TextContextMenuSession { func close() {} }
+        app.items.first?.onClick(Session())
+        XCTAssertEqual(copied, 1)
+        XCTAssertFalse(node.showTextContextMenuOnSecondaryClick(.zero) { [] })
+        XCTAssertFalse(ToolbarRequester().show(LayoutNode(kind: .box(.topStart, propagateMin: false))))
+    }
+
+    func testTextToolbar() throws {
+        let app = AppMenu()
+        let node = try menuNode(LocalTextToolbar.provides(app))
+        let requester = ToolbarRequester()
+        var copied = 0, closed = 0
+        requester.systemItems = { [textContextMenuSystemItem(.copy) { copied += 1 }] }
+        requester.onClose = { closed += 1 }
+        XCTAssertTrue(requester.show(node))
+        XCTAssertTrue(requester.show(node))
+        XCTAssertEqual(app.shown, 1); XCTAssertNil(app.cut)
+        app.copy?()
+        XCTAssertEqual(copied, 1); XCTAssertEqual(closed, 1); XCTAssertEqual(app.hidden, 1)
+    }
 }

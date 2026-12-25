@@ -352,6 +352,7 @@ public final class AndroidTextField {
         ui.mouse = true; ui.showCursorHandle = false
         let o = s(l.getOffsetForPosition(toText(root))), sel = state.selection
         if sel.collapsed || o < sel.min || o > sel.max { select(TextRange(o)) }
+        if ui.showDropdownMenu(root) { ui.toolbar = .none; return }
         ui.toolbar = state.selection.collapsed ? .cursor : .selection
         ui.menuPoint = root
     }
