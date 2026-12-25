@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The grid itself knows the lane of every item.
+// Modified for SwiftMultiplatform: translated to Swift. The grid's LazyStaggeredGridLaneInfo knows the lanes.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
@@ -66,7 +66,7 @@ final class LazyStaggeredGridCacheWindowScope: CacheWindowScope {
     func updatePerLaneLastVisibleItemIndexes(_ out: inout [Int]) { for l in out.indices { out[l] = item(l, last: true)?.index ?? lastVisibleItemIndex } }
 
     func schedulePrefetch(_ lane: Int, _ itemIndex: Int, _ onItemPrefetched: @escaping (CGFloat) -> Void) -> [PrefetchHandle] {
-        host.map { [$0.prefetchItem(itemIndex, onItemPrefetched)] } ?? []
+        host.map { [$0.prefetchItem(itemIndex, lane, onItemPrefetched)] } ?? []
     }
     func getVisibleItemSize(_ i: Int) -> CGFloat { layoutInfo.visibleItemsInfo[i].size }
     func getVisibleItemIndex(_ i: Int) -> Int { layoutInfo.visibleItemsInfo[i].index }
