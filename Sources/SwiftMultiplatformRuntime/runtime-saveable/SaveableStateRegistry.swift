@@ -24,6 +24,8 @@ import Foundation
 /// away and back; an app keeps `performSavePropertyList()` for when it is started again.
 public final class SaveableStateRegistry: SaverScope {
     private let accepts: ((Any) -> Bool)?
+    /// Whether `performSave` asks `canBeSaved` about each value: when whoever made the registry gave the answer.
+    var asks: Bool
     private var restored: [Int: Any]
     /// Usually one provider a key: a small array, not a dictionary for each key.
     private var providers: [Int: [(token: Int, fn: () -> Any?)]] = [:]
@@ -32,7 +34,7 @@ public final class SaveableStateRegistry: SaverScope {
     private var uuidTokens: [UUID: Int] = [:]
 
     /// `canBeSaved` says what the place this is saved to can keep; without it, what a property list can.
-    public init(restored: [Int: Any] = [:], canBeSaved: ((Any) -> Bool)? = nil) { self.restored = restored; accepts = canBeSaved }
+    public init(restored: [Int: Any] = [:], canBeSaved: ((Any) -> Bool)? = nil) { self.restored = restored; accepts = canBeSaved; asks = canBeSaved != nil }
 
     public func canBeSaved(_ value: Any) -> Bool { accepts?(value) ?? SwiftMultiplatformRuntime.canBeSaved(value) }
 
@@ -78,16 +80,22 @@ public final class SaveableStateRegistry: SaverScope {
         if let t = uuidTokens.removeValue(forKey: id) { unregisterToken(key, t) }
     }
 
-    /// The values of now, and those kept that nobody asked for.
+    /// The values of now, and those kept that nobody asked for. One that this registry's own `canBeSaved` refuses is left out
+    /// (Compose's fails there).
     public func performSave() -> [Int: Any] {
         if providers.isEmpty { return restored }
         var out = restored
         for (key, entries) in providers {
-            if entries.count == 1 { if let v = entries[0].fn() { out[key] = v } } else {
-                out[key] = SaveableStateRegistry.stored(entries.map { $0.fn() ?? NothingSaved() })
+            if entries.count == 1 { if let v = value(of: entries[0].fn) { out[key] = v } } else {
+                out[key] = SaveableStateRegistry.stored(entries.map { value(of: $0.fn) ?? NothingSaved() })
             }
         }
         return out
+    }
+
+    private func value(of provider: () -> Any?) -> Any? {
+        guard let v = provider() else { return nil }
+        return !asks || canBeSaved(v) ? v : nil
     }
 }
 

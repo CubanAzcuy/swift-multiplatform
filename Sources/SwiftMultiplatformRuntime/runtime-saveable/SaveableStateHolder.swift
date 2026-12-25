@@ -44,9 +44,12 @@ public final class SaveableStateHolder {
                 #if os(Android) || os(Linux)
                 precondition(parentSaveableStateRegistry?.canBeSaved(key.base) ?? true, "Type of the key \(key) is not supported: it can't be saved.")
                 #endif
-                return SaveableStateRegistry(restored: savedStates[key] ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
+                let page = SaveableStateRegistry(restored: savedStates[key] ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
                     parentSaveableStateRegistry?.canBeSaved($0) ?? SwiftMultiplatformRuntime.canBeSaved($0)
                 })
+                // A page under a registry that leaves refused values out does the same; else it keeps all of them, as in memory they can be.
+                page.asks = parentSaveableStateRegistry?.asks ?? false
+                return page
             }
             CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) {
                 #if os(Android)
