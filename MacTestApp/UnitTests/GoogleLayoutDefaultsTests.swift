@@ -193,8 +193,12 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
             }
             XCTAssertEqual(isElement("under"), false)
             XCTAssertEqual(isElement("over"), true)
+            let bridge = try XCTUnwrap(t.view?.accessibilityBridge)
+            bridge.coverMayHaveChanged()                       // what it is now
+            XCTAssertFalse(bridge.coverMayHaveChanged())
             away.value = true
             try t.waitForIdle()
+            XCTAssertTrue(bridge.coverMayHaveChanged(), "a move alone uncovered it")
             XCTAssertEqual(isElement("under"), true)
         }
         #endif
