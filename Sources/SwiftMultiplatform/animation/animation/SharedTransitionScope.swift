@@ -833,7 +833,10 @@ extension LayoutNode {
                 }
                 return .zero
             }
-            if isTarget { entry.lastBounds = CGRect(origin: current, size: k < chainSizes.count ? chainSizes[k] : measured) }
+            // Where it rests, without what a gesture does to it: the overlay and the handoff add that themselves
+            // (Compose keeps the lookahead bounds, which a gesture never moves).
+            let moved = spec.state.config.permitTransformDuringDeferredTransition && spec.mutableTransformState?.isMutating == true
+            if isTarget && !moved { entry.lastBounds = CGRect(origin: current, size: k < chainSizes.count ? chainSizes[k] : measured) }
             return .zero
         }
         // One step per frame, by whichever element of the entry is placed first.

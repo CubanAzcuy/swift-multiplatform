@@ -25,7 +25,19 @@ final class CompareDeferredTransitionTests: XCTestCase {
     }
 
     func testAGestureMovesTheDeferredContentAndGoingBackReturnsIt() throws {
+        try goBack(rested: false)
+    }
+
+    func testAGestureThatRestedBeforeItWasLetGoHasNoSpeed() throws {
+        try goBack(rested: true)
+    }
+
+    /// Drags a shown panel to 40, to 60 one frame later, and lets go: at once, or after half a second.
+    private func goBack(rested: Bool) throws {
         let state = DeferredTransitionState(true), by = mutableStateOf(CGFloat(0)), move = drag(by)
+        var now = 1000.0
+        transformTestTimeSource = { now }
+        defer { transformTestTimeSource = nil }
         try runComposeUiTest(size: size) { t in
             try t.setContent { self.Panel(state, move) }
             try t.waitForIdle()
@@ -34,15 +46,21 @@ final class CompareDeferredTransitionTests: XCTestCase {
             try t.waitForIdle()
             XCTAssertEqual(try rect(t, "panel").minX, 40, accuracy: 0.5)
             XCTAssertTrue(state.targetState)
+            now += 16
             by.value = 60
             try t.waitForIdle()
             XCTAssertEqual(try rect(t, "panel").minX, 60, accuracy: 0.5)
             t.mainClock.autoAdvance = false
+            now += rested ? 500 : 16
             state.defer(true)
             t.mainClock.advanceTimeBy(48)
             let x = try rect(t, "panel").minX
             XCTAssertGreaterThan(x, 0.5)                    // from where the gesture left it, not at once
-            XCTAssertLessThan(x, 60.5)
+            if rested {
+                XCTAssertLessThan(x, 60.5)
+            } else {
+                XCTAssertGreaterThan(x, 60.5)               // the speed of the gesture carries it on, then back
+            }
             t.mainClock.autoAdvance = true
             try t.waitForIdle()
             XCTAssertEqual(try rect(t, "panel").minX, 0, accuracy: 0.5)
@@ -105,7 +123,7 @@ final class CompareDeferredTransitionTests: XCTestCase {
             by.value = 30
             try t.waitForIdle()
             XCTAssertEqual(try rect(t, "page1").minX, -30, accuracy: 0.5)
-            XCTAssertEqual(try rect(t, "page2").minX, 70, accuracy: 0.5)
+            XCTAssertEqual(try rect(t, "page2").minX, 270, accuracy: 0.5)     // of the 300 that it is measured with
             state.animateTo(2)
             try t.waitForIdle()
             XCTAssertEqual(try rect(t, "page2").minX, 0, accuracy: 0.5)
