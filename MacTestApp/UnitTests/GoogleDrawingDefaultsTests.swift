@@ -263,3 +263,27 @@ extension GoogleDrawingDefaultsTests {
     }
 #endif
 }
+extension GoogleDrawingDefaultsTests {
+    // TextMotion.Animated: letters stand exactly where they fall, in large text as in small.
+#if canImport(UIKit)
+    func testAnimatedTextIsNotOnWholePixels() throws {
+        var results: [TextMotion: TextLayoutResult] = [:]
+        try runComposeUiTest(size: CGSize(width: 400, height: 200)) { t in
+            try t.setContent {
+                Column {
+                    for motion in [TextMotion.Static, .Animated] {
+                        BasicText("Animated motion", style: TextStyle(fontSize: 40.sp, textMotion: motion), onTextLayout: { results[motion] = $0 })
+                    }
+                }
+            }
+        }
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), atlas = GlyphAtlas(device: device)
+        func offPixel(_ motion: TextMotion) throws -> Int {
+            let r = try XCTUnwrap(results[motion]).render(try XCTUnwrap(atlas), scale: 3)
+            return r.glyphs.filter { abs(($0.x - $0.entry.bearingX) * 3 - (($0.x - $0.entry.bearingX) * 3).rounded()) > 0.01 }.count
+        }
+        XCTAssertEqual(try offPixel(.Static), 0)
+        XCTAssertGreaterThan(try offPixel(.Animated), 0)
+    }
+#endif
+}
