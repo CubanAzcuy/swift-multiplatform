@@ -199,4 +199,19 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         }
         #endif
     }
+
+    /// Measuring a subcomposed Measurable once in each run of the policy stops nothing, however often the policy runs.
+    func testSubcomposedContentIsMeasuredOnceInEachRun() throws {
+        let wide = mutableStateOf(50.0 as CGFloat)
+        try run { t in
+            try t.setContent {
+                SubcomposeLayout { scope, c in
+                    let p = scope.subcompose(0) { Box(Modifier.size(10, 10)) {} }.map { $0.measure(c.loosened) }
+                    return scope.layout(wide.value, 10) { _ in for x in p { x.place(x: 0, y: 0) } }
+                }
+            }
+            wide.value = 60
+            try t.waitForIdle()
+        }
+    }
 }
