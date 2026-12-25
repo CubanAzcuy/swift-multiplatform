@@ -42,7 +42,7 @@ public func NavigationBarItem(selected: Bool, onClick: @escaping () -> Void, ico
             let alpha = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects), size = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial)
             // The ripple is the size of the indicator, so the press moves into it.
             let mapped = rememberMappedInteractionSource(source) { CGPoint(x: (width.value - NavigationBarVerticalItemTokens.activeIndicatorWidth) / 2, y: 12) }
-            let shape = NavigationBarTokens.itemActiveIndicatorShape(LocalMaterialShapes.current), rippleInk = ripple()
+            let shape = NavigationBarTokens.itemActiveIndicatorShape(LocalMaterialShapes.current), rippleInk = ripple(focusRingShape: shape)
             Layout(content: {
                 Box(Modifier.empty.layoutId("ripple").clip(shape).indication(mapped, rippleInk)) {}
                 Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = CGFloat(alpha.value) }.background(c.selectedIndicatorColor, shape: shape)) {}

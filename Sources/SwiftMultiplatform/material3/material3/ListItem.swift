@@ -185,7 +185,7 @@ private func interactiveListItem(_ modifier: Modifier, _ content: @escaping () -
     if acts { m = m.minimumInteractiveComponentSize(file: file, line: line, column: column) }
     m = m.zIndex(raised ? 1 : 0).graphicsLayer { $0.shadowElevation = CGFloat(lift.value); $0.shape = shape; $0.clip = false }.background(back, shape: shape).clip(shape)
     if let onClick {
-        m = m.combinedClickable(interactionSource: source, indication: ripple(), enabled: enabled, onLongClickLabel: onLongClickLabel, onLongClick: onLongClick, file: file, line: line, column: column, onClick: onClick)
+        m = m.combinedClickable(interactionSource: source, indication: ripple(focusRingShape: shape), enabled: enabled, onLongClickLabel: onLongClickLabel, onLongClick: onLongClick, file: file, line: line, column: column, onClick: onClick)
     }
     let vertical = padding.top + padding.bottom
     CompositionLocalProvider(LocalContentColor.provides(main)) {

@@ -50,7 +50,7 @@ public func NavigationRailItem(selected: Bool, onClick: @escaping () -> Void, ic
             let alpha = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects), size = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial)
             // The ripple is the size of the indicator, so the press moves into it.
             let mapped = rememberMappedInteractionSource(source) { CGPoint(x: (NavigationRailItemWidth - NavigationRailVerticalItemTokens.activeIndicatorWidth) / 2, y: 0) }
-            let shape = label != nil ? NavigationRailBaselineItemTokens.activeIndicatorShape(LocalMaterialShapes.current) : Shape.circle, ink = ripple()
+            let shape = label != nil ? NavigationRailBaselineItemTokens.activeIndicatorShape(LocalMaterialShapes.current) : Shape.circle, ink = ripple(focusRingShape: shape)
             Layout(content: {
                 Box(Modifier.empty.layoutId("indicatorRipple").clip(shape).indication(mapped, ink))
                 Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = min(max(CGFloat(alpha.value), 0), 1) }.background(c.selectedIndicatorColor, shape: shape))

@@ -14,14 +14,29 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift, together with Ripple.kt's RippleNode and StateLayer. The pressed ripple is Android's
-// own RippleDrawable, in a small host view on the Kotlin side (RippleContainer), as in Compose; on Linux CommonRipple's circles. Not here yet: the focus ring.
+// own RippleDrawable, in a small host view on the Kotlin side (RippleContainer), as in Compose; on Linux CommonRipple's circles. The inset focus
+// ring is drawn here from what material3 gives for it (Google's drawing is in a material-ripple whose source we don't have).
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 
 /// A ripple for a design system of your own.
 public func createRippleModifierNode(interactionSource: InteractionSource, bounded: Bool, radius: CGFloat?, color: @escaping ColorProducer,
-                                                rippleAlpha: @escaping () -> RippleAlpha) -> IndicationNode {
-    RippleNode(source: interactionSource, bounded: bounded, radius: radius, color: color, alpha: rippleAlpha)
+                                                rippleAlpha: @escaping () -> RippleAlpha, focusRing: RippleFocusRing? = nil) -> IndicationNode {
+    RippleNode(source: interactionSource, bounded: bounded, radius: radius, color: color, alpha: rippleAlpha, ring: focusRing)
+}
+
+/// Two strokes inside `shape` while the element has the focus: the inner one first, the outer one over it. Insets and widths are in dp.
+public struct RippleFocusRing {
+    public var shape: Shape
+    public var outerStrokeInset, outerStrokeWidth, innerStrokeInset, innerStrokeWidth: CGFloat
+    public var outerStrokeColor, innerStrokeColor: ColorProducer
+    public var focusingAnimationSpec, unfocusingAnimationSpec: AnimationSpec
+    public init(shape: Shape, outerStrokeInset: CGFloat, outerStrokeWidth: CGFloat, outerStrokeColor: @escaping ColorProducer, innerStrokeInset: CGFloat, innerStrokeWidth: CGFloat,
+                innerStrokeColor: @escaping ColorProducer, focusingAnimationSpec: AnimationSpec, unfocusingAnimationSpec: AnimationSpec) {
+        self.shape = shape; self.outerStrokeInset = outerStrokeInset; self.outerStrokeWidth = outerStrokeWidth; self.outerStrokeColor = outerStrokeColor
+        self.innerStrokeInset = innerStrokeInset; self.innerStrokeWidth = innerStrokeWidth; self.innerStrokeColor = innerStrokeColor
+        self.focusingAnimationSpec = focusingAnimationSpec; self.unfocusingAnimationSpec = unfocusingAnimationSpec
+    }
 }
 
 /// Tells Kotlin about a ripple: pressed at a place (pixels), released or gone. Set by ComposeView.jni.
@@ -46,9 +61,12 @@ final class RippleNode: IndicationNode {
     /// Hover, focus and drag, the latest last.
     private var states: [(id: ObjectIdentifier, alpha: Float, incoming: Int, outgoing: Int)] = []
     private let animated = Animatable(Float(0), converter: .float)
+    private let ring: RippleFocusRing?
+    /// How much of the focus ring is there.
+    private let ringShown = Animatable(Float(0), converter: .float)
 
-    init(source: InteractionSource, bounded: Bool, radius: CGFloat?, color: @escaping ColorProducer, alpha: @escaping () -> RippleAlpha) {
-        self.bounded = bounded; self.radius = radius; colorOf = color; alphaOf = alpha
+    init(source: InteractionSource, bounded: Bool, radius: CGFloat?, color: @escaping ColorProducer, alpha: @escaping () -> RippleAlpha, ring: RippleFocusRing? = nil) {
+        self.bounded = bounded; self.radius = radius; colorOf = color; alphaOf = alpha; self.ring = ring
         id = RippleNode.nextID; RippleNode.nextID += 1
         super.init(source: source)
     }
@@ -56,7 +74,7 @@ final class RippleNode: IndicationNode {
     override func onDetach() {
         super.onDetach(); RippleNode.all[id] = nil
         if used { used = false; changeRipple(2, id, .zero, .zero, 0, 0, bounded) }
-        states.removeAll(); pending.removeAll()
+        states.removeAll(); pending.removeAll(); focuses.removeAll()
 #if os(Linux)
         ripples.clear()
 #endif
@@ -72,8 +90,10 @@ final class RippleNode: IndicationNode {
             if size == .zero { pending.append(i); invalidateDraw() } else { press(i) }
         case let e as HoverInteraction.Enter: add(e, alpha.hoveredAlpha, incoming: 15, outgoing: 15)
         case let e as HoverInteraction.Exit: remove(e.enter)
-        case let e as FocusInteraction.Focus: add(e, alpha.focusedAlpha, incoming: 45, outgoing: 15)
-        case let e as FocusInteraction.Unfocus: remove(e.focus)
+        case let e as FocusInteraction.Focus:
+            if let ring { focuses.insert(ObjectIdentifier(e)); showRing(1, ring.focusingAnimationSpec) } else { add(e, alpha.focusedAlpha, incoming: 45, outgoing: 15) }
+        case let e as FocusInteraction.Unfocus:
+            if let ring { focuses.remove(ObjectIdentifier(e.focus)); if focuses.isEmpty { showRing(0, ring.unfocusingAnimationSpec) } } else { remove(e.focus) }
         case let e as DragInteraction.Start: add(e, alpha.draggedAlpha, incoming: 45, outgoing: 150)
         case let e as DragInteraction.Stop: remove(e.start)
         case let e as DragInteraction.Cancel: remove(e.start)
@@ -81,6 +101,32 @@ final class RippleNode: IndicationNode {
         }
     }
     private var pending: [Interaction] = []
+    private var focuses: Set<ObjectIdentifier> = []
+    private func showRing(_ target: Float, _ spec: AnimationSpec) {
+        invalidateDraw()
+        Task { @MainActor [ringShown] in _ = await ringShown.animateTo(target, animationSpec: spec) }
+    }
+    private func drawRing(_ scope: ContentDrawScope, _ ring: RippleFocusRing, _ shown: CGFloat) {
+        func stroke(_ inset: CGFloat, _ width: CGFloat, _ color: Color) {
+            // The middle of the line is half its width further in.
+            let width = width * shown, by = inset + width / 2
+            let room = CGSize(width: scope.size.width - 2 * by, height: scope.size.height - 2 * by)
+            guard width > 0, room.width > 0, room.height > 0 else { return }
+            let path = Path()
+            // Rounded corners stay concentric with the element's; other outlines are made for the smaller size.
+            if case let .rounded(_, a, b, c, d) = ring.shape.createOutline(size: scope.size, layoutDirection: scope.layoutDirection) {
+                path.addRoundRect(CGRect(origin: CGPoint(x: by, y: by), size: room), topLeft: max(a - by, 0), topRight: max(b - by, 0), bottomRight: max(c - by, 0), bottomLeft: max(d - by, 0))
+            } else {
+                switch ring.shape.createOutline(size: room, layoutDirection: scope.layoutDirection) {
+                case .generic(let p): path.addPath(p, offset: CGPoint(x: by, y: by))
+                default: path.addRect(CGRect(origin: CGPoint(x: by, y: by), size: room))
+                }
+            }
+            scope.drawPath(path, color: color, style: .stroke(width: width))
+        }
+        stroke(ring.innerStrokeInset, ring.innerStrokeWidth, ring.innerStrokeColor())
+        stroke(ring.outerStrokeInset, ring.outerStrokeWidth, ring.outerStrokeColor())
+    }
     private func press(_ i: Interaction) {
 #if os(Linux)
         // play.cpp has no RippleDrawable: the circle is drawn here, as CommonRipple does.
@@ -122,6 +168,7 @@ final class RippleNode: IndicationNode {
         if alpha.pressedAlpha != 0 { ripples.draw(scope, color: color.copy(alpha: alpha.pressedAlpha)) }
 #endif
         if used { scope.recorder.addRipple(id, at: scope.origin, pixels, radius: Int32((endRadius * PixelGrid.scale).rounded()), color: pressedColor) }
+        if let ring { let shown = CGFloat(ringShown.value); if shown > 0 { drawRing(scope, ring, shown) } }
     }
 }
 #endif

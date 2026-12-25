@@ -70,7 +70,7 @@ func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modif
     let source = interactionSource ?? own
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let item = field ?? { index, selected, enabled in ScrollFieldDefaults.Item(index: index, selected: selected, enabled: enabled, colors: colors) }
-    let surface = modifier.indication(source, ripple())
+    let surface = modifier.indication(source, ripple(focusRingShape: ScrollFieldDefaults.shape))
         .background(enabled ? colors.containerColor : colors.disabledContainerColor, shape: ScrollFieldDefaults.shape)
         .onKeyEvent(file: file, line: line, column: column) { event in
             if event.type != .keyDown { return false }

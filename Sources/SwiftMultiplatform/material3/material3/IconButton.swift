@@ -235,11 +235,11 @@ private func iconButton(_ action: IconAction, plain: Bool, _ modifier: Modifier,
     let size = IconButtonDefaults.smallContainerSize()
     if plain {
         let m = modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).size(size.width, size.height).clip(shape).background(container, shape: shape)
-        Box(input(m, ripple()), contentAlignment: .center, file: file, line: line, column: column) {
+        Box(input(m, ripple(focusRingShape: shape)), contentAlignment: .center, file: file, line: line, column: column) {
             CompositionLocalProvider(LocalContentColor.provides(ink), content: content)
         }
     } else {
-        interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, container, ink, 0, 0, border, { input($0, ripple(color: ink)) }, file, line, column) {
+        interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, container, ink, 0, 0, border, { input($0, ripple(color: ink, focusRingShape: shape)) }, file, line, column) {
             Box(Modifier.empty.size(size.width, size.height), contentAlignment: .center, content: content)
         }
     }

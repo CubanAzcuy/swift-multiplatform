@@ -27,7 +27,7 @@ public func RadioButton(selected: Bool, onClick: (() -> Void)?, modifier: Modifi
         var m = modifier
         if let onClick {
             m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
-                .selectable(selected: selected, interactionSource: interactionSource, indication: ripple(bounded: false, radius: RadioButtonTokens.stateLayerSize / 2), enabled: enabled, role: .radioButton,
+                .selectable(selected: selected, interactionSource: interactionSource, indication: ripple(bounded: false, radius: RadioButtonTokens.stateLayerSize / 2, focusRingShape: .circle), enabled: enabled, role: .radioButton,
                             file: file, line: line, column: column, onClick: onClick)
         }
         Canvas(m.wrapContentSize(.center).padding(2).requiredSize(RadioButtonTokens.iconSize), file: file, line: line, column: column) { s in

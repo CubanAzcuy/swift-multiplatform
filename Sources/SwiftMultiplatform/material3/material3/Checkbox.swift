@@ -55,7 +55,7 @@ private func CheckboxImpl(_ state: ToggleableState, _ onClick: (() -> Void)?, _ 
         var m = modifier
         if let onClick {
             m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
-                .triStateToggleable(state: state, interactionSource: interactionSource, indication: ripple(bounded: false, radius: CheckboxTokens.stateLayerSize / 2), enabled: enabled, role: .checkbox,
+                .triStateToggleable(state: state, interactionSource: interactionSource, indication: ripple(bounded: false, radius: CheckboxTokens.stateLayerSize / 2, focusRingShape: .rounded(percent: 25)), enabled: enabled, role: .checkbox,
                                     file: file, line: line, column: column, onClick: onClick)
         }
         let t = updateTransition(state, file: file, line: line, column: column), spring = MotionSchemeKeyTokens.defaultSpatial
