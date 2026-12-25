@@ -420,6 +420,27 @@ final class CompareDrawingTests: XCTestCase {
             close(p(50, 50), [255, 255, 0]); close(p(150, 150), [255, 255, 255])
         }
     }
+    func testSkewTakesShearFactors() throws {
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawIntoCanvas { c in
+                c.skew(0.5, 0)
+                s.drawRect(Color(1, 0, 0), size: CGSize(width: 40, height: 100))
+            }
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(65, 80), [255, 0, 0]); close(p(20, 80), [255, 255, 255])
+        }
+    }
+    func testAnAppsCacheDrawModifierNode() throws {
+        try run({ Box(Modifier.size(100, 100).then(CachedRed())) {} }) { t in close(try pixels(t)(50, 50), [255, 0, 0]) }
+    }
+}
+private struct CachedRed: ModifierNodeElement {
+    func create() -> CacheDrawModifierNode {
+        CacheDrawModifierNode { cache in cache.onDrawBehind { s in s.drawRect(Color(1, 0, 0)) } }
+    }
+    func update(_ node: CacheDrawModifierNode) {}
+    static func == (a: CachedRed, b: CachedRed) -> Bool { true }
 }
 
 /// Color's colour spaces.
