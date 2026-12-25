@@ -25,7 +25,7 @@ public extension Modifier {
     func absolutePadding(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) -> Modifier {
         adding(.padding(EdgeInsets(left: left, top: top, right: right, bottom: bottom)))
     }
-    func padding(_ insets: EdgeInsets) -> Modifier { adding(.padding(insets)) }
+    func padding(_ insets: EdgeInsets) -> Modifier { adding(insets.isRelative ? .paddingRelative(insets) : .padding(insets)) }
 
     /// x is mirrored in right-to-left layouts (Compose's `offset`); see `absoluteOffset`.
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.offset(x: x, y: y)) }

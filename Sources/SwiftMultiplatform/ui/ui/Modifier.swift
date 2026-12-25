@@ -175,7 +175,17 @@ open class DelegatingNode: ModifierNode {
 
 /// Size and alignment lines of a measured child. Inside a `layout(width, height) { }` placement block
 /// call `place`/`placeRelative`/`placeWithLayer`, as in Compose.
-public struct Placeable {
+/// Compose's Measured: what an `alignBy { }` block is given. `Placeable` is one.
+public protocol Measured {
+    var width: CGFloat { get }
+    var height: CGFloat { get }
+    var measuredWidth: CGFloat { get }
+    var measuredHeight: CGFloat { get }
+    var parentData: Any? { get }
+    subscript(line: AlignmentLine) -> CGFloat? { get }
+}
+
+public struct Placeable: Measured {
     public let width: CGFloat
     public let height: CGFloat
     enum Target { case node(LayoutNode), chain(Chain, Int) }
@@ -189,6 +199,11 @@ public struct Placeable {
     public init(width: CGFloat, height: CGFloat) { self.width = width; self.height = height; target = nil; measured = nil }
     init(width: CGFloat, height: CGFloat, target: Target, measured: CGSize? = nil) {
         self.width = width; self.height = height; self.target = target; self.measured = measured
+    }
+
+    public var parentData: Any? {
+        if case .node(let n)? = target { return n.parentDataValue }
+        return nil
     }
 
     /// What the child measured to; `width` and `height` are that held to the constraints it was given.

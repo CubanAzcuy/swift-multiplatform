@@ -88,6 +88,7 @@ public extension Modifier {
     static func fitOutside(_ rulers: RectRulers) -> Modifier { empty.fitOutside(rulers) }
     static func visible(_ visible: Bool) -> Modifier { empty.visible(visible) }
     static func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { empty.onConsumedWindowInsetsChanged(block) }
+    static func recalculateWindowInsets() -> Modifier { empty.recalculateWindowInsets() }
     static func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { empty.windowInsetsPadding(insets) }
     static func windowInsetsPadding(_ insets: MutableWindowInsets) -> Modifier { empty.windowInsetsPadding(insets) }
     static func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { empty.consumeWindowInsets(insets) }
@@ -108,6 +109,7 @@ public extension Modifier {
     static func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { empty.windowInsetsBottomHeight(insets) }
     static func windowInsetsStartWidth(_ insets: WindowInsets) -> Modifier { empty.windowInsetsStartWidth(insets) }
     static func windowInsetsEndWidth(_ insets: WindowInsets) -> Modifier { empty.windowInsetsEndWidth(insets) }
+    static func imeNestedScroll() -> Modifier { empty.imeNestedScroll() }
     static func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately, repeatDelayMillis: Int = MarqueeDefaults.repeatDelayMillis, initialDelayMillis: Int? = nil, spacing: MarqueeSpacing = MarqueeDefaults.spacing, velocity: CGFloat = MarqueeDefaults.velocity) -> Modifier { empty.basicMarquee(iterations: iterations, animationMode: animationMode, repeatDelayMillis: repeatDelayMillis, initialDelayMillis: initialDelayMillis, spacing: spacing, velocity: velocity) }
     static func clipScrollableContainer(_ orientation: Orientation) -> Modifier { empty.clipScrollableContainer(orientation) }
     static func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { empty.background(color, shape: shape) }

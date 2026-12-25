@@ -80,6 +80,10 @@ private func on<T>(_ view: Int32, _ body: () -> T) -> T {
 /// Kotlin's calls from now on are about this view.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_current")
 public func current(_ e: JNIEnvironment, _ cls: jclass, _ view: jint) { ComposeView.current = ComposeView.all[view] }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_imeControlChanged")
+public func imeControlChanged(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ ready: jboolean) {
+    WindowInsetsNestedScrollConnection.controlChanged(view, ready: ready != 0)
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_clearViewModels")
 public func clearViewModels(_ e: JNIEnvironment, _ cls: jclass, _ store: jint) { ComposeView.clearViewModels(store) }
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
@@ -239,6 +243,8 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, suggestID, [jvalue(l: t), jvalue(i: a), jvalue(i: b)]) }
     }
     host.callIme = { w, a, b, c, d in on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, imeID, [jvalue(i: w), jvalue(i: a), jvalue(i: b), jvalue(i: c), jvalue(i: d)]) } }
+    let imeControlID = jni.pointee.GetStaticMethodID!(e, cls, "imeControl", "(II)I")
+    askImeControl = { v, what, value in on(v) { jni.pointee.CallStaticIntMethodA!(env, bridge, imeControlID, [jvalue(i: what.rawValue), jvalue(i: value)]) } }
     overlaysID = jni.pointee.GetStaticMethodID!(e, cls, "overlays", "()V")
     host.showOverlays = { w in
         for (i, v) in w.enumerated() { textBuffer[i] = v }

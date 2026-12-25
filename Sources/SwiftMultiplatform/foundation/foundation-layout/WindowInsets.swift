@@ -226,7 +226,49 @@ final class InsetsSizeNode: ModifierNode, LayoutModifierNode, ModifierLocalModif
     }
 }
 
+/// Compose's RecalculateWindowInsetsModifierNode: what is consumed for those inside is how far this node is from each edge of the
+/// window, so that only the insets that reach it are still applied.
+final class RecalculateWindowInsetsNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
+    var providedLocals: [ObjectIdentifier: Any] = [:]
+    /// From where it was last placed; nil while its size isn't fixed, when what is consumed further out stands.
+    private var recalculated: WindowInsets?
+
+    func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
+        let fixed = c.minW == c.maxW && c.minH == c.maxH && c.maxW.isFinite && c.maxH.isFinite
+        if !fixed, recalculated != nil { recalculated = nil; remeasureReaders() }
+        provide(ModifierLocalConsumedWindowInsets, recalculated ?? current(ModifierLocalConsumedWindowInsets))
+        let p = measurable.measure(c)
+        if !fixed { return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) } }
+        return layout(c.maxW, c.maxH) { [weak self] scope in
+            if let self, let at = scope.coordinates {
+                let size = at.size, root = at.findRootCoordinates().size
+                let topLeft = at.positionInRoot, bottomRight = at.localToRoot(CGPoint(x: size.width, y: size.height))
+                let v = WindowInsets(left: PixelGrid.round(topLeft.x), top: PixelGrid.round(topLeft.y),
+                                     right: PixelGrid.round(root.width - bottomRight.x), bottom: PixelGrid.round(root.height - bottomRight.y))
+                if v != self.recalculated { self.recalculated = v; self.remeasureReaders() }
+            }
+            p.place(x: 0, y: 0)
+        }
+    }
+
+    /// What pads by the insets below here measures again: they read what is consumed while measuring.
+    private func remeasureReaders() {
+        func visit(_ n: LayoutNode) {
+            if n.slots.contains(where: { s in s?.custom is InsetsPaddingNode || s?.custom is InsetsSizeNode || s?.custom is ConsumedInsetsNode }) { n.requestLayout() }
+            n.children.forEach(visit)
+        }
+        if let owner { visit(owner) }
+    }
+}
+struct RecalculateWindowInsetsElement: ModifierNodeElement {
+    func create() -> RecalculateWindowInsetsNode { RecalculateWindowInsetsNode() }
+    func update(_ node: RecalculateWindowInsetsNode) {}
+}
+
 public extension Modifier {
+    /// Compose's `recalculateWindowInsets()`: for a part of the window that isn't padded where its parents say it is, such as content
+    /// moved by an offset or a pane: insets inside only count as far as they reach it. Takes effect where its size is fixed.
+    func recalculateWindowInsets() -> Modifier { then(RecalculateWindowInsetsElement()) }
     /// Compose's `windowInsetsPadding(insets)`: pads by the insets not already consumed by an ancestor,
     /// and consumes them for descendants.
     func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: true)) }

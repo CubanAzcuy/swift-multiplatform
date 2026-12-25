@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The values come from our own holder of the window's insets; the source and target of an animation are known for the keyboard.
+// Modified for SwiftMultiplatform: translated to Swift. The values come from our own holder of the window's insets; on Apple the source and target of an animation are known for the keyboard.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -76,6 +76,24 @@ public struct WindowInsetsAnimation {
 
 let NeverProvidedRectRulers = RectRulers()
 
+/// One for each cutout of the display that can have rulers of its bounds.
+let AllDisplayCutoutBoundsRectRulers = (0..<4).map { RectRulers("display cutout rect \($0)") }
+
+public extension PlacementScope {
+    /// Compose's `getDisplayCutoutBounds`: rulers of each cutout's bounds, for placement blocks. Android tells them; Apple doesn't.
+    func getDisplayCutoutBounds() -> [RectRulers] {
+        #if os(Android) || os(Linux)
+        var top = parent
+        while let p = top?.parent { top = p }
+        guard let view = top?.rootOwner as? ComposeView else { return [] }
+        usesPosition()
+        return Array(AllDisplayCutoutBoundsRectRulers.prefix(view.windowInsets.cutoutBounds.count))
+        #else
+        return []
+        #endif
+    }
+}
+
 /// The root's: every inset of the window. Only those that somebody reads are looked up.
 enum WindowInsetsRulersProvider {
     private static let table: [ObjectIdentifier: (rect: RectRulers, of: WindowInsetsRulers, which: Int)] = {
@@ -83,10 +101,29 @@ enum WindowInsetsRulersProvider {
         for w in WindowInsetsRulers.all { for (i, r) in [w.current, w.maximum, w.source, w.target].enumerated() { for x in [r.left, r.top, r.right, r.bottom] as [Ruler] { t[ObjectIdentifier(x)] = (r, w, i) } } }
         return t
     }()
+    #if os(Android) || os(Linux)
+    private static let cutoutTable: [ObjectIdentifier: Int] = {
+        var t: [ObjectIdentifier: Int] = [:]
+        for (i, r) in AllDisplayCutoutBoundsRectRulers.enumerated() { for x in [r.left, r.top, r.right, r.bottom] as [Ruler] { t[ObjectIdentifier(x)] = i } }
+        return t
+    }()
+    #endif
     static func result(_ holder: WindowInsetsHolder) -> MeasureResult {
         var m = MeasureResult(width: 0, height: 0)
+        #if os(Android) || os(Linux)
+        m.isRulerProvided = { table[ObjectIdentifier($0)] != nil || cutoutTable[ObjectIdentifier($0)] != nil }
+        #else
         m.isRulerProvided = { table[ObjectIdentifier($0)] != nil }
+        #endif
         m.rulerProvider = { scope, ruler in
+            #if os(Android) || os(Linux)
+            if let i = cutoutTable[ObjectIdentifier(ruler)] {
+                guard i < holder.cutoutBounds.count else { return }
+                let r = holder.cutoutBounds[i], of = AllDisplayCutoutBoundsRectRulers[i]
+                scope.provides(of.left, r.minX); scope.provides(of.top, r.minY); scope.provides(of.right, r.maxX); scope.provides(of.bottom, r.maxY)
+                return
+            }
+            #endif
             guard let e = table[ObjectIdentifier(ruler)], let v = holder.rulerInsets(e.of, e.which) else { return }
             scope.provides(e.rect.left, v.left); scope.provides(e.rect.top, v.top)
             scope.provides(e.rect.right, scope.coordinates.size.width - v.right); scope.provides(e.rect.bottom, scope.coordinates.size.height - v.bottom)
@@ -103,8 +140,7 @@ extension WindowInsetsHolder {
         switch w {
         case _ where w === WindowInsetsRulers.CaptionBar: kinds = (.captionBar, .captionBarIgnoringVisibility)
         case _ where w === WindowInsetsRulers.DisplayCutout: kinds = (.displayCutout, .displayCutout)
-        case _ where w === WindowInsetsRulers.Ime:
-            switch which { case 0: return self[.ime]; case 2: return keyboardMoves ? self[.imeAnimationSource] : nil; case 3: return keyboardMoves ? self[.imeAnimationTarget] : nil; default: return nil }
+        case _ where w === WindowInsetsRulers.Ime: kinds = (.ime, nil)
         case _ where w === WindowInsetsRulers.MandatorySystemGestures: kinds = (.mandatorySystemGestures, .mandatorySystemGestures)
         case _ where w === WindowInsetsRulers.NavigationBars: kinds = (.navigationBars, .navigationBarsIgnoringVisibility)
         case _ where w === WindowInsetsRulers.StatusBars: kinds = (.statusBars, .statusBarsIgnoringVisibility)
@@ -112,7 +148,12 @@ extension WindowInsetsHolder {
         case _ where w === WindowInsetsRulers.TappableElement: kinds = (.tappableElement, .tappableElementIgnoringVisibility)
         default: kinds = (.waterfall, .waterfall)
         }
-        return which == 0 ? self[kinds.0] : which == 1 ? kinds.1.map { self[$0] } : nil
+        switch which {
+        case 0: return self[kinds.0]
+        case 1: return kinds.1.map { self[$0] }
+        case 2: return course(kinds.0)?.source
+        default: return course(kinds.0)?.target
+        }
         #else
         if w === WindowInsetsRulers.Ime { return which == 0 ? ime : which == 3 && imeAnimation.isRunning ? WindowInsets(bottom: imeTarget.value) : nil }
         guard which < 2 else { return nil }
@@ -128,21 +169,21 @@ extension WindowInsetsHolder {
     }
     func animation(_ w: WindowInsetsRulers) -> WindowInsetsAnimation {
         #if os(Android) || os(Linux)
-        let visible: Bool
+        let kind: Kind
         switch w {
-        case _ where w === WindowInsetsRulers.CaptionBar: visible = isVisible(.captionBar)
-        case _ where w === WindowInsetsRulers.DisplayCutout: visible = isVisible(.displayCutout)
-        case _ where w === WindowInsetsRulers.Ime: visible = isVisible(.ime)
-        case _ where w === WindowInsetsRulers.MandatorySystemGestures: visible = isVisible(.mandatorySystemGestures)
-        case _ where w === WindowInsetsRulers.NavigationBars: visible = isVisible(.navigationBars)
-        case _ where w === WindowInsetsRulers.StatusBars: visible = isVisible(.statusBars)
-        case _ where w === WindowInsetsRulers.SystemGestures: visible = isVisible(.systemGestures)
-        case _ where w === WindowInsetsRulers.TappableElement: visible = isVisible(.tappableElement)
-        default: visible = self[.waterfall] != .zero
+        case _ where w === WindowInsetsRulers.CaptionBar: kind = .captionBar
+        case _ where w === WindowInsetsRulers.DisplayCutout: kind = .displayCutout
+        case _ where w === WindowInsetsRulers.Ime: kind = .ime
+        case _ where w === WindowInsetsRulers.MandatorySystemGestures: kind = .mandatorySystemGestures
+        case _ where w === WindowInsetsRulers.NavigationBars: kind = .navigationBars
+        case _ where w === WindowInsetsRulers.StatusBars: kind = .statusBars
+        case _ where w === WindowInsetsRulers.SystemGestures: kind = .systemGestures
+        case _ where w === WindowInsetsRulers.TappableElement: kind = .tappableElement
+        default: return WindowInsetsAnimation(source: w.source, target: w.target, isVisible: self[.waterfall] != .zero)
         }
-        guard w === WindowInsetsRulers.Ime else { return WindowInsetsAnimation(source: w.source, target: w.target, isVisible: visible) }
-        let a = self[.imeAnimationSource].bottom, b = self[.imeAnimationTarget].bottom, now = self[.ime].bottom, moves = a != b && now != b
-        return WindowInsetsAnimation(source: w.source, target: w.target, isVisible: visible, isAnimating: moves, fraction: moves ? min(max((now - a) / (b - a), 0), 1) : 0)
+        var a = WindowInsetsAnimation(source: w.source, target: w.target, isVisible: isVisible(kind))
+        if let c = course(kind) { a.isAnimating = true; a.fraction = c.fraction; a.durationMillis = c.durationMillis; a.alpha = c.alpha }
+        return a
         #else
         if w === WindowInsetsRulers.Ime { return WindowInsetsAnimation(source: w.source, target: w.target, isVisible: imeVisible.value, isAnimating: imeAnimation.isRunning) }
         return WindowInsetsAnimation(source: w.source, target: w.target, isVisible: rulerInsets(w, 0) != .zero)

@@ -28,6 +28,28 @@ final class WindowInsetsHolder {
     }
     private let insets = Kind.allCases.map { _ in mutableStateOf(WindowInsets.zero) }
     private let visible = mutableStateOf(0)
+    /// Where the animation of one of the first nine kinds is (ui's WindowInsetsWatcher).
+    struct Course: Equatable {
+        var fraction: CGFloat, durationMillis: Int64, alpha: CGFloat
+        var source: WindowInsets, target: WindowInsets
+    }
+    private let courses = (0..<9).map { _ in mutableStateOf(Course?.none) }
+    func course(_ k: Kind) -> Course? { k.rawValue < courses.count ? courses[k.rawValue].value : nil }
+    /// The display's cutouts: their bounds, and their outline where Android gives it, both in points of the window.
+    private let bounds = mutableStateOf([CGRect]())
+    var cutoutBounds: [CGRect] { bounds.value }
+    private let outline = mutableStateOf([CGPoint]())
+    private var breaks: [Int] = []
+    var cutoutPath: Path? {
+        let points = outline.value
+        guard !points.isEmpty else { return nil }
+        let p = Path()
+        var next = 0
+        for (i, at) in points.enumerated() {
+            if next < breaks.count, breaks[next] == i { next += 1; p.moveTo(at.x, at.y) } else { p.lineTo(at.x, at.y) }
+        }
+        return p
+    }
     subscript(_ k: Kind) -> WindowInsets { insets[k.rawValue].value }
     func isVisible(_ k: Kind) -> Bool { visible.value & (1 << k.rawValue) != 0 }
     /// The keyboard now and at the end of its animation, without observing them.
@@ -41,6 +63,29 @@ final class WindowInsetsHolder {
         }
         let now = Int(px[insets.count * 4])
         if visible.untrackedValue != now { visible.value = now }
+        func rect(_ o: Int) -> WindowInsets {
+            WindowInsets(left: CGFloat(px[o]) / scale, top: CGFloat(px[o + 1]) / scale, right: CGFloat(px[o + 2]) / scale, bottom: CGFloat(px[o + 3]) / scale)
+        }
+        func float(_ o: Int) -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: px[o]))) }
+        var o = insets.count * 4 + 1
+        for s in courses {
+            let course = px[o] == 0 ? nil : Course(fraction: float(o + 1), durationMillis: Int64(px[o + 2]), alpha: float(o + 3),
+                                                  source: rect(o + 4), target: rect(o + 8))
+            if s.untrackedValue != course { s.value = course }
+            o += 12
+        }
+        let cutouts = (0..<Int(px[o])).map { i -> CGRect in
+            let r = rect(o + 1 + i * 4)
+            return CGRect(x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top)
+        }
+        if bounds.untrackedValue != cutouts { bounds.value = cutouts }
+        o += 1 + 4 * 4
+        var points: [CGPoint] = [], starts: [Int] = []
+        for i in 0..<Int(px[o]) {
+            if px[o + 1 + i * 3] != 0 { starts.append(i) }
+            points.append(CGPoint(x: float(o + 2 + i * 3) / scale, y: float(o + 3 + i * 3) / scale))
+        }
+        if outline.untrackedValue != points { breaks = starts; outline.value = points }
     }
 }
 
@@ -66,6 +111,8 @@ public extension WindowInsets {
     static var safeDrawing: WindowInsets { systemBars.union(ime).union(displayCutout) }
     static var safeGestures: WindowInsets { tappableElement.union(mandatorySystemGestures).union(systemGestures).union(waterfall) }
     static var safeContent: WindowInsets { safeDrawing.union(safeGestures) }
+    /// The outline of the display's cutouts, from Android 12 (`WindowInsets.cutoutPath`); nil without one.
+    static var cutoutPath: Path? { holder.cutoutPath }
     static var isImeVisible: Bool { holder.isVisible(.ime) }
     static var isCaptionBarVisible: Bool { holder.isVisible(.captionBar) }
     static var areStatusBarsVisible: Bool { holder.isVisible(.statusBars) }

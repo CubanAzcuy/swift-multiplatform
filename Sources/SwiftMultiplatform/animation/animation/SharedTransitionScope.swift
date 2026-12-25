@@ -717,7 +717,7 @@ extension LayoutNode {
         var up = parent
         while let x = up, x.sharedElement(in: scope) == nil { up = x.parent }
         spec.state.parentSharedContentState = up?.sharedElement(in: scope)?.state
-        guard lookaheadScopeNode != nil, let la = lookaheadElements[k] else {
+        guard lookaheadScopeNode != nil, let la = lookaheadElement(k, in: scope.root) else {
             scope.setRender(self, .normal)
             return measureChain(k + 1, c, ctx)
         }

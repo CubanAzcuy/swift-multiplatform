@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The intrinsic sizes of the approach pass are those of the lookahead.
+// Modified for SwiftMultiplatform: translated to Swift. The intrinsic sizes of the approach pass take the scope as a parameter.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -32,12 +32,29 @@ public protocol ApproachLayoutModifierNode: LayoutModifierNode {
     /// Its place isn't there yet; asked each time it is placed. By default false.
     func isPlacementApproachInProgress(_ scope: PlacementScope, _ lookaheadCoordinates: LayoutCoordinates) -> Bool
     func approachMeasure(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ constraints: Constraints) -> MeasureResult
+    /// The intrinsic sizes of the approach pass, by default what `approachMeasure` makes of those of what is inside.
+    func minApproachIntrinsicWidth(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ height: CGFloat) -> CGFloat
+    func minApproachIntrinsicHeight(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ width: CGFloat) -> CGFloat
+    func maxApproachIntrinsicWidth(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ height: CGFloat) -> CGFloat
+    func maxApproachIntrinsicHeight(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ width: CGFloat) -> CGFloat
 }
 public extension ApproachLayoutModifierNode {
     func isPlacementApproachInProgress(_ scope: PlacementScope, _ lookaheadCoordinates: LayoutCoordinates) -> Bool { false }
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
         let p = measurable.measure(constraints)
         return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
+    }
+    func minApproachIntrinsicWidth(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ height: CGFloat) -> CGFloat {
+        approachMeasure(scope, IntrinsicStandIn(of: measurable, kind: .minWidth), Constraints(maxH: height)).width
+    }
+    func minApproachIntrinsicHeight(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ width: CGFloat) -> CGFloat {
+        approachMeasure(scope, IntrinsicStandIn(of: measurable, kind: .minHeight), Constraints(maxW: width)).height
+    }
+    func maxApproachIntrinsicWidth(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ height: CGFloat) -> CGFloat {
+        approachMeasure(scope, IntrinsicStandIn(of: measurable, kind: .maxWidth), Constraints(maxH: height)).width
+    }
+    func maxApproachIntrinsicHeight(_ scope: ApproachMeasureScope, _ measurable: Measurable, _ width: CGFloat) -> CGFloat {
+        approachMeasure(scope, IntrinsicStandIn(of: measurable, kind: .maxHeight), Constraints(maxW: width)).height
     }
 }
 #endif

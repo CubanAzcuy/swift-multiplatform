@@ -82,6 +82,15 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// frame of reference). Counted when a layout follows a scroll.
     var motionShift: CGFloat = 0
     var scrolledSinceLayout = false
+    /// What the next measure takes of it. On Android and Linux lists move by whole pixels, as Google's: the rest waits, so that
+    /// small steps add up.
+    var scrollToTake: CGFloat {
+        #if os(Android) || os(Linux)
+        PixelGrid.round(pendingScroll)
+        #else
+        pendingScroll
+        #endif
+    }
     /// Inside a LookaheadScope: a lookahead pass has measured this list. From then on it alone moves the scroll position; the approach
     /// pass only reads it, plus what `deltaBetweenPasses` still has to go.
     var hasLookaheadOccurred = false
@@ -252,6 +261,9 @@ public final class LazyListState: Scrollable, TakesTurns {
     public func scrollBy(_ delta: CGFloat) {
         if delta != 0, delta > 0 ? listCanForward : listCanBackward { lastScrolled.note(delta) }
         pendingScroll += delta
+        #if os(Android) || os(Linux)
+        guard scrollToTake != 0 else { return }          // less than half a pixel: nothing would move
+        #endif
         scrolledSinceLayout = true
         node?.requestLayout()
     }
@@ -288,7 +300,11 @@ public final class LazyListState: Scrollable, TakesTurns {
         stopFling()
         if index != self.index { onJump?() }
         self.index = max(0, index)
+        #if os(Android) || os(Linux)
+        offset = PixelGrid.round(scrollOffset)
+        #else
         offset = scrollOffset
+        #endif
         anchorKey = nil
         anchorShift = 0
         laneAnchors = nil
@@ -1153,7 +1169,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// Compose's `copyWithScrollDeltaWithoutRemeasure`: when the scroll keeps the same items on screen, only
     /// their offsets change. False: measure normally.
     private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
-        let delta = state.pendingScroll
+        let delta = state.scrollToTake
         guard delta != 0, measuredWith == c, state.node?.approachInSubtree != true, !staggered, !tracker.active, provider.stickyIndices.isEmpty,
               visibleProvider === provider else { return false }
         // What is placed past the ends (a pager's pages beyond the viewport) comes after what shows, and moves with it.
@@ -1177,7 +1193,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         } else {
             guard last.main - delta < viewport else { return false }                             // the last item leaves
         }
-        state.pendingScroll = 0
+        state.pendingScroll -= delta
         state.scrolledSinceLayout = false
         state.motionShift += state.isMirrored ? delta : -delta
         for i in visible.indices { visible[i].main -= delta }
@@ -1255,9 +1271,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             line = lineOf(min(max(found - state.anchorShift, 0), max(0, provider.count - 1)))
         }
         line = min(max(line, 0), n - 1)
-        let scrolled = isApproach ? 0 : state.pendingScroll
+        let scrolled = isApproach ? 0 : state.scrollToTake
         var offset = state.offset + (isApproach ? state.deltaBetweenPasses.scrollDeltaBetweenPasses : scrolled)
-        if !isApproach { state.pendingScroll = 0 }
+        if !isApproach { state.pendingScroll -= scrolled }
         var scrolledBack: CGFloat = 0
 
         /// A line with the space after it (Compose's mainAxisSizeWithSpacings).
@@ -1521,7 +1537,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private func measureStaggered(_ c: Constraints, _ ctx: MeasureContext, _ state: LazyListState,
                                   viewport: CGFloat, crossBound: CGFloat, isApproach: Bool) -> CGSize {
         let commitPass: MeasurePass = isApproach ? .approach(ctx) : (ctx.lookahead ? .lookahead : .only)
-        let asked = isApproach ? state.deltaBetweenPasses.scrollDeltaBetweenPasses : state.pendingScroll
+        let asked = isApproach ? state.deltaBetweenPasses.scrollDeltaBetweenPasses : state.scrollToTake
         beyondPlaced.removeAll()
         let n = provider.count
         let L = laneSizes.count
@@ -1601,7 +1617,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             }
         }
         let scrolled = isApproach ? 0 : asked
-        if !isApproach { state.pendingScroll = 0 }
+        if !isApproach { state.pendingScroll -= scrolled }
         // How far the end of the content holds the position back of where it was.
         let scrolledBack = ctx.lookahead ? sg.start[anchor] + state.offset + min(0, asked) - pos : 0
         let first = placed.min { $0.index < $1.index }
@@ -1787,15 +1803,27 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let scrolled = state?.offsetState.untrackedValue ?? 0
         let together = (scrolled - PixelGrid.round(scrolled)) * (reverse ? -1 : 1)
         for p in visible {
-            let sz = p.slot.root.measuredSize
-            let mainSize = vertical ? sz.height : sz.width
-            let main = (reverse ? viewport - p.main - mainSize : p.main) + together
-            var x: CGFloat, y: CGFloat
-            let cross = isGrid ? p.cross : crossAlign(listCrossInner - p.crossSize)
-            if vertical { x = crossStartPad + cross; y = main } else { x = main; y = crossStartPad + cross }
-            if rtl { x = lastSize.width - x - sz.width }
-            p.slot.root.place(at: CGPoint(x: origin.x + x, y: origin.y + y), ctx)
+            let at = position(of: p, viewport: viewport, together: together, rtl: rtl)
+            p.slot.root.place(at: CGPoint(x: origin.x + at.x, y: origin.y + at.y), ctx)
         }
+    }
+
+    private func position(of p: Placed, viewport: CGFloat, together: CGFloat, rtl: Bool) -> CGPoint {
+        let sz = p.slot.root.measuredSize
+        let mainSize = vertical ? sz.height : sz.width
+        let main = (reverse ? viewport - p.main - mainSize : p.main) + together
+        var x: CGFloat, y: CGFloat
+        let cross = isGrid ? p.cross : crossAlign(listCrossInner - p.crossSize)
+        if vertical { x = crossStartPad + cross; y = main } else { x = main; y = crossStartPad + cross }
+        if rtl { x = lastSize.width - x - sz.width }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// Where the items of the last measure go in the list, for the alignment lines it hands on (also before it is placed).
+    var itemOffsets: [ObjectIdentifier: CGPoint] {
+        let rtl = state?.node?.layoutDirection == .rtl, viewport = vertical ? lastSize.height : lastSize.width
+        return Dictionary(visible.map { (ObjectIdentifier($0.slot.root), position(of: $0, viewport: viewport, together: 0, rtl: rtl)) },
+                          uniquingKeysWith: { a, _ in a })
     }
 
     // MARK: Accessibility (Compose's collectionInfo / collectionItemInfo for lazy layouts)

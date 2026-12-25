@@ -407,7 +407,11 @@ func flowPlace(_ layout: (CGFloat, CGFloat, @escaping (PlacementScope) -> Void) 
     let mainMax = horizontal ? constraints.maxW : constraints.maxH, crossMax = horizontal ? constraints.maxH : constraints.maxW
     let gap = flowSpacing(main)
     flowResize(&lines, horizontal: horizontal, gap: gap, mainMax: mainMax, crossMax: crossMax)
-    let lineCross = lines.map { $0.map(\.cross).max() ?? 0 }
+    // `alignBy` within a line, as the Row or Column that each of Compose's lines is: the lines meet, and the line grows to hold them.
+    let lineBefore = lines.map { $0.compactMap(\.lineAt).max() ?? 0 }
+    let lineCross = lines.enumerated().map { li, l in
+        max(l.map(\.cross).max() ?? 0, lineBefore[li] + (l.compactMap { i in i.lineAt.map { i.cross - $0 } }.max() ?? 0))
+    }
     let lineMain = lines.map { l in l.reduce(0) { $0 + $1.main } + gap * CGFloat(max(0, l.count - 1)) }
     // As in Compose: the widest line, at least the min constraint (fillMaxWidth makes arrangements spread).
     let mainSize = min(max(lineMain.max() ?? 0, horizontal ? constraints.minW : constraints.minH), mainMax)
@@ -420,7 +424,8 @@ func flowPlace(_ layout: (CGFloat, CGFloat, @escaping (PlacementScope) -> Void) 
         for (li, line) in lines.enumerated() {
             let offs = main.arrange(mainSize, line.map(\.main), own ? placement.layoutDirection : .ltr)
             for (i, it) in line.enumerated() {
-                let cp = crossOffsets[li] + it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)
+                let cp = crossOffsets[li] + (it.lineAt.map { lineBefore[li] - $0 }
+                    ?? (LayoutNode.PlatformAlignBy.atStart && it.alignsBy ? 0 : it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)))
                 if own { it.p.place(x: offs[i], y: cp) } else if horizontal { it.p.placeRelative(x: offs[i], y: cp) } else { it.p.placeRelative(x: cp, y: offs[i]) }
             }
         }
@@ -436,10 +441,22 @@ struct FlowItem {
     let crossFill: CGFloat?
     /// The child's own `align`, as in RowScope.
     let align: Alignment?
+    /// `alignBy`: whether the child asked for it, and where its line is, if it has one.
+    var alignsBy = false
+    var lineAt: CGFloat? = nil
 
     func crossOffset(_ space: CGFloat, _ horizontal: Bool, _ fallback: (CGFloat) -> CGFloat) -> CGFloat {
         guard let align else { return fallback(space) }
         return horizontal ? align.v.offset(space) : align.h.offset(space)
+    }
+}
+
+extension FlowItem {
+    /// Asked again after the item is measured again.
+    mutating func readLine() {
+        guard let node = (m as? NodeMeasurable)?.node, let line = node.modifier.alignByLine else { return }
+        alignsBy = true
+        lineAt = node.alignmentLinePosition(line)
     }
 }
 
@@ -455,8 +472,10 @@ func flowItem(_ m: Measurable, _ constraints: Constraints, horizontal: Bool) -> 
         main = min(mainMax, horizontal ? m.minIntrinsicWidth(crossMax) : m.minIntrinsicHeight(crossMax))
         cross = min(crossMax, horizontal ? m.minIntrinsicHeight(main) : m.minIntrinsicWidth(main))
     }
-    return FlowItem(p: p, main: main, cross: cross, m: m, weight: weight, fill: fill,
-                    crossFill: (m.parentData as? FlowLayoutData)?.fillCrossAxisFraction, align: modifier?.parentAlignment)
+    var item = FlowItem(p: p, main: main, cross: cross, m: m, weight: weight, fill: fill,
+                        crossFill: (m.parentData as? FlowLayoutData)?.fillCrossAxisFraction, align: modifier?.parentAlignment)
+    item.readLine()
+    return item
 }
 
 /// Shares each line's free space between its weighted items, then applies fillMaxRowHeight / fillMaxColumnWidth.
@@ -475,6 +494,7 @@ func flowResize(_ lines: inout [[FlowItem]], horizontal: Bool, gap: CGFloat, mai
                                : Constraints(minW: 0, maxW: crossMax, minH: it.fill ? share : 0, maxH: share)
             let p = it.m.measure(c)
             lines[li][i].p = p; lines[li][i].main = horizontal ? p.width : p.height; lines[li][i].cross = horizontal ? p.height : p.width
+            lines[li][i].readLine()
         }
     }
     // fillMaxRowHeight / fillMaxColumnWidth: re-measure to a fraction of the line's cross size.
@@ -488,6 +508,7 @@ func flowResize(_ lines: inout [[FlowItem]], horizontal: Bool, gap: CGFloat, mai
                                : Constraints(minW: target, maxW: target, minH: it.main, maxH: it.main)
             let p = it.m.measure(c)
             lines[li][i].p = p; lines[li][i].cross = horizontal ? p.height : p.width
+            lines[li][i].readLine()
         }
     }
 }

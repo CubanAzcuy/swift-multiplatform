@@ -122,7 +122,7 @@ extension LayoutNode {
                         if s.isImportantForBounds { outermost = k }
                         if s.shouldClearDescendantSemantics { c = SemanticsConfiguration(); isTapOnly = false; c.isClearingSemantics = true; merging = nil }
                         if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true; if s.isImportantForBounds { merging = k } }
-                        s.applySemantics(c)
+                        readingSemantics { s.applySemantics(c) }
                         any = true
                     }
                     if let f = m as? FocusTargetNode, f.canFocus {
