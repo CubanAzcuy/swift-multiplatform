@@ -1010,42 +1010,14 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// What each item answered then: it isn't asked again with another line (Compose's knownCurrentItemSpan).
     private var lineSpans: [Int] = []
     private var linesKey: (ObjectIdentifier, Int)?
-    /// Compose's way, in place of `lineStarts` while its switch is on.
-    private var spanProvider: LazyGridSpanLayoutProvider?
-    private var spanLineCount = 0
-    private var spanLine: (index: Int, line: LazyGridSpanLayoutProvider.LineConfiguration)?
-    private var hasSpanLines: Bool { lineStarts != nil || spanProvider != nil }
-    private func configuration(_ l: Int) -> LazyGridSpanLayoutProvider.LineConfiguration {
-        if let s = spanLine, s.index == l { return s.line }
-        let line = spanProvider!.getLineConfiguration(l)
-        spanLine = (l, line)
-        return line
-    }
-    /// The span of item `i` of line `l`.
-    private func span(of i: Int, inLine l: Int) -> Int {
-        if spanProvider != nil { let c = configuration(l); return c.spans[i - c.firstItemIndex] }
-        return lineSpans[i]
-    }
 
     var laneCount: Int { laneSizes.count }
     private var isGrid: Bool { cells != nil }
 
     private func prepareLines() {
-        guard isGrid, provider.hasSpans else { lineStarts = nil; spanProvider = nil; return }
+        guard isGrid, provider.hasSpans else { lineStarts = nil; return }
         let key = (ObjectIdentifier(provider), laneCount)
         if let k = linesKey, k == key { return }
-        if LazyGridSpanLayoutProvider.enabled {
-            let items = provider, spans = LazyGridSpanLayoutProvider(totalSize: items.count) { i, current, line in
-                items.span(i, LazyGridItemSpanScope(maxLineSpan: line, maxCurrentLineSpan: current))
-            }
-            spans.slotsPerLine = laneCount
-            spanProvider = spans; spanLine = nil; lineStarts = nil; lineSpans = []
-            // The engine needs the number of lines (scroll bars), so every item is still asked here.
-            spanLineCount = items.count == 0 ? 0 : spans.getLineIndexOfItem(items.count - 1) + 1
-            linesKey = key
-            return
-        }
-        spanProvider = nil
         var starts: [Int] = []
         lineSpans = []
         lineSpans.reserveCapacity(provider.count)
@@ -1061,7 +1033,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     }
     private var lineCount: Int {
         if let ls = lineStarts { return ls.count }
-        if spanProvider != nil { return spanLineCount }
         return isGrid ? (provider.count + laneCount - 1) / laneCount : provider.count
     }
     private func lineOf(_ item: Int) -> Int {
@@ -1070,12 +1041,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             while lo < hi { let mid = (lo + hi + 1) / 2; if ls[mid] <= item { lo = mid } else { hi = mid - 1 } }
             return lo
         }
-        if let spanProvider { return spanProvider.getLineIndexOfItem(item) }
         return isGrid ? item / laneCount : item
     }
     private func items(inLine l: Int) -> Range<Int> {
         if let ls = lineStarts { return ls[l]..<(l + 1 < ls.count ? ls[l + 1] : provider.count) }
-        if spanProvider != nil { let c = configuration(l); return c.firstItemIndex..<(c.firstItemIndex + c.spans.count) }
         if isGrid { return (l * laneCount)..<min(provider.count, (l + 1) * laneCount) }
         return l..<(l + 1)
     }
@@ -1132,7 +1101,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         for i in items(inLine: l) {
             let s = slot(for: i)
             s.pass = pass
-            let span = isGrid && hasSpanLines ? span(of: i, inLine: l) : 1
+            let span = isGrid && lineStarts != nil ? lineSpans[i] : 1
             let cross: CGFloat
             var crossPos: CGFloat = 0
             if isGrid {
@@ -1732,7 +1701,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                                         offset: p.main - mainStartPad, size: size)
             item.lane = p.lane; item.crossOffset = p.cross; item.crossSize = p.crossSize
             item.line = isGrid && !staggered ? lineOf(p.index) : p.index; item.isVertical = vertical
-            if isGrid, !staggered, hasSpanLines { item.span = span(of: p.index, inLine: item.line) }
+            if isGrid, !staggered, lineStarts != nil { item.span = lineSpans[p.index] }
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
@@ -2022,7 +1991,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// How many lanes item `i` takes.
     private func laneSpanOf(_ i: Int) -> Int {
         if staggered { return provider.isFullLine(i) ? laneCount : 1 }
-        if spanProvider != nil { return isGrid && i >= 0 && i < provider.count ? span(of: i, inLine: lineOf(i)) : 1 }
         return isGrid && lineStarts != nil && lineSpans.indices.contains(i) ? lineSpans[i] : 1
     }
 
@@ -2304,7 +2272,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         guard let items = itemsOfLine(lineIndex) else { return [] }
         var lane = 0, sizes: [CGFloat] = []
         return items.map { i in
-            let span = hasSpanLines ? provider.span(i, LazyGridItemSpanScope(maxLineSpan: laneCount, maxCurrentLineSpan: laneCount - lane)) : 1
+            let span = lineStarts != nil ? provider.span(i, LazyGridItemSpanScope(maxLineSpan: laneCount, maxCurrentLineSpan: laneCount - lane)) : 1
             let c = itemConstraints(laneSpan(lane, min(laneCount, lane + span)), nil)
             lane += span
             return prefetchState.schedule(i, c, isRequestHighPriority, onPrefetchFinished.map { done in { r in
