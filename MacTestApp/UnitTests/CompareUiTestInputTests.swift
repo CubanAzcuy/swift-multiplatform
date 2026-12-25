@@ -77,6 +77,69 @@ final class CompareUiTestInputTests: XCTestCase {
         }
     }
 
+    // TrackpadInjectionScope: pan and scale are pointer events; an unconsumed swipe scrolls.
+    func testATrackpadSwipesAndPinches() throws {
+        var types: [PointerEventType] = [], pan = CGPoint.zero, scale: CGFloat = 1
+        let state = LazyListState()
+        try run({
+            Column {
+                Box(Modifier.size(100, 100).testTag("b").pointerInput(1) { s in
+                    try await s.awaitPointerEventScope { a in
+                        while true {
+                            let e = try await a.awaitPointerEvent()
+                            types.append(e.type)
+                            for c in e.changes { pan.x += c.panOffset.x; pan.y += c.panOffset.y; scale *= c.scaleFactor }
+                        }
+                    }
+                }) {}
+                LazyColumn(Modifier.size(100, 200).testTag("list"), state: state) { s in s.items(count: 50) { i in Text("Item \(i)", modifier: Modifier.height(40)) } }
+            }
+        }) { t in
+            let b = t.onNodeWithTag("b")
+            try b.performTrackpadInput { $0.pan(CGPoint(x: 10, y: -20)) }
+            XCTAssertEqual(types.filter { $0 != .enter && $0 != .exit }, [.panStart, .panMove, .panEnd])
+            XCTAssertEqual(pan, CGPoint(x: -10, y: 20), "panOffset goes against the fingers, as on Android")
+            types = []
+            try b.performTrackpadInput { $0.scale(2) }
+            XCTAssertEqual(types.filter { $0 != .enter && $0 != .exit }, [.scaleStart, .scaleChange, .scaleEnd])
+            XCTAssertEqual(scale, 2)
+            XCTAssertThrowsError(try b.performTrackpadInput { $0.panMoveBy(.zero) })
+            XCTAssertThrowsError(try b.performTrackpadInput { $0.scaleEnd() })
+            try t.onNodeWithTag("list").performTrackpadInput {
+                $0.moveTo($0.center); $0.panStart(); $0.panMoveBy(CGPoint(x: 0, y: -60)); $0.advanceEventTime(100); $0.panMoveBy(CGPoint(x: 0, y: -60))
+                $0.advanceEventTime(100); $0.panMoveBy(.zero); $0.panEnd()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 3)
+        }
+    }
+
+    // TouchInjectionScope.moveWithHistory: the points of one event.
+    func testAMoveCarriesItsHistory() throws {
+        var history: [CGPoint] = [], last = CGPoint.zero
+        try run({
+            Box(Modifier.size(100, 100).testTag("b").pointerInput(1) { s in
+                try await s.awaitPointerEventScope { a in
+                    while true {
+                        let e = try await a.awaitPointerEvent()
+                        if e.type == .move, let c = e.changes.first { history = c.historical.map(\.position); last = c.position }
+                    }
+                }
+            }) {}
+        }) { t in
+            let b = t.onNodeWithTag("b")
+            try b.performTouchInput {
+                $0.down(CGPoint(x: 10, y: 10))
+                $0.updatePointerTo(CGPoint(x: 30, y: 30))
+                $0.moveWithHistory(relativeHistoricalTimes: [-8, -4], historicalCoordinates: [CGPoint(x: 15, y: 15), CGPoint(x: 20, y: 20)])
+                $0.up()
+            }
+            XCTAssertEqual(history, [CGPoint(x: 15, y: 15), CGPoint(x: 20, y: 20)])
+            XCTAssertEqual(last, CGPoint(x: 30, y: 30))
+            XCTAssertThrowsError(try b.performTouchInput { $0.down(.zero); $0.moveWithHistory(relativeHistoricalTimes: [4], historicalCoordinates: [.zero]) })
+        }
+    }
+
     func testKeysReachTheFocusAndTheTextField() throws {
         let state = TextFieldState(initialText: "")
         var keys: [Key] = [], shortcut = 0
@@ -249,5 +312,34 @@ final class CompareUiTestTraceTests: XCTestCase {
     func testTraceReturnsWhatTheBlockDoes() {
         XCTAssertEqual(trace("section") { 3 }, 3)
         traceValue("counter", 1)
+    }
+}
+
+/// Actions and assertions of ui-test that came later.
+@MainActor
+final class CompareUiTestActionTests: XCTestCase {
+    func testLinksCustomActionsAndNoImplicitWait() throws {
+        var opened = 0, ran = 0
+        let text = AnnotatedString("go here now", linkAnnotations: [.init(LinkAnnotation.Clickable("here", linkInteractionListener: { _ in opened += 1 }), start: 3, end: 7)])
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                Column {
+                    BasicText(text, modifier: Modifier.testTag("t"))
+                    Box(Modifier.size(100, 40).testTag("a").semantics { $0.customActions = [CustomAccessibilityAction(label: "Delete") { ran += 1; return true }] }) {}
+                }
+            }
+            let n = t.onNodeWithTag("t")
+            let bounds = try XCTUnwrap(n.getFirstLinkBounds())
+            XCTAssertGreaterThan(bounds.minX, 0)
+            XCTAssertGreaterThan(bounds.width, 0)
+            try n.performFirstLinkClick()
+            XCTAssertEqual(opened, 1)
+            XCTAssertThrowsError(try n.performFirstLinkClick { $0.start == 0 })
+            XCTAssertNotNil(try n.getAlignmentLinePosition(FirstBaseline))
+            try t.onNodeWithTag("a").performCustomAccessibilityActionWithLabelMatching { $0.hasPrefix("Del") }
+            XCTAssertEqual(ran, 1)
+            try t.runWithoutImplicitWait { _ = try t.onNodeWithTag("a").assertExists() }
+            XCTAssertFalse(t.hasPendingWork())
+        }
     }
 }

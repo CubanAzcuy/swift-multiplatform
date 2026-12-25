@@ -79,11 +79,11 @@ public final class TouchInjectionScope: InjectionScope {
     private func toRoot(_ p: CGPoint) -> CGPoint { context.toRoot(p) }
     private var uptime: Int64 { context.uptime }
 
-    private func send() {
+    private func send(history: [Int: [HistoricalChange]] = [:]) {
         // Timeouts (long press, control hold) count from this event: the clock may lag after an idle wait.
         PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
         let inputs = state.pointers.map { PointerInputDispatcher.Input(id: PointerId(value: -100 - $0.key), position: $0.value, pressed: true,
-                                                           pressure: 1, type: .touch, altitude: nil, azimuth: nil) }
+                                                           pressure: 1, type: .touch, altitude: nil, azimuth: nil, historical: history[$0.key] ?? []) }
         view.pointerDispatcher.process(inputs, uptime: uptime, platform: nil)
         state.sent = state.pointers
     }
@@ -119,12 +119,35 @@ public final class TouchInjectionScope: InjectionScope {
     public func updatePointerBy(_ delta: CGPoint) { updatePointerBy(0, delta) }
 
     /// Sends one move event with every pointer where it now is.
-    public func move(delayMillis: Int64 = eventPeriodMillis) {
+    public func move(delayMillis: Int64 = eventPeriodMillis) { move(delayMillis: delayMillis, times: [], history: [:]) }
+
+    /// Compose's moveWithHistoryMultiPointer: a move event that also carries where each pointer (by id) was on the way, at times
+    /// before the event (negative, at most `delayMillis` back).
+    public func moveWithHistoryMultiPointer(relativeHistoricalTimes: [Int64], historicalCoordinates: [[CGPoint]], delayMillis: Int64 = eventPeriodMillis) {
+        for (i, t) in relativeHistoricalTimes.enumerated() {
+            guard test.input.check(t < 0, "Relative historical times should be negative, in order to be in the past(offset \(i) was: \(t))"),
+                  test.input.check(t >= -delayMillis, "Relative historical times should not be earlier than the previous event "
+                    + "(offset \(i) was: \(t), \(-delayMillis))") else { return }
+        }
+        guard test.input.check(historicalCoordinates.count >= state.pointers.count
+                                && historicalCoordinates.allSatisfy { $0.count == relativeHistoricalTimes.count },
+                               "Every pointer needs a historical coordinate for each historical time") else { return }
+        var history: [Int: [CGPoint]] = [:]
+        for (id, points) in zip(state.pointers.keys.sorted(), historicalCoordinates) { history[id] = points.map(toRoot) }
+        move(delayMillis: delayMillis, times: relativeHistoricalTimes, history: history)
+    }
+    /// Compose's moveWithHistory: the same for one pointer.
+    public func moveWithHistory(relativeHistoricalTimes: [Int64], historicalCoordinates: [CGPoint], delayMillis: Int64 = eventPeriodMillis) {
+        moveWithHistoryMultiPointer(relativeHistoricalTimes: relativeHistoricalTimes, historicalCoordinates: [historicalCoordinates], delayMillis: delayMillis)
+    }
+
+    private func move(delayMillis: Int64, times: [Int64], history: [Int: [CGPoint]]) {
         guard test.input.check(!state.pointers.isEmpty, "Cannot send MOVE event, no gesture is in progress") else { return }
         test.mainClock.advanceTimeBy(delayMillis, ignoreFrameDuration: true)
         let moved = state.pointers.keys.filter { state.pointers[$0] != state.sent[$0] }
         let id = moved.min() ?? state.pointers.keys.min()!
         let p = state.pointers[id]!, old = state.sent[id] ?? p
+        for (t, h) in zip(times, history[id] ?? []) { state.tracker.addPosition(timeMillis: Double(uptime + t), position: h) }
         state.tracker.addPosition(timeMillis: Double(uptime), position: p); state.lastMove = uptime
         if let c = state.chain {
             let d = -(state.vertical ? p.y - old.y : p.x - old.x)
@@ -133,7 +156,7 @@ public final class TouchInjectionScope: InjectionScope {
             test.pump()
             return
         }
-        send()
+        send(history: history.mapValues { points in zip(times, points).map { HistoricalChange(uptimeMillis: uptime + $0, position: $1) } })
         state.maybeStartPan(id, in: view)
         test.pump()
     }

@@ -48,6 +48,11 @@ struct CursorInputState {
     var pressCount = 0
     /// The drag as a pan recognizer sees it.
     let drag = PersistentTouchState()
+    /// How far the trackpad's swipe has gone, and how much its pinch has scaled; nil while there is none.
+    var panAccumulated: CGPoint?
+    var scaleAccumulated: CGFloat?
+    /// What the swipe scrolls, one way each, when no handler takes it.
+    var panScroll: [Bool: (chain: ScrollChain, position: CGFloat, velocity: VelocityTracker)] = [:]
     var buttons: PointerButtons { PointerButtons(packedValue: pressedButtons.reduce(0, |)) }
 }
 
@@ -233,6 +238,118 @@ extension InjectionContext {
         input.cursor.drag.reset()
         input.cursor.swallowed = false
         input.cursor.source = nil
+        test.pump()
+    }
+
+    // MARK: A trackpad's two-finger swipe and pinch (Compose's enqueueTrackpadPan… and …Scale…)
+
+    /// Buttons that are down are let go, and the pointer stops hovering: the fingers on the trackpad take over.
+    private func startTrackpadGesture() {
+        cancelTouch()
+        if input.cursor.source == .mouse, !input.cursor.pressedButtons.isEmpty { cursorCancel(.mouse) }
+        for button in input.cursor.pressedButtons.sorted() { cursorRelease(button, .trackpad) }
+        if input.cursor.isEntered { cursorExit(input.cursor.lastPosition, .trackpad) }
+    }
+    private func endTrackpadGesture() {
+        input.cursor.source = .trackpad
+        if isInView, input.cursor.pressedButtons.isEmpty, !input.cursor.isEntered { cursorEnter(input.cursor.lastPosition, .trackpad) }
+    }
+    /// True if a handler consumed it.
+    private func sendTrackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint = .zero, scale: CGFloat = 1) -> Bool {
+        PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
+        return view.pointerDispatcher.trackpad(type, at: p, pan: pan, scale: scale, uptime: uptime, platform: nil)
+    }
+
+    func trackpadPanStart() {
+        input.cursor.source = .trackpad
+        guard input.check(input.cursor.panAccumulated == nil, "Cannot send trackpad pan start event, a pan gesture is already in progress") else { return }
+        input.cursor.panAccumulated = .zero
+        guard isInView else { return }
+        startTrackpadGesture()
+        input.cursor.source = .trackpad
+        _ = sendTrackpad(.panStart, at: input.cursor.lastPosition)
+        test.pump()
+    }
+
+    /// `delta`: the way the fingers go, and so the content; the event's `panOffset` is the other way round, as on Android.
+    func trackpadPanMove(_ delta: CGPoint) {
+        input.cursor.source = .trackpad
+        guard input.check(input.cursor.panAccumulated != nil, "Cannot send trackpad pan move event, no pan gesture is in progress"),
+              let before = input.cursor.panAccumulated else { return }
+        let sum = CGPoint(x: before.x + delta.x, y: before.y + delta.y)
+        input.cursor.panAccumulated = sum
+        guard isInView else { return }
+        let start = input.cursor.lastPosition, offset = CGPoint(x: -delta.x, y: -delta.y)
+        if !sendTrackpad(.panMove, at: CGPoint(x: start.x + sum.x, y: start.y + sum.y), pan: offset) {
+            for (vertical, d) in [(true, offset.y), (false, offset.x)] where d != 0 { panScroll(vertical: vertical, by: d, at: start) }
+        }
+        test.pump()
+    }
+
+    /// Positive goes toward the end, as the scroll chain counts.
+    private func panScroll(vertical: Bool, by d: CGFloat, at p: CGPoint) {
+        let clock = view.recomposer.frameClock
+        if input.cursor.panScroll[vertical] == nil {
+            let entries = view.rootNode.scrollChain(at: p, vertical: vertical)
+            guard let chain = MainActor.assumeIsolated({ ScrollChain(entries: entries, vertical: vertical, clock: clock) }) else { return }
+            MainActor.assumeIsolated { chain.begin() }
+            var velocity = VelocityTracker()
+            velocity.addPosition(timeMillis: Double(uptime - TouchInjectionScope.eventPeriodMillis), position: .zero)
+            input.cursor.panScroll[vertical] = (chain, 0, velocity)
+        }
+        guard var s = input.cursor.panScroll[vertical] else { return }
+        s.position += d
+        s.velocity.addPosition(timeMillis: Double(uptime), position: CGPoint(x: s.position, y: 0))
+        input.cursor.panScroll[vertical] = s
+        MainActor.assumeIsolated { s.chain.dispatchDrag(d) }
+    }
+
+    func trackpadPanEnd() {
+        input.cursor.source = .trackpad
+        guard input.check(input.cursor.panAccumulated != nil, "Cannot send trackpad pan end event, no pan gesture is in progress"),
+              let sum = input.cursor.panAccumulated else { return }
+        input.cursor.panAccumulated = nil
+        let scrolled = input.cursor.panScroll
+        input.cursor.panScroll = [:]
+        if isInView {
+            let start = input.cursor.lastPosition
+            _ = sendTrackpad(.panEnd, at: CGPoint(x: start.x + sum.x, y: start.y + sum.y))
+        }
+        for s in scrolled.values {
+            let v = s.velocity.calculateVelocity().x
+            MainActor.assumeIsolated { s.chain.release(velocity: v) }
+        }
+        endTrackpadGesture()
+        test.pump()
+    }
+
+    func trackpadScaleStart() {
+        input.cursor.source = .trackpad
+        guard input.check(input.cursor.scaleAccumulated == nil, "Cannot send trackpad scale start event, a scale gesture is already in progress") else { return }
+        input.cursor.scaleAccumulated = 1
+        guard isInView else { return }
+        startTrackpadGesture()
+        input.cursor.source = .trackpad
+        _ = sendTrackpad(.scaleStart, at: input.cursor.lastPosition)
+        test.pump()
+    }
+
+    func trackpadScaleChange(_ factor: CGFloat) {
+        input.cursor.source = .trackpad
+        guard input.check(input.cursor.scaleAccumulated != nil, "Cannot send trackpad scale change event, no scale gesture is in progress"),
+              let sum = input.cursor.scaleAccumulated else { return }
+        input.cursor.scaleAccumulated = sum * factor
+        guard isInView else { return }
+        _ = sendTrackpad(.scaleChange, at: input.cursor.lastPosition, scale: factor)
+        test.pump()
+    }
+
+    func trackpadScaleEnd() {
+        input.cursor.source = .trackpad
+        guard input.check(input.cursor.scaleAccumulated != nil, "Cannot send trackpad scale end event, no scale gesture is in progress") else { return }
+        input.cursor.scaleAccumulated = nil
+        if isInView { _ = sendTrackpad(.scaleEnd, at: input.cursor.lastPosition) }
+        endTrackpadGesture()
         test.pump()
     }
 

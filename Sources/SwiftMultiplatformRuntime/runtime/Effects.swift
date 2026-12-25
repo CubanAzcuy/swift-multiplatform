@@ -673,9 +673,19 @@ public final class ProduceStateScope<T> {
 /// (restarted when `keys` change, cancelled on leave).
 public func produceState<T>(initial: T, _ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line,
                             column: UInt = #column, producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
+    produceStateImpl(initial, { areEqual($0, $1) }, keys, siteKey(file, line, column), producer)
+}
+
+/// With a policy that says when a produced value counts as a change.
+public func produceState<T>(initial: T, policy: SnapshotMutationPolicy<T>, _ keys: AnyHashable..., file: StaticString = #fileID,
+                            line: UInt = #line, column: UInt = #column, producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
+    produceStateImpl(initial, policy.equivalent, keys, siteKey(file, line, column), producer)
+}
+
+private func produceStateImpl<T>(_ initial: T, _ equivalent: @escaping (T, T) -> Bool, _ keys: [AnyHashable], _ site: Int,
+                                 _ producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
     let c = composer()
-    let site = siteKey(file, line, column)
-    let state = c.rememberImpl(site, keys: []) { MutableState(initial, policy: { areEqual($0, $1) }) }
+    let state = c.rememberImpl(site, keys: []) { MutableState(initial, policy: equivalent) }
     let scope = ProduceStateScope(state)
     let effectKeys: [AnyHashable] = keys.isEmpty ? [AnyHashable(0)] : keys
     let clock = c.composition.recomposer?.frameClock
@@ -916,6 +926,8 @@ public func withInfiniteAnimationFrameNanos() async -> Int64 {
 public struct CompositionContext {
     public let locals: LocalMap
     public weak var recomposer: Recomposer?
+    /// Compose's compositeKeyHashCode: where the context was taken. A subcomposition's key hashes go on from it.
+    public var compositeKeyHash = 0
 
     /// Runs `action` once, when the next frame is over; nil without a recomposer, which has no frames.
     @discardableResult
@@ -927,12 +939,13 @@ public struct CompositionContext {
 /// The context at this point of the composition, for creating subcompositions.
 public func rememberCompositionContext() -> CompositionContext {
     let c = composer()
-    return CompositionContext(locals: c.currentLocals, recomposer: c.composition.recomposer)
+    return CompositionContext(locals: c.currentLocals, recomposer: c.composition.recomposer, compositeKeyHash: c.currentCompositeKeyHash)
 }
 
 public extension Composition {
     /// A composition whose content inherits `parent`'s locals and recomposer.
     convenience init(rootNode: AnyObject, applier: Applier, parent: CompositionContext) {
         self.init(rootNode: rootNode, applier: applier, recomposer: parent.recomposer, parentLocals: parent.locals)
+        parentKeyHash = parent.compositeKeyHash
     }
 }

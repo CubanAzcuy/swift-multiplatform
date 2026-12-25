@@ -515,7 +515,7 @@ public final class Composer {
         frames = [Frame(group: -1, inserting: false, flags: [], end: table.groupsCount, reader: 0, ownStart: 0,
                         ownCount: 0, ownRead: 0, childrenStarted: true, slotCursor: 0, pending: nil, nodes: 0,
                         nodeBase: 0, node: composition.rootNode, providersInvalid: false,
-                        locals: composition.parentLocals, keyHash: 0)]
+                        locals: composition.parentLocals, keyHash: composition.parentKeyHash)]
         ComposeThreadState.current.composers.append(self)
         if let observer = composition.observer {
             observer.onBeginComposition(composition)
@@ -1052,6 +1052,7 @@ public final class Composer {
         ran.append(scope)
         if scope.isInvalid { undo.append { scope.isInvalid = true } }
         scope.isInvalid = false
+        scope.computedValues = nil
         scopeStack.append(scope)
         let observer = composition.observer
         observer?.onScopeEnter(scope)
@@ -1071,10 +1072,14 @@ public final class Composer {
 
     /// The composables around here, the innermost first.
     public var currentComposeStackTrace: ComposeStackTrace {
-        ComposeStackTrace(frames: scopeStack.reversed().map {
-            ComposeStackTraceFrame(groupKey: $0.key, sourceInfo: registeredSourceInformation($0.key))
-        })
+        ComposeStackTrace(frames: scopeStack.reversed().compactMap { ComposeStackTraceFrame.of($0.key) })
     }
+
+    nonisolated(unsafe) static var diagnosticStackTraceMode = ComposeStackTraceMode.SourceInformation
+
+    /// Compose's setDiagnosticStackTraceMode: what the stack traces of errors in the composition carry. Unlike Compose's, ours cost
+    /// nothing until an error, so they are on from the start.
+    public static func setDiagnosticStackTraceMode(_ mode: ComposeStackTraceMode) { diagnosticStackTraceMode = mode }
 
     // MARK: Tracing (Compose's CompositionTracer / runtime-tracing)
 

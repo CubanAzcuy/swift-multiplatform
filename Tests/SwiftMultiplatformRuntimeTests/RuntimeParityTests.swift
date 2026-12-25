@@ -300,7 +300,7 @@ final class RuntimeParityTests: XCTestCase {
                 if received.count == 2 { break }
             }
         }
-        await Task.yield()
+        while received.isEmpty { await Task.yield() }     // cold: the block runs once it is collected
         state.value = 1                        // equal: no emission
         state.value = 2
         Snapshot.sendApplyNotifications()

@@ -22,17 +22,21 @@ public struct CompositionErrorContext {
     public func composeStackTrace(for composeNode: AnyObject) -> ComposeStackTrace? { composition?.stackTrace(for: composeNode) }
 }
 
-public let LocalCompositionErrorContext: CompositionLocal<CompositionErrorContext?> = staticCompositionLocalOf { nil }
+/// Read while composing, the context of that composition, unless one is provided.
+public let LocalCompositionErrorContext: CompositionLocal<CompositionErrorContext?> = compositionLocalWithComputedDefaultOf { _ in
+    Composer.current?.errorContext
+}
 
 extension Composition {
     func stackTrace(for node: AnyObject) -> ComposeStackTrace? {
+        if Composer.diagnosticStackTraceMode == .None { return nil }
         var around: [(end: Int, frame: ComposeStackTraceFrame?)] = []
         var data = 0
         for g in 0..<table.groupsCount {
             while let last = around.last, last.end <= g { around.removeLast() }
             let restart = table.flags[g].contains(.restart)
             let key = table.keys[g]
-            around.append((g + table.sizes[g], restart ? ComposeStackTraceFrame(groupKey: key, sourceInfo: registeredSourceInformation(key)) : nil))
+            around.append((g + table.sizes[g], restart ? ComposeStackTraceFrame.of(key) : nil))
             if table.flags[g].contains(.node), table.dataCounts[g] > 0, table.slots[data] as AnyObject === node {
                 return ComposeStackTrace(frames: around.reversed().compactMap(\.frame))
             }

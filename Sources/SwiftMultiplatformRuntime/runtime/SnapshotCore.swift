@@ -71,6 +71,8 @@ final class SnapshotThreadState {
     /// The innermost hears of a read. nil: nobody does, not even the snapshot's own observer.
     var readObservers: [((StateObject) -> Void)?] = []
     var writeObservers: [(StateObject) -> Void] = []
+    /// Inside a calculation that only reads (Compose's `Snapshot.readOnly`).
+    var readOnlyDepth = 0
 }
 
 enum SnapshotThreadLocal {
@@ -495,6 +497,7 @@ enum SnapshotEngine {
 
     static func notifyWrite(_ state: StateObject, in snap: Snapshot) {
         let ts = SnapshotThreadLocal.state
+        precondition(ts.readOnlyDepth == 0, "Cannot modify a state object in a read-only snapshot")
         for f in ts.writeObservers { f(state) }
         if let m = snap as? MutableSnapshot { m.writeObserver?(state) }
         if snap.isGlobal {
@@ -739,6 +742,14 @@ public extension Snapshot {
     static func observeReads<R>(_ observer: @escaping (StateObject) -> Void, _ block: () -> R) -> R {
         pushReadObserver(observer)
         defer { popReadObserver() }
+        return block()
+    }
+
+    /// Runs `block`, which may not write a state.
+    static func readOnly<R>(_ block: () -> R) -> R {
+        let ts = SnapshotThreadLocal.state
+        ts.readOnlyDepth += 1
+        defer { ts.readOnlyDepth -= 1 }
         return block()
     }
 

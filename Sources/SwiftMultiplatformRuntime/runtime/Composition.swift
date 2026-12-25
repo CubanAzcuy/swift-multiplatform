@@ -24,6 +24,8 @@ public final class RecomposeScope {
     var awaitingInsert = false
     /// The states read by the last run, while the scope is in movable content that has left its place and not arrived.
     var movingReads: Set<ObjectIdentifier>?
+    /// The computed states the last run read, each with the question whether the value it got still stands.
+    var computedValues: [ObjectIdentifier: () -> Bool]?
 
     init(composition: Composition, anchor: Anchor) {
         self.composition = composition
@@ -64,6 +66,7 @@ public final class RecomposeScope {
         block = nil
         isInvalid = false
         movingReads = nil
+        computedValues = nil
     }
 }
 
@@ -178,6 +181,8 @@ public final class Composition {
     public weak var recomposer: Recomposer?
     /// CompositionLocals inherited from the parent composition (subcompositions).
     public var parentLocals: LocalMap
+    /// The key hash of the composition this one is inside of, where it was made.
+    var parentKeyHash = 0
 
     /// The mark of the parent's static locals at the last full pass (Composer.composeRoot).
     var parentStamp: AnyObject?
@@ -489,8 +494,10 @@ public final class Composition {
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
-            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true {
-                scope.invalidate(by: id)
+            for scope in observations.scopes(for: id) {
+                // A computed state's value is this scope's own: the same again is no change to it.
+                if let holds = scope.computedValues?[id], !isComposingConcurrently, holds() { continue }
+                if skip?.contains(ObjectIdentifier(scope)) != true { scope.invalidate(by: id) }
             }
         }
     }

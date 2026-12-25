@@ -283,5 +283,85 @@ final class CompareRuntimeTests: XCTestCase {
         let trace = recomposer.currentErrors.first?.composeStackTrace
         XCTAssertEqual(trace?.frames.first?.sourceInfo, "Outer (A.swift:1)")
     }
-}
 
+    // MARK: ComputedState.kt: a scope's own value; SnapshotFlow.kt: cold
+
+    func testAScopeThatStillHasItsValueDoesNotRunAgain() {
+        let n = mutableStateOf(0), positive = computedStateOf { n.value > 0 }, tick = mutableStateOf(0)
+        var first = 0, second: [Bool] = []
+        comp.setContent {
+            restartable(901, []) { first += 1; _ = positive.value }
+            restartable(902, []) { _ = tick.value; second.append(positive.value) }
+        }
+        n.value = 1
+        tick.value = 1              // the second scope reads true before the change is told
+        Snapshot.sendApplyNotifications()
+        n.value = 0
+        settle()
+        XCTAssertEqual(second.last, false)
+        XCTAssertEqual(first, 1, "false, then false again: nothing changed for the first scope")
+        n.value = 2; settle()
+        XCTAssertEqual(first, 2, "and it is still followed")
+    }
+
+    func testNoCalculationOnceNobodyReads() {
+        var runs = 0
+        let n = mutableStateOf(0), c = computedStateOf { runs += 1; return n.value }, show = mutableStateOf(true)
+        comp.setContent { restartable(903, []) { if show.value { _ = c.value } } }
+        show.value = false; settle()
+        n.value = 1; settle()
+        runs = 0
+        n.value = 2; settle()
+        n.value = 3; settle()
+        XCTAssertEqual(runs, 0)
+    }
+
+    @MainActor
+    func testSnapshotFlowIsColdAndForEveryCollector() async {
+        var runs = 0
+        let n = mutableStateOf(1), flow = snapshotFlow { runs += 1; return n.value }
+        XCTAssertEqual(runs, 0, "not before it is collected")
+        var a = flow.makeAsyncIterator(), b = flow.makeAsyncIterator()
+        let first = await a.next(), second = await b.next()
+        XCTAssertEqual([first, second], [1, 1])
+        n.value = 2
+        Snapshot.sendApplyNotifications()
+        let third = await a.next(), fourth = await b.next()
+        XCTAssertEqual([third, fourth], [2, 2])
+    }
+
+    // MARK: CompositionContext.kt, CompositionErrorContext.kt, ProduceState.kt
+
+    func testASubcompositionGoesOnFromTheKeyHashAndProvidesAnErrorContext() {
+        var context: CompositionContext?, outer = 0, inner = 0, error: CompositionErrorContext?
+        comp.setContent {
+            restartable(904, []) {
+                context = rememberCompositionContext()
+                outer = Composer.current!.currentCompositeKeyHash
+                error = LocalCompositionErrorContext.current
+            }
+        }
+        XCTAssertNotNil(error)
+        XCTAssertNil(LocalCompositionErrorContext.value(in: [:]), "none outside a composition")
+        let subRoot = TNode("sub"), sub = Composition(rootNode: subRoot, applier: TApplier(subRoot), parent: context!)
+        sub.setContent { inner = Composer.current!.currentCompositeKeyHash }
+        XCTAssertNotEqual(outer, 0)
+        XCTAssertEqual(inner, outer)
+        sub.dispose()
+    }
+
+    @MainActor
+    func testProduceStateWithAPolicy() async {
+        var shown: [Int] = [], scope: ProduceStateScope<Int>?
+        comp.setContent {
+            restartable(905, []) {
+                shown.append(produceState(initial: 1, policy: SnapshotMutationPolicy(equivalent: { $0 % 10 == $1 % 10 })) { scope = $0 })
+            }
+        }
+        while scope == nil { await Task.yield() }
+        scope!.value = 11; settle()
+        XCTAssertEqual(shown, [1], "equivalent to what is there")
+        scope!.value = 2; settle()
+        XCTAssertEqual(shown, [1, 2])
+    }
+}
