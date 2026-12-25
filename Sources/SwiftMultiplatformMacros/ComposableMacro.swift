@@ -108,6 +108,12 @@ public struct ComposableMacro: BodyMacro {
         var params: [String] = []
         var shadows: [String] = []
 
+        // What a method belongs to is an input as its parameters are (Compose compares receivers).
+        if let around = context.lexicalContext.first, around.asProtocol(DeclGroupSyntax.self) != nil,
+           !fn.modifiers.contains(where: { $0.name.text == "static" || $0.name.text == "class" }) {
+            params.append("self as Any")
+        }
+
         for (index, p) in fn.signature.parameterClause.parameters.enumerated() {
             let name = (p.secondName ?? p.firstName).text
             if name == "_" { continue }

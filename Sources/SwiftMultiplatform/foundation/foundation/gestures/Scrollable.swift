@@ -530,12 +530,13 @@ final class ScrollableModifierNode: ModifierNode, SemanticsModifierNode, KeyInpu
 /// The node's state with the node's options. The state counts the way the finger goes (down is positive), or with `reverseDirection` the
 /// way the content does.
 final class NodeScrollable: TakesTurns {
-    unowned let node: ScrollableModifierNode
+    /// Gone when the modifier left the tree: a fling that still runs scrolls nothing then, and ends.
+    private(set) weak var node: ScrollableModifierNode?
     init(_ n: ScrollableModifierNode) { node = n }
     private let own = MutatorMutex()
-    private var s: Scrollable? { node.state }
+    private var s: Scrollable? { node?.state }
     var scrollMutex: MutatorMutex { (s as? TakesTurns)?.scrollMutex ?? own }
-    var flips: Bool { !node.reverse }
+    var flips: Bool { !(node?.reverse ?? false) }
     private var sign: CGFloat { flips ? -1 : 1 }
     func scrollBy(_ delta: CGFloat) { s?.scrollBy(sign * delta) }
     func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { sign * (s?.dispatchRawDelta(sign * delta) ?? 0) }
@@ -644,7 +645,7 @@ final class ScrollChain: ScrollScope {
 
     private static func options(for s: Scrollable) -> (overscroll: OverscrollEffect?, fling: FlingBehavior?, source: MutableInteractionSource?) {
         let s = (s as? MirroredScrollable)?.base ?? s
-        if let r = s as? NodeScrollable { return (r.node.overscroll, r.node.flingBehavior, r.node.interactionSource) }
+        if let r = s as? NodeScrollable { return (r.node?.overscroll, r.node?.flingBehavior, r.node?.interactionSource) }
         if let st = s as? ScrollState { return (st.activeOverscroll, st.flingBehavior, st.internalInteractionSource) }
         if let l = s as? LazyListState { return (l.activeOverscroll, l.flingBehavior, l.internalInteractionSource) }
         return (nil, nil, nil)

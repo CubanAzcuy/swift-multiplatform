@@ -266,7 +266,7 @@ private func rememberCodableEntry<T, Saved: Codable>(_ inputs: [AnyHashable],
         }, { CodableSaveableEntry(state: MutableState(initial(), policy: { areEqual($0, $1) }), key: "", saver: saver, registry: nil) })
     }
     let saveKey = key ?? codableSaveableKey(file: file, line: line, column: column,
-                                            composite: c.currentCompositeKeyHash)
+                                            composite: c.currentCompositeKeyHash &* 31 &+ site)
     let registryKey = AnyHashable(ObjectIdentifier(registry))
     return c.rememberImpl(site, keys: inputs + [registryKey]) { () -> CodableSaveableEntry<T, Saved> in
         let state = MutableState(initial(), policy: { areEqual($0, $1) })

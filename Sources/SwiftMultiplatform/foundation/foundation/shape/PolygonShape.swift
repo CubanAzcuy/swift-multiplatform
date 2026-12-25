@@ -52,7 +52,8 @@ public class PolygonShape {
     private var transformation: PolygonTransformation?
     private var cachedOutlinePolygon: RoundedPolygon?
     private var cachedOutline: CGPath?
-    private var cachedShape: Shape?
+    /// Weakly: it holds this one, for as long as a copy of the shape is in use.
+    private weak var cachedShape: GenericOutline?
 
     // Compose's BuilderPolygonShape is this class itself; the other kinds are subclasses.
     private var builder: ((PolygonShapeScope) -> PolygonShapeGeometry)?
@@ -127,10 +128,10 @@ public class PolygonShape {
 
     /// This as a `Shape`, for clip, background and border.
     public var shape: Shape {
-        if let cachedShape { return cachedShape }
-        let shape = GenericShape { path, size, layoutDirection in path.cgPath.addPath(self.outline(size, layoutDirection)) }
-        cachedShape = shape
-        return shape
+        if let cachedShape { return Shape(kind: .generic(cachedShape)) }
+        let outline = GenericOutline { path, size, layoutDirection in path.cgPath.addPath(self.outline(size, layoutDirection)) }
+        cachedShape = outline
+        return Shape(kind: .generic(outline))
     }
 
     public static func regularPolygon(numVertices: Int, rounding: CornerRounding = .Unrounded) -> PolygonShape {

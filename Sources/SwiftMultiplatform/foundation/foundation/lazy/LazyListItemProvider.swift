@@ -39,6 +39,9 @@ final class LazyListItemProviderState {
     private var run = 0
     private var externalChanges = 0
     private weak var scope: RecomposeScope?
+    /// What the observer knows this by. It holds it strongly, and this holds the observer.
+    private final class Token { weak var owner: LazyListItemProviderState? }
+    private let token = Token()
     private lazy var observer: SnapshotStateObserver = {
         let o = SnapshotStateObserver { f in if Thread.isMainThread { f() } else { DispatchQueue.main.async(execute: f) } }
         o.start()
@@ -58,7 +61,8 @@ final class LazyListItemProviderState {
         externalChanges = externalModelChanges.count
         run &+= 1
         let list = LazyListScope()
-        observer.observeReads(self, onValueChangedForScope: { $0.invalidate() }) { track { content(list) } }
+        token.owner = self
+        observer.observeReads(token, onValueChangedForScope: { $0.owner?.invalidate() }) { track { content(list) } }
         let provider = LazyItemProvider(list.intervals)
         cached = provider
         return provider

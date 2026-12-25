@@ -283,7 +283,7 @@ public final class ZoomableState: @unchecked Sendable {
         guard pixels != 0 else { return 0 }
         let dir: CGFloat = pixels > 0 ? 1 : -1
         let room: CGFloat
-        if dir > 0 { room = raw >= maxO ? 0 : maxO - raw } else { room = raw <= 0 ? 0 : -raw }
+        if dir > 0 { room = raw >= maxO ? 0 : maxO - raw } else { room = raw <= 0 ? 0 : raw }
         var consumed = min(abs(pixels), room)
         if !bounceable(axis: content, viewport: viewport, scale: s) { consumed = min(abs(pixels), max(0, room)) }
         raw += dir * consumed

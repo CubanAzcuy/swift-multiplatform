@@ -542,7 +542,7 @@ public struct Brush: Equatable {
         }
         var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
                      stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
-        b.absolute = absolute; b.open = open; b.extra = extra
+        b.absolute = absolute; b.open = open; b.extra = extra; b.shader = shader; b.image = image; b.tileModeY = tileModeY
         return b
     }
 }
