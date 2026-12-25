@@ -35,11 +35,20 @@ bool get(int32_t id, SkBitmap &b) {
     if (it == bitmaps.end()) return false;
     b = it->second; return true;
 }
+// The SkImage of each bitmap that was drawn, made again only after the bitmap changed: RasterFromBitmap copies the pixels.
+std::map<int32_t, std::pair<uint32_t, sk_sp<SkImage>>> made;      // under `lock`
 SkImageInfo argb(int w, int h) { return SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kUnpremul_SkAlphaType, SkColorSpace::MakeSRGB()); }
 }
 
 namespace sc {
-sk_sp<SkImage> image(int32_t id) { SkBitmap b; return get(id, b) ? SkImages::RasterFromBitmap(b) : nullptr; }
+sk_sp<SkImage> image(int32_t id) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = bitmaps.find(id);
+    if (it == bitmaps.end()) return nullptr;
+    auto &kept = made[id];
+    if (!kept.second || kept.first != it->second.getGenerationID()) kept = {it->second.getGenerationID(), SkImages::RasterFromBitmap(it->second)};
+    return kept.second;
+}
 }
 
 int32_t sc_image_create(int32_t width, int32_t height, int32_t config, bool alpha, const int32_t *pixels) {
@@ -61,7 +70,7 @@ int32_t sc_image_from_bytes(const void *rgba, int32_t width, int32_t height, boo
     return keep(b);
 }
 
-void sc_image_free(int32_t id) { std::lock_guard<std::mutex> g(lock); bitmaps.erase(id); }
+void sc_image_free(int32_t id) { std::lock_guard<std::mutex> g(lock); bitmaps.erase(id); made.erase(id); }
 
 void sc_image_read(int32_t id, int32_t x, int32_t y, int32_t width, int32_t height, int32_t *out) {
     SkBitmap b;
