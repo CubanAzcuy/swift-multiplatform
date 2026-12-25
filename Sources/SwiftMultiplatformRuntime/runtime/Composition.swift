@@ -87,7 +87,7 @@ public final class RecomposeScope {
         if let c = composition {
             c.observer?.onScopeDisposed(self)
             c.invalidScopes[ObjectIdentifier(self)] = nil
-            c.pendingInvalidScopes = true          // its reads go after the apply
+            c.observations.removeScope(self)       // by its own list: Compose looks through every observation after the apply
             if let a = anchor { c.table.releaseAnchor(a) }
         }
         anchor = nil
@@ -127,9 +127,6 @@ final class Observations {
         scope.trackedReads?.forEach { state, _ in map.remove(state, scope) }
         scope.trackedReads = nil
     }
-
-    /// The reads of released scopes, in one go after an apply that released any (CompositionImpl.applyChanges).
-    func removeReleased() { map.removeScopeIf { $0.anchor?.isValid != true } }
 
     func isRead(_ state: ObjectIdentifier) -> Bool { map.contains(state) }
 
@@ -235,8 +232,6 @@ public final class Composition {
     /// `invalidScopes` by their place in the table (Compose keeps its invalidations in that order), for one state of both.
     private var invalidOrder: (version: Int, scopes: [(location: Int, scope: RecomposeScope)])?
     let observations = Observations()
-    /// A scope was released since its observations were last swept.
-    var pendingInvalidScopes = false
     private(set) lazy var composer = Composer(composition: self)
     public private(set) var isDisposed = false
     public private(set) var isDeactivated = false
@@ -677,12 +672,6 @@ public final class Composition {
             }
         }
         if !sideEffects.isEmpty { trace("Compose:sideeffects") { for f in sideEffects { f() } } }
-        if pendingInvalidScopes {
-            trace("Compose:unobserve") {
-                pendingInvalidScopes = false
-                observations.removeReleased()
-            }
-        }
     }
 
     /// What a resumed slice remembered hears of it where it is in the content, not after everything the first slice reached
