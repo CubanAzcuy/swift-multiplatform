@@ -70,7 +70,8 @@ final class TextLinkScope {
             return AnnotatedString.Range(item, start: range.start, end: range.end, tag: range.tag)
         }
         var out = AnnotatedString(text.text, spanStyles: text.spanStyles, paragraphStyles: text.paragraphStyles,
-                                  stringAnnotations: text.stringAnnotations, linkAnnotations: links)
+                                  stringAnnotations: text.stringAnnotations, linkAnnotations: links,
+                                  bulletAnnotations: text.bulletAnnotations, ttsAnnotations: text.ttsAnnotations)
         out.placeholders = text.placeholders
         return out
     }

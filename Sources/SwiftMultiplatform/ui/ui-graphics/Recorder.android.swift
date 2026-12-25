@@ -293,6 +293,7 @@ final class Recorder {
             }
             return
         }
+        DrawScope.drawBullets(l, self, origin: origin, color: color, alpha: alpha)
         with { dx, dy in
             var fill = argb(l.spans.first?.color ?? color, alpha)
 #if os(Android)

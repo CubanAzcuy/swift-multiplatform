@@ -77,7 +77,8 @@ func withThemeLinkStyles(_ text: AnnotatedString) -> AnnotatedString {
         return AnnotatedString.Range(item, start: link.start, end: link.end, tag: link.tag)
     }
     return AnnotatedString(text.text, spanStyles: text.spanStyles, paragraphStyles: text.paragraphStyles,
-                           stringAnnotations: text.stringAnnotations, linkAnnotations: links)
+                           stringAnnotations: text.stringAnnotations, linkAnnotations: links,
+                                  bulletAnnotations: text.bulletAnnotations, ttsAnnotations: text.ttsAnnotations)
 }
 
 /// Compose's `Text(color: ColorProducer)`: the colour is asked for while drawing.

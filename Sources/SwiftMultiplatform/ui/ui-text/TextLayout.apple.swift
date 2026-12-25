@@ -533,8 +533,10 @@ public final class TextLayouter {
                 }
             }()
             let fontSize = style.size
-            let firstIndent = ps.textIndent?.firstLine.toPoints(fontSize: fontSize) ?? 0
-            let restIndent = ps.textIndent?.restLine.toPoints(fontSize: fontSize) ?? 0
+            var firstIndent = ps.textIndent?.firstLine.toPoints(fontSize: fontSize) ?? 0
+            var restIndent = ps.textIndent?.restLine.toPoints(fontSize: fontSize) ?? 0
+            let bulletRoom = bulletExtraIndent(text, p.start, p.end, indent: firstIndent, fontSize: fontSize)
+            firstIndent += bulletRoom; restIndent += bulletRoom
             let lh = ps.lineHeight.toPoints(fontSize: fontSize)
             let lhs = ps.lineHeightStyle ?? .Default
             let sub = NSMutableAttributedString(attributedString: attr.attributedSubstring(from: NSRange(location: p.start, length: p.end - p.start)))
@@ -739,13 +741,8 @@ public final class TextLayouter {
             var top = y, baseline: CGFloat, bottom: CGFloat
             if let lh = r.lineHeight {
                 let extra = lh - natural
-                var above: CGFloat
-                switch r.lhStyle.alignment {
-                case .top: above = 0
-                case .bottom: above = extra
-                case .center: above = extra / 2
-                case .proportional: above = natural > 0 ? extra * r.asc / natural : extra / 2
-                }
+                let ratio = r.lhStyle.alignment.topRatio
+                var above: CGFloat = ratio >= 0 ? extra * ratio : natural > 0 ? extra * r.asc / natural : extra / 2
                 var below = extra - above
                 let trimTop = i == 0 && r.lhStyle.trim.contains(.firstLineTop)
                 let trimBottom = i == raws.count - 1 && r.lhStyle.trim.contains(.lastLineBottom)

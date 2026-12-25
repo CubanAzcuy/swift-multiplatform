@@ -402,4 +402,36 @@ final class CompareTextTests: XCTestCase {
         color = .unspecified
         XCTAssertEqual(p.drawColor(), .blue)
     }
+
+    func testBulletList() {
+        let t = buildAnnotatedString { b in
+            b.withBulletList { list in
+                list.withBulletListItem { $0.append("one") }
+                list.withBulletListItem { $0.append("two") }
+            }
+        }
+        XCTAssertEqual(t.bulletAnnotations.map(\.start), [0, 3])
+        XCTAssertEqual(t.paragraphStyles.first?.item.textIndent?.firstLine, .em(1))
+        // A part keeps its bullet.
+        XCTAssertEqual(t.subSequence(3, 6).bulletAnnotations.count, 1)
+        // The mark and its padding take half of this indent: the text does not move further.
+        XCTAssertEqual(bulletExtraIndent(t, 0, 3, indent: 20, fontSize: 20), 0)
+        XCTAssertEqual(bulletExtraIndent(t, 0, 3, indent: 0, fontSize: 20), 10)
+    }
+
+    func testLineHeightAlignmentRatioAndUnspecifiedLineBreak() {
+        XCTAssertEqual(LineHeightStyle.Alignment.Center, LineHeightStyle.Alignment(topRatio: 0.5))
+        XCTAssertNil(ParagraphStyle(lineBreak: .Unspecified).lineBreak)
+        XCTAssertEqual(ParagraphStyle(lineBreak: .Heading).merge(ParagraphStyle(lineBreak: .Unspecified)).lineBreak, .Heading)
+    }
+
+    func testParagraphQueries() {
+        let p = Paragraph(text: "hello world", style: TextStyle(fontSize: .sp(16)), constraints: Constraints(maxW: 1000))
+        XCTAssertEqual(p.lineCount, 1)
+        XCTAssertEqual(p.width, 1000)
+        XCTAssertEqual(p.getWordBoundary(7).start, 6)
+        var boxes = [Float](repeating: 0, count: 20)
+        p.fillBoundingBoxes(TextRange(0, 5), &boxes, 0)
+        XCTAssertGreaterThan(boxes[16], boxes[0])
+    }
 }

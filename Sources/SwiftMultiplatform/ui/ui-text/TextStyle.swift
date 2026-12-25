@@ -127,10 +127,16 @@ public func lerp<F: BinaryFloatingPoint>(_ start: TextIndent, _ stop: TextIndent
 
 /// Compose's LineHeightStyle.
 public struct LineHeightStyle: Hashable {
-    public enum Alignment: Hashable {
-        case top, center, proportional, bottom
-        public static let Top = Alignment.top, Center = Alignment.center
-        public static let Proportional = Alignment.proportional, Bottom = Alignment.bottom
+    /// How much of the room beyond the font's height goes above the text (0 ... 1), or -1: in proportion to the font's ascent.
+    public struct Alignment: Hashable {
+        public let topRatio: CGFloat
+        public init(topRatio: CGFloat) {
+            precondition((0...1).contains(topRatio) || topRatio == -1, "topRatio should be in [0..1] range or -1")
+            self.topRatio = topRatio
+        }
+        public static let top = Alignment(topRatio: 0), center = Alignment(topRatio: 0.5)
+        public static let proportional = Alignment(topRatio: -1), bottom = Alignment(topRatio: 1)
+        public static let Top = top, Center = center, Proportional = proportional, Bottom = bottom
     }
     public struct Trim: OptionSet, Hashable {
         public let rawValue: Int
@@ -175,6 +181,9 @@ public struct LineBreak: Hashable {
         let rawValue: Int
         public static let Default = WordBreak(rawValue: 0), Phrase = WordBreak(rawValue: 1)
     }
+    /// Compose's "not given": a ParagraphStyle keeps it as nil.
+    public static let Unspecified = LineBreak(strategy: Strategy(rawValue: -1), strictness: Strictness(rawValue: -1), wordBreak: WordBreak(rawValue: -1))
+    public var isSpecified: Bool { self != .Unspecified }
     public var strategy: Strategy
     public var strictness: Strictness
     public var wordBreak: WordBreak
@@ -482,15 +491,20 @@ public struct ParagraphStyle: Hashable {
     public var lineHeight: TextUnit
     public var textIndent: TextIndent?
     public var lineHeightStyle: LineHeightStyle?
-    public var lineBreak: LineBreak?
+    /// nil: not given, and so is `LineBreak.Unspecified`.
+    public var lineBreak: LineBreak? { didSet { if lineBreak == .Unspecified { lineBreak = nil } } }
     public var hyphens: Hyphens
+    public var platformStyle: PlatformTextStyle?
+    public var textMotion: TextMotion?
 
     public init(textAlign: TextAlign = .unspecified, textDirection: TextDirection = .unspecified,
                 lineHeight: TextUnit = .unspecified, textIndent: TextIndent? = nil,
-                lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified) {
+                lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified,
+                platformStyle: PlatformTextStyle? = nil, textMotion: TextMotion? = nil) {
         self.textAlign = textAlign; self.textDirection = textDirection; self.lineHeight = lineHeight
-        self.textIndent = textIndent; self.lineHeightStyle = lineHeightStyle; self.lineBreak = lineBreak
-        self.hyphens = hyphens
+        self.textIndent = textIndent; self.lineHeightStyle = lineHeightStyle
+        self.lineBreak = lineBreak == .Unspecified ? nil : lineBreak
+        self.hyphens = hyphens; self.platformStyle = platformStyle; self.textMotion = textMotion
     }
 
     public func merge(_ other: ParagraphStyle?) -> ParagraphStyle {
@@ -503,17 +517,20 @@ public struct ParagraphStyle: Hashable {
         if let v = o.lineHeightStyle { s.lineHeightStyle = v }
         if let v = o.lineBreak { s.lineBreak = v }
         if o.hyphens != .unspecified { s.hyphens = o.hyphens }
+        if let v = o.platformStyle { s.platformStyle = v }
+        if let v = o.textMotion { s.textMotion = v }
         return s
     }
     public static func + (a: ParagraphStyle, b: ParagraphStyle) -> ParagraphStyle { a.merge(b) }
 
     public func copy(textAlign: TextAlign? = nil, textDirection: TextDirection? = nil, lineHeight: TextUnit? = nil,
                      textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
-                     hyphens: Hyphens? = nil) -> ParagraphStyle {
+                     hyphens: Hyphens? = nil, platformStyle: PlatformTextStyle? = nil, textMotion: TextMotion? = nil) -> ParagraphStyle {
         ParagraphStyle(textAlign: textAlign ?? self.textAlign, textDirection: textDirection ?? self.textDirection,
                        lineHeight: lineHeight ?? self.lineHeight, textIndent: textIndent ?? self.textIndent,
                        lineHeightStyle: lineHeightStyle ?? self.lineHeightStyle, lineBreak: lineBreak ?? self.lineBreak,
-                       hyphens: hyphens ?? self.hyphens)
+                       hyphens: hyphens ?? self.hyphens, platformStyle: platformStyle ?? self.platformStyle,
+                       textMotion: textMotion ?? self.textMotion)
     }
 }
 
@@ -527,7 +544,9 @@ public func lerp(_ start: ParagraphStyle, _ stop: ParagraphStyle, _ fraction: Fl
         textIndent: lerp(start.textIndent ?? .None, stop.textIndent ?? .None, fraction),
         lineHeightStyle: early ? start.lineHeightStyle : stop.lineHeightStyle,
         lineBreak: early ? start.lineBreak : stop.lineBreak,
-        hyphens: early ? start.hyphens : stop.hyphens)
+        hyphens: early ? start.hyphens : stop.hyphens,
+        platformStyle: early ? start.platformStyle : stop.platformStyle,
+        textMotion: early ? start.textMotion : stop.textMotion)
 }
 
 /// Compose's TextStyle: a SpanStyle plus a ParagraphStyle. `size`/`role` are the iOS text-style fields
@@ -582,7 +601,8 @@ public struct TextStyle: Hashable {
                 textDirection: TextDirection = .unspecified, lineHeight: TextUnit = .unspecified,
                 textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
                 hyphens: Hyphens = .unspecified, localeList: LocaleList? = nil, drawStyle: DrawStyle? = nil,
-                textGeometricTransform: TextGeometricTransform? = nil) {
+                textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
+                textMotion: TextMotion? = nil) {
         self.drawStyle = drawStyle; self.textGeometricTransform = textGeometricTransform; self.localeList = localeList
         size = fontSize.toPoints(fontSize: 17) ?? 17
         var r = FontRole()
@@ -601,7 +621,7 @@ public struct TextStyle: Hashable {
         self.shadow = shadow
         paragraph = ParagraphStyle(textAlign: textAlign, textDirection: textDirection, lineHeight: lineHeight,
                                    textIndent: textIndent, lineHeightStyle: lineHeightStyle, lineBreak: lineBreak,
-                                   hyphens: hyphens)
+                                   hyphens: hyphens, platformStyle: platformStyle, textMotion: textMotion)
     }
 
     /// Compose's `TextStyle(brush, alpha, ...)`.
@@ -612,13 +632,14 @@ public struct TextStyle: Hashable {
                 textDirection: TextDirection = .unspecified, lineHeight: TextUnit = .unspecified,
                 textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
                 hyphens: Hyphens = .unspecified, localeList: LocaleList? = nil, drawStyle: DrawStyle? = nil,
-                textGeometricTransform: TextGeometricTransform? = nil) {
+                textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
+                textMotion: TextMotion? = nil) {
         self.init(fontSize: fontSize, fontWeight: fontWeight, fontStyle: fontStyle, fontFamily: fontFamily,
                   fontFeatureSettings: fontFeatureSettings, letterSpacing: letterSpacing, baselineShift: baselineShift,
                   background: background, textDecoration: textDecoration, shadow: shadow, textAlign: textAlign,
                   textDirection: textDirection, lineHeight: lineHeight, textIndent: textIndent, lineHeightStyle: lineHeightStyle,
                   lineBreak: lineBreak, hyphens: hyphens, localeList: localeList, drawStyle: drawStyle,
-                  textGeometricTransform: textGeometricTransform)
+                  textGeometricTransform: textGeometricTransform, platformStyle: platformStyle, textMotion: textMotion)
         foreground = .from(brush, alpha)
     }
 
@@ -627,6 +648,8 @@ public struct TextStyle: Hashable {
         set { color = newValue.color; brush = newValue.brush; alpha = newValue.alpha }
     }
 
+    public var platformStyle: PlatformTextStyle? { get { paragraph.platformStyle } set { paragraph.platformStyle = newValue } }
+    public var textMotion: TextMotion? { get { paragraph.textMotion } set { paragraph.textMotion = newValue } }
     public var fontWeight: FontWeight { role.weight }
     public var fontStyle: FontStyle { role.italic ? .italic : .normal }
     public var fontSize: TextUnit { .sp(size) }
@@ -656,7 +679,8 @@ public struct TextStyle: Hashable {
                      textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, fontStyle: FontStyle? = nil,
                      localeList: LocaleList? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified,
                      brush: Brush? = nil, alpha: CGFloat? = nil, drawStyle: DrawStyle? = nil,
-                     textGeometricTransform: TextGeometricTransform? = nil) -> TextStyle {
+                     textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
+                     textMotion: TextMotion? = nil) -> TextStyle {
         var s = self
         if let v = size { s.size = v }
         if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
@@ -683,7 +707,8 @@ public struct TextStyle: Hashable {
         if let v = fontFeatureSettings { s.fontFeatureSettings = v }
         s.paragraph = s.paragraph.merge(ParagraphStyle(textAlign: textAlign, textDirection: textDirection,
                                                        lineHeight: lineHeight, textIndent: textIndent,
-                                                       lineHeightStyle: lineHeightStyle, lineBreak: lineBreak, hyphens: hyphens))
+                                                       lineHeightStyle: lineHeightStyle, lineBreak: lineBreak, hyphens: hyphens,
+                                                       platformStyle: platformStyle, textMotion: textMotion))
         return s
     }
 

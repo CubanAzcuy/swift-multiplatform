@@ -152,7 +152,9 @@ extension Recorder {
             addRect(b.rect.offsetBy(dx: origin.x, dy: origin.y), brush: .solid(bg), radii: .zero)
         }
         let s = Float(scale)
-        let ox = (Float(origin.x) * s).rounded() / s
+        // TextMotion.Animated: not on whole pixels, so that moving text does not step.
+        let animated = layout.layoutInput.style.paragraph.textMotion == .Animated
+        let ox = animated ? Float(origin.x) : (Float(origin.x) * s).rounded() / s
         // Letters with a brush or a Stroke are filled from their outlines; the rest come from the glyph atlas.
         var outlined: [Int32: (brush: Brush?, alpha: CGFloat?, style: DrawStyle)] = [:]
         for (i, span) in spans.enumerated() { if let o = span.outlined(paint) { outlined[Int32(i)] = o } }
@@ -168,7 +170,7 @@ extension Recorder {
             }
         }
         for g in rt.glyphs where outlined.isEmpty || outlined[g.span] == nil {
-            let baseline = ((Float(origin.y) + g.baseline) * s).rounded() / s
+            let baseline = animated ? Float(origin.y) + g.baseline : ((Float(origin.y) + g.baseline) * s).rounded() / s
             glyph(g.entry, x: ox + g.x, y: baseline - g.yOff, color: spanColor(g.span))
         }
         for cg in rt.colorGlyphs {
@@ -178,6 +180,7 @@ extension Recorder {
                      uv: SIMD4(0, 0, 1, 1), alpha: spanColor(cg.span).a, colorFilter: nil, nearest: false)
         }
         if !outlined.isEmpty { addOutlines(layout, rt, outlined, origin: CGPoint(x: CGFloat(ox), y: (origin.y * scale).rounded() / scale), color: spanColor, alpha: alpha) }
+        DrawScope.drawBullets(layout, self, origin: CGPoint(x: CGFloat(ox), y: origin.y), color: color, alpha: alpha)
         for d in rt.decorations {
             let rect = d.rect.offsetBy(dx: origin.x, dy: origin.y)
             if let o = outlined[d.span], let brush = o.brush {
