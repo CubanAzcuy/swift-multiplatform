@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. English strings; CalendarModel without a locale parameter.
+// Modified for SwiftMultiplatform: translated to Swift. CalendarModel holds the locale.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -24,9 +24,8 @@ private let inputTextNonErroneousBottomPadding: CGFloat = 16
 func DateInputContent(selectedDateMillis: Int64?, onDateSelectionChange: @escaping (Int64?) -> Void, calendarModel: CalendarModel, yearRange: ClosedRange<Int>, dateFormatter: DatePickerFormatter,
                       selectableDates: SelectableDates, colors: DatePickerColors, focusRequester: FocusRequester?, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let dateInputFormat = calendarModel.getDateInputFormat()
-    let validator = remember(dateInputFormat, file: file, line: line, column: column) {
-        DateInputValidator(yearRange: yearRange, selectableDates: selectableDates, dateInputFormat: dateInputFormat, dateFormatter: dateFormatter)
-    }
+    // Made again each time: a new formatter or other selectable dates are seen at once.
+    let validator = DateInputValidator(yearRange: yearRange, selectableDates: selectableDates, dateInputFormat: dateInputFormat, dateFormatter: dateFormatter)
     let pattern = dateInputFormat.patternWithDelimiters.uppercased(), labelText = composeString("m3c_date_input_label", "Date")
     validator.currentStartDateMillis = selectedDateMillis
     DateInputTextField(modifier: Modifier.empty.fillMaxWidth().paddingRelative(inputTextFieldPadding), calendarModel: calendarModel,
@@ -46,7 +45,7 @@ func DateInputTextField(modifier: Modifier, calendarModel: CalendarModel, label:
         errorText = dateInputValidator.validate(calendarModel.parse(state.text, dateInputFormat.patternWithoutDelimiters), inputIdentifier, calendarModel.locale)
     }
     // The transformation lives as long as the field, so it is handed what changes on every composition.
-    let transformation = remember(dateInputFormat, file: file, line: line, column: column) { DateInputTransformation(dateInputFormat: dateInputFormat, calendarModel: calendarModel) }
+    let transformation = remember(dateInputFormat, calendarModel.locale, file: file, line: line, column: column) { DateInputTransformation(dateInputFormat: dateInputFormat, calendarModel: calendarModel) }
     transformation.validator = dateInputValidator; transformation.inputIdentifier = inputIdentifier; transformation.onDateSelectionChange = onDateSelectionChange
     let outputTransformation = remember(dateInputFormat, file: file, line: line, column: column) { DateOutputTransformation(dateInputFormat) }
     // The supporting text's padding above and below.
@@ -82,7 +81,7 @@ final class DateInputValidator {
 
     func validate(_ date: CalendarDate?, _ inputIdentifier: InputIdentifier, _ locale: CalendarLocale) -> String {
         guard let date else { return formatString(composeString("m3c_date_input_invalid_for_pattern", "Date does not match expected pattern: %1$s"), dateInputFormat.patternWithDelimiters.uppercased()) }
-        if !yearRange.contains(date.year) { return formatString(composeString("m3c_date_input_invalid_year_range", "Date out of expected year range %1$s - %2$s"), yearRange.lowerBound.toLocalString(), yearRange.upperBound.toLocalString()) }
+        if !yearRange.contains(date.year) { return formatString(composeString("m3c_date_input_invalid_year_range", "Date out of expected year range %1$s - %2$s"), yearRange.lowerBound.toLocalString(locale: locale), yearRange.upperBound.toLocalString(locale: locale)) }
         if !selectableDates.isSelectableYear(date.year) || !selectableDates.isSelectableDate(date.utcTimeMillis) {
             return formatString(composeString("m3c_date_input_invalid_not_allowed", "Date not allowed: %1$s"), dateFormatter.formatDate(dateMillis: date.utcTimeMillis, locale: locale))
         }
@@ -106,7 +105,7 @@ private final class DateInputTransformation: InputTransformation {
 
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         let pattern = dateInputFormat.patternWithoutDelimiters, text = buffer.text
-        if buffer.length > pattern.count || !text.allSatisfy({ $0.isNumber }) { buffer.revertAllChanges(); return }
+        if buffer.length > pattern.count || !text.unicodeScalars.allSatisfy({ $0.properties.generalCategory == .decimalNumber }) { buffer.revertAllChanges(); return }
         if text.utf16.count < pattern.count { onDateSelectionChange(nil); return }
         let parsed = calendarModel.parse(text, pattern)
         let error = validator?.validate(parsed, inputIdentifier, calendarModel.locale) ?? ""

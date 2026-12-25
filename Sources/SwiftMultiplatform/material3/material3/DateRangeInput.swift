@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. English strings.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -24,9 +24,8 @@ func DateRangeInputContent(selectedStartDateMillis: Int64?, selectedEndDateMilli
                            yearRange: ClosedRange<Int>, dateFormatter: DatePickerFormatter, selectableDates: SelectableDates, colors: DatePickerColors, focusRequester: FocusRequester?,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let dateInputFormat = calendarModel.getDateInputFormat()
-    let validator = remember(dateInputFormat, file: file, line: line, column: column) {
-        DateInputValidator(yearRange: yearRange, selectableDates: selectableDates, dateInputFormat: dateInputFormat, dateFormatter: dateFormatter)
-    }
+    // Made again each time: a new formatter or other selectable dates are seen at once.
+    let validator = DateInputValidator(yearRange: yearRange, selectableDates: selectableDates, dateInputFormat: dateInputFormat, dateFormatter: dateFormatter)
     validator.currentStartDateMillis = selectedStartDateMillis
     validator.currentEndDateMillis = selectedEndDateMillis
     Row(Modifier.empty.paddingRelative(inputTextFieldPadding), horizontalArrangement: .spacedBy(textFieldSpacing), file: file, line: line, column: column) {
