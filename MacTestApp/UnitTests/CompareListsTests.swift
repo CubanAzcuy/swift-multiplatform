@@ -180,3 +180,18 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // ScrollableState.lastScrolledForward / Backward; ScrollableDefaults.reverseDirection.
+    func testTheLastScrollDirectionIsKept() {
+        let state = DefaultScrollableState { $0 }
+        XCTAssertFalse(state.lastScrolledForward)
+        _ = state.dispatchRawDelta(10)
+        XCTAssertTrue(state.lastScrolledForward); XCTAssertFalse(state.lastScrolledBackward)
+        _ = state.dispatchRawDelta(-10)
+        XCTAssertFalse(state.lastScrolledForward); XCTAssertTrue(state.lastScrolledBackward)
+        XCTAssertTrue(ScrollableDefaults.reverseDirection(layoutDirection: .ltr, orientation: .horizontal, reverseScrolling: false))
+        XCTAssertFalse(ScrollableDefaults.reverseDirection(layoutDirection: .rtl, orientation: .horizontal, reverseScrolling: false))
+        XCTAssertTrue(ScrollableDefaults.reverseDirection(layoutDirection: .rtl, orientation: .vertical, reverseScrolling: false))
+    }
+}

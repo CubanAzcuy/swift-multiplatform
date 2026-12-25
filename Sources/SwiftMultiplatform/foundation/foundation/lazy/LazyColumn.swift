@@ -75,6 +75,9 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// Toward higher item indices, wherever those are.
     public var canScrollForward: Bool { listCanForward }
     public var canScrollBackward: Bool { listCanBackward }
+    private let lastScrolled = LastScrolled()
+    public var lastScrolledForward: Bool { lastScrolled.forward.value }
+    public var lastScrolledBackward: Bool { lastScrolled.backward.value }
     /// The first item is at the bottom or the right.
     var isMirrored: Bool {
         reverseLayout != (layoutInfoState.untrackedValue.orientation == .horizontal && node?.layoutDirection == .rtl)
@@ -200,6 +203,7 @@ public final class LazyListState: Scrollable, TakesTurns {
 
     /// Positive delta scrolls toward higher indices. Consumed by the next measure pass.
     public func scrollBy(_ delta: CGFloat) {
+        if delta != 0, delta > 0 ? listCanForward : listCanBackward { lastScrolled.note(delta) }
         pendingScroll += delta
         node?.requestLayout()
     }

@@ -23,14 +23,27 @@ public protocol Scrollable: AnyObject {
     /// Compose's `dispatchRawDelta`: consumes `delta` (positive = toward the end) without nested
     /// scroll and returns what was used.
     func dispatchRawDelta(_ delta: CGFloat) -> CGFloat
+    /// Which way the last scroll went (observable).
+    var lastScrolledForward: Bool { get }
+    var lastScrolledBackward: Bool { get }
 }
 
 public extension Scrollable {
+    var lastScrolledForward: Bool { false }
+    var lastScrolledBackward: Bool { false }
     /// Default: everything is consumed if the scrollable can move that way.
     func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
         guard delta != 0, delta > 0 ? canScrollForward : canScrollBackward else { return 0 }
         scrollBy(delta)
         return delta
+    }
+}
+
+final class LastScrolled {
+    let forward = mutableStateOf(false), backward = mutableStateOf(false)
+    func note(_ delta: CGFloat) {
+        if forward.untrackedValue != (delta > 0) { forward.value = delta > 0 }
+        if backward.untrackedValue != (delta < 0) { backward.value = delta < 0 }
     }
 }
 
@@ -52,6 +65,8 @@ final class MirroredScrollable: TakesTurns {
     func stopFling() { base.stopFling() }
     var canScrollForward: Bool { base.canScrollBackward }
     var canScrollBackward: Bool { base.canScrollForward }
+    var lastScrolledForward: Bool { base.lastScrolledBackward }
+    var lastScrolledBackward: Bool { base.lastScrolledForward }
     func setScrollInProgress(_ active: Bool) { base.setScrollInProgress(active) }
 }
 
@@ -232,6 +247,10 @@ public final class ScrollState: Scrollable, TakesTurns {
         get { overscroll.bounceBehavior } set { overscroll.bounceBehavior = newValue }
     }
 
+    private let lastScrolled = LastScrolled()
+    public var lastScrolledForward: Bool { lastScrolled.forward.value }
+    public var lastScrolledBackward: Bool { lastScrolled.backward.value }
+
     public init(initial: CGFloat = 0) {
         valueState = mutableStateOf(initial)
         overscroll.viewport = { [unowned self] in viewportSize }
@@ -270,6 +289,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     func set(_ v: CGFloat) {
         let clamped = min(max(0, v), limit.isFinite ? limit : v)
         if clamped != valueState.untrackedValue {
+            lastScrolled.note(clamped - valueState.untrackedValue)
             valueState.value = clamped
             node?.requestLayout()
         }
