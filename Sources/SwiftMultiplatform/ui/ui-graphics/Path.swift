@@ -109,13 +109,9 @@ public final class Path {
     public func rewind() { reset() }
 
     // Shapes
-    // Without a `Direction`: counterclockwise on Android and Linux, as Compose; clockwise on Apple, as before.
+    // Without a `Direction`: counterclockwise, as Compose.
     public func addRect(_ rect: CGRect) {
-        #if os(Android) || os(Linux)
         addRect(rect, .counterClockwise)
-        #else
-        addRect(rect, .clockwise)
-        #endif
     }
     public func addRect(_ rect: CGRect, _ direction: Direction) {
         if direction == .clockwise { cgPath.addRect(rect) } else {
@@ -128,11 +124,7 @@ public final class Path {
         last = rect.origin; changed()
     }
     public func addOval(_ oval: CGRect) {
-        #if os(Android) || os(Linux)
         addOval(oval, .counterClockwise)
-        #else
-        addOval(oval, .clockwise)
-        #endif
     }
     /// Either way round it starts at 3 o'clock.
     public func addOval(_ oval: CGRect, _ direction: Direction) {
@@ -192,11 +184,7 @@ public final class Path {
     }
     /// Per-corner radii (Compose's `RoundRect`).
     public func addRoundRect(_ r: CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat) {
-        #if os(Android) || os(Linux)
         addCircularRoundRect(r, [topLeft, topRight, bottomRight, bottomLeft], .counterClockwise)
-        #else
-        addCircularRoundRect(r, [topLeft, topRight, bottomRight, bottomLeft], .clockwise)
-        #endif
     }
     /// `radii`: top left, top right, bottom right, bottom left.
     private func addCircularRoundRect(_ r: CGRect, _ radii: [CGFloat], _ direction: Direction) {
@@ -235,11 +223,7 @@ public final class Path {
         cgPath.closeSubpath()
     }
     public func addRoundRect(_ roundRect: RoundRect) {
-        #if os(Android) || os(Linux)
         addRoundRect(roundRect, .counterClockwise)
-        #else
-        addRoundRect(roundRect, .clockwise)
-        #endif
     }
     /// The outline's own path (circular corners, as `Outline.rounded` has).
     public func addOutline(_ outline: Outline) {

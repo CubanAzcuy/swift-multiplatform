@@ -38,3 +38,23 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertEqual(paint.color, Color(1, 0, 0, 0.75))
     }
 }
+extension GoogleDrawingDefaultsTests {
+    // AndroidPath.android.kt: without a Direction the shapes wind counterclockwise.
+    func testShapesWindCounterclockwiseByDefault() {
+        let rect = Path(), oval = Path(), round = Path(), corners = Path(), circular = Path()
+        let r = CGRect(x: 10, y: 10, width: 40, height: 20)
+        rect.addRect(r); oval.addOval(r)
+        round.addRoundRect(RoundRect(left: 10, top: 10, right: 50, bottom: 30, radiusX: 5, radiusY: 5))
+        corners.addRoundRect(r, cornerRadius: 5)
+        circular.addOutline(.rounded(r, topLeft: 1, topRight: 2, bottomRight: 3, bottomLeft: 4))
+        for path in [rect, oval, round, corners, circular] { XCTAssertEqual(path.computeDirection(), .counterClockwise) }
+    }
+
+    func testAShapeInsideAClockwiseOneIsAHole() {
+        let p = Path()
+        p.addRect(CGRect(x: 0, y: 0, width: 100, height: 100), .clockwise)
+        p.addOval(CGRect(x: 25, y: 25, width: 50, height: 50))
+        XCTAssertFalse(p.contains(CGPoint(x: 50, y: 50)))
+        XCTAssertTrue(p.contains(CGPoint(x: 5, y: 5)))
+    }
+}
