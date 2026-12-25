@@ -156,13 +156,16 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
     let track: CGFloat = l.style == .cosmic ? 4 : l.style == .mintY ? 5 : 6
     let thumb = l.style == .adwaita ? CGSize(width: 24, height: 18) : l.style == .breeze ? CGSize(width: 18, height: 18) : l.style == .cosmic ? CGSize(width: 26, height: 26) : CGSize(width: 15, height: 15)
     let span = range.upperBound - range.lowerBound, at = span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
+    // Right to left the track, the thumb and the Left and Right keys are mirrored.
+    let rtl = LocalLayoutDirection.current == .rtl
     let set: (CGFloat) -> Void = { x in
         let w = CGFloat(width.value) - thumb.width
-        if w > 0 { onChange(range.lowerBound + span * Double(min(max((x - thumb.width / 2) / w, 0), 1))) }
+        if w > 0 { let f = Double(min(max((x - thumb.width / 2) / w, 0), 1)); onChange(range.lowerBound + span * (rtl ? 1 - f : f)) }
     }
     Box(modifier.fillMaxWidth().height(max(thumb.height, l.controlHeight)).onSizeChanged { width.value = Float($0.width) }
         .onKeyEvent { e in
-            guard e.type == .keyDown, let next = stepped(value, e.key, range, step: span / 100, page: span / 10) else { return false }
+            let key = !rtl ? e.key : e.key == .DirectionLeft ? Key.DirectionRight : e.key == .DirectionRight ? .DirectionLeft : e.key
+            guard e.type == .keyDown, let next = stepped(value, key, range, step: span / 100, page: span / 10) else { return false }
             onChange(next)
             return true
         }
@@ -181,7 +184,7 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
         if ticks > 0 {
             Canvas(Modifier.empty.fillMaxWidth().height(max(thumb.height, l.controlHeight))) { d in
                 for n in 0...ticks {
-                    let at = thumb.width / 2 + (d.size.width - thumb.width) * CGFloat(n) / CGFloat(ticks)
+                    let along = thumb.width / 2 + (d.size.width - thumb.width) * CGFloat(n) / CGFloat(ticks), at = rtl ? d.size.width - along : along
                     d.drawLine(l.trough, start: CGPoint(x: at, y: d.size.height / 2 + thumb.height / 2), end: CGPoint(x: at, y: d.size.height / 2 + thumb.height / 2 + 5), strokeWidth: 1)
                 }
             }
