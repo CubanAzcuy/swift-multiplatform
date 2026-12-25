@@ -117,3 +117,17 @@ KeyframeSplineAnimationTest
 PhysicsAnimationTest
 EasingTestAndroid
 PathEasingTest
+TransitionTest
+DeferredTransitionTest
+InfiniteTransitionTest
+SingleValueAnimationTest
+DurationScaleTransitionTest
+EasingTest
+SpringEstimationTest
+SeekableTransitionStateTest
+CrossfadeTest
+AnimationModifierTest
+AnimatedVisibilityTest
+LayoutTest
+AspectRatioTest
+BoxTest
