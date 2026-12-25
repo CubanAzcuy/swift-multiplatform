@@ -657,7 +657,7 @@ public final class Composer {
         }
         if rank > 0 {
             ops.append(.move(rank: rank))
-            if info.nodes > 0 {
+            if info.nodes > 0, nodesBefore > 0 {        // (to its own place is no move)
                 let base = frames[p].nodeBase + frames[p].nodes
                 // Neighbours that move together go in one step, as in Compose.
                 if case let .move(parent, from, to, count)? = changes.last, parent === frames[p].node,

@@ -1054,4 +1054,320 @@ final class CompositionTests: CompositionTestCase {
         XCTAssertEqual(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"], order.entered, "Expected enter order")
         XCTAssertEqual(["K", "J", "I", "H", "G", "F", "E", "D", "C", "B", "A"], order.left, "Expected leave order")
     }
+
+    // MARK: order, abandoning, keys
+
+    func testRememberObserver_RememberForgetOrder_ReplaceOnRecompose() {
+        final class Data: RememberObserver {
+            let name: String, data: Int
+            var forgotten: (Data) -> Void = { _ in }
+            init(_ name: String, _ data: Int) { self.name = name; self.data = data }
+            func onRemembered() {}
+            func onForgotten() { forgotten(self) }
+            func onAbandoned() {}
+        }
+        var order: [String] = []
+        func RememberUser(_ name: String, _ data: Int, line: UInt = #line, column: UInt = #column) {
+            _ = remember(name, data, line: line, column: column) { () -> Data in
+                let d = Data(name, data)
+                d.forgotten = { order.append("\($0.name):\($0.data)") }
+                return d
+            }
+        }
+        let changing = mutableIntStateOf(0)
+        func Tree() {
+            Composable {
+                Linear {
+                    RememberUser("A", changing.value)
+                    RememberUser("B", 10)
+                }
+            }
+        }
+        let includeTree = mutableStateOf(true)
+        compose { let include = includeTree.value; Composable([include]) { Linear { if include { Tree() } } } }
+        changing.value += 1
+        advance()
+        includeTree.value = false
+        advance()
+        XCTAssertEqual("A:0, B:10, A:1", order.joined(separator: ", "))
+    }
+
+    private final class MustAbandon: RememberObserver {
+        var abandoned = 0
+        func onRemembered() { XCTFail("Unexpected call to onRemembered") }
+        func onForgotten() { XCTFail("Unexpected call to onForgotten") }
+        func onAbandoned() { abandoned += 1 }
+    }
+    private struct Thrown: Error {}
+
+    /// Where Kotlin's content throws, a Swift composable reports the error: the pass is abandoned.
+    func testRememberObserver_Abandon_Simple() {
+        let observed = MustAbandon()
+        compose {
+            _ = remember { observed }
+            reportCompositionError(Thrown())
+        }
+        XCTAssertTrue(composition.lastError is Thrown)
+        XCTAssertEqual(1, observed.abandoned)
+    }
+
+    func testRememberObserver_Abandon_Recompose_GapBuffer() {
+        let observed = MustAbandon()
+        let rememberObject = mutableStateOf(false)
+        compose {
+            if rememberObject.value {
+                _ = remember { observed }
+                reportCompositionError(Thrown())
+            }
+        }
+        XCTAssertEqual(0, observed.abandoned)
+        rememberObject.value = true
+        advance(ignorePendingWork: true)
+        XCTAssertTrue(composition.lastError is Thrown)
+        XCTAssertEqual(1, observed.abandoned)
+    }
+
+    func testRemember_OrderingWithAlternatingEffects() {
+        final class Named: RememberObserver {
+            let name: String
+            let log: (String) -> Void
+            init(_ name: String, _ log: @escaping (String) -> Void) { self.name = name; self.log = log }
+            func onRemembered() { log("R[\(name)]") }
+            func onForgotten() { log("F[\(name)]") }
+            func onAbandoned() { log("A[\(name)]") }
+        }
+        var order: [String] = []
+        let log = { (s: String) in order.append(s) }
+        let showContent = mutableStateOf(true)
+        let runEffects = mutableStateOf(false)
+        compose {
+            if showContent.value {
+                _ = remember { Named("1", log) }
+                if runEffects.value { SideEffect {} }
+                _ = remember { Named("2", log) }
+                if runEffects.value { SideEffect {} }
+                _ = remember { Named("3", log) }
+                if runEffects.value { SideEffect {} }
+                _ = remember { Named("4", log) }
+                if runEffects.value { SideEffect {} }
+            }
+        }
+        showContent.value = false
+        advance()
+        XCTAssertEqual("R[1], R[2], R[3], R[4], F[4], F[3], F[2], F[1]", order.joined(separator: ", "))
+    }
+
+    func testSwappingGroups() {
+        var items = [0, 1, 2, 3, 4]
+        var scope: RecomposeScope?
+        compose {
+            scope = currentRecomposeScope
+            for item in items { key(item) { Composable([item]) {} } }
+        }
+        items[2] = 3
+        items[3] = 2
+        scope?.invalidate()
+        // Nothing to see: the groups have no nodes. Kotlin counts the changes to the slot table.
+        XCTAssertTrue(advance())
+    }
+
+    func testMovingSlotsButNotNodes() {
+        let order = SnapshotStateList([1, 2, 3, 4, 5])
+        let includeText = mutableStateMapOf((4, 4))
+        compose {
+            for i in order {
+                key(i) {
+                    if includeText.containsKey(i) { Text("Text for \(i)") }
+                }
+            }
+            Text("End")
+        }
+        validate { v in
+            for i in order where includeText.containsKey(i) { v.Text("Text for \(i)") }
+            v.Text("End")
+        }
+        let third = order[2], fifth = order[4]
+        order[2] = fifth
+        order[4] = third
+        includeText.removeValue(forKey: 4)
+        includeText[3] = 3
+        expectChanges()
+        revalidate()
+    }
+
+    func testObservationScopes() {
+        var states: [MutableState<Int>] = []
+        var iterations = 0
+        compose {
+            Composable {
+                let s1 = mutableIntStateOf(iterations)
+                iterations += 1
+                Text("s1 \(s1.intValue)")
+                states.append(s1)
+                let s2 = mutableIntStateOf(iterations)
+                iterations += 1
+                Text("s2 \(s2.intValue)")
+                states.append(s2)
+            }
+        }
+        for _ in 0..<10 {
+            states.last!.value += 1
+            expectChanges()
+        }
+        states.first!.value += 1
+        expectNoChanges()
+    }
+
+    func testApplierBeginEndCallbacks() {
+        final class Checking: Applier {
+            var began = 0, ended = 0
+            func onBeginChanges() { began += 1 }
+            func onEndChanges() { ended += 1 }
+            func insert(parent: AnyObject, index: Int, node: AnyObject) {}
+            func remove(parent: AnyObject, index: Int, count: Int) {}
+            func move(parent: AnyObject, from: Int, to: Int, count: Int) {}
+            func clear() {}
+        }
+        final class Once: RememberObserver {
+            let run: () -> Void
+            init(_ run: @escaping () -> Void) { self.run = run }
+            func onRemembered() { run() }
+            func onForgotten() {}
+            func onAbandoned() {}
+        }
+        let applier = Checking()
+        let own = Composition(rootNode: View("root"), applier: applier, recomposer: recomposer)
+        defer { own.dispose() }
+        var checks: [String] = []
+        func check(_ name: String) {
+            XCTAssertEqual(1, applier.began, "onBeginChanges during \(name)")
+            XCTAssertEqual(1, applier.ended, "onEndChanges during \(name)")
+            checks.append(name)
+        }
+        own.setContent {
+            XCTAssertEqual(0, applier.began, "onBeginChanges during composition")
+            XCTAssertEqual(0, applier.ended, "onEndChanges during composition")
+            checks.append("composition")
+            SideEffect { check("SideEffect") }
+            _ = remember { Once { check("RememberObserver") } }
+        }
+        XCTAssertEqual(["composition", "RememberObserver", "SideEffect"], checks, "expected order of calls")
+    }
+
+    func testInvalidationOfRemovedContent() {
+        var s1Scope: RecomposeScope?
+        let viewS1 = mutableStateOf(true)
+        var performBackwardsWrite = true
+        func S1() {
+            Composable {
+                s1Scope = currentRecomposeScope
+                Text("In s1")
+            }
+        }
+        func S2() { Composable { Text("In s2") } }
+        compose {
+            Composable {
+                Text("\(viewS1.value)")
+                Composable {
+                    if viewS1.value { S1() }
+                    S2()
+                }
+                if performBackwardsWrite {
+                    // This forces the equivalent of a backwards write.
+                    s1Scope?.invalidate()
+                    performBackwardsWrite = false
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                v.Text("\(viewS1.value)")
+                if viewS1.value { v.Text("In s1") }
+                v.Text("In s2")
+            }
+        }
+        check()
+        s1Scope?.invalidate()
+        performBackwardsWrite = true
+        expectNoChanges()
+        check()
+        viewS1.value = false
+        performBackwardsWrite = true
+        expectChanges()
+        check()
+    }
+
+    func testReadingDerivedState_invalidatesWhenValueNotChanged() {
+        let state = mutableIntStateOf(0)
+        let condition = mutableStateOf(false)
+        let derived = derivedStateOf { !condition.value ? 0 : state.value }
+        compose { Text("\(derived.value)") }
+        validate { $0.Text("\(derived.value)") }
+        condition.value = true
+        expectNoChanges()
+        revalidate()
+        state.value += 1
+        expectChanges()
+        revalidate()
+    }
+
+    func testRememberAfterLoop() {
+        let count = mutableIntStateOf(1)
+        compose {
+            for _ in 0..<count.value { Text("Some text") }
+            let someRemember = remember(count.value) { count.value + 1 }
+            Text("\(someRemember)")
+        }
+        count.value += 1
+        advance()
+        validate { v in
+            v.Text("Some text")
+            v.Text("Some text")
+            v.Text("3")
+        }
+    }
+
+    func testSetContentDeactivated() {
+        var text = "test"
+        let content = { Text(text) }
+        compose(content)
+        composition.deactivate()
+        text = "test2"
+        composition.setContent { Composable([], content) }
+        validate { $0.Text("test2") }
+    }
+
+    func testImminentInvalidationForCurrentGroup() {
+        let newShowChild = mutableStateOf(true)
+        var compositions = 0
+        compose {
+            let showChild = remember { mutableStateOf(newShowChild.value) }
+            showChild.value = newShowChild.value
+            Composable([ObjectIdentifier(showChild)]) { if showChild.value { Text("Child") } }
+            compositions += 1
+            Text("compositions = \(compositions)")
+        }
+        validate { v in
+            v.Text("Child")
+            v.Text("compositions = 1")
+        }
+        newShowChild.value = false
+        XCTAssertEqual(1, advanceCount(), "Content should settle in one composition")
+        validate { $0.Text("compositions = 2") }
+    }
+
+    func testForgottenValue_isFreedFromSlotTable() {
+        final class Value {}
+        let value = Value()
+        let rememberValue = mutableStateOf(false)
+        compose { if rememberValue.value { _ = remember { value } } }
+        func held() -> Bool { (0..<composition.table.slots.count).contains { (composition.table.slots[$0] as AnyObject) === value } }
+        XCTAssertFalse(held())
+        rememberValue.value = true
+        expectChanges()
+        XCTAssertTrue(held())
+        rememberValue.value = false
+        expectChanges()
+        XCTAssertFalse(held())
+    }
 }
