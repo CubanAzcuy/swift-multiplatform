@@ -160,3 +160,23 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // LazyGridSpanLayoutProvider: an item that didn't fit keeps the span it answered.
+    func testAGridAsksForASpanOnce() throws {
+        var asked: [Int] = []
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize()) { l in
+                    l.items(count: 3, span: { s, i in
+                        if i == 1 { asked.append(s.maxCurrentLineSpan) }
+                        return GridItemSpan(i == 1 ? 3 : 2)
+                    }) { i in Box(Modifier.fillMaxWidth().height(20).testTag("i\(i)")) {} }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(Set(asked), [1])
+            XCTAssertEqual(try t.onNodeWithTag("i1").fetchSemanticsNode().unclippedBoundsInRoot.minY, 20)
+        }
+    }
+}
