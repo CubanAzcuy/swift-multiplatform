@@ -236,7 +236,7 @@ public func LinuxSearchField(_ state: TextFieldState, placeholder: String = "Sea
 @Composable
 public func LinuxNumberField(_ value: Int, in range: ClosedRange<Int>, label: String, digits: Int = 1, page: Int = 10, modifier: Modifier = .empty, onChange: @escaping (Int) -> Void) {
     let l = LocalLinuxLook.current
-    func shown(_ v: Int) -> String { let s = String(v); return String(repeating: "0", count: max(0, digits - s.count)) + s }
+    func shown(_ v: Int) -> String { let s = String(v.magnitude); return (v < 0 ? "-" : "") + String(repeating: "0", count: max(0, digits - s.count)) + s }
     let text = remember { TextFieldState(initialText: shown(value)) }, focused = remember { mutableStateOf(false) }
     LaunchedEffect(value, focused.value) { _ in if Int(text.text) != value || !focused.value { text.setTextAndPlaceCursorAtEnd(shown(value)) } }
     LaunchedEffect(text.text) { _ in if focused.value, let v = Int(text.text), range.contains(v), v != value { onChange(v) } }
