@@ -1402,6 +1402,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var secureOverlayCount = 0
     var sensitiveComponentCount = 0
     public override var canBecomeFirstResponder: Bool { true }
+    /// The SelectionContainer with the latest selection, for Edit > Copy and a hardware keyboard's Command-C.
+    weak var copySource: SelectionManager?
+    public override func copy(_ sender: Any?) { copySource?.copy() }
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(UIResponderStandardEditActions.copy(_:)) { return copySource?.selection.untrackedValue != nil }
+        return super.canPerformAction(action, withSender: sender)
+    }
     /// Hosts the UITextInput responder for focused text fields.
     lazy var textInputService = TextInputService(view: self)
     /// Where `establishTextInputSession` ends.

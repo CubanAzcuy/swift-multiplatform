@@ -326,6 +326,13 @@ public final class SelectionManager: SelectionStateHost {
                                         end: SelectionAnchor(selectable: list[i].id, offset: offset))
     }
 
+    /// Makes the hardware keyboard's copy reach this selection, unless a text field is being typed in.
+    func takeKeyboard() {
+        guard let view = view as? ComposeView else { return }
+        view.copySource = self
+        if !view.isFirstResponder, !view.textInputService.isTyping { _ = view.becomeFirstResponder() }
+    }
+
     public func copy() {
         let t = selectedText()
         guard !t.isEmpty else { return }
@@ -576,6 +583,11 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
                 CustomAccessibilityAction(label: "Copy") { manager.copy(); return true },
             ]
         }
+    let selected = hasSelection.value
+    DisposableEffect(selected, file: file, line: line, column: column &+ 8) {
+        if selected { manager.takeKeyboard() }
+        return {}
+    }
     Box(mod) {
         // Selection highlight behind the glyphs: one rect-only RenderNode (isolated by graphicsLayer), so
         // selection changes and handle drags never re-record the text glyphs.
@@ -599,7 +611,7 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
             s.drawSelectionHandle(handleColor, caret: a.offsetBy(dx: -o.x, dy: -o.y), isStart: true)
             s.drawSelectionHandle(handleColor, caret: b.offsetBy(dx: -o.x, dy: -o.y), isStart: false)
         })
-        if hasSelection.value, !isMac {
+        if selected, !isMac {
             // 44x44 hit targets on the two handles: their drag detectors claim .drag only while a touch
             // starts on a handle (never across the container), so scrolling elsewhere is untouched and
             // handle drags track the finger 1:1 with no touch-slop jump.
