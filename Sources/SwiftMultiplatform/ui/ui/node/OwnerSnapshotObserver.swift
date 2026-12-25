@@ -33,8 +33,8 @@ final class OwnerObserver {
 
     /// Runs `block`, attributing every state read inside it to `target`.
     func observe<R>(_ target: AnyObject, kind: Int = 0, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
-        Snapshot.holdingNotifications { Snapshot.observeReads({ [weak self, weak target] state in
-            guard let self, let target else { return }
+        // Held only while the block runs. Not weakly: an object that was ever referenced weakly counts its references slowly from then on.
+        Snapshot.holdingNotifications { Snapshot.observeReads({ state in
             let id = ObjectIdentifier(state)
             var list = self.entries[id] ?? []
             let known = list.contains { $0.target === target && $0.kind == kind }, entry = Entry(target: target, kind: kind, action: action)

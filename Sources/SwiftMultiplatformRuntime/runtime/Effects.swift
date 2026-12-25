@@ -453,8 +453,8 @@ public final class CompositionLocal<T> {
 
     func resolve(_ map: LocalMap) -> T {
         if let e = map[ObjectIdentifier(self)] {
-            if let box = e as? DynamicLocalBox { return box.state.value as! T }
-            if let box = e as? ComputedLocalBox { return box.compute(CompositionLocalAccessorScope(map: map)) as! T }
+            if Swift.type(of: e) == DynamicLocalBox.self { let box = unsafeDowncast(slotObject(e), to: DynamicLocalBox.self); return box.state.value as! T }
+            if Swift.type(of: e) == ComputedLocalBox.self { let box = unsafeDowncast(slotObject(e), to: ComputedLocalBox.self); return box.compute(CompositionLocalAccessorScope(map: map)) as! T }
             if let v = e as? T { return v }
         }
         return defaultValue(in: map)

@@ -69,8 +69,8 @@ func bulletExtraIndent(_ text: AnnotatedString, _ start: Int, _ end: Int, indent
 extension TextLayoutResult {
     /// Where each bullet goes, from the layout's origin: beside the first line of its item (BulletSpan.drawLeadingMargin).
     var bulletPlaces: [(rect: CGRect, bullet: Bullet, rtl: Bool)] {
+        guard !layoutInput.text.bulletAnnotations.isEmpty, lineCount > 0 else { return [] }
         let text = layoutInput.text
-        guard !text.bulletAnnotations.isEmpty, lineCount > 0 else { return [] }
         return text.bulletAnnotations.compactMap { a in
             let line = getLineForOffset(a.start)
             guard getLineStart(line) == a.start else { return nil }

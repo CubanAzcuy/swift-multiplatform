@@ -216,8 +216,10 @@ private let knownKeyHashesLock = UnfairLock()
 /// Hash of an object key that is the same on every launch for the types `stableKeyString` knows
 /// (Swift's `hashValue` is randomly seeded per process, which would break restored saved state).
 public func stableHash(_ k: AnyHashable) -> Int {
+    let base = k.base
+    if type(of: base) == Int.self { return fnv(integer: inlineValue(base, Int.self)) }
     let parts: Bool
-    switch k.base {
+    switch base {
     case is String, is any FixedWidthInteger, is UUID, is Bool, is Double, is StableKeyConvertible, is any RawRepresentable: parts = false
     default: parts = true
     }
@@ -232,9 +234,38 @@ private func fnv(_ s: String) -> Int {
     return Int(truncatingIfNeeded: h)
 }
 
+/// The value of a type known to be `T`, which is small enough to lie in the `Any` itself: `as!` takes many times as long.
+@inline(__always)
+private func inlineValue<T: BitwiseCopyable>(_ v: Any, _: T.Type) -> T { withUnsafeBytes(of: v) { $0.load(as: T.self) } }
+
+/// `fnv("i:\(i)")` without making the text: the key of most lists and loops.
+private func fnv(integer i: Int) -> Int {
+    var digits: (UInt64, UInt64, UInt64) = (0, 0, 0)
+    return withUnsafeMutableBytes(of: &digits) { d in
+        var at = d.count, rest = i.magnitude
+        repeat { at -= 1; d[at] = UInt8(48 + rest % 10); rest /= 10 } while rest > 0
+        if i < 0 { at -= 1; d[at] = 45 }
+        at -= 1; d[at] = 58
+        at -= 1; d[at] = 105
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        while at < d.count { h ^= UInt64(d[at]); h = h &* 0x100_0000_01b3; at += 1 }
+        return Int(truncatingIfNeeded: h)
+    }
+}
+
 /// Strong-skipping equality: `==` for Equatable values, `===` for class instances, other structs field by field (`fieldsEqual`),
 /// otherwise "changed" (closures must go through `rememberCallback`, which gives them identity).
 public func areEqual(_ a: Any, _ b: Any) -> Bool {
+    // The commonest ones, without asking the runtime for their `==`.
+    let kind = Swift.type(of: a)
+    if kind == Swift.type(of: b) {
+        if kind == Int.self { return inlineValue(a, Int.self) == inlineValue(b, Int.self) }
+        if kind == Bool.self { return inlineValue(a, Bool.self) == inlineValue(b, Bool.self) }
+        if kind == Double.self {
+            let x = inlineValue(a, Double.self), y = inlineValue(b, Double.self)
+            return x == y || (x.isNaN && y.isNaN)
+        }
+    }
     if let ea = a as? any Equatable { return ea.isEqualTo(b) }
     // Optionals of non-Equatable types (e.g. `SomeClass?`): compare like Kotlin, null == null,
     // otherwise compare the wrapped values.
@@ -251,7 +282,7 @@ public func areEqual(_ a: Any, _ b: Any) -> Bool {
         return areEqual(a, y)
     }
     if type(of: a) is AnyClass && type(of: b) is AnyClass {
-        return (a as AnyObject) === (b as AnyObject)
+        return slotObject(a) === slotObject(b)
     }
     return fieldsEqual(a, b)
 }
@@ -1025,7 +1056,7 @@ public final class Composer {
         let i = frames.count - 1
         frames[i].ownRead = frames[i].ownCount
         if frames[i].flags.contains(.node) {
-            frames[i].node = table.slots[frames[i].ownStart] as AnyObject
+            frames[i].node = slotObject(table.slots[frames[i].ownStart])
             frames[i].nodeBase = 0
         }
         if frames[i].flags.contains(.provider), let m = table.slots[frames[i].ownStart] as? LocalMap {
@@ -1075,7 +1106,7 @@ public final class Composer {
     /// Stores `value` in the next slot; true if it differs from the stored one (Compose's `changed`).
     public func changed(_ value: Any) -> Bool {
         let old = nextSlot()
-        if reusing || old is EmptySlot || !areEqual(old, value) {
+        if reusing || isEmptySlot(old) || !areEqual(old, value) {
             updateSlot(value)
             return true
         }
@@ -1218,14 +1249,14 @@ public final class Composer {
         let index = p.nodeBase + p.nodes
         let v = nextSlot()
         let node: AnyObject
-        if v is EmptySlot {
+        if isEmptySlot(v) {
             node = factory()
             if node is ComposeNodeLifecycleCallback { hasLifecycleNodes = true }
             updateSlot(node)
             changes.append(.insert(parent: p.node, index: index, node: node))
             frames[frames.count - 1].createdAt = index
         } else {
-            node = v as AnyObject
+            node = slotObject(v)
             if reusing, hasLifecycleNodes, node is ComposeNodeLifecycleCallback { changes.append(.reuse(node)) }
         }
         let i = frames.count - 1
@@ -1264,7 +1295,7 @@ public final class Composer {
         let old = nextSlot()
         // Kept when its content is reused (Compose's ReusableRememberObserverHolder).
         if invalid, reusing, keys.isEmpty, rememberedHolder(old)?.observer is ReusableRememberObserver { invalid = false }
-        if !invalid, !(old is EmptySlot) {
+        if !invalid, !isEmptySlot(old) {
             let stored = (rememberedHolder(old))?.value ?? old
             if let v = stored as? T {
                 endGroup()

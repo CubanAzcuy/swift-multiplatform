@@ -142,6 +142,7 @@ public final class LayoutNode {
     /// tree each time (Compose's nodes are told theirs when they are attached).
     nonisolated(unsafe) private static var treeVersion = 0
     private var knownIn = -1, knownDepth = 0
+    private var knownRoot: ObjectIdentifier?
     private weak var knownOwner: LayoutOwner?
     deinit { LayoutNode.treeVersion &+= 1 }
 
@@ -376,6 +377,8 @@ public final class LayoutNode {
     }
     /// How many nodes are above it.
     var depth: Int { lookUp(); return knownDepth }
+    /// `root` is the top of the tree it is in: `isAttached(to:)` without climbing.
+    func isIn(treeOf root: LayoutNode) -> Bool { lookUp(); return knownRoot == ObjectIdentifier(root) }
 
     private func lookUp() {
         let version = LayoutNode.treeVersion
@@ -383,9 +386,9 @@ public final class LayoutNode {
         var x = self, steps = 0
         while let p = x.parent {
             x = p; steps += 1
-            if x.knownIn == version { knownDepth = x.knownDepth + steps; knownOwner = x.knownOwner; knownIn = version; return }
+            if x.knownIn == version { knownDepth = x.knownDepth + steps; knownOwner = x.knownOwner; knownRoot = x.knownRoot; knownIn = version; return }
         }
-        knownDepth = steps; knownOwner = x.owner; knownIn = version
+        knownDepth = steps; knownOwner = x.owner; knownRoot = ObjectIdentifier(x); knownIn = version
     }
 
     /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.
@@ -599,15 +602,18 @@ public final class LayoutNode {
     var layers: [RenderNode] {
         var out: [RenderNode] = []
         if let iso = isolationLayer { out.append(iso) }
-        for s in slots {
+        if hasSlots { for s in slots {
             if let l = s?.layer { out.append(l) }
             if let l = s?.inner { out.append(l) }
-        }
+        } }
         return out
     }
 
     /// Layer holding this node's children and text.
-    var innermostLayer: RenderNode? { layers.last }
+    var innermostLayer: RenderNode? {
+        if hasSlots { for s in slots.reversed() { if let s, let l = s.inner ?? s.layer { return l } } }
+        return isolationLayer
+    }
 
     /// Layer holding this node's drawing that comes before its own first layer.
     var containingLayer: RenderNode? {
@@ -700,7 +706,7 @@ public final class LayoutNode {
         // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
         let layoutChanged = old.elements.count != m.elements.count
             || zip(old.elements, m.elements).enumerated().contains { k, e in
-                guard e.0 != e.1, e.0.affectsLayout || e.1.affectsLayout else { return false }
+                guard e.0.affectsLayout || e.1.affectsLayout, e.0 != e.1 else { return false }
                 if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return n.updateMeasures }
                 return true
             }
@@ -720,6 +726,12 @@ public final class LayoutNode {
 
     /// Compose's node-chain diff: same element kind at the same position keeps its node.
     func diffSlots(old: [Modifier.Element], new: [Modifier.Element]) {
+        // Nothing kept and nothing to keep: colours, sizes, padding.
+        if !hasSlots, !new.contains(where: \.needsState) {
+            if slots.count != new.count { slots = Array(repeating: nil, count: new.count) }
+            updateCanShift()
+            return
+        }
         // Compose's chain diff: match unchanged kinds from the head, then from the tail, so inserting a
         // modifier at the front or back keeps the stateful nodes on the other side.
         var reuse: [Int: ChainSlot] = [:]
@@ -984,8 +996,11 @@ public final class LayoutNode {
         for _ in 0..<64 {
             pass()
             var grew = false
-            for b in list.count < 2 ? list : list.map({ ($0, $0.depth) }).sorted(by: { $0.1 < $1.1 }).map(\.0) {
-                if b.isAttached(to: root) { if b.remeasureAsBoundary(ctx) { grew = true } }
+            // In order as they come more often than not: things of one kind, side by side.
+            let depths = list.map(\.depth)
+            if zip(depths, depths.dropFirst()).contains(where: { $0 > $1 }) { list = zip(list, depths).sorted { $0.1 < $1.1 }.map(\.0) }
+            for b in list {
+                if b.isIn(treeOf: root) || b.isAttached(to: root) { if b.remeasureAsBoundary(ctx) { grew = true } }
                 else { b.markParentsDirty() }      // measured when it is back
             }
             guard grew else { return }
@@ -2140,15 +2155,15 @@ public final class LayoutNode {
             k += 1
         }
         if unplacedAt != nil { return }
-        if case .text = kind, let t = shownText, let layout = textLayout {
+        if case .text = kind, text != nil, let layout = textLayout {
             let rect = local(contentRect)
             #if os(Android) || os(Linux)
-            let clips = t.overflow != .visible      // Compose's: an ellipsis text that still doesn't fit is cut too
+            let clips = text!.overflow != .visible      // Compose's: an ellipsis text that still doesn't fit is cut too
             #else
-            let clips = t.overflow == .clip
+            let clips = text!.overflow == .clip
             #endif
             let clip = clips && layout.hasVisualOverflow ? rect.size : nil
-            r.addTextLayout(layout, origin: rect.origin, color: t.drawColor(), clipSize: clip, paint: TextPaint(t.style))
+            r.addTextLayout(layout, origin: rect.origin, color: text!.drawColor(), clipSize: clip, paint: TextPaint(text!.style))
         }
         for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }
         if let scope = sharedOverlayScope { scope.recordOverlay(into: r) }

@@ -23,15 +23,24 @@ public struct EmptySlot: CustomStringConvertible {
 @inline(__always)
 func rememberedHolder(_ v: Any) -> RememberedHolder? {
     guard Swift.type(of: v) == RememberedHolder.self else { return nil }
-    return unsafeDowncast(v as AnyObject, to: RememberedHolder.self)
+    return unsafeDowncast(slotObject(v), to: RememberedHolder.self)
 }
 
 /// The same for a scope. With Foundation in the app, `as?` turns a dictionary in a slot into an NSDictionary just to answer no.
 @inline(__always)
 func recomposeScope(_ v: Any) -> RecomposeScope? {
     guard Swift.type(of: v) == RecomposeScope.self else { return nil }
-    return unsafeDowncast(v as AnyObject, to: RecomposeScope.self)
+    return unsafeDowncast(slotObject(v), to: RecomposeScope.self)
 }
+
+/// The object in a slot that holds one. `as AnyObject` asks first whether the value has to be boxed, and that is slow.
+@inline(__always)
+func slotObject(_ v: Any) -> AnyObject {
+    assert(Swift.type(of: v) is AnyClass)
+    return withUnsafeBytes(of: v) { $0.load(as: Unmanaged<AnyObject>.self).takeUnretainedValue() }
+}
+@inline(__always)
+func isEmptySlot(_ v: Any) -> Bool { Swift.type(of: v) == EmptySlot.self }
 
 final class RememberedHolder {
     let value: Any
@@ -270,7 +279,7 @@ final class SlotTable {
             if g == target { return (d, anc, node, idx) }
             if g < target && target < g + sizes[g] {
                 anc.append(g)
-                if flags[g].contains(.node) { node = slots[d] as AnyObject; idx = 0 }
+                if flags[g].contains(.node) { node = slotObject(slots[d]); idx = 0 }
                 end = g + sizes[g]
                 d += dataCounts[g]
                 g += 1
@@ -285,7 +294,7 @@ final class SlotTable {
 
     /// The top-level nodes emitted by group `g` (whose data starts at `d`).
     func topNodes(_ g: Int, _ d: Int) -> [AnyObject] {
-        if flags[g].contains(.node) { return [slots[d] as AnyObject] }
+        if flags[g].contains(.node) { return [slotObject(slots[d])] }
         var out: [AnyObject] = []
         var c = g + 1, cd = d + dataCounts[g]
         let end = g + sizes[g]
@@ -362,7 +371,7 @@ extension SlotTable.Subtree {
         var node: AnyObject?
         while g < target {
             if target < g + sizes[g] {
-                if flags[g].contains(.node) { node = slots[d] as AnyObject; index = 0 }
+                if flags[g].contains(.node) { node = slotObject(slots[d]); index = 0 }
                 d += dataCounts[g]
                 g += 1
             } else {
