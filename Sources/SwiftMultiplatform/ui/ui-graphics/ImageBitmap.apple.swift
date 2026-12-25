@@ -84,6 +84,9 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
         self.init(cgImage: img, density: PixelGrid.scale)
     }
 
+    /// The density at which a pixel of a picture is one on the screen: for decoders of their own.
+    public static var screenDensity: CGFloat { PixelGrid.scale }
+
     /// Asset catalog / bundle image (Compose's `ImageBitmap.imageResource`).
     public static func imageResource(_ name: String, bundle: Bundle = .main) -> ImageBitmap? {
         UIImage(named: name, in: bundle, compatibleWith: nil)?.asImageBitmap()
