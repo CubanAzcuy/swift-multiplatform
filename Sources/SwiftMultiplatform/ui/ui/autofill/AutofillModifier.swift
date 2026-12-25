@@ -25,6 +25,49 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Tells autofill what the text field holds: `.contentType(.Username)`; several with `+`.
-    func contentType(_ contentType: ContentType) -> Modifier { semantics { $0.contentType = contentType } }
+    func contentType(_ contentType: ContentType) -> Modifier {
+        #if os(Android)
+        semantics { $0.contentType = contentType }.then(ContentTypeAutofillElement())
+        #else
+        semantics { $0.contentType = contentType }
+        #endif
+    }
 }
+
+#if os(Android)
+/// AndroidAutofillManager's onPostAttach, onDetach and onEndApplyChanges, for any node with a content type: services hear that
+/// it is on screen, and what was typed is committed when the last one has gone.
+private struct ContentTypeAutofillElement: ModifierNodeElement {
+    func create() -> ContentTypeAutofillNode { ContentTypeAutofillNode() }
+    func update(_ node: ContentTypeAutofillNode) {}
+}
+private final class ContentTypeAutofillNode: ModifierNode {
+    /// The semantics id that was said to be there.
+    private var shown: Int32?
+    private weak var view: ComposeView?
+    override var shouldAutoInvalidate: Bool { false }
+    override func onAttach() { appear() }
+    override func onDetach() { leave() }
+    /// The layout node is used for other content: the old one is gone, this is a new one.
+    override func onReset() {
+        leave()
+        appear()
+    }
+    private func appear() {
+        guard let owner, let view = owner.rootOwner as? ComposeView else { return }
+        self.view = view
+        shown = owner.semanticsId
+        AndroidTextField.committable.insert(owner.semanticsId)
+        view.ime(.autofillGone, Int(owner.semanticsId), 1)
+    }
+    private func leave() {
+        guard let id = shown else { return }
+        shown = nil
+        view?.ime(.autofillGone, Int(id))
+        guard AndroidTextField.committable.remove(id) != nil else { return }
+        // After this round of composition, in case another one takes its place.
+        DispatchQueue.main.async { [weak view] in if AndroidTextField.committable.isEmpty { view?.ime(.autofillCommit) } }
+    }
+}
+#endif
 #endif
