@@ -156,7 +156,7 @@ private func Turning(_ name: String) {
     let t = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(tween(durationMillis: 2000, easing: LinearEasing)))
     SwiftMultiplatform.Text("\(name) \(Int(t.value * 100))")
     Box(Modifier.empty.fillMaxWidth().height(12).drawBehind { d in
-        d.drawRect(Color(0xFF7E57C2), topLeft: Offset(d.size.width * CGFloat(t.value) * 0.8, 0), size: Size(d.size.width * 0.2, d.size.height))
+        d.drawRect(Color(0xFF7E57C2), topLeft: Offset(x: d.size.width * CGFloat(t.value) * 0.8, y: 0), size: CGSize(width: d.size.width * 0.2, height: d.size.height))
     })
 }
 
