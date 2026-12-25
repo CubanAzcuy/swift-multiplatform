@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; the end of the frame is the start of the next one.
+// Modified for SwiftMultiplatform: translated to Swift; with UIKit the end of the frame is the start of the next one.
 
 /// The store `retain` uses. Keeps nothing unless another one is provided, with `LocalRetainedValuesStoreProvider`.
 public let LocalRetainedValuesStore = staticCompositionLocalOf { ForgetfulRetainedValuesStore.shared as RetainedValuesStore }
@@ -38,6 +38,7 @@ private final class RetainContentPresenceIndicator: RememberObserver {
     private let store: RetainedValuesStore
     private weak var recomposer: Recomposer?
     private var didEnterComposition = false, turn = 0
+    private var frameEnd: CancellationHandle?
     init(_ store: RetainedValuesStore, _ recomposer: Recomposer?) { self.store = store; self.recomposer = recomposer }
 
     func onRemembered() {
@@ -47,12 +48,22 @@ private final class RetainContentPresenceIndicator: RememberObserver {
             self.didEnterComposition = true
             self.store.onContentEnteredComposition()
         }
-        // When the frame is over: lists and other content composed during layout have taken their values by then.
-        if let recomposer { recomposer.frameClock.withFrameNanos { _ in entered() } } else { entered() }
+        guard let recomposer else { return entered() }
+        #if canImport(UIKit)
+        // At the next frame: lists and other content composed during this one's layout have taken their values by then.
+        recomposer.frameClock.withFrameNanos { _ in entered() }
+        #else
+        // Compose's: once this frame's recomposition is applied.
+        frameEnd = recomposer.scheduleFrameEndCallback(entered)
+        #endif
     }
     func onForgotten() {
         turn += 1
+        frameEnd?.cancel()
         if didEnterComposition { store.onContentExitComposition(); didEnterComposition = false }
     }
-    func onAbandoned() { turn += 1 }
+    func onAbandoned() {
+        turn += 1
+        frameEnd?.cancel()
+    }
 }
