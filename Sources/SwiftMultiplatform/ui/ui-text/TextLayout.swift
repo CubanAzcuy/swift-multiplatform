@@ -266,7 +266,7 @@ public final class TextMeasurer {
         if let used = density ?? defaultDensity { input.fontScale = TextLayouter.shared.override(used) }
         #else
         if let scale = (density ?? defaultDensity)?.fontScale, scale != 1 {
-            input.text = input.text.atTextSize(scale); input.style = input.style.atTextSize(scale)
+            input.text = input.text.atTextSize(scale, size: input.style.size); input.style = input.style.atTextSize(scale)
         }
         #endif
         return TextLayouter.shared.layout(input)

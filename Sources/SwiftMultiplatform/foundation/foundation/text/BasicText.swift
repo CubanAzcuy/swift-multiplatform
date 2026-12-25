@@ -89,7 +89,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     // sp follow the text size setting. (Placeholders were added above, so inline content's are scaled here too.)
     let textScale = LocalDensity.current.fontScale
     let autoSize = autoSize?.atTextSize(textScale)
-    let text = text.atTextSize(textScale), style = style.atTextSize(textScale)
+    let text = text.atTextSize(textScale, size: style.size), style = style.atTextSize(textScale)
     #endif
     let drawColor = style.color ?? LocalContentColor.current      // `color` is asked while drawing
     var mod = modifier

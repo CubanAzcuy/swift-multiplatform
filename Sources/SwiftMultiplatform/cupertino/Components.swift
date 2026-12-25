@@ -58,10 +58,10 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
         if case .system(let d) = fam.kind { design = d; s.fontFamily = nil } else { s.fontFamily = fam }
     }
     s.role = s.role.with(weight: fontWeight, italic: italic, design: design)
-    if letterSpacing.isSpecified { s.letterSpacing = letterSpacing.scaledSp(textScale) }
+    if letterSpacing.isSpecified { s.letterSpacing = letterSpacing.timesSp(textScale) }
     if let textDecoration { s.textDecoration = textDecoration }
     if textAlign != .unspecified { s.paragraph.textAlign = textAlign }
-    if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight.scaledSp(textScale) }
+    if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight.timesSp(textScale) }
     let resolvedColor = color ?? s.color ?? modifier.glassTone?.labelColor ?? LocalContentColor.current
     if LocalRedactionReasons.current.contains(.placeholder) {
         let box = remember(file: file, line: line, column: column) { TextLayoutBox() }

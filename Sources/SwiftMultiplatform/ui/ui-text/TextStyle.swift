@@ -762,11 +762,12 @@ public struct TextStyle: Hashable {
         guard scale != 1, !atTextSize, spSize || styleLeading != nil else { return self }
         var s = self
         if spSize {
-            s.size = size * scale
+            s.size = TextUnit.sp(size).scaledSp(scale).value
             s.paragraph.textIndent = paragraph.textIndent.map { TextIndent(firstLine: $0.firstLine.scaledSp(scale), restLine: $0.restLine.scaledSp(scale)) }
         }
-        s.letterSpacing = letterSpacing.scaledSp(scale)
-        s.paragraph.lineHeight = paragraph.lineHeight.scaledSp(scale)
+        s.letterSpacing = spSize ? letterSpacing.scaledSp(scale) : letterSpacing.timesSp(scale)
+        // Compose's resolveLineHeightInPx: the line keeps its proportion to the text.
+        s.paragraph.lineHeight = paragraph.lineHeight.timesSp(spSize && size > 0 ? s.size / size : scale)
         s.atTextSize = true
         return s
         #endif

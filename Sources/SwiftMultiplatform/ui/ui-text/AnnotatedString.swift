@@ -464,7 +464,8 @@ public extension AnnotatedString {
 #if !(os(Android) || os(Linux))
 extension AnnotatedString {
     /// The sp of its ranges and placeholders multiplied by the text size setting (`TextStyle.atTextSize`).
-    func atTextSize(_ scale: CGFloat) -> AnnotatedString {
+    /// `size`: the text's own, in sp: a paragraph's line height keeps its proportion to it.
+    func atTextSize(_ scale: CGFloat, size: CGFloat) -> AnnotatedString {
         if scale == 1 || spanStyles.isEmpty && paragraphStyles.isEmpty && placeholders.isEmpty { return self }
         var t = self
         t.spanStyles = spanStyles.map { r in
@@ -475,7 +476,7 @@ extension AnnotatedString {
         }
         t.paragraphStyles = paragraphStyles.map { r in
             var p = r.item
-            p.lineHeight = p.lineHeight.scaledSp(scale)
+            p.lineHeight = p.lineHeight.timesSp(size > 0 ? TextUnit.sp(size).scaledSp(scale).value / size : scale)
             p.textIndent = p.textIndent.map { TextIndent(firstLine: $0.firstLine.scaledSp(scale), restLine: $0.restLine.scaledSp(scale)) }
             return Range(p, start: r.start, end: r.end, tag: r.tag)
         }
