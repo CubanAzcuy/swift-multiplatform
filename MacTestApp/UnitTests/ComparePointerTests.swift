@@ -81,4 +81,34 @@ final class ComparePointerTests: XCTestCase {
             XCTAssertEqual(types, [.enter, .press, .exit, .move, .enter, .release])
         }
     }
+
+    // FocusOwnerImpl.dispatchIndirectPointerEvent and Draggable's IndirectPointerInputDragCycleDetector.
+    func testAnIndirectPointerDragsWhatIsAroundTheFocus() throws {
+        let focus = FocusRequester()
+        var moved: CGFloat = 0
+        let state = DefaultDraggableState { moved += $0 }
+        try run({
+            Box(Modifier.size(100, 100).testTag("box").draggable(state, orientation: .horizontal)) {
+                Box(Modifier.size(50, 50).focusRequester(focus).focusTarget()) {}
+            }
+        }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 80, y: 80)); $0.up() }
+            XCTAssertTrue(focus.requestFocus())
+            var time: Int64 = 0, was = CGPoint.zero
+            func send(_ type: IndirectPointerEventType, _ x: CGFloat, pressed: Bool, before: Bool) -> Bool {
+                let at = CGPoint(x: x, y: 0)
+                let c = IndirectPointerInputChange(id: PointerId(value: 0), uptimeMillis: time + 10, position: at, pressed: pressed, pressure: 1,
+                                                   previousUptimeMillis: time, previousPosition: before ? was : at, previousPressed: before)
+                time += 10; was = at
+                return t.view!.focusOwner.dispatchIndirectPointerEvent(AndroidIndirectPointerEvent(changes: [c], type: type, primaryDirectionalMotionAxis: .x))
+            }
+            _ = send(.press, 0, pressed: true, before: false)
+            XCTAssertTrue(send(.move, 300, pressed: true, before: true))
+            let first = moved
+            XCTAssertGreaterThan(first, 0)
+            XCTAssertTrue(send(.move, 330, pressed: true, before: true))
+            XCTAssertEqual(moved - first, 30 / PixelGrid.scale, accuracy: 0.01)
+            _ = send(.release, 330, pressed: false, before: true)
+        }
+    }
 }

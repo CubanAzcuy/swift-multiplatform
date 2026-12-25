@@ -301,6 +301,8 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     typealias Handler = @PointerInputActor (PointerInputScope) async throws -> Void
     var keys: [AnyHashable]
     var site = 0
+    /// Set by `draggable`: what the indirect pointer drags when the element has the focus.
+    nonisolated(unsafe) var indirectDrag: IndirectPointerInputDragCycleDetector?
     var handler: Handler
     public var sharePointerInputWithSiblings: Bool
     public var touchBoundsExpansion = TouchBoundsExpansion.None

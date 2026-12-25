@@ -167,6 +167,17 @@ public extension Modifier {
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
             }
             defer { if active { finish(true) } }        // taken away in the middle of a drag
+            scope.node.indirectDrag = IndirectPointerInputDragCycleDetector(IndirectDrag(
+                orientation: orientation, startDragImmediately: immediately,
+                started: { p in start(p) },
+                dragged: { d in let d = vertical ? d.y : d.x; way += d; state.dispatchRawDelta(d * sign) },
+                stopped: { v in
+                    active = false
+                    turns?.dragMutex.end(turn)
+                    session.end(interactionSource, cancelled: false)
+                    stopped.fn((vertical ? v.y : v.x) * sign)
+                },
+                cancelled: { finish(true) }))
             try await scope.detectDrag(vertical ? .vertical : .horizontal, start, { finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
         }
     }
@@ -196,7 +207,18 @@ public extension Modifier {
                 stopped.fn(cancelled ? .Zero : v * sign)
             }
             defer { if active { finish(true) } }
-            try await scope.detectDrag(nil, { p in active = true; way = .zero; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p) },
+            let start: (CGPoint) -> Void = { p in active = true; way = .zero; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p) }
+            scope.node.indirectDrag = IndirectPointerInputDragCycleDetector(IndirectDrag(
+                orientation: nil, startDragImmediately: { given.fn() }, started: start,
+                dragged: { d in state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign)) },
+                stopped: { v in
+                    active = false
+                    turns?.dragMutex.end(turn)
+                    session.end(interactionSource, cancelled: false)
+                    stopped.fn(v * sign)
+                },
+                cancelled: { finish(true) }))
+            try await scope.detectDrag(nil, start,
                                        { finish(false) }, { finish(true) }, immediately: { given.fn() }) { change, d in
                     way.x += d.x; way.y += d.y
                     session.track(change.uptimeMillis, way)
@@ -282,7 +304,38 @@ public extension Modifier {
                        enabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled else { return self }
         let can = memoLambda(file, line, column, canPan)
-        return pointerInput(ObjectIdentifier(state), lockRotationOnZoomPan) { scope in
+        var base = self
+        #if os(Android) || os(Linux)
+        // TransformableNode's non-touch gestures: a trackpad's swipe and pinch, and the wheel with Ctrl held (zoom).
+        base = base.pointerInput(ObjectIdentifier(state), "nonTouch") { scope in
+            var active = false
+            let stop = { if active { active = false; MainActor.assumeIsolated { state.end() } } }
+            defer { stop() }
+            try await scope.awaitPointerEventScope { scope in
+                while true {
+                    let e = try await scope.awaitPointerEvent()
+                    var zoom: CGFloat = 1, pan = CGPoint.zero
+                    let isPan = e.type == .panStart || e.type == .panMove || e.type == .panEnd
+                    if e.keyboardModifiers.isCtrlPressed, isPan || e.type == .scroll {
+                        // SCROLL_FACTOR is in pixels; a notch of the wheel is 64 points.
+                        let y = e.changes.reduce(0) { $0 - $1.scrollDelta.y * 64 - $1.panOffset.y }
+                        zoom = pow(2, y * PixelGrid.scale / 545)
+                    } else if isPan {
+                        pan = e.changes.reduce(.zero) { CGPoint(x: $0.x - $1.panOffset.x, y: $0.y - $1.panOffset.y) }
+                    } else if e.type == .scaleStart || e.type == .scaleChange || e.type == .scaleEnd {
+                        zoom = e.changes.reduce(1) { $0 * $1.scaleFactor }
+                    } else { stop(); continue }
+                    if zoom != 1 || pan != .zero {
+                        e.changes.forEach { $0.consume() }
+                        if !active { active = true; MainActor.assumeIsolated { state.begin() } }
+                        state.transformBy(zoomChange: zoom, panChange: pan, rotationChange: 0)
+                    }
+                    if e.type == .panEnd || e.type == .scaleEnd { stop() }
+                }
+            }
+        }
+        #endif
+        return base.pointerInput(ObjectIdentifier(state), lockRotationOnZoomPan) { scope in
             var active = false
             let stop = { if active { active = false; MainActor.assumeIsolated { state.end() } } }
             defer { stop() }

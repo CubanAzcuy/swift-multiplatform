@@ -25,8 +25,12 @@ public enum PointerType: Equatable {
 
 public enum PointerEventType: Equatable {
     case press, release, move, enter, exit, scroll, unknown
+    /// A trackpad's two-finger swipe and pinch: one pointer at the cursor, with `panOffset` or `scaleFactor`.
+    case panStart, panMove, panEnd, scaleStart, scaleChange, scaleEnd
     public static let Press = PointerEventType.press, Release = PointerEventType.release, Move = PointerEventType.move
     public static let Enter = PointerEventType.enter, Exit = PointerEventType.exit, Scroll = PointerEventType.scroll
+    public static let PanStart = PointerEventType.panStart, PanMove = PointerEventType.panMove, PanEnd = PointerEventType.panEnd
+    public static let ScaleStart = PointerEventType.scaleStart, ScaleChange = PointerEventType.scaleChange, ScaleEnd = PointerEventType.scaleEnd
 }
 
 /// Compose's three dispatch passes: Initial (ancestors first), Main (descendants first), Final (ancestors first).
@@ -50,6 +54,9 @@ public final class PointerInputChange {
     public let previousPressed: Bool
     public let type: PointerType
     public let scrollDelta: CGPoint
+    /// How far a trackpad swipe moved (the way the content goes), and how much a pinch scaled, since the last event.
+    public internal(set) var panOffset = CGPoint.zero
+    public internal(set) var scaleFactor: CGFloat = 1
     /// Apple Pencil: angle from the screen (radians, π/2 = perpendicular) and direction (radians).
     public let altitudeAngle: CGFloat?
     public let azimuthAngle: CGFloat?
@@ -75,6 +82,7 @@ public final class PointerInputChange {
         id = c.id; uptimeMillis = c.uptimeMillis; self.position = position; pressed = c.pressed
         pressure = c.pressure; previousUptimeMillis = c.previousUptimeMillis; self.previousPosition = previousPosition
         previousPressed = c.previousPressed; type = c.type; scrollDelta = c.scrollDelta
+        panOffset = c.panOffset; scaleFactor = c.scaleFactor
         altitudeAngle = c.altitudeAngle; azimuthAngle = c.azimuthAngle; rollAngle = c.rollAngle; consumed = c.consumed
         rootPosition = c.rootPosition; rootPreviousPosition = c.rootPreviousPosition
     }
@@ -873,6 +881,25 @@ final class PointerInputDispatcher {
         for t in path { t.dispatch(e, .final) }
         return c.isConsumed
     }
+
+    #if os(Android) || os(Linux)
+    private var trackpadPath: [PointerTarget] = []
+    /// A Pan or Scale event to the handlers under the cursor. True if consumed.
+    func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?) -> Bool {
+        if type == .panStart || type == .scaleStart || trackpadPath.isEmpty { trackpadPath = hitPath(p) }
+        let path = trackpadPath.filter(\.isAttached)
+        if type == .panEnd || type == .scaleEnd { trackpadPath = [] }
+        guard !path.isEmpty else { return false }
+        let c = PointerInputChange(id: PointerId(value: -3), uptimeMillis: uptime, position: p, pressed: false,
+                                   pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false, type: .mouse)
+        c.panOffset = pan; c.scaleFactor = scale
+        let e = PointerEvent(changes: [c], type: type, platformEvent: platform)
+        for t in path { t.dispatch(e, .initial) }
+        for t in path.reversed() { t.dispatch(e, .main) }
+        for t in path { t.dispatch(e, .final) }
+        return c.isConsumed
+    }
+    #endif
 
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more

@@ -765,7 +765,8 @@ public extension Modifier {
         #if os(Android) || os(Linux)
         let key = inComposition ? remember(file: file, line: line, column: column) { Callback {} } : gateCb
         key.fn = { sound?.playClickSound(); click.fn() }
-        m = m.then(ClickableFocusElement(callback: key, source: source, long: hasLong ? { long.fn?() } : nil, double: hasDouble ? { double.fn?() } : nil))
+        m = m.then(ClickableFocusElement(callback: key, source: source, long: hasLong ? { long.fn?() } : nil, double: hasDouble ? { double.fn?() } : nil,
+                                         haptics: { assumeMainActor { haptics?.performHapticFeedback(.longPress) } }))
         #endif
         return m
     }

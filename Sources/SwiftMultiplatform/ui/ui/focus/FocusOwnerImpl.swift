@@ -38,6 +38,16 @@ final class FocusOwner: FocusManager {
     private weak var activeFocusTargetNode: FocusTargetNode?
     var focused: FocusTargetNode? { activeFocusTargetNode.flatMap { $0.isAttached ? $0 : nil } }
     var isFocusCaptured = false
+    /// Who heard the last indirect pointer event, and the stand-ins for scroll containers.
+    var indirectLastPath: [IndirectPointerInputModifierNode] = []
+    private var indirectScrollNodes: [ObjectIdentifier: [Bool: IndirectScrollNode]] = [:]
+    func indirectScrollNode(_ node: LayoutNode, _ vertical: Bool) -> IndirectScrollNode {
+        if let n = indirectScrollNodes[ObjectIdentifier(node)]?[vertical], n.owner === node { return n }
+        indirectScrollNodes = indirectScrollNodes.filter { $0.value.values.contains { $0.owner != nil } }
+        let n = IndirectScrollNode(node, vertical)
+        indirectScrollNodes[ObjectIdentifier(node), default: [:]][vertical] = n
+        return n
+    }
     /// Compose's focusable keeps the lazy list items around it composed while it has the focus.
     private var unpinFocused: (() -> Void)?
     /// The focused target and those around it, from the inside out, with what hears of them. Kept for when it has left the tree.

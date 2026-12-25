@@ -86,8 +86,10 @@ final class PointerInteropFilterNode: ModifierNode, PointerInputModifierNode {
     func onPointerEvent(_ event: PointerEvent, pass: PointerEventPass, bounds: CGSize) {
         let changes = event.changes
         if pass == .initial { dispatchedInInitialPass = false }
-        let isMoveEvent = changes.allSatisfy { !$0.changedToDownIgnoreConsumed && !$0.changedToUpIgnoreConsumed }
-        if isMoveEvent, !seesHover, !changes.contains(where: \.pressed) { return }       // a mouse that only passes over it
+        let isPanStartOrEnd = event.type == .panStart || event.type == .panEnd
+        let isMoveEvent = !isPanStartOrEnd && changes.allSatisfy { !$0.changedToDownIgnoreConsumed && !$0.changedToUpIgnoreConsumed }
+        let isPan = isPanStartOrEnd || event.type == .panMove
+        if isMoveEvent, !isPan, !seesHover, !changes.contains(where: \.pressed) { return }       // a mouse that only passes over it
         let hasUnconsumedMove = isMoveEvent && changes.allSatisfy { !$0.isConsumed }
         // If we were told to disallow intercept, or if the event was a down or up event, we dispatch to Android as early as
         // possible. If the event is a move event and we can still intercept, we dispatch after we had a chance to intercept.
@@ -103,7 +105,7 @@ final class PointerInteropFilterNode: ModifierNode, PointerInputModifierNode {
         }
         if pass == .final {
             // If all of the changes were up changes, then the "event stream" has ended and we reset.
-            if changes.allSatisfy(\.changedToUpIgnoreConsumed) { startOver() }
+            if changes.allSatisfy(\.changedToUpIgnoreConsumed) || event.type == .panEnd { startOver() }
             if dispatchedInInitialPass, isMoveEvent {
                 // If the motion event that was sent during the initial pass was consumed, Compose claimed it, so we stop.
                 if changes.contains(where: \.isConsumed), !disallowIntercept { stopDispatching(event) } else { changes.forEach { $0.consume() } }

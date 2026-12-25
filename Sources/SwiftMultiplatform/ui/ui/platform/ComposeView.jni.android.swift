@@ -453,6 +453,20 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
     defer { PointerEvent.deepPress = false }
     return MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return (host.takesTouches ? 1 : 0) | (host.keepsTouches ? 2 : 0) }
 }
+/// MotionEvent from a touch navigation device: four words a finger in the shared buffer (id, x, y, pressure).
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_indirect")
+public func indirect(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed: jint, _ count: jint, _ t: jlong, _ axis: jint) -> jboolean {
+    guard host != nil else { return 0 }
+    func f(_ i: Int) -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[i]))) }
+    let fingers = (0..<Int(count)).map { k in (id: Int(textBuffer[k * 4]), position: CGPoint(x: f(k * 4 + 1), y: f(k * 4 + 2)), pressure: f(k * 4 + 3)) }
+    return MainActor.assumeIsolated { host.indirect(action, changed: Int(changed), fingers, uptimeMs: t, axis: axis) ? 1 : 0 }
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocus")
+public func moveFocus(_ e: JNIEnvironment, _ cls: jclass, _ forward: jboolean) { MainActor.assumeIsolated { host?.moveFocus(forward: forward != 0) } }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_trackpad")
+public func trackpad(_ e: JNIEnvironment, _ cls: jclass, _ phase: jint, _ x: jfloat, _ y: jfloat, _ panX: jfloat, _ panY: jfloat, _ scale: jfloat, _ t: jlong) -> jboolean {
+    MainActor.assumeIsolated { host?.trackpad(phase, xPx: x, yPx: y, panX: panX, panY: panY, scale: scale, uptimeMs: t) == true ? 1 : 0 }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_mouse")
 public func mouse(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ x: jfloat, _ y: jfloat, _ h: jfloat, _ v: jfloat, _ hf: jfloat, _ vf: jfloat) -> jboolean {
     MainActor.assumeIsolated { host?.mouse(kind, xPx: x, yPx: y, h: h, v: v, hf: hf, vf: vf) == true ? 1 : 0 }
