@@ -156,7 +156,7 @@ func GraphicsScreen() {
             s.drawPath(star, color: .white, style: Stroke(width: 2, join: .round))
 
             let dashed = Path()
-            dashed.addRoundRect(CGRect(x: 130, y: 15, width: 110, height: 110), cornerRadius: 18)
+            dashed.addRoundRect(RoundRect(left: 130, top: 15, right: 240, bottom: 125, radiusX: 18, radiusY: 18), .clockwise)
             s.drawPath(dashed, color: Color(0.3, 0.8, 1),
                        style: Stroke(width: 3, cap: .round, pathEffect: .dashPathEffect([10, 8])))
 

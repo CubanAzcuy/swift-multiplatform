@@ -19,11 +19,9 @@ public struct Color: Equatable, Hashable {
     private(set) var space: UInt8 = 0
     public init(_ r: Float, _ g: Float, _ b: Float, _ a: Float = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
 
-    /// `Color(0xFF6650A4)`: ARGB as in Compose. A value without an alpha byte (`0x6650A4`) is opaque.
+    /// `Color(0xFF6650A4)`: ARGB as in Compose. The top byte is the alpha, so `Color(0x6650A4)` is see-through.
     public init(_ argb: UInt32) {
-        let hasAlpha = argb > 0xFF_FFFF
-        let a = hasAlpha ? Float((argb >> 24) & 0xFF) / 255 : 1
-        self.init(Float((argb >> 16) & 0xFF) / 255, Float((argb >> 8) & 0xFF) / 255, Float(argb & 0xFF) / 255, a)
+        self.init(Float((argb >> 16) & 0xFF) / 255, Float((argb >> 8) & 0xFF) / 255, Float(argb & 0xFF) / 255, Float(argb >> 24) / 255)
     }
 
     /// `Color(red: 255, green: 128, blue: 0)` in 0...255.
@@ -206,13 +204,16 @@ public func lerp(_ start: Color, _ stop: Color, _ fraction: Float) -> Color {
 }
 
 public extension Color {
-    static let DarkGray = Color(0xFF444444), LightGray = Color(0xFFCCCCCC), Cyan = Color(0xFF00FFFF), Magenta = Color(0xFFFF00FF)
+    // Compose's named colours. The lowercase `red`, `blue`, `green`, `yellow` and `gray` above are ours: iOS's system colours.
+    static let Black = Color(0xFF000000), DarkGray = Color(0xFF444444), Gray = Color(0xFF888888), LightGray = Color(0xFFCCCCCC)
+    static let White = Color(0xFFFFFFFF), Red = Color(0xFFFF0000), Green = Color(0xFF00FF00), Blue = Color(0xFF0000FF)
+    static let Yellow = Color(0xFFFFFF00), Cyan = Color(0xFF00FFFF), Magenta = Color(0xFFFF00FF)
+    static let Transparent = Color(0x00000000), Unspecified = unspecified
 
     /// Android's `ColorLong` of an sRGB colour.
     func toColorLong() -> Int64 { Int64(bitPattern: UInt64(toArgb()) << 32) }
     static func fromColorLong(_ colorLong: Int64) -> Color {
-        let argb = UInt32(truncatingIfNeeded: UInt64(bitPattern: colorLong) >> 32)
-        return Color(Float((argb >> 16) & 0xFF) / 255, Float((argb >> 8) & 0xFF) / 255, Float(argb & 0xFF) / 255, Float(argb >> 24) / 255)
+        Color(UInt32(truncatingIfNeeded: UInt64(bitPattern: colorLong) >> 32))
     }
     func takeOrElse(_ block: () -> Color) -> Color { r.isNaN ? block() : self }
 

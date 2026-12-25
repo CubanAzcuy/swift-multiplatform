@@ -80,12 +80,8 @@ public class DrawScope {
     }
 
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
-    /// The width of a line or point that names none: Compose's hairline (0) on Android and Linux, a point on Apple.
-    #if os(Android) || os(Linux)
+    /// Compose's `Stroke.HairlineWidth`: a line without a width is one physical pixel wide.
     public static let DefaultLineWidth: CGFloat = 0
-    #else
-    public static let DefaultLineWidth: CGFloat = 1
-    #endif
     /// Pixels per point. Drawing coordinates are points.
     public var density: CGFloat { ownDensity ?? recorder.givenDensity ?? recorder.scale }
     public var layoutDirection: LayoutDirection { ownDirection ?? recorder.givenDirection ?? recorder.node?.layoutDirection ?? .ltr }

@@ -81,8 +81,11 @@ extension DrawScope {
         case .tint(let c, let mode):
             guard let mask else { drawRect(c.copy(alpha: c.a * Float(s.alpha)), blendMode: mode); return }
             func shade(_ m: Color) -> Color { c.copy(alpha: c.a * m.a * Float(s.alpha)) }
-            drawRect(Brush(kind: mask.kind, start: shade(mask.start), end: shade(mask.end), from: mask.from, to: mask.to,
-                           stops: mask.stops?.map { ColorStop($0.offset, shade($0.color)) }, tileMode: mask.tileMode), blendMode: mode)
+            var tinted = Brush(kind: mask.kind, start: shade(mask.start), end: shade(mask.end), from: mask.from, to: mask.to,
+                               stops: mask.stops?.map { ColorStop($0.offset, shade($0.color)) }, tileMode: mask.tileMode)
+            // The places keep their meaning: an app's mask counts in points, the progressive one in fractions.
+            tinted.absolute = mask.absolute; tinted.open = mask.open; tinted.extra = mask.extra
+            drawRect(tinted, blendMode: mode)
         case .tintBrush(let b, let mode): drawRect(b, blendMode: mode)
         case .colorFilter: break
         }

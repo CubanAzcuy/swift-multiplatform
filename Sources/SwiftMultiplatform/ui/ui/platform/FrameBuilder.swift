@@ -363,7 +363,7 @@ final class FrameBuilder {
         }
         var pushed = false
         defer { if pushed, let s = stencil { commands.append(.stencilClip(push: false, s.0, s.1, sc, nil)) } }
-        for seg in layer.segments {
+        for seg in layer.drawOrder {
             switch seg {
             case .rects(let r):
                 if let b = layer.rectBuffer { commands.append(.rects(u, b, r, sc)) }

@@ -23,18 +23,11 @@ public enum PaintingStyle: Equatable {
 /// Compose's `Paint`.
 public final class Paint {
     public var color: Color = Color(0, 0, 0)
-    #if os(Android) || os(Linux)
     /// As Compose on Android: the colour's own alpha, so that setting `color` sets it and the other way round.
     public var alpha: CGFloat {
         get { CGFloat(color.a) }
         set { color = color.copy(alpha: Float(newValue)) }
     }
-    /// What a plain colour is still to be faded by.
-    var colorFade: CGFloat { 1 }
-    #else
-    public var alpha: CGFloat = 1
-    var colorFade: CGFloat { alpha }
-    #endif
     public var style: PaintingStyle = .fill
     public var strokeWidth: CGFloat = 0
     public var strokeCap: StrokeCap = .butt
@@ -53,7 +46,6 @@ public final class Paint {
         style == .fill ? .fill : .styled(StrokeStyle(width: strokeWidth, miter: strokeMiterLimit, cap: strokeCap,
                                                      join: strokeJoin, pathEffect: pathEffect))
     }
-    var effectiveColor: Color { colorFade >= 1 ? color : color.copy(alpha: color.a * Float(colorFade)) }
 }
 
 /// Compose's `DrawContext`: what a DrawScope draws with. Everything can be set, for what is drawn from then on.
@@ -209,7 +201,7 @@ public final class GraphicsCanvas {
                 if paint.alpha < 1 { drawPath(Path(CGPath(rect: rect, transform: nil)), paint); return }
                 scope.drawRect(brush, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
-                scope.drawRect(paint.effectiveColor, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawRect(paint.color, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
@@ -225,7 +217,7 @@ public final class GraphicsCanvas {
         } else if let brush = paint.shader {
             scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, style: paint.drawStyle, blendMode: paint.blendMode)
         } else {
-            scope.drawRoundRect(paint.effectiveColor, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX,
+            scope.drawRoundRect(paint.color, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX,
                                 style: paint.drawStyle, blendMode: paint.blendMode)
         }
     }
@@ -234,7 +226,7 @@ public final class GraphicsCanvas {
             if let brush = paint.shader {
                 scope.drawOval(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
-                scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, alpha: paint.colorFade, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
@@ -243,7 +235,7 @@ public final class GraphicsCanvas {
             if let brush = paint.shader {
                 scope.drawCircle(brush, radius: radius, center: center, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
-                scope.drawCircle(paint.effectiveColor, radius: radius, center: center, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawCircle(paint.color, radius: radius, center: center, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
@@ -254,7 +246,7 @@ public final class GraphicsCanvas {
                               size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
                 scope.drawArc(paint.color, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
-                              size: rect.size, alpha: paint.colorFade, style: paint.drawStyle, blendMode: paint.blendMode)
+                              size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
@@ -271,7 +263,7 @@ public final class GraphicsCanvas {
                                pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
             } else {
                 scope.drawLine(paint.color, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
-                               pathEffect: paint.pathEffect, alpha: paint.colorFade, blendMode: paint.blendMode)
+                               pathEffect: paint.pathEffect, blendMode: paint.blendMode)
             }
         }
     }
@@ -280,14 +272,14 @@ public final class GraphicsCanvas {
             if let brush = paint.shader {
                 scope.drawPath(path, brush: brush, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
-                scope.drawPath(path, color: paint.color, alpha: paint.colorFade, style: paint.drawStyle, blendMode: paint.blendMode)
+                scope.drawPath(path, color: paint.color, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
     public func drawPoints(_ pointMode: PointMode, _ points: [CGPoint], _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
             scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
-                             pathEffect: paint.pathEffect, alpha: paint.colorFade, blendMode: paint.blendMode)
+                             pathEffect: paint.pathEffect, blendMode: paint.blendMode)
         }
     }
     /// Compose's `drawVertices`. As on Android, `blendMode` changes nothing: the colours of the corners are multiplied by the
@@ -295,11 +287,7 @@ public final class GraphicsCanvas {
     public func drawVertices(_ vertices: Vertices, _ blendMode: BlendMode, _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
             r.blendMode = paint.blendMode
-            #if os(Android) || os(Linux)
             let fade = Float(paint.alpha)
-            #else
-            let fade = Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a)
-            #endif
             #if os(Android) || os(Linux)
             r.addVertices(vertices, origin: scope.origin, size: scope.size, shader: paint.shader, alpha: fade)
             #else
@@ -318,10 +306,15 @@ public final class GraphicsCanvas {
     /// shadows on each other.
     public func enableZ() { r.setZ(true) }
     public func disableZ() { r.setZ(false) }
-    #else
-    /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation here, so there is nothing to switch.
+    #elseif os(Linux)
+    /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation on Linux, so there is nothing to switch.
     public func enableZ() {}
     public func disableZ() {}
+    #else
+    /// Compose's `enableZ` / `disableZ`: the layers drawn between them are ordered by their elevation and cast shadows on
+    /// each other.
+    public func enableZ() { r.setZ(true) }
+    public func disableZ() { r.setZ(false) }
     #endif
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
