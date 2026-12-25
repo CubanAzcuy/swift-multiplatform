@@ -236,12 +236,10 @@ final class TextInputHostView: UIView, UITextInput {
     }
 
     func replace(_ range: UITextRange, withText s: String) {
-        guard let r = range as? TextRng, let client else { return }
-        let a = clamp(r.a), b = clamp(r.b), n = (s as NSString).length
-        // A correction of an earlier word leaves the caret where it is, moved by the change of length.
-        var selection = client.inputSelection
-        if selection.location >= b { selection.location += n - (b - a) } else { selection = NSRange(location: a + n, length: 0) }
-        apply(NSRange(location: a, length: b - a), s, selection: selection, marked: nil, typing: false)
+        guard let r = range as? TextRng else { return }
+        // The caret goes behind the new text, wherever it was: UITextView's does (ImeTests.testSameAsUITextView).
+        let a = clamp(r.a), b = clamp(r.b)
+        apply(NSRange(location: a, length: b - a), s, selection: NSRange(location: a + (s as NSString).length, length: 0), marked: nil, typing: false)
     }
 
     var selectedTextRange: UITextRange? {

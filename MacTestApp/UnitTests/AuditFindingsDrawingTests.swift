@@ -12,7 +12,7 @@ import SwiftMultiplatformFoundation
 final class AuditFindingsDrawingTests: XCTestCase {
     /// 023-9
     func testAColourOutsideSRGBStaysItselfThroughInterpolation() {
-        let wide = Color(-0.2, 1.05, -0.1, 1)
+        let wide = Color(red: -0.2, green: 1.05, blue: -0.1, colorSpace: .extendedSrgb)      // the answer is in the second colour's space
         let c = lerp(wide, wide, 0)
         XCTAssertEqual(c.r, wide.r, accuracy: 0.01)
         XCTAssertEqual(c.b, wide.b, accuracy: 0.01)

@@ -56,6 +56,7 @@ final class ImeTests: XCTestCase {
             ("caret before", kana + [{ $0.selectedTextRange = self.at($0, 0, 0) }]),
             ("caret inside", kana + [{ $0.selectedTextRange = self.at($0, 2, 2) }]),
             ("replaced elsewhere", kana + [{ $0.replace(self.at($0, 0, 1), withText: "XY") }]),
+            ("an earlier word corrected", [{ $0.selectedTextRange = self.at($0, 3, 3) }, { $0.replace(self.at($0, 0, 1), withText: "XY") }]),
             ("hangul", [{ $0.setMarkedText("ㅎ", selectedRange: self.R(1, 0)) }, { $0.setMarkedText("한", selectedRange: self.R(1, 0)) }, { $0.unmarkText() }, { $0.setMarkedText("ㄱ", selectedRange: self.R(1, 0)) }]),
             ("pinyin", [{ $0.setMarkedText("ni", selectedRange: self.R(2, 0)) }, { $0.setMarkedText("ni hao", selectedRange: self.R(6, 0)) }, { $0.insertText("你好") }]),
         ]
