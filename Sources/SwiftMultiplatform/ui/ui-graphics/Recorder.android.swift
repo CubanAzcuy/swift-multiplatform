@@ -15,7 +15,7 @@ enum Op {
     static let textStyle: Int32 = 30
     static let shaderMatrix: Int32 = 40
     /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
-    static let maskBlur: Int32 = 32, vertices: Int32 = 31
+    static let maskBlur: Int32 = 32, vertices: Int32 = 31, wideColor: Int32 = 41
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
     static let windows: Int32 = 60
 }
@@ -114,6 +114,14 @@ final class Recorder {
         c.a *= alphaMultiplier * alpha
         return Int32(bitPattern: c.toArgb())
     }
+    /// Before a shape in a colour that sRGB doesn't hold: the parts as they are, which the player gives the paint as an extended
+    /// sRGB long. Shown on a window in the wide colour mode; elsewhere Android clips it. Not for gradients or text.
+    func putWide(_ brush: Brush, _ alpha: Float = 1) {
+        guard brush.kind == .solid else { return }
+        let c = colorFilter?.apply(brush.start) ?? brush.start
+        guard c.r > 1.001 || c.g > 1.001 || c.b > 1.001 || c.r < -0.001 || c.g < -0.001 || c.b < -0.001 else { return }
+        put(Op.wideColor); for v in [c.r, c.g, c.b, c.a * alphaMultiplier * alpha] { put(Int32(bitPattern: v.bitPattern)) }
+    }
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
     func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
@@ -183,11 +191,18 @@ final class Recorder {
     }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
         let brush = brush.placed(in: r)
+        if brush.needsLayer {
+            let out = max(0, softEdge) * 2
+            drawLayered(brush, bounds: r.insetBy(dx: -out, dy: -out)) {
+                addRect(r, brush: $0, radii: radii, stroke: stroke, softEdge: softEdge, cornerStyle: cornerStyle)
+            }
+            return
+        }
         if radii.min() < 0 || radii.min() != radii.max() {        // corners that differ or are cut
             if radii.min() >= 0 {
                 with { dx, dy in
                     if brush.kind != .solid { putGradient(brush, r, dx, dy) }
-                    put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0)); put(CGFloat(0)); put(CGFloat(0))
+                    putWide(brush); put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0)); put(CGFloat(0)); put(CGFloat(0))
                     // As Border.kt: an outline is the shape without a smaller one inside.
                     let inner = r.insetBy(dx: stroke, dy: stroke), parts = stroke > 0 ? [(r, radii), (inner, simd_max(radii - Float(stroke), .zero))] : [(r, radii)]
                     put(Int32(parts.count * 9))
@@ -205,7 +220,7 @@ final class Recorder {
         }
         with { dx, dy in
             putGradient(brush, r, dx, dy)
-            put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
+            putWide(brush); put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
             put(CGFloat(radii.max()) * scale); put(stroke * scale); put(softEdge * scale); put(argb(brush.start))
         }
     }
@@ -224,7 +239,13 @@ final class Recorder {
         return p
     }
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
-        if let p = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) {
+        if let free = shape.freeOutline(size: rect.size, layoutDirection: layoutDirection) {
+            let p = free.cgPath
+            if stroke > 0, let oval = free.outlineRoundRect {
+                addPath(Shape.ovalBorder(oval, stroke), origin: rect.origin, evenOdd: true,
+                        brush: brush.placed(in: CGRect(origin: .zero, size: rect.size)), alpha: 1, stroke: nil)
+                return
+            }
             let placed = brush.placed(in: CGRect(origin: .zero, size: rect.size)), bounds = p.boundingBox
             // As BorderLogic.kt: twice the width along the outline, only its inner half shown; the whole shape when that would fill it.
             let width = min(stroke, (min(bounds.width, bounds.height) * scale / 2 - 1e-6).rounded(.up) / scale)
@@ -271,9 +292,20 @@ final class Recorder {
         words[at] = Int32(words.count - at - 1)
     }
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
+        if brush.needsLayer {       // the brush's places count from `origin`
+            let out = (stroke ?? 0) * 2, was = alphaMultiplier, saved = transform, bounds = p.boundingBox
+            alphaMultiplier *= alpha
+            transform = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(saved)
+            drawLayered(brush.placed(in: bounds), bounds: bounds.insetBy(dx: -out, dy: -out)) {
+                addPath(p, origin: .zero, evenOdd: evenOdd, brush: $0, alpha: 1, stroke: stroke, cap: cap)
+            }
+            transform = saved
+            alphaMultiplier = was
+            return
+        }
         with { dx, dy in
             if brush.kind != .solid { putGradient(brush, p.boundingBox, 0, 0) }
-            put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
+            putWide(brush, alpha); put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
             put(evenOdd ? 1 : Int32(0)); put(cap)
             // The canvas moves, not the points, as in Compose: rounding them would make Skia draw some edges differently.
             put((origin.x + dx) * scale); put((origin.y + dy) * scale); putPath(p, 0, 0)
@@ -303,7 +335,7 @@ final class Recorder {
     func addArc(_ r: CGRect, start: CGFloat, sweep: CGFloat, useCenter: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32) {
         with { dx, dy in
             putGradient(brush, r, dx, dy)
-            put(Op.arc); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
+            putWide(brush, alpha); put(Op.arc); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
             put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale); put(start); put(sweep)
         }
     }
@@ -366,6 +398,20 @@ final class Recorder {
             return
         }
         DrawScope.drawBullets(l, self, origin: origin, color: color, alpha: alpha)
+        #if os(Android)
+        // A composite brush is no one android.graphics.Shader: it is painted into a layer that the letters then cut.
+        if let brush = paint.brush, case let placed = brush.placed(in: area.offsetBy(dx: origin.x, dy: origin.y)), placed.needsLayer {
+            var plain = paint
+            plain.brush = nil
+            let was = alphaMultiplier
+            alphaMultiplier *= Float(paint.alpha ?? 1) * alpha
+            drawLayered(placed, bounds: area.offsetBy(dx: origin.x, dy: origin.y)) {
+                addTextLayout(l, origin: origin, color: $0.start, alpha: 1, paint: plain, area: area)
+            }
+            alphaMultiplier = was
+            return
+        }
+        #endif
         with { dx, dy in
             var fill = argb(l.spans.first?.color ?? color, alpha)
 #if os(Android)

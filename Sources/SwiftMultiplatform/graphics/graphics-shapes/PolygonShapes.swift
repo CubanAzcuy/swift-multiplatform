@@ -13,9 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: pillStar.
-#if os(Android) || os(Linux)
+// Modified for SwiftMultiplatform: translated to Swift.
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 public extension RoundedPolygon {
     static func circle(numVertices: Int = 8, radius: Float = 1, centerX: Float = 0, centerY: Float = 0) -> RoundedPolygon {
@@ -44,5 +48,73 @@ public extension RoundedPolygon {
         return RoundedPolygon(vertices: [w + centerX, h + centerY, -w + centerX, h + centerY, -w + centerX, -h + centerY, w + centerX, -h + centerY],
                               rounding: CornerRounding(radius: min(w, h), smoothing: smoothing), centerX: centerX, centerY: centerY)
     }
+    /// A pill with inner and outer radii along its outline, as a star has along its circle.
+    static func pillStar(width: Float = 2, height: Float = 1, numVerticesPerRadius: Int = 8, innerRadiusRatio: Float = 0.5,
+                         rounding: CornerRounding = .Unrounded, innerRounding: CornerRounding? = nil, perVertexRounding: [CornerRounding]? = nil,
+                         vertexSpacing: Float = 0.5, startLocation: Float = 0, centerX: Float = 0, centerY: Float = 0) -> RoundedPolygon {
+        precondition(width > 0 && height > 0, "Pill shapes must have positive width and height")
+        precondition(innerRadiusRatio > 0 && innerRadiusRatio <= 1, "innerRadius must be between 0 and 1")
+        let each = perVertexRounding ?? innerRounding.map { inner in (0..<numVerticesPerRadius).flatMap { _ in [rounding, inner] } }
+        return RoundedPolygon(vertices: pillStarVertices(numVerticesPerRadius, width, height, innerRadiusRatio, vertexSpacing, startLocation, centerX, centerY),
+                              rounding: rounding, perVertexRounding: each, centerX: centerX, centerY: centerY)
+    }
+}
+
+/// The perimeter of the pill is walked at even steps, inner and outer vertices in turn, each placed by the section it falls in.
+private func pillStarVertices(_ numVerticesPerRadius: Int, _ width: Float, _ height: Float, _ innerRadius: Float, _ vertexSpacing: Float,
+                              _ startLocation: Float, _ centerX: Float, _ centerY: Float) -> [Float] {
+    let endcapRadius = min(width, height)
+    let vSegLen = max(0, height - width), hSegLen = max(0, width - height)
+    let vSegHalf = vSegLen / 2, hSegHalf = hSegLen / 2
+    let circlePerimeter = 2 * PolygonPi * endcapRadius * (innerRadius + (1 - innerRadius) * vertexSpacing)
+    let perimeter = 2 * hSegLen + 2 * vSegLen + circlePerimeter
+    var sections = [Float](repeating: 0, count: 11)
+    sections[1] = vSegLen / 2
+    sections[2] = sections[1] + circlePerimeter / 4
+    sections[3] = sections[2] + hSegLen
+    sections[4] = sections[3] + circlePerimeter / 4
+    sections[5] = sections[4] + vSegLen
+    sections[6] = sections[5] + circlePerimeter / 4
+    sections[7] = sections[6] + hSegLen
+    sections[8] = sections[7] + circlePerimeter / 4
+    sections[9] = sections[8] + vSegLen / 2
+    sections[10] = perimeter
+    let tPerVertex = perimeter / Float(2 * numVerticesPerRadius)
+    var inner = false, section = 0
+    var secStart: Float = 0, secEnd = sections[1]
+    var t = startLocation * perimeter
+    var result: [Float] = []
+    result.reserveCapacity(numVerticesPerRadius * 4)
+    let rectBR = PolygonPoint(hSegHalf, vSegHalf), rectBL = PolygonPoint(-hSegHalf, vSegHalf)
+    let rectTL = PolygonPoint(-hSegHalf, -vSegHalf), rectTR = PolygonPoint(hSegHalf, -vSegHalf)
+    for _ in 0..<numVerticesPerRadius * 2 {
+        let boundedT = t.truncatingRemainder(dividingBy: perimeter)
+        if boundedT < secStart { section = 0 }
+        while boundedT >= sections[(section + 1) % sections.count] {
+            section = (section + 1) % sections.count
+            secStart = sections[section]
+            secEnd = sections[(section + 1) % sections.count]
+        }
+        let proportion = (boundedT - secStart) / (secEnd - secStart)
+        let radius = inner ? endcapRadius * innerRadius : endcapRadius
+        let quarter = proportion * PolygonPi / 2
+        let vertex: PolygonPoint
+        switch section {
+        case 0: vertex = PolygonPoint(radius, proportion * vSegHalf)
+        case 1: vertex = radialToCartesian(radius, quarter) + rectBR
+        case 2: vertex = PolygonPoint(hSegHalf - proportion * hSegLen, radius)
+        case 3: vertex = radialToCartesian(radius, PolygonPi / 2 + quarter) + rectBL
+        case 4: vertex = PolygonPoint(-radius, vSegHalf - proportion * vSegLen)
+        case 5: vertex = radialToCartesian(radius, PolygonPi + quarter) + rectTL
+        case 6: vertex = PolygonPoint(-hSegHalf + proportion * hSegLen, -radius)
+        case 7: vertex = radialToCartesian(radius, PolygonPi * 1.5 + quarter) + rectTR
+        default: vertex = PolygonPoint(radius, -vSegHalf + proportion * vSegHalf)
+        }
+        result.append(vertex.x + centerX)
+        result.append(vertex.y + centerY)
+        t += tPerVertex
+        inner.toggle()
+    }
+    return result
 }
 #endif

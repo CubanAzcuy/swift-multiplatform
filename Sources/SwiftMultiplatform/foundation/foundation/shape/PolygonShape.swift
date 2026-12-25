@@ -14,9 +14,13 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Sizes and dp are points, so there is no Density, and Matrix is
-// CGAffineTransform. A PolygonShape gives a Shape through `shape`, as Shape is a struct here. Not here yet: pillStar.
-#if os(Android) || os(Linux)
+// CGAffineTransform. A PolygonShape gives a Shape through `shape`, as Shape is a struct here.
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 private typealias PolygonRounding = CornerRounding
 
@@ -109,7 +113,7 @@ public class PolygonShape {
     private func outline(_ size: CGSize, _ layoutDirection: LayoutDirection) -> CGPath {
         let polygon = resolvePolygon(size, layoutDirection)
         if let cached = cachedOutline, polygon === cachedOutlinePolygon { return cached }
-        let path = polygon.asComposePath().cgPath.copy()
+        let path = polygon.asComposePath().cgPath
         cachedOutlinePolygon = polygon
         cachedOutline = path
         return path
@@ -144,6 +148,15 @@ public class PolygonShape {
     public static func pill(smoothing: Float = 0) -> PolygonShape {
         requireValidSmoothing(smoothing)
         return PillPolygonShape(smoothing)
+    }
+
+    public static func pillStar(numPoints: Int, innerRadiusRatio: CGFloat = 0.5, vertexSpacing: CGFloat = 0.5, startLocation: CGFloat = 0,
+                                outerRounding: CornerRounding = .Unrounded, innerRounding: CornerRounding? = nil) -> PolygonShape {
+        precondition(numPoints >= 2, "A star requires at least 2 points, had \(numPoints).")
+        precondition(innerRadiusRatio > 0 && innerRadiusRatio < 1, "innerRadiusRatio must be in the range (0, 1) but was \(innerRadiusRatio).")
+        precondition((0...1).contains(vertexSpacing), "vertexSpacing must be in the range 0..1, was \(vertexSpacing).")
+        precondition((0...1).contains(startLocation), "startLocation must be in the range 0..1, was \(startLocation).")
+        return PillStarPolygonShape(numPoints, innerRadiusRatio, vertexSpacing, startLocation, outerRounding, innerRounding ?? outerRounding)
     }
 
     public static func circle(numVertices: Int = 8) -> PolygonShape { CirclePolygonShape(numVertices) }
@@ -368,6 +381,29 @@ extension RoundedPolygon {
         }
         path.close()
         return path
+    }
+}
+
+private final class PillStarPolygonShape: PolygonShape {
+    private let numPoints: Int
+    private let innerRadiusRatio, vertexSpacing, startLocation: CGFloat
+    private let outerRounding, innerRounding: PolygonShape.CornerRounding
+    init(_ numPoints: Int, _ innerRadiusRatio: CGFloat, _ vertexSpacing: CGFloat, _ startLocation: CGFloat,
+         _ outerRounding: PolygonShape.CornerRounding, _ innerRounding: PolygonShape.CornerRounding) {
+        self.numPoints = numPoints; self.innerRadiusRatio = innerRadiusRatio; self.vertexSpacing = vertexSpacing
+        self.startLocation = startLocation; self.outerRounding = outerRounding; self.innerRounding = innerRounding
+        super.init()
+    }
+    override func copyBase() -> PolygonShape {
+        PillStarPolygonShape(numPoints, innerRadiusRatio, vertexSpacing, startLocation, outerRounding, innerRounding)
+    }
+    override func buildPolygon(_ size: CGSize, _ layoutDirection: LayoutDirection) -> RoundedPolygon {
+        let inset = min(size.width, size.height) / 2, width = size.width - inset, height = size.height - inset
+        let radius = min(width, height), reference = CGSize(width: radius, height: radius)
+        return RoundedPolygon.pillStar(width: Float(width), height: Float(height), numVerticesPerRadius: numPoints,
+                                       innerRadiusRatio: Float(innerRadiusRatio), rounding: outerRounding.toRoundedPolygonRounding(reference),
+                                       innerRounding: innerRounding.toRoundedPolygonRounding(reference), vertexSpacing: Float(vertexSpacing),
+                                       startLocation: Float(startLocation), centerX: Float(size.width / 2), centerY: Float(size.height / 2))
     }
 }
 

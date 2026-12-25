@@ -8,7 +8,7 @@ import UIKit
 /// Lerps two colors.
 func mix(_ a: Color, _ b: Color, _ t: CGFloat) -> Color {
     let t = Float(max(0, min(1, t)))
-    return Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t,
+    return Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t,
                  a.alpha + (b.alpha - a.alpha) * t)
 }
 

@@ -380,7 +380,7 @@ private let tabSymbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medi
 /// Light: it takes some away (0,136,255 becomes 0,124,245).
 func litTabTint(_ dark: Bool) -> Color {
     let add: Float = dark ? 0.12 : -0.044, tint = currentTint
-    return Color(max(0, min(1, tint.red + add)), max(0, min(1, tint.green + add)), max(0, min(1, tint.blue + add)), tint.alpha)
+    return Color(max(0, min(1, tint.r + add)), max(0, min(1, tint.g + add)), max(0, min(1, tint.b + add)), tint.alpha)
 }
 
 func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, modifier: Modifier,

@@ -242,6 +242,13 @@ final class Recorder {
 
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0,
                  cornerStyle: Float = 0) {
+        if brush.needsLayer {
+            let out = max(0, softEdge)
+            drawLayered(brush, bounds: r.insetBy(dx: -out, dy: -out)) {
+                addRect(r, brush: $0, radii: radii, stroke: stroke, softEdge: softEdge, cornerStyle: cornerStyle)
+            }
+            return
+        }
         let brush = brush.fractions(of: r)
         if brush.kind == .shader, let s = brush.shader {
             withShaderBrush(s) { addRect(r, brush: .solid(Color(1, 1, 1)), radii: radii, stroke: stroke, softEdge: softEdge, cornerStyle: cornerStyle) }
@@ -370,19 +377,24 @@ final class Recorder {
     /// outlines become path masks (a border is the inner `stroke`-wide band, as in Compose).
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
         let brush = brush.placed(in: rect)
-        guard let path = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) else {
+        guard let free = shape.freeOutline(size: rect.size, layoutDirection: layoutDirection) else {
             addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke,
                     cornerStyle: shape.cornerStyle)
             return
         }
-        var outline = path
+        let path = free.cgPath
+        var outline: CGPath = path, evenOdd = false
         if stroke > 0 {
-            outline = path.copy(strokingWithWidth: stroke * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
-                .intersection(path)
+            if let oval = free.outlineRoundRect {
+                outline = Shape.ovalBorder(oval, stroke); evenOdd = true
+            } else {
+                outline = path.copy(strokingWithWidth: stroke * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
+                    .intersection(path)
+            }
         }
         let t = transform
         let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
-        guard let m = PathMasks.shared.mask(outline, evenOdd: false, stroke: nil, scale: scale * tScale,
+        guard let m = PathMasks.shared.mask(outline, evenOdd: evenOdd, stroke: nil, scale: scale * tScale,
                                             device: atlas.device) else { return }
         addMask(m.texture, rect: m.rect.offsetBy(dx: rect.minX, dy: rect.minY), brush: brush, alpha: 1)
     }
@@ -413,8 +425,23 @@ final class Recorder {
     /// RGBA image `texture`, sampling `uv` (normalized src rect) into `rect` (layer points).
     func addImage(_ texture: MTLTexture, rect: CGRect, uv: SIMD4<Float>, alpha: Float, colorFilter: ColorFilter?,
                   nearest: Bool) {
-        let (m, t) = affine
         let cf = colorFilter ?? self.colorFilter
+        // A tint in a mode that is no colour matrix: the picture and then the tint, blended in that mode, in a layer of their own.
+        if let cf, let tint = cf.tint, !cf.blendMode.isMatrixTint {
+            let was = (self.colorFilter, blendMode, alphaMultiplier)
+            (self.colorFilter, blendMode, alphaMultiplier) = (nil, .srcOver, 1)
+            defer { (self.colorFilter, blendMode, alphaMultiplier) = was }
+            if let end = DrawScope(recorder: self, origin: .zero, size: rect.size).beginLayer(alpha: CGFloat(was.2), colorFilter: nil, blendMode: was.1) {
+                addImage(texture, rect: rect, uv: uv, alpha: alpha, colorFilter: nil, nearest: nearest)
+                blendMode = cf.blendMode
+                addRect(rect, brush: .solid(tint), radii: .zero)
+                blendMode = .srcOver
+                end()
+                return
+            }
+            (self.colorFilter, blendMode, alphaMultiplier) = was      // no layer to draw into: by the matrix
+        }
+        let (m, t) = affine
         let cm = cf?.matrix ?? ColorMatrix()
         let inst = ImageInstance(
             rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)), uv: uv,
@@ -475,6 +502,13 @@ final class Recorder {
     /// R8 coverage `texture` covering `rect` (layer points), filled with `brush` (gradient in unit space
     /// of `rect`).
     func addMask(_ texture: MTLTexture, rect: CGRect, brush: Brush, alpha: Float) {
+        if brush.needsLayer {
+            let was = alphaMultiplier
+            alphaMultiplier *= alpha
+            drawLayered(brush, bounds: rect) { addMask(texture, rect: rect, brush: $0, alpha: 1) }
+            alphaMultiplier = was
+            return
+        }
         let brush = brush.fractions(of: rect)
         if brush.kind == .shader, let s = brush.shader {
             withShaderBrush(s) { addMask(texture, rect: rect, brush: .solid(Color(1, 1, 1, alpha)), alpha: 1) }

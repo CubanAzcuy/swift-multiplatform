@@ -201,7 +201,7 @@ private func MacMenuRow(item: MenuItem, layout: MacMenuLayout, lit: Bool, tint: 
     let press = rememberCallback(file: file, line: line, column: column, onSelect)
     let ink = lit ? Color(1, 1, 1) : Mac.label(dark, enabled: !item.isDisabled), k: Float = 0.74
     // Since macOS 27 the plain accent, before a darker one.
-    let fill = Mac.is27 ? tint : dark ? Color(tint.red * k, tint.green * k, tint.blue * k, tint.alpha) : tint.copy(alpha: tint.alpha * 0.72)
+    let fill = Mac.is27 ? tint : dark ? Color(tint.r * k, tint.g * k, tint.b * k, tint.alpha) : tint.copy(alpha: tint.alpha * 0.72)
     func icon(_ name: String, x: CGFloat, size: CGFloat, weight: UIImage.SymbolWeight) {
         Box(Modifier.offset(x: x - 10).width(20), contentAlignment: .center) { Icon(systemName: name, contentDescription: nil, pointSize: size, weight: weight, tint: ink) }
     }

@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Bounds are a SIMD4: left, top, right, bottom.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// A shape with straight sides and rounded corners, which can turn into any other one (`Morph`).
 public final class RoundedPolygon: Equatable {

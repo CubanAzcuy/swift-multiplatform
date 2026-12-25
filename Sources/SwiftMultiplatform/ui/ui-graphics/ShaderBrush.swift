@@ -172,6 +172,13 @@ extension Brush {
     }
 }
 
+extension Recorder {
+    /// The same for what goes to the recorder without a DrawScope: Appearance's shadow rectangles, and text.
+    func drawLayered(_ brush: Brush, bounds: CGRect, _ shape: (Brush) -> Void) {
+        DrawScope(recorder: self, origin: .zero, size: bounds.size).drawLayered(brush, bounds: bounds, shape)
+    }
+}
+
 extension DrawScope {
     /// Draws a brush that `needsLayer`: its colours over `bounds` (the drawing's coordinates, holding the whole shape) into
     /// a layer, of which only what `shape` covers is kept.

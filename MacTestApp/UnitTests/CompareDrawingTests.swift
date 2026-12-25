@@ -345,15 +345,124 @@ final class CompareDrawingTests: XCTestCase {
         var buffer = [UInt8](repeating: 0, count: 2 * 1 * 4)
         let context = try XCTUnwrap(CGContext(data: &buffer, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
         let image = ImageBitmap(cgImage: try XCTUnwrap(context.makeImage()), density: 0.04)      // a pixel is 25 points
         try run({ Box(Modifier.size(200, 200).drawBehind { s in
             s.drawRect(ShaderBrush(ImageShader(image, .repeated, .repeated)), size: CGSize(width: 100, height: 100))
+            s.drawImage(image, topLeft: CGPoint(x: 100, y: 100), alpha: 1)
         }) {} }) { t in
             let p = try pixels(t)
             close(p(10, 10), [255, 0, 0], 40); close(p(40, 10), [0, 0, 255], 40); close(p(60, 60), [255, 0, 0], 40, "again")
             close(p(150, 50), [255, 255, 255])
+            close(p(112, 112), p(12, 12), 8, "drawImage of the same picture"); close(p(137, 112), p(37, 12), 8, "and its blue")
         }
+    }
+
+    /// Corners 60 wide and 20 high, on every side.
+    private struct OvalCorners: CustomShape {
+        func createOutline(size: CGSize, layoutDirection: LayoutDirection, density: Density) -> Outline {
+            .Rounded(RoundRect(rect: CGRect(origin: .zero, size: size), cornerRadius: CornerRadius(60, 20)))
+        }
+    }
+    func testOvalCornersStayInTheOutlineAndTheBorder() throws {
+        let outline = OvalCorners().shape.createOutline(size: CGSize(width: 200, height: 100))
+        XCTAssertEqual(outline.roundRect?.topLeftCornerRadius, CornerRadius(60, 20))
+        guard case .generic(let path) = outline else { return XCTFail("an oval corner is a path") }
+        path.lineTo(0, 0)
+        XCTAssertNil(outline.roundRect, "a changed path is no round rect any more")
+        try run({ Box(Modifier.size(200, 100).border(10, self.red, shape: OvalCorners().shape)) {} }) { t in
+            let p = try pixels(t)
+            close(p(100, 5), [255, 0, 0]); close(p(5, 50), [255, 0, 0]); close(p(100, 50), [255, 255, 255])
+            close(p(3, 3), [255, 255, 255], 6, "outside the oval corner")
+            close(p(65, 15), [255, 255, 255], 6, "inside the ring")
+        }
+    }
+    func testAShadowOfAPathIsSoft() throws {
+        let diamond = GenericShape { path, size, _ in
+            path.moveTo(size.width / 2, 0); path.lineTo(size.width, size.height / 2); path.lineTo(size.width / 2, size.height); path.lineTo(0, size.height / 2)
+        }
+        try run({
+            Box(Modifier.padding(50).size(100, 100).appearance { scope in
+                scope.shape = diamond
+                scope.dropShadow = Shadows(GraphicsShadow(radius: 20, color: self.black))
+            }) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertLessThan(p(100, 100)[0], 30, "dark in the middle")
+            let edge = p(125, 75)[0]
+            XCTAssertTrue(edge > 40 && edge < 220, "half on the edge: \(edge)")
+        }
+    }
+    func testAPillStarHasTwiceAsManyCornersAsPoints() {
+        let star = RoundedPolygon.pillStar(width: 4, height: 2, numVerticesPerRadius: 8, innerRadiusRatio: 0.5)
+        XCTAssertEqual(star.features.count, 32, "a corner and an edge for each of the 16")
+        let shape = PolygonShape.pillStar(numPoints: 8).shape.createOutline(size: CGSize(width: 200, height: 100))
+        XCTAssertLessThanOrEqual(shape.bounds.width, 200.5); XCTAssertGreaterThan(shape.bounds.width, 100)
+    }
+    func testACompositeBrushInAShadow() throws {
+        let brush = Brush.composite(SolidColor(Color(1, 0, 0)), SolidColor(Color(0, 0, 1)), .plus)
+        try run({
+            Box(Modifier.padding(50).size(100, 100).appearance { scope in scope.dropShadow = Shadows(GraphicsShadow(radius: 4, brush: brush)) }) {}
+        }) { t in
+            let p = try pixels(t)
+            close(p(100, 100), [255, 0, 255]); close(p(10, 10), [255, 255, 255])
+        }
+    }
+    func testAScreenTintOfAPicture() throws {
+        var buffer = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &buffer, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let image = ImageBitmap(cgImage: try XCTUnwrap(context.makeImage()), density: 0.01)      // a pixel is 100 points
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in s.drawImage(image, colorFilter: ColorFilter.tint(Color(0, 1, 0), blendMode: .screen)) }) {} }) { t in
+            let p = try pixels(t)
+            close(p(50, 50), [255, 255, 0]); close(p(150, 150), [255, 255, 255])
+        }
+    }
+    func testSkewTakesShearFactors() throws {
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawIntoCanvas { c in
+                c.skew(0.5, 0)
+                s.drawRect(Color(1, 0, 0), size: CGSize(width: 40, height: 100))
+            }
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(65, 80), [255, 0, 0]); close(p(20, 80), [255, 255, 255])
+        }
+    }
+    func testAnAppsCacheDrawModifierNode() throws {
+        try run({ Box(Modifier.size(100, 100).then(CachedRed())) {} }) { t in close(try pixels(t)(50, 50), [255, 0, 0]) }
+    }
+}
+private struct CachedRed: ModifierNodeElement {
+    func create() -> CacheDrawModifierNode {
+        CacheDrawModifierNode { cache in cache.onDrawBehind { s in s.drawRect(Color(1, 0, 0)) } }
+    }
+    func update(_ node: CacheDrawModifierNode) {}
+    static func == (a: CachedRed, b: CachedRed) -> Bool { true }
+}
+
+/// Color's colour spaces.
+@MainActor
+final class CompareDrawingColorTests: XCTestCase {
+    func testAColourKeepsItsColourSpace() {
+        let p3 = Color(red: 1, green: 0, blue: 0, colorSpace: ColorSpaces.DisplayP3)
+        XCTAssertTrue(p3.colorSpace === ColorSpaces.DisplayP3)
+        XCTAssertEqual(p3.red, 1, accuracy: 0.001); XCTAssertEqual(p3.green, 0, accuracy: 0.001)
+        XCTAssertGreaterThan(p3.r, 1.05, "drawn outside sRGB")
+        XCTAssertEqual(p3.copy(alpha: 0.5).red, 1, accuracy: 0.001)
+        XCTAssertTrue(p3.copy(alpha: 0.5).colorSpace === ColorSpaces.DisplayP3)
+        let srgb = p3.convert(ColorSpaces.Srgb)
+        XCTAssertEqual(srgb.r, 1, accuracy: 0.001, "clipped to sRGB"); XCTAssertEqual(srgb.g, 0, accuracy: 0.001)
+        XCTAssertTrue(srgb.colorSpace === ColorSpaces.Srgb)
+        let there = Color(0.5, 0.25, 0.75).convert(ColorSpaces.DisplayP3)
+        XCTAssertNotEqual(there, Color(0.5, 0.25, 0.75), "another space is another colour, as in Compose")
+        XCTAssertEqual(there.convert(ColorSpaces.Srgb).r, 0.5, accuracy: 0.002)
+        XCTAssertEqual(ColorSpaces.Srgb.connect(ColorSpaces.DisplayP3).transformToColor(Color(0.5, 0.25, 0.75)), there)
+        XCTAssertTrue(lerp(Color(1, 1, 1), p3, 1).colorSpace === ColorSpaces.DisplayP3)
+        XCTAssertTrue(Color(0.2, 0.2, 0.2).compositeOver(p3).colorSpace === ColorSpaces.DisplayP3)
+        XCTAssertTrue(Color(0.1, 0.2, 0.3).colorSpace === ColorSpaces.Srgb)
+        XCTAssertEqual(MemoryLayout<Color>.stride, 20)
     }
 }

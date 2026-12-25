@@ -1975,13 +1975,16 @@ public final class LayoutNode {
             case let .border(width, brush, shape) where width >= 0:
                 // As Compose's Border.kt: over the content and over the backgrounds that follow. No width is a hairline: one pixel.
                 recordChain(k + 1, r, origin, ctx)
-                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width == 0 ? 1 / PixelGrid.scale : PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
+                // A shape's own outline may be larger than the element: the recorder holds the width to the outline's bounds.
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width == 0 ? 1 / PixelGrid.scale : PixelGrid.border(width, shape.isFreeForm ? CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude) : rect.size), layoutDirection: layoutDirection)
                 return
             case let .shadow(elevation, shape, color):
                 if elevation > 0 {
                     let spread = rect.offsetBy(dx: 0, dy: elevation * 0.5).insetBy(dx: -elevation * 0.25, dy: -elevation * 0.25)
                     let shape = resolved(shape, element: k)
-                    let radii = simd_abs(shape.radii(for: rect.size, layoutDirection)) + SIMD4(repeating: Float(elevation * 0.25))
+                    var corners = simd_abs(shape.radii(for: rect.size, layoutDirection))
+                    if shape.isFreeForm, let free = shape.freeOutline(size: rect.size, layoutDirection: layoutDirection) { corners = free.ovalShadowRadii }
+                    let radii = corners + SIMD4(repeating: Float(elevation * 0.25))
                     r.addRect(spread, brush: .solid(color), radii: radii, softEdge: elevation, cornerStyle: shape.cornerStyle)
                 }
             case .drawBehind(let block):

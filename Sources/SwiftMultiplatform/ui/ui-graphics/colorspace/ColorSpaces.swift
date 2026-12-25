@@ -57,10 +57,9 @@ public enum ColorSpaces {
         return nil
     }
 
-    private static var all: [ColorSpace] {
-        [Srgb, LinearSrgb, ExtendedSrgb, LinearExtendedSrgb, Bt709, Bt2020, DciP3, DisplayP3, Ntsc1953, SmpteC, AdobeRgb, ProPhotoRgb,
-         Aces, Acescg, CieXyz, CieLab, Unspecified, Bt2020Hlg, Bt2020Pq, Oklab]
-    }
+    /// Each at the index of its id.
+    static let all: [ColorSpace] = [Srgb, LinearSrgb, ExtendedSrgb, LinearExtendedSrgb, Bt709, Bt2020, DciP3, DisplayP3, Ntsc1953, SmpteC,
+                                    AdobeRgb, ProPhotoRgb, Aces, Acescg, CieXyz, CieLab, Unspecified, Bt2020Hlg, Bt2020Pq, Oklab]
 
     static func transferHlgOetf(_ p: TransferParameters, _ x: Double) -> Double {
         let sign = x < 0 ? -1.0 : 1.0
@@ -87,10 +86,20 @@ public enum ColorSpaces {
 }
 
 public extension Color {
-    /// `Color(red, green, blue, alpha, colorSpace)` for any of `ColorSpaces`; kept as extended sRGB.
+    /// `Color(red, green, blue, alpha, colorSpace)` for any space of three parts: each part is held to the space's range. Drawn as
+    /// extended sRGB.
     init(red: Float, green: Float, blue: Float, alpha: Float = 1, colorSpace: SwiftMultiplatform.ColorSpace) {
-        let v = colorSpace.connect(ColorSpaces.ExtendedSrgb).transform(red, green, blue)
-        self.init(v[0], v[1], v[2], alpha)
+        precondition(colorSpace.componentCount == 3, "Color only works with ColorSpaces with 3 components")
+        precondition(colorSpace.id >= 0, "Unknown color space, please use a color space in ColorSpaces")
+        func held(_ v: Float, _ i: Int) -> Float { min(max(v, colorSpace.getMinValue(i)), colorSpace.getMaxValue(i)) }
+        let r = held(red, 0), g = held(green, 1), b = held(blue, 2)
+        if colorSpace.id == 0 || colorSpace.id == 2 {
+            self.init(r, g, b, max(0, min(1, alpha)))
+        } else {
+            let v = colorSpace.connect(ColorSpaces.ExtendedSrgb).transform(r, g, b)
+            self.init(v[0], v[1], v[2], max(0, min(1, alpha)))
+        }
+        self = tagged(colorSpace)
     }
 }
 #endif

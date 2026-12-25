@@ -76,9 +76,9 @@ public enum LiquidGlass {
     }
 
     /// `c` with another opacity, looking the same over black.
-    private static func body(_ c: Color, _ a: Float) -> Color { let k = c.alpha / a; return Color(c.red * k, c.green * k, c.blue * k, a) }
+    private static func body(_ c: Color, _ a: Float) -> Color { let k = c.alpha / a; return Color(c.r * k, c.g * k, c.b * k, a) }
 
-    static func isColored(_ c: Color) -> Bool { max(c.red, c.green, c.blue) - min(c.red, c.green, c.blue) > 0.1 }
+    static func isColored(_ c: Color) -> Bool { max(c.r, c.g, c.b) - min(c.r, c.g, c.b) > 0.1 }
 
     #if targetEnvironment(macCatalyst)
     static let macSlider = true
@@ -97,7 +97,7 @@ public enum LiquidGlass {
             guard a > 0 else { return c }
             if colored { return c.copy(alpha: a) }
             func channel(_ v: Float) -> Float { min(1, (v * c.alpha * (1 - white) + white) / a) }
-            return Color(channel(c.red), channel(c.green), channel(c.blue), a)
+            return Color(channel(c.r), channel(c.g), channel(c.b), a)
         }
         if colored { return c.copy(alpha: 1 - (1 - c.alpha) * (1 - (dark ? 0.25 : 0.48) * t)) }
         let add = (0.17 + (0.48 - 0.17) * lightness) * t, a = 1 - (1 - c.alpha) * (1 - add)
@@ -107,7 +107,7 @@ public enum LiquidGlass {
             let old = v * c.alpha * (1 - add), black = old * (1 - 0.9 * t * (1 - lightness))
             return min(1, (black + add * lightness) / a)
         }
-        return Color(channel(c.red), channel(c.green), channel(c.blue), a)
+        return Color(channel(c.r), channel(c.g), channel(c.b), a)
     }
 }
 

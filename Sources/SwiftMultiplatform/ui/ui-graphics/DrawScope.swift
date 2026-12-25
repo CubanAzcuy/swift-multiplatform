@@ -68,6 +68,8 @@ public class DrawScope {
     public let size: CGSize
     /// The saves of `drawContext.canvas`.
     var canvasState: CanvasState?
+    /// The GraphicsLayer whose `record` this scope is.
+    var recordingLayer: GraphicsLayer?
 
     init(recorder: Recorder, origin: CGPoint, size: CGSize) {
         self.recorder = recorder
@@ -857,6 +859,34 @@ public struct DrawTransform {
 public struct DrawResult {
     let behind: ((DrawScope) -> Void)?
     let withContent: ((ContentDrawScope) -> Void)?
+}
+
+/// Compose's `CacheDrawModifierNode { }`, the node behind `drawWithCache` for an app's own modifier: what the block made is kept
+/// until the size, the direction, the density or a state it read changes, or `invalidateDrawCache()`.
+public final class CacheDrawModifierNode: ModifierNode, DrawModifierNode, ObserverModifierNode {
+    private let cache = DrawCacheState()
+    public var onBuildDrawCache: (CacheDrawScope) -> DrawResult { didSet { invalidateDrawCache() } }
+    public init(_ onBuildDrawCache: @escaping (CacheDrawScope) -> DrawResult) {
+        self.onBuildDrawCache = onBuildDrawCache
+        super.init()
+    }
+    public func invalidateDrawCache() { cache.valid = false; invalidateDraw() }
+    public func onObservedReadsChanged() { invalidateDrawCache() }
+    public func onMeasureResultChanged() { invalidateDrawCache() }
+    public override func onDetach() { cache.valid = false }
+    public func draw(_ scope: ContentDrawScope) {
+        let result = cache.resolve(scope, requireLayoutNode(), { build in
+            var built: DrawResult?
+            observeReads { built = build() }
+            return built!
+        }, onBuildDrawCache)
+        if let behind = result?.behind {
+            behind(scope)
+            scope.drawContent()
+        } else {
+            result?.withContent?(scope)
+        }
+    }
 }
 
 /// Per-node state for drawWithCache: the built result, valid until size or a read state changes.

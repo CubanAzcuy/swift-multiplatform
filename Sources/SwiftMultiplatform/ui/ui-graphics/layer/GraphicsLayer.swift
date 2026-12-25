@@ -105,7 +105,9 @@ public final class GraphicsLayer {
         self.size = size ?? scope.size
         waiting = nil
         let end = scope.recorder.beginRecording(into: render, at: scope.origin, size: self.size)
-        block(DrawScope(recorder: scope.recorder, origin: scope.origin, size: self.size))
+        let recording = DrawScope(recorder: scope.recorder, origin: scope.origin, size: self.size)
+        recording.recordingLayer = self
+        block(recording)
         end?()
         isRecorded = end != nil
     }

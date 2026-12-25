@@ -10,9 +10,13 @@ import SwiftMultiplatformFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-/// sRGB color with straight (non-premultiplied) alpha, components 0...1. Compose's Color.
+/// Compose's Color. `r`, `g`, `b` are extended sRGB whatever colour space the colour is in, which is what drawing reads; `a` is
+/// straight (non-premultiplied) alpha. `red`, `green` and `blue` are in `colorSpace`, as in Compose.
+/// Four Floats and one byte: 17 bytes (20 in an array), compared part by part.
 public struct Color: Equatable, Hashable {
     public var r, g, b, a: Float
+    /// `ColorSpace.id`; 0, sRGB, unless the colour was made in another space.
+    private(set) var space: UInt8 = 0
     public init(_ r: Float, _ g: Float, _ b: Float, _ a: Float = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
 
     /// `Color(0xFF6650A4)`: ARGB as in Compose. A value without an alpha byte (`0x6650A4`) is opaque.
@@ -43,12 +47,35 @@ public struct Color: Equatable, Hashable {
     public var isSpecified: Bool { !r.isNaN }
 
     public var alpha: Float { a }
-    public var red: Float { r }
-    public var green: Float { g }
-    public var blue: Float { b }
+    public var red: Float { space == 0 ? r : components.0 }
+    public var green: Float { space == 0 ? g : components.1 }
+    public var blue: Float { space == 0 ? b : components.2 }
+
+    public var colorSpace: SwiftMultiplatform.ColorSpace { ColorSpaces.all[Int(space)] }
+    /// The parts in the colour's own space, when it is not sRGB.
+    private var components: (Float, Float, Float) {
+        let v = ColorSpaces.ExtendedSrgb.connect(colorSpace).transform(r, g, b)
+        return (v[0], v[1], v[2])
+    }
+
+    /// Compose's `convert`: the same colour in `colorSpace`, clipped to what that space holds.
+    public func convert(_ colorSpace: SwiftMultiplatform.ColorSpace) -> Color {
+        if colorSpace.id == Int(space) { return self }
+        let v = self.colorSpace.connect(colorSpace).transform(red, green, blue)
+        return Color(red: v[0], green: v[1], blue: v[2], alpha: a, colorSpace: colorSpace)
+    }
 
     public func copy(alpha: Float? = nil, red: Float? = nil, green: Float? = nil, blue: Float? = nil) -> Color {
-        Color(red ?? r, green ?? g, blue ?? b, alpha ?? a).stored
+        if space != 0 {
+            if red == nil, green == nil, blue == nil {
+                var same = self
+                same.a = alpha ?? a
+                return same
+            }
+            let own = components
+            return Color(red: red ?? own.0, green: green ?? own.1, blue: blue ?? own.2, alpha: alpha ?? a, colorSpace: colorSpace)
+        }
+        return Color(red ?? r, green ?? g, blue ?? b, alpha ?? a).stored
     }
 
     /// Relative luminance (WCAG / Compose's `luminance()`), 0 = black, 1 = white.
@@ -56,12 +83,15 @@ public struct Color: Equatable, Hashable {
         0.2126 * Self.toLinear(r) + 0.7152 * Self.toLinear(g) + 0.0722 * Self.toLinear(b)
     }
 
-    /// Source-over composite of this color on `background` (Compose's compositeOver).
+    /// Source-over composite of this color on `background` (Compose's compositeOver), in the background's colour space.
     public func compositeOver(_ background: Color) -> Color {
         let outA = a + background.a * (1 - a)
-        guard outA > 0 else { return .clear }
-        func ch(_ fg: Float, _ bg: Float) -> Float { (fg * a + bg * background.a * (1 - a)) / outA }
-        return Color(ch(r, background.r), ch(g, background.g), ch(b, background.b), outA).stored
+        let fg = space == background.space ? self : convert(background.colorSpace)
+        let under = (background.red, background.green, background.blue)
+        func ch(_ f: Float, _ bg: Float) -> Float { outA > 0 ? (f * a + bg * background.a * (1 - a)) / outA : 0 }
+        let out = (ch(fg.red, under.0), ch(fg.green, under.1), ch(fg.blue, under.2))
+        if background.space != 0 { return Color(red: out.0, green: out.1, blue: out.2, alpha: outA, colorSpace: background.colorSpace) }
+        return outA > 0 ? Color(out.0, out.1, out.2, outA).stored : .clear
     }
     /// Compose keeps 8 bits of each part, which shows when a see-through colour is put on another.
     private var stored: Color {
@@ -93,9 +123,13 @@ public struct Color: Equatable, Hashable {
     /// `Color(red, green, blue, alpha, colorSpace = ColorSpaces.DisplayP3)`.
     public init(red: Float, green: Float, blue: Float, alpha: Float = 1, colorSpace: ColorSpace) {
         switch colorSpace {
-        case .srgb, .extendedSrgb: self.init(red, green, blue, alpha)
+        case .srgb: self.init(red, green, blue, alpha)
+        case .extendedSrgb:
+            self.init(red, green, blue, alpha)
+            space = 2
         case .linearSrgb:
             self.init(Self.fromLinearExt(red), Self.fromLinearExt(green), Self.fromLinearExt(blue), alpha)
+            space = 1
         case .displayP3:
             // P3 → linear → XYZ(D65) → linear sRGB → sign-preserving sRGB transfer.
             let lr = Self.toLinearExt(red), lg = Self.toLinearExt(green), lb = Self.toLinearExt(blue)
@@ -103,6 +137,7 @@ public struct Color: Equatable, Hashable {
             let sg = -0.0420569 * lr + 1.0420571 * lg + 0.0000000 * lb
             let sb = -0.0196376 * lr - 0.0786361 * lg + 1.0982735 * lb
             self.init(Self.fromLinearExt(sr), Self.fromLinearExt(sg), Self.fromLinearExt(sb), alpha)
+            space = 7
         }
     }
 
@@ -142,11 +177,14 @@ public struct Color: Equatable, Hashable {
                 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
     }
 
-    static func fromOklab(l L: Float, a A: Float, b B: Float, alpha: Float) -> Color {
+    /// These parts, read as being in `colorSpace`.
+    func tagged(_ colorSpace: SwiftMultiplatform.ColorSpace) -> Color { var c = self; c.space = UInt8(colorSpace.id); return c }
+
+    static func fromOklab(l L: Float, a A: Float, b B: Float, alpha: Float, clamped: Bool = true) -> Color {
         let l = pow(L + 0.3963377774 * A + 0.2158037573 * B, 3)
         let m = pow(L - 0.1055613458 * A - 0.0638541728 * B, 3)
         let s = pow(L - 0.0894841775 * A - 1.2914855480 * B, 3)
-        func c(_ v: Float) -> Float { min(max(fromLinear(v), 0), 1) }
+        func c(_ v: Float) -> Float { clamped ? min(max(fromLinear(v), 0), 1) : fromLinearExt(v) }
         return Color(c(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
                      c(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
                      c(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
@@ -158,8 +196,13 @@ public struct Color: Equatable, Hashable {
 public func lerp(_ start: Color, _ stop: Color, _ fraction: Float) -> Color {
     let a = start.toOklab(), b = stop.toOklab()
     let f = min(max(fraction, 0), 1)
-    return Color.fromOklab(l: a.0 + (b.0 - a.0) * f, a: a.1 + (b.1 - a.1) * f, b: a.2 + (b.2 - a.2) * f,
-                           alpha: start.a + (stop.a - start.a) * f)
+    let alpha = start.a + (stop.a - start.a) * f
+    // The result is in `stop`'s colour space, and clipped to that space rather than to sRGB.
+    if stop.space != 0 {
+        return Color.fromOklab(l: a.0 + (b.0 - a.0) * f, a: a.1 + (b.1 - a.1) * f, b: a.2 + (b.2 - a.2) * f, alpha: alpha, clamped: false)
+            .tagged(ColorSpaces.ExtendedSrgb).convert(stop.colorSpace)
+    }
+    return Color.fromOklab(l: a.0 + (b.0 - a.0) * f, a: a.1 + (b.1 - a.1) * f, b: a.2 + (b.2 - a.2) * f, alpha: alpha)
 }
 
 public extension Color {

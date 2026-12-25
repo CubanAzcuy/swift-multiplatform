@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: the sealed Breadth, Fill and Shadows are enums; the style's GraphicsShadow (Compose's ui.graphics.shadow.Shadow) is declared here.
+// Modified for SwiftMultiplatform: translated to Swift: the sealed Breadth, Fill and Shadows are enums.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -22,38 +22,6 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
-
-/// Compose's `androidx.compose.ui.graphics.shadow.Shadow`, of a style's drop and inner shadows (`Shadow` is the text one).
-public struct GraphicsShadow: Equatable, Interpolatable {
-    public func lerp(_ other: Any?, _ t: Float) -> Any? {
-        guard other == nil || other is GraphicsShadow else { return nil }
-        return SwiftMultiplatform.lerp(self, other as? GraphicsShadow, t)
-    }
-    public var radius: Dp
-    public var color: Color
-    public var spread: Dp
-    public var offset: DpOffset
-    public var alpha: Float
-    /// In place of the colour.
-    public var brush: Brush?
-    public var blendMode: BlendMode
-    public init(radius: Dp, color: Color = .black, spread: Dp = 0, offset: DpOffset = .zero, alpha: Float = 1, brush: Brush? = nil, blendMode: BlendMode = .srcOver) {
-        self.radius = radius; self.color = color; self.spread = spread; self.offset = offset; self.alpha = max(0, min(1, alpha)); self.brush = brush; self.blendMode = blendMode
-        if let brush, brush.kind == .solid { self.color = brush.start; self.brush = nil }     // SolidColor is a colour
-    }
-}
-
-public func lerp(_ a: GraphicsShadow?, _ b: GraphicsShadow?, _ t: Float) -> GraphicsShadow? {
-    guard let one = a ?? b else { return nil }
-    let none = GraphicsShadow(radius: 0, color: one.color, alpha: 0)
-    let from = a ?? none, to = b ?? none, f = CGFloat(t)
-    func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * f }
-    return GraphicsShadow(radius: max(0, mix(from.radius, to.radius)), color: styleLerp(from.color, to.color, t),
-                          spread: mix(from.spread, to.spread),
-                          offset: DpOffset(x: mix(from.offset.x, to.offset.x), y: mix(from.offset.y, to.offset.y)),
-                          alpha: from.alpha + (to.alpha - from.alpha) * t,
-                          brush: t < 0.5 ? from.brush : to.brush, blendMode: t < 0.5 ? from.blendMode : to.blendMode)
-}
 
 /// Unspecified blends as transparent, as Compose's packed colour does.
 func styleLerp(_ a: Color, _ b: Color, _ t: Float) -> Color {

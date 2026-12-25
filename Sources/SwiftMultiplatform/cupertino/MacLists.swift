@@ -40,7 +40,7 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
     // The selection is the accent, a little darker; gray in an inactive window, or while the keys go elsewhere. Rounded and in from the edges, but not in a plain list.
     // A sidebar's is the plain accent since macOS 27, with a bold title.
     let bold = style == .sidebar && Mac.is27, k: Float = bold ? 1 : dark ? 0.82 : 0.88, lit = selected && focused
-    let fill = focused ? Color(tint.red * k, tint.green * k, tint.blue * k, tint.alpha) : Mac.ink(dark, dark ? 0.178 : 0.137)
+    let fill = focused ? Color(tint.r * k, tint.g * k, tint.b * k, tint.alpha) : Mac.ink(dark, dark ? 0.178 : 0.137)
     let ink = lit ? Color(1, 1, 1) : !enabled ? Mac.label(dark, enabled: false) : style == .sidebar && !active ? Mac.ink(dark, dark ? 0.44 : 0.35) : titleColor ?? Mac.label(dark)
     let gray = lit ? Color(1, 1, 1, 0.8) : Mac.ink(dark, dark ? 0.549 : 0.498)
     let side: CGFloat = style == .inset || style == .sidebar ? 10 : 0, corner: CGFloat = side > 0 ? 8 : 0

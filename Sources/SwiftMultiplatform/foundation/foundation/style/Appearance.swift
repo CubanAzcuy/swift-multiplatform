@@ -67,7 +67,7 @@ struct AppearanceElement: ModifierNodeElement {
     func inspectableProperties(_ info: inout InspectorInfo) { info.name = "appearance" }
 }
 
-final class AppearanceNode: ModifierNode, ObserverModifierNode, DrawModifierNode {
+final class AppearanceNode: ModifierNode, ObserverModifierNode, DrawModifierNode, SemanticsModifierNode {
     var block: (AppearanceScope) -> Void
     private var painter = StylePainter()
     init(_ block: @escaping (AppearanceScope) -> Void) {
@@ -75,14 +75,18 @@ final class AppearanceNode: ModifierNode, ObserverModifierNode, DrawModifierNode
         super.init()
     }
     func onObservedReadsChanged() { invalidateDraw() }
+    private var lastShape: Shape?
+    func applySemantics(_ receiver: SemanticsPropertyReceiver) { if let lastShape { receiver.shape = lastShape } }
 
     func draw(_ scope: ContentDrawScope) {
         let values = AppearanceScope()
         observeReads { block(values) }
         let width = values.borderWidth
+        lastShape = values.shape
         painter.draw(scope, background: values.background.asBrush(), foreground: values.foreground.asBrush(),
                      border: values.border.asBrush() ?? .solid(.black),
-                     borderWidth: width.isNaN || width <= 0 ? nil : width, shape: values.shape,
+                     // Appearance.kt: a border needs half its width to round to a pixel, so no hairline here.
+                     borderWidth: width.isNaN || width * PixelGrid.scale < 0.999 ? nil : width, shape: values.shape,
                      dropShadow: values.dropShadow, innerShadow: values.innerShadow, direction: layoutDirection)
     }
 }
@@ -136,13 +140,15 @@ func drawDropShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direct
                     alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
 #else
     let spread = shadow.spread
-    let at = rect.insetBy(dx: -spread, dy: -spread).offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
     let brush = shadow.brush?.multipliedAlpha(shadow.alpha) ?? .solid(shadow.color.copy(alpha: shadow.color.a * shadow.alpha))
-    if case .generic = shape.kind {
-        // A path mask has no soft edge: a hard shadow.
-        scope.recorder.addShape(at, shape: shape, brush: brush, layoutDirection: direction)
+    if shape.isFreeForm, shape.genericPath(size: rect.size, layoutDirection: direction) != nil {
+        // An outline that is a path: Compose's painter, its mask blurred once and kept.
+        LayerGraphicsContext.shadows.renderer(shape, rect.size, direction, shadow, inner: false)
+            .drawShadow(scope, at: CGPoint(x: rect.minX + shadow.offset.x, y: rect.minY + shadow.offset.y), shadow: shadow,
+                        alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
         return
     }
+    let at = rect.insetBy(dx: -spread, dy: -spread).offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
     var radii = shape.radii(for: rect.size, direction)
     for i in 0..<4 where radii[i] != 0 { radii[i] = max(0, abs(radii[i]) + Float(spread)) * (radii[i] < 0 ? -1 : 1) }
     scope.recorder.addRect(at, brush: brush, radii: radii, softEdge: max(0, shadow.radius), cornerStyle: shape.cornerStyle)
@@ -159,11 +165,9 @@ func drawInnerShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direc
     let steps = radius > 0 ? 8 : 1
     let alpha = 1 - pow(1 - max(0, min(1, shadow.color.a * shadow.alpha)), 1 / Float(steps))
     let brush = shadow.brush?.multipliedAlpha(1 - pow(1 - max(0, min(1, shadow.alpha)), 1 / Float(steps))) ?? .solid(shadow.color.copy(alpha: alpha))
-    if case .generic = shape.kind {
-        for i in 1...steps {
-            let width = spread + radius * CGFloat(i) / CGFloat(steps)
-            if width > 0 { scope.recorder.addShape(rect, shape: shape, brush: brush, stroke: width, layoutDirection: direction) }
-        }
+    if shape.isFreeForm, shape.genericPath(size: rect.size, layoutDirection: direction) != nil {
+        LayerGraphicsContext.shadows.renderer(shape, rect.size, direction, shadow, inner: true)
+            .drawShadow(scope, at: rect.origin, shadow: shadow, alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
         return
     }
     let base = shape.radii(for: rect.size, direction)

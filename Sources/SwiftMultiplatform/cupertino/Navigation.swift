@@ -606,7 +606,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
             .drawBehind { s in
                 guard nav.moving?.zoom != nil, nav.zoomMoves else { return }
                 let k = 1 - Float(ZoomMotion.dim) * max(0, min(1, nav.progress.asState.value))
-                s.drawRect(Color(ground.red * k, ground.green * k, ground.blue * k))
+                s.drawRect(Color(ground.r * k, ground.g * k, ground.b * k))
             }) {
         CompositionLocalProvider(LocalNavigationController.provides(nav), LocalColorScheme.provides(LocalColorScheme.current.insideContainer)) {
             for i in visibleFrom..<stack.count {
