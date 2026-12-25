@@ -341,3 +341,37 @@ extension CompareLazyTests {
         }
     }
 }
+extension CompareLazyTests {
+    // PagerState: the current page is the one nearest the snap position, and the initial fraction is kept.
+    func testPagerSnapPositionAndInitialFraction() throws {
+        var state: PagerState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let s = rememberPagerState(pageCount: { 10 })
+                let _ = { state = s }()
+                HorizontalPager(state: s, Modifier.fillMaxSize(), pageSize: .fixed(100), snapPosition: .center) { _ in }
+            }
+            let s = try XCTUnwrap(state)
+            XCTAssertEqual(s.currentPage, 1); XCTAssertEqual(s.currentPageOffsetFraction, 0)
+            XCTAssertEqual(s.getOffsetDistanceInPages(3), 2)
+            s.scrollToPage(4); try t.waitForIdle()
+            XCTAssertEqual(s.currentPage, 4); XCTAssertEqual(s.listState.firstVisibleItemIndex, 3)
+        }
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let s = rememberPagerState(initialPage: 2, initialPageOffsetFraction: 0.25, pageCount: { 10 })
+                let _ = { state = s }()
+                HorizontalPager(state: s, Modifier.fillMaxSize()) { _ in }
+            }
+            let s = try XCTUnwrap(state)
+            XCTAssertEqual(s.currentPage, 2); XCTAssertEqual(s.currentPageOffsetFraction, 0.25)
+        }
+    }
+
+    func testPagerSnapDistanceAtMost() {
+        let d = PagerSnapDistance.atMost(2)
+        XCTAssertEqual(d.calculateTargetPage(5, 12, 1000, 100, 0), 7)
+        XCTAssertEqual(d.calculateTargetPage(5, 0, -1000, 100, 0), 3)
+        XCTAssertEqual(d.calculateTargetPage(5, 6, 1000, 100, 0), 6)
+    }
+}

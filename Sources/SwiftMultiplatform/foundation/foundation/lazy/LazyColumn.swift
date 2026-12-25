@@ -90,10 +90,8 @@ public final class LazyListState: Scrollable, TakesTurns {
         ends.effect(on: node, layer: node?.isolationLayer, vertical: layoutInfoState.untrackedValue.orientation == .vertical)
     }
     var flingBehavior: FlingBehavior?
-    #if os(Android) || os(Linux)
-    /// Called with the viewport's main size before each measure (a pager whose page size comes from it).
+    /// Called with the viewport's main size before each measure (a pager whose page size or first offset comes from it).
     var beforeMeasure: ((CGFloat) -> Void)?
-    #endif
     /// Compose's beyondViewportPageCount: items composed past each end of the viewport.
     var beyondBoundsPages = 0
 
@@ -1043,9 +1041,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         guard let state else { return CGSize(width: c.minW, height: c.minH) }
         let crossBound = vertical ? c.maxW : c.maxH
         let viewport = mainBound
-        #if os(Android) || os(Linux)
         state.beforeMeasure?(viewport)
-        #endif
         let beyondLines = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages)
         let crossInner = max(0, (crossBound.isFinite ? crossBound : 0) - crossStartPad - crossEndPad)
         laneSizes = cells?.laneSizes(crossInner, crossSpacing) ?? [crossBound.isFinite ? crossInner : .infinity]

@@ -18,10 +18,21 @@ public final class PagerState {
     public let listState: LazyListState
     var pageCountProvider: () -> Int
     var lastSettled: Int
+    /// Where a page rests in the viewport.
+    var snapPosition: SnapPosition = SnapPositionStart()
+    /// The page an animation or `updateTargetPage` heads for.
+    private var programmaticTargetPage: Int?
     #if os(Android) || os(Linux)
     /// PageSize with its own calculateMainAxisPageSize (material3's carousel): page size from the viewport's.
     var pageSizeProvider: ((CGFloat) -> CGFloat)?
     #endif
+
+    /// `currentPageOffsetFraction` is applied at the first measure, which knows how long a page is.
+    public convenience init(currentPage: Int = 0, currentPageOffsetFraction: CGFloat = 0, pageCount: @escaping () -> Int) {
+        self.init(listState: LazyListState(firstVisibleItemIndex: currentPage), pageCount: pageCount)
+        initialFraction = currentPageOffsetFraction
+    }
+    var initialFraction: CGFloat = 0
 
     init(listState: LazyListState, pageCount: @escaping () -> Int) {
         self.listState = listState
@@ -42,7 +53,14 @@ public final class PagerState {
     var pagePosition: CGFloat {
         let stride = pageStride
         let index = CGFloat(listState.firstVisibleItemIndex)
-        return stride > 0 ? index + listState.firstVisibleItemScrollOffset / stride : index
+        return stride > 0 ? index + (listState.firstVisibleItemScrollOffset + snapOffset(listState.layoutInfo)) / stride : index
+    }
+
+    /// The snap position of a page from the start of the content, in points.
+    func snapOffset(_ info: LazyListLayoutInfo) -> CGFloat {
+        guard !(snapPosition is SnapPositionStart), let page = info.visibleItemsInfo.first?.size else { return 0 }
+        return snapPosition.position(layoutSize: info.singleAxisViewportSize, itemSize: page, beforeContentPadding: info.beforeContentPadding,
+                                     afterContentPadding: info.afterContentPadding, itemIndex: listState.index, itemCount: pageCount)
     }
 
     /// Position including scroll dispatched but not laid out yet (a release can arrive in the same
@@ -52,7 +70,7 @@ public final class PagerState {
         guard let first = info.visibleItemsInfo.first else { return CGFloat(listState.index) }
         let stride = first.size + info.mainAxisItemSpacing
         guard stride > 0 else { return CGFloat(listState.index) }
-        return CGFloat(listState.index) + (listState.offset + listState.pendingScroll) / stride
+        return CGFloat(listState.index) + (listState.offset + listState.pendingScroll + snapOffset(info)) / stride
     }
 
     /// The page closest to the snap position (Compose's currentPage).
@@ -70,14 +88,43 @@ public final class PagerState {
         return lastSettled
     }
 
-    /// While scrolling, the page a release would settle on (direction of travel); else currentPage.
+    /// While scrolling, the page a release would settle on: the next one in the direction of travel once 56 points are behind;
+    /// else currentPage.
     public var targetPage: Int {
         guard listState.isScrollInProgress else { return currentPage }
-        let settled = lastSettled, p = pagePosition
-        if p > CGFloat(settled) + 0.5 { return min(pageCount - 1, Int(p.rounded(.up))) }
-        if p < CGFloat(settled) - 0.5 { return max(0, Int(p.rounded(.down))) }
-        return settled
+        if let programmaticTargetPage { return programmaticTargetPage }
+        let stride = pageStride, page = listState.layoutInfo.visibleItemsInfo.first?.size ?? 0
+        guard page > 0, abs(currentPageOffsetFraction) >= min(56, page / 2) / page else { return currentPage }
+        let p = pagePosition, forward = p > CGFloat(lastSettled)
+        return clamp(Int((p - snapOffset(listState.layoutInfoState.untrackedValue) / stride).rounded(.down)) + (forward ? 1 : 0))
     }
+    private func clamp(_ page: Int) -> Int { min(max(0, page), max(0, pageCount - 1)) }
+
+    /// How far `page` is from where the pager is, in pages.
+    public func getOffsetDistanceInPages(_ page: Int) -> CGFloat {
+        precondition(page >= 0 && page <= pageCount, "page \(page) is not within the range 0 to \(pageCount)")
+        return CGFloat(page - currentPage) - currentPageOffsetFraction
+    }
+
+    /// For a scroll of your own (`scroll { }`): goes to `page` at once, without ending the scroll.
+    public func updateCurrentPage(_ page: Int, pageOffsetFraction: CGFloat = 0) {
+        listState.jump(to: clamp(page), scrollOffset: offset(pageOffsetFraction))
+    }
+    /// For a scroll of your own: what `targetPage` says while it runs.
+    public func updateTargetPage(_ page: Int) { programmaticTargetPage = clamp(page) }
+    /// The page is there after the next layout (Compose's requestScrollToPage).
+    public func requestScrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0) {
+        listState.requestScrollToItem(clamp(page), scrollOffset: offset(pageOffsetFraction))
+        lastSettled = clamp(page)
+    }
+    /// Compose's `scroll(scrollPriority) { }`.
+    @MainActor
+    public func scroll(_ scrollPriority: MutatePriority = .default, _ block: @escaping @MainActor (ScrollScope) async -> Void) async {
+        lastSettled = isScrollInProgress ? lastSettled : currentPage
+        await listState.scroll(scrollPriority, block)
+        programmaticTargetPage = nil
+    }
+    private func offset(_ fraction: CGFloat) -> CGFloat { fraction * pageStride - snapOffset(listState.layoutInfoState.untrackedValue) }
 
     public var isScrollInProgress: Bool { listState.isScrollInProgress }
     public var canScrollForward: Bool { listState.canScrollForward }
@@ -85,26 +132,36 @@ public final class PagerState {
 
     /// Jumps to `page` (offset as a fraction of a page).
     public func scrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0) {
-        let target = min(max(0, page), max(0, pageCount - 1))
-        listState.scrollToItem(target, scrollOffset: pageOffsetFraction * pageStride)
+        let target = clamp(page)
+        listState.scrollToItem(target, scrollOffset: offset(pageOffsetFraction))
         lastSettled = target
     }
 
-    /// Animates to `page` with Compose's default pager spring (StiffnessMediumLow, no bounce).
+    /// Animates to `page`: on Android and Linux with Compose's spring, elsewhere with a softer one (StiffnessMediumLow, no bounce).
     @MainActor
     public func animateScrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0,
-                                    animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow)) async {
-        let target = min(max(0, page), max(0, pageCount - 1))
+                                    animationSpec: AnimationSpec = PagerState.defaultScrollSpec) async {
+        let target = clamp(page)
         let stride = pageStride
         guard stride > 0 else { scrollToPage(target, pageOffsetFraction: pageOffsetFraction); return }
         guard let turn = listState.scrollMutex.take(.default) else { return }        // a finger has it
         listState.stopFling()
-        defer { listState.scrollMutex.end(turn) }
-        // Far targets: jump to the neighbour first (Compose caps animated distance to a few pages).
+        programmaticTargetPage = target
+        defer { listState.scrollMutex.end(turn); programmaticTargetPage = nil }
+        // Far targets: jump nearer first.
+        #if os(Android) || os(Linux)
+        let shown = listState.layoutInfoState.untrackedValue.visibleItemsInfo
+        if let first = shown.first?.index, let last = shown.last?.index, target > last || target < first, abs(target - first) >= 3 {
+            let count = last - first + 1
+            listState.jump(to: target > first ? max(target - count, first) : min(target + count, first))
+            _ = await listState.clock?.awaitFrame()
+        }
+        #else
         if abs(CGFloat(target) - pagePosition) > 3 {
             listState.jump(to: target > currentPage ? target - 3 : target + 3)
             _ = await listState.clock?.awaitFrame()
         }
+        #endif
         let distance = (CGFloat(target) + pageOffsetFraction - pagePositionNow) * stride
         listState.setScrollInProgress(true)
         defer { listState.setScrollInProgress(false) }
@@ -119,7 +176,12 @@ public final class PagerState {
         lastSettled = target
     }
 
-    /// Compose's `scroll { }` with a raw scope.
+    #if os(Android) || os(Linux)
+    public nonisolated static var defaultScrollSpec: AnimationSpec { .spring() }
+    #else
+    public nonisolated static var defaultScrollSpec: AnimationSpec { .spring(stiffness: Spring.StiffnessMediumLow) }
+    #endif
+
     public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { listState.dispatchRawDelta(delta) }
 }
 
@@ -128,7 +190,11 @@ public func rememberPagerState(initialPage: Int = 0, initialPageOffsetFraction: 
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                pageCount: @escaping () -> Int) -> PagerState {
     let list = rememberLazyListState(initialFirstVisibleItemIndex: initialPage, file: file, line: line, column: column)
-    let state = remember(file: file, line: line, column: column &+ 1) { PagerState(listState: list, pageCount: pageCount) }
+    let state = remember(file: file, line: line, column: column &+ 1) {
+        let s = PagerState(listState: list, pageCount: pageCount)
+        s.initialFraction = initialPageOffsetFraction
+        return s
+    }
     state.pageCountProvider = pageCount
     return state
 }
@@ -139,7 +205,9 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
     let state: PagerState
     public var snapVelocityThreshold: CGFloat = 400          // dp/s, Compose's SnapVelocityThreshold
     public var snapAnimationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow)
-    public var pagerSnapDistance = 1
+    public var pagerSnapDistance = PagerSnapDistance.atMost(1)
+    /// How much of a page a slow drag has to cross to leave the one it came from.
+    public var snapPositionalThreshold: CGFloat = 0.5
 
     public init(state: PagerState) { self.state = state }
 
@@ -150,11 +218,17 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
         let p = state.pagePositionNow
         var target: CGFloat
         if abs(v) < snapVelocityThreshold {
-            target = p.rounded()
-        } else if v > 0 {
-            target = (p + 1e-6).rounded(.down) + 1
+            if snapPositionalThreshold == 0.5 { target = p.rounded() } else {
+                let low = p.rounded(.down), crossed = p >= CGFloat(state.lastSettled) ? p - low : low + 1 - p
+                target = (crossed > snapPositionalThreshold) == (p >= CGFloat(state.lastSettled)) ? low + 1 : low
+            }
         } else {
-            target = (p - 1e-6).rounded(.up) - 1
+            // Where the throw would end (UIScrollView's rate), as far as the snap distance lets it.
+            let low = (p + 1e-6).rounded(.down), high = (p - 1e-6).rounded(.up)
+            let start = Int(v > 0 ? low : low + 1), suggested = Int((p + v / 2 / stride).rounded())
+            let page = stride - state.listState.layoutInfoState.untrackedValue.mainAxisItemSpacing
+            let to = CGFloat(pagerSnapDistance.calculateTargetPage(start, suggested, v, page, stride - page))
+            target = v > 0 ? max(to, low + 1) : min(to, high - 1)
         }
         target = min(max(0, target), CGFloat(max(0, state.pageCount - 1)))
         let distance = (target - p) * stride
@@ -170,17 +244,36 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
     }
 }
 
+/// How many pages a throw may pass (Compose's PagerSnapDistance).
+public struct PagerSnapDistance {
+    public let calculateTargetPage: (_ startPage: Int, _ suggestedTargetPage: Int, _ velocity: CGFloat, _ pageSize: CGFloat, _ pageSpacing: CGFloat) -> Int
+    public init(calculateTargetPage: @escaping (Int, Int, CGFloat, CGFloat, CGFloat) -> Int) { self.calculateTargetPage = calculateTargetPage }
+    public static func atMost(_ pages: Int) -> PagerSnapDistance {
+        precondition(pages >= 0, "pages should be greater than or equal to 0. You have used \(pages).")
+        return PagerSnapDistance { start, suggested, _, _, _ in min(max(suggested, start - pages), start + pages) }
+    }
+}
+
 /// Compose's PagerDefaults.
 public enum PagerDefaults {
-    @MainActor public static func flingBehavior(state: PagerState) -> FlingBehavior { PagerSnapFlingBehavior(state: state) }
+    @MainActor public static func flingBehavior(state: PagerState, pagerSnapDistance: PagerSnapDistance = .atMost(1),
+                                                snapAnimationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow),
+                                                snapPositionalThreshold: CGFloat = 0.5) -> FlingBehavior {
+        precondition((0...1).contains(snapPositionalThreshold), "snapPositionalThreshold should be a number between 0 and 1")
+        var f = PagerSnapFlingBehavior(state: state)
+        f.pagerSnapDistance = pagerSnapDistance; f.snapAnimationSpec = snapAnimationSpec; f.snapPositionalThreshold = snapPositionalThreshold
+        return f
+    }
 }
 
 public func HorizontalPager(state: PagerState, _ modifier: Modifier = .empty, contentPadding: EdgeInsets = EdgeInsets(),
                             pageSize: PageSize = .fill, beyondViewportPageCount: Int = 0, pageSpacing: CGFloat = 0,
                             verticalAlignment: VAlign = .center, flingBehavior: FlingBehavior? = nil,
                             userScrollEnabled: Bool = true, reverseLayout: Bool = false, key: ((Int) -> AnyHashable)? = nil,
+                            snapPosition: SnapPosition = SnapPositionStart(),
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             pageContent: @escaping (Int) -> Void) {
+    state.snapPosition = snapPosition
     pagerImpl(state, modifier, vertical: false, contentPadding, pageSize, pageSpacing, verticalAlignment.offset,
               flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
 }
@@ -189,8 +282,10 @@ public func VerticalPager(state: PagerState, _ modifier: Modifier = .empty, cont
                           pageSize: PageSize = .fill, beyondViewportPageCount: Int = 0, pageSpacing: CGFloat = 0,
                           horizontalAlignment: HAlign = .center, flingBehavior: FlingBehavior? = nil,
                           userScrollEnabled: Bool = true, reverseLayout: Bool = false, key: ((Int) -> AnyHashable)? = nil,
+                            snapPosition: SnapPosition = SnapPositionStart(),
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                           pageContent: @escaping (Int) -> Void) {
+    state.snapPosition = snapPosition
     pagerImpl(state, modifier, vertical: true, contentPadding, pageSize, pageSpacing, horizontalAlignment.offset,
               flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
 }
@@ -208,6 +303,14 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     #endif
     let count = state.pageCount
     state.listState.beyondBoundsPages = beyond
+    if state.initialFraction != 0 {
+        state.listState.beforeMeasure = { [weak state] viewport in
+            guard let state else { return }
+            state.listState.offset = state.initialFraction * (main(viewport) + spacing)
+            state.initialFraction = 0
+            state.listState.beforeMeasure = nil
+        }
+    }
     var modifier = modifier
     #if os(Android) || os(Linux)
     // Compose's pagerSemantics.
