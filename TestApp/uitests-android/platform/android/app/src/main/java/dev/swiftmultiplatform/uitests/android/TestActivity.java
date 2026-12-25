@@ -55,7 +55,7 @@ public class TestActivity extends Activity {
         }, 500);
     }
 
-    /** A ComposeView of this size in dp at the tests' density, showing the screen "uitest"; its number. */
+    /** A ComposeView of at most this size in dp, at the tests' density, showing the screen "uitest"; its number. */
     static int makeHost(float widthDp, float heightDp) {
         TestActivity a = current;
         a.removeHosts();
@@ -69,9 +69,9 @@ public class TestActivity extends Activity {
         ComposeView view = new ComposeView(context);
         view.setContent("uitest");
         a.hosts.add(view);
-        a.root.addView(view, new FrameLayout.LayoutParams(width, height));
-        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-        view.layout(0, 0, width, height);
+        // As the content of Compose's test activity: it wraps what it shows, within the size of the test.
+        a.root.addView(view, new FrameLayout.LayoutParams(-2, -2));
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST));
         return view.getNumber();
     }
 
