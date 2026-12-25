@@ -299,7 +299,9 @@ extension LayoutNode {
                 + "components that are built on top of SubcomposeLayout, such as lazy lists, BoxWithConstraints, TabRow, etc.")
             #else
             let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
-            let s = measure(c, ctx)
+            var asking = ctx
+            asking.sizing = true
+            let s = measure(c, asking)
             return kind.isWidth ? s.width : s.height
             #endif
         }

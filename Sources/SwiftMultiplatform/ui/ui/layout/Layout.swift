@@ -925,11 +925,25 @@ public extension Modifier {
 
 // MARK: - Measurables
 
+extension Measurable {
+    /// For our own layouts that measure a child again (flow and flex layouts): not the app's mistake that is checked for.
+    func measureAgain(_ constraints: Constraints) -> Placeable { (self as? NodeMeasurable)?.unchecked(constraints) ?? measure(constraints) }
+}
+
 /// A child node as seen by a parent layout.
 struct NodeMeasurable: Measurable {
     let node: LayoutNode
     let ctx: MeasureContext
+    /// The run of the measure policy it was made for; 0 where measuring again is not checked (subcomposed content, our own).
+    var run: UInt = 0
     func measure(_ constraints: Constraints) -> Placeable {
+        // Compose stops here in every build; checked in debug builds only, so that it costs nothing otherwise.
+        assert(node.firstMeasure(in: run), "measure() may not be called multiple times on the same Measurable. If you want to "
+            + "get the content size of the Measurable before calculating the final constraints, please use methods like "
+            + "minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsicHeight()/maxIntrinsicHeight()")
+        return unchecked(constraints)
+    }
+    func unchecked(_ constraints: Constraints) -> Placeable {
         let s = node.measure(constraints, ctx)
         return Placeable(width: s.width, height: s.height, target: .node(node), measured: node.measuredRaw)
     }

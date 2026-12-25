@@ -111,6 +111,8 @@ struct MeasureContext {
     /// Lookahead pass (LookaheadScope): approach modifiers are transparent; sizes and positions are
     /// recorded as the targets the following (approach) pass animates toward.
     var lookahead = false
+    /// Only asked how big something would like to be (no limit given): what scrolls doesn't stop the app for that.
+    var sizing = false
 }
 
 /// Persistent state for one modifier chain position (Compose keeps a Modifier.Node per element).
@@ -163,6 +165,15 @@ public final class LayoutNode {
     private(set) var needsMeasure = true
     /// Counts this node's measures; a child that hears two different constraints in one of them can't be measured again on its own.
     private var measureRun: UInt32 = 0, askedInRun: UInt32 = .max, measuredTwice = false
+    nonisolated(unsafe) static var policyRuns: UInt = 0
+    private var measuredByPolicyRun: UInt = 0
+    /// False when the measure policy that runs has measured this node before. Asked in an `assert` only.
+    func firstMeasure(in run: UInt) -> Bool {
+        guard run != 0 else { return true }
+        guard measuredByPolicyRun != run else { return false }
+        measuredByPolicyRun = run
+        return true
+    }
     /// A parent used its intrinsic sizes or alignment lines (Compose's intrinsicsUsageByParent and AlignmentLines.queried).
     var askedForMore = false
     var chainSizes: [CGSize] = []
@@ -1405,6 +1416,7 @@ public final class LayoutNode {
             if let h, c.minH == 0 { cc.minH = min(h, c.maxH) }
             size = measureChain(k + 1, cc, ctx)
         case let .scroll(state, vertical):
+            if !ctx.sizing { checkScrollableContainerConstraints(c, vertical ? .vertical : .horizontal) }
             var cc = c
             if vertical { cc.maxH = .infinity } else { cc.maxW = .infinity }      // the least size stays: short content fills what is shown
             let s = measureChain(k + 1, cc, ctx)
@@ -1473,11 +1485,14 @@ public final class LayoutNode {
             var scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
             scope.locals = compositionLocals
             let r: MeasureResult
+            // One run of the measure policy: each of its Measurables may be measured once in it.
+            LayoutNode.policyRuns &+= 1
+            let run = LayoutNode.policyRuns
             if let multi = holder.multi {
-                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }
+                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) as Measurable } }
                 r = multi.measure(scope, groups, c)
             } else if let policy = holder.policy {
-                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }, c)
+                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) }, c)
             } else {
                 r = MeasureResult(width: 0, height: 0)
             }

@@ -825,7 +825,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
                 var header = rows[i]; header.kind = .back
                 let content = [header, .divider] + MenuItem.rows(rows[i].children, whole: true)
                 Box(Modifier.layout { measurable, constraints in
-                    let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH - insets.top - insets.bottom))
+                    let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(0, constraints.maxH - insets.top - insets.bottom)))
                     // Its header lands on the row it came from, 8 pt higher (SwiftUI, iOS 26.5).
                     let y = max(insets.top, min(place.value.minY + sub.top - sizes.padding - 8, constraints.maxH - insets.bottom - p.height))
                     return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: place.value.minX, y: y) }

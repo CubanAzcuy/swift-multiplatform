@@ -180,7 +180,7 @@ func PadPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, arrowEdge: Edge
                     var room = window.width - 2 * edge
                     if arrowEdge == .leading { room = window.width - PadPopoverLook.side - r.maxX - h }
                     if arrowEdge == .trailing { room = r.minX - PadPopoverLook.side - h }
-                    let p = measurable.measure(Constraints(minW: 0, maxW: min(maxWidth, max(0, room)), minH: 0, maxH: window.height - top - edge - h))
+                    let p = measurable.measure(Constraints(minW: 0, maxW: min(maxWidth, max(0, room)), minH: 0, maxH: max(0, window.height - top - edge - h)))
                     let at = PadPopoverLook.placement(CGSize(width: p.width, height: p.height), at: r, window: window, top: top, edge: arrowEdge)
                     let across = at.arrow == .leading || at.arrow == .trailing
                     let size = CGSize(width: p.width + (across ? h : 0), height: p.height + (across ? 0 : h))

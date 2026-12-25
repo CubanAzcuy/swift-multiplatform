@@ -75,7 +75,7 @@ func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Floa
     let bottomRoom = state.sizing == .page && CGFloat(LocalConfiguration.current.screenWidthDp) <= PadSheetLook.pageWidth ? safeBottom : 0
     Box(Modifier.fillMaxSize().layout { measurable, constraints in
         if fitting {
-            let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH - state.topInset - PadSheetLook.fittedExtra))
+            let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(0, constraints.maxH - state.topInset - PadSheetLook.fittedExtra)))
             let size = CGSize(width: p.width, height: p.height)
             if state.fitted.value != size { state.fitted.value = size }
             let card = state.padCard

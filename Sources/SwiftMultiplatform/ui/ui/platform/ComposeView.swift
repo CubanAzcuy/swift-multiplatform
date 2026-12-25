@@ -1337,7 +1337,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let scale = window?.screen.scale ?? traitCollection.displayScale
         PixelGrid.scale = max(1, scale)
         BoldText.use(traitCollection)
-        return MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: nil)
+        var ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: nil)
+        ctx.sizing = true
+        return ctx
     }
 
     // MARK: Overlays (Popup, Dialog)
