@@ -210,9 +210,9 @@ final class CompareUiTestInputTests: XCTestCase {
         var clicks = 0
         let focus = FocusRequester()
         try run({
-            Box(Modifier.size(100, 50).testTag("b").focusRequester(focus).clickable { clicks += 1 }) {}
+            Box(Modifier.size(100, 50).testTag("b").focusRequester(focus).then(ClickableFocusElement(callback: Callback { clicks += 1 }))) {}
         }) { t in
-            // What is only clickable takes no focus in touch mode.
+            // What is only clickable takes no focus in touch mode. (On Apple `clickable` has a target without touch pads: there are none.)
             _ = try t.runOnIdle { InputModeManager.shared.requestInputMode(.keyboard) }
             XCTAssertThrowsError(try t.sendIndirectPointerInput(.x, inputDeviceSize: CGSize(width: 100, height: 100)) { $0.click() })
             XCTAssertTrue(try t.runOnIdle { focus.requestFocus() }, "\(InputModeManager.shared.current)")
