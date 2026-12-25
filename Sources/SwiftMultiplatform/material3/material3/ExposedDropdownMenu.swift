@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, with the Android part. The scope's modifiers are functions of the scope. Labels are not translated.
+// Modified for SwiftMultiplatform: translated to Swift, with the Android part. The scope's modifiers are functions of the scope.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -24,9 +24,11 @@ public func ExposedDropdownMenuBox(expanded: Bool, onExpandedChange: @escaping (
     restartable(siteKey(file, line, column), [expanded, SameFunction(onExpandedChange), modifier, SameFunction(content)]) {
         let scope = remember(file: file, line: line, column: column) { ExposedDropdownMenuBoxScope() }, keyboard = LocalSoftwareKeyboardController.current
         scope.expanded = expanded; scope.onExpandedChange = onExpandedChange; scope.keyboard = keyboard
-        // What the keyboard and the system bars leave free.
-        let ime = WindowInsets.ime.union(.navigationBars).bottom, top = WindowInsets.statusBars.top, window = LocalWindowInfo.current.containerSize.height
-        if scope.free != (top, window - ime) { scope.free = (top, window - ime) }
+        // What the keyboard and the system bars leave free; heard only while open, as Compose listens to the window then.
+        if expanded {
+            let ime = WindowInsets.ime.union(.navigationBars).bottom, top = WindowInsets.statusBars.top, window = LocalWindowInfo.current.containerSize.height
+            if scope.free != (top, window - ime) { scope.free = (top, window - ime) }
+        }
         Box(modifier.onGloballyPositioned(file: file, line: line, column: column) { let b = $0.boundsInRoot(clipBounds: false); if scope.anchor.untrackedValue != b { scope.anchor.value = b } }, file: file, line: line, column: column) { content(scope) }
         SideEffect { if expanded { scope.focusRequester.requestFocus() } }
         BackHandler(enabled: expanded, file: file, line: line, column: column) { onExpandedChange(false) }

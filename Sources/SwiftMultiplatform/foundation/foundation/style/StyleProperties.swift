@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; no fontSynthesis (the port has no such types).
+// Modified for SwiftMultiplatform: translated to Swift.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -49,7 +49,9 @@ private func dp(_ name: String) -> ProvidableStyleProperty<Dp> {
         return x + (y - x) * CGFloat(t)
     }) { 0 }
 }
-private func number(_ name: String, _ value: CGFloat) -> ProvidableStyleProperty<CGFloat> { stylePropertyOf(name) { value } }
+private func number(_ name: String, _ value: CGFloat) -> ProvidableStyleProperty<CGFloat> {
+    stylePropertyOf(name, { a, b, t in a + (b - a) * CGFloat(t) }) { value }     // typed: no casts on each frame
+}
 
 let contentPaddingStartProperty = dp("contentPaddingStart")
 let contentPaddingEndProperty = dp("contentPaddingEnd")

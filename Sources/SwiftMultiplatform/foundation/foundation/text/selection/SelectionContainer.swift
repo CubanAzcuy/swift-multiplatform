@@ -388,13 +388,12 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
                     manager.hapticFeedBack?.performHapticFeedback(.longPress)
                     manager.trackLoupe(root(down.position))
                     var previous = manager.localPoint(root(down.position))
+                    defer { manager.endUpdate(); manager.loupe.end() }      // also when the gesture is cancelled
                     let ended = try await s.drag(down.id) { change in
                         change.consume()
                         previous = manager.extend(to: root(change.position), from: previous, keeping: word)
                         manager.trackLoupe(root(change.position))
                     }
-                    manager.endUpdate()
-                    manager.loupe.end()
                     if ended, manager.selection != nil { manager.showMenuForSelection() }
                 }
             }
@@ -506,6 +505,7 @@ private func handleHitTarget(_ manager: SelectionManager, end: Int) {
                 // line as soon as the finger moves.
                 var grab = CGPoint.zero, previous = CGPoint.zero
                 var active = false, isStart = false
+                defer { if active { manager.endUpdate(); manager.loupe.end() } }
                 let ended = try await s.drag(down.id) { change in
                     change.consume()
                     let finger = manager.unshown(change.rootPosition)   // not this box's coordinates: the box moves with the handle
@@ -524,8 +524,6 @@ private func handleHitTarget(_ manager: SelectionManager, end: Int) {
                     manager.trackLoupe(p)
                 }
                 if active {
-                    manager.endUpdate()
-                    manager.loupe.end()
                     if ended, manager.selection != nil { manager.showMenuForSelection() }
                 }
             }

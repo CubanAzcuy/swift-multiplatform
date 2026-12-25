@@ -69,6 +69,10 @@ public final class PullToRefreshState: NestedScrollConnection {
         guard rawState.untrackedValue > 0 else { return .Zero }
         if PullToRefreshDefaults.triggerOnRelease { checkTrigger() }
         await settle(to: (isRefreshing || triggered) ? PullToRefreshDefaults.refreshingOffset : 0)
+        guard triggered, !isRefreshing else { return available }
+        // An onRefresh that started nothing: two frames for a recomposition to say otherwise, then hide, as Compose does.
+        for _ in 0..<2 { _ = await clock?.awaitFrame() }
+        if triggered, !isRefreshing, rawState.untrackedValue == 0 { triggered = false; await settle(to: 0) }
         return available                                   // the pull takes the whole release
     }
 
@@ -127,12 +131,15 @@ public func PullToRefreshBox(isRefreshing: Bool, onRefresh: @escaping () -> Void
     ptr.onRefresh = { refresh.fn() }
     ptr.enabled = enabled
     ptr.clock = c.composition.recomposer?.frameClock
-    restartable(key, [isRefreshing, modifier, enabled, ObjectIdentifier(ptr)] as [Any] + [content as Any]) {
+    restartable(key, [isRefreshing, modifier, enabled, ObjectIdentifier(ptr)] as [Any] + [content as Any, indicator as Any]) {
         LaunchedEffect(isRefreshing) { _ in await ptr.refreshingChanged(isRefreshing) }
         Box(modifier.clipToBounds().nestedScroll(ptr).onSizeChanged { ptr.containerHeight = max(1, $0.height) }) {
             // Indicator in the revealed gap (drawn under the content's top edge).
             Box(Modifier.fillMaxWidth().offset { CGPoint(x: 0, y: max(0, ptr.offset - 20) / 2 - 2) }, contentAlignment: .topCenter) {
-                if let indicator { indicator(ptr, isRefreshing) } else { PullToRefreshDefaults.Indicator(ptr, isRefreshing) }
+                // Its own scope: it follows the pull, the content doesn't have to.
+                restartable(key &+ 3, [ObjectIdentifier(ptr), isRefreshing, indicator as Any]) {
+                    if let indicator { indicator(ptr, isRefreshing) } else { PullToRefreshDefaults.Indicator(ptr, isRefreshing) }
+                }
             }
             Box(Modifier.fillMaxSize().offset { CGPoint(x: 0, y: ptr.offset) }) { content() }
         }

@@ -26,7 +26,7 @@ extension ComposeView {
         for o in overlayNodes.reversed() {
             guard let spec = o.overlay, case .popup = spec.kind, !o.frame.contains(p) else { return false }
             if spec.dismissOnClickOutside { spec.onDismissRequest?(); requestFrame() }
-            if spec.focusable && !spec.notTouchModal { return true }
+            if spec.keepsOutsideTouches || spec.focusable && !spec.notTouchModal { return true }
         }
         return false
     }

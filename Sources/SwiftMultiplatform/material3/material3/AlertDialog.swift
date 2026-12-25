@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, with AndroidAlertDialog.android.kt. The screen reader's name for it, "Dialog", comes from Dialog itself.
+// Modified for SwiftMultiplatform: translated to Swift, with AndroidAlertDialog.android.kt. The screen reader's name for it, "Dialog", comes from Dialog and from the pane title on the box.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime

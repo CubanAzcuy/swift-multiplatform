@@ -53,8 +53,25 @@ public struct CalendarLocale: Hashable {
     }
 }
 
+#if os(Android)
+/// The last answer of the device, parsed: every day and year cell asks.
+nonisolated(unsafe) private var parsedDefault: (answer: String, locale: CalendarLocale)?
+private let parsedLock = NSLock()
+#endif
+
 /// The device's.
-func defaultLocale() -> CalendarLocale { CalendarLocale(asked: "") }
+func defaultLocale() -> CalendarLocale {
+    #if os(Android)
+    let answer = composeString("calendar:locale|", "")
+    parsedLock.lock(); defer { parsedLock.unlock() }
+    if let p = parsedDefault, p.answer == answer { return p.locale }
+    let locale = CalendarLocale(asked: "")
+    parsedDefault = (answer, locale)
+    return locale
+    #else
+    return .default
+    #endif
+}
 
 extension Int {
     /// NumberFormat's: at least `minDigits`, the high ones cut off above `maxDigits`. Groups are parted by the locale's separator.

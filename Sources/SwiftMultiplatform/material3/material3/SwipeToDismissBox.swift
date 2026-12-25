@@ -89,9 +89,17 @@ public func SwipeToDismissBox(state: SwipeToDismissBoxState, backgroundContent: 
                               gesturesEnabled: Bool = true, onDismiss: @escaping (SwipeToDismissBoxValue) -> Void = { _ in },
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [state, SameClosure(f: backgroundContent), modifier, enableDismissFromStartToEnd, enableDismissFromEndToStart, gesturesEnabled, SameFunction(onDismiss), SameClosure(f: content)]) {
-        Box(modifier.anchoredDraggable(state.anchoredDraggableState, orientation: .horizontal,
-                                       enabled: gesturesEnabled && state.settledValue == .settled,
-                                       reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
+        let drag = state.anchoredDraggableState, rtl = LocalLayoutDirection.current == .rtl, enabled = gesturesEnabled && state.settledValue == .settled
+        #if os(Android) || os(Linux)
+        // Compose's: always the tween to the anchor, no decay.
+        let swipe = modifier.anchoredDraggable(drag, orientation: .horizontal, enabled: enabled, reverseDirection: rtl,
+                                               flingBehavior: AnchoredDraggableDefaults.flingBehavior(drag, positionalThreshold: drag.positionalThreshold),
+                                               file: file, line: line, column: column)
+        #else
+        // Apple's swipe is tuned by hand.
+        let swipe = modifier.anchoredDraggable(drag, orientation: .horizontal, enabled: enabled, reverseDirection: rtl, file: file, line: line, column: column)
+        #endif
+        Box(swipe,
             propagateMinConstraints: true, file: file, line: line, column: column) {
             Row(Modifier.empty.matchParentSize(), content: backgroundContent)
             Row(Modifier.empty.draggableAnchors(state.anchoredDraggableState, orientation: .horizontal, anchors: { size, _ in

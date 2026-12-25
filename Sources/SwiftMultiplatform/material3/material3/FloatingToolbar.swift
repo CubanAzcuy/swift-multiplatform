@@ -267,7 +267,9 @@ private func toolbar(_ vertical: Bool, _ wanted: Bool, _ modifier: Modifier, _ c
     let reader = LocalAccessibilityManager.current.isVoiceOverRunning, forced = rememberSaveable(file: file, line: line, column: column) { mutableStateOf(false) }
     let expanded = !forced.value && (reader || wanted), colors = colors ?? FloatingToolbarDefaults.standardFloatingToolbarColors(), shape = shape ?? FloatingToolbarDefaults.ContainerShape
     let shadow = animateFloatState(Float(expanded ? high : low), animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
-    let scope = rememberCoroutineScope(file: file, line: line, column: column), rtl = LocalLayoutDirection.current == .rtl, hidden = behavior.map { $0.state.offset != 0 } ?? false
+    // Derived: the toolbar recomposes when it leaves or returns, not for every step of the slide.
+    let away = remember(behavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column &+ 1) { derivedStateOf { behavior.map { $0.state.offset != 0 } ?? false } }
+    let scope = rememberCoroutineScope(file: file, line: line, column: column), rtl = LocalLayoutDirection.current == .rtl, hidden = away.value
     var m = modifier
     if hidden { m = m.focusProperties { $0.canFocus = false } }
     if !reader, let behavior { m = m.then(behavior.modifier(scope, rtl, file: file, line: line, column: column)) }

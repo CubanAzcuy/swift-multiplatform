@@ -830,7 +830,7 @@ final class PointerInputDispatcher {
         var c: GestureClaim = []
         for t in activeOrHitTargets(at: p) {
             if let container, let n = t.layoutNode, !n.isAttached(to: container) { continue }
-            if case .node(let n) = t.kind, let s = n as? SuspendingPointerInputNode, !s.claims.contains(.yieldsToScroll) { c.formUnion(s.claims) }
+            if case .node(let n) = t.kind, let s = n as? SuspendingPointerInputNode, !s.claims.contains(.yieldsToScroll), s.claimsWhile?() != false { c.formUnion(s.claims) }
         }
         return c
     }
@@ -839,7 +839,7 @@ final class PointerInputDispatcher {
     func yieldingClaims(at p: CGPoint) -> GestureClaim {
         var c: GestureClaim = []
         for t in activeOrHitTargets(at: p) {
-            if case .node(let n) = t.kind, let s = n as? SuspendingPointerInputNode, s.claims.contains(.yieldsToScroll) { c.formUnion(s.claims) }
+            if case .node(let n) = t.kind, let s = n as? SuspendingPointerInputNode, s.claims.contains(.yieldsToScroll), s.claimsWhile?() != false { c.formUnion(s.claims) }
         }
         return c.subtracting(.yieldsToScroll)
     }

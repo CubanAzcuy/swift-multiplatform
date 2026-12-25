@@ -86,7 +86,7 @@ extension DrawScope {
             // The places keep their meaning: an app's mask counts in points, the progressive one in fractions.
             tinted.absolute = mask.absolute; tinted.open = mask.open; tinted.extra = mask.extra
             drawRect(tinted, blendMode: mode)
-        case .tintBrush(let b, let mode): drawRect(b, blendMode: mode)
+        case .tintBrush(let b, let mode): drawRect(b, alpha: s.alpha, blendMode: mode)
         case .colorFilter: break
         }
     }

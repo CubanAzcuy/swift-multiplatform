@@ -112,6 +112,8 @@ public class PolygonShape {
     }
 
     private func outline(_ size: CGSize, _ layoutDirection: LayoutDirection) -> CGPath {
+        // All corners fall together at no size, which RoundedPolygon does not take.
+        guard size.width > 0, size.height > 0 else { return CGMutablePath() }
         let polygon = resolvePolygon(size, layoutDirection)
         if let cached = cachedOutline, polygon === cachedOutlinePolygon { return cached }
         let path = polygon.asComposePath().cgPath

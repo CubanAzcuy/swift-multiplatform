@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. English strings, no device locale, Saver as RestorableValue, the months' snap fling written here, no selection colour cache.
+// Modified for SwiftMultiplatform: translated to Swift. Saver as RestorableValue, the months' snap fling written here, no selection colour cache.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -581,7 +581,7 @@ func Month(month: CalendarMonth, onDateSelectionChange: @escaping (Int64) -> Voi
                                                                  isEndDate: endSelected, isInRange: inRange)
                                 let date = dateFormatter.formatDate(dateMillis: millis, locale: locale, forContentDescription: true) ?? ""
                                 let enabled = selectableDates.isSelectableYear(month.year) && selectableDates.isSelectableDate(millis)
-                                Day(text: (dayNumber + 1).toLocalString(),
+                                Day(text: (dayNumber + 1).toLocalString(locale: locale),
                                     modifier: Modifier.empty.dayOnKeyEvent(isRtl: isRtl, isFirstDay: cellIndex == firstEnabled, isLastDay: cellIndex == lastEnabled, state: lazyListState,
                                                                            coroutineScope: coroutineScope, focusManager: focusManager, onReturnFocus: onReturnFocus),
                                     selected: startSelected || endSelected, onClick: { onDateSelectionChange(millis) }, animateChecked: startSelected, enabled: enabled,
@@ -694,7 +694,7 @@ private func YearPicker(modifier: Modifier, displayedMonthMillis: Int64, onYearS
         LazyVerticalGrid(columns: .fixed(yearsInRow), modifier.background(colors.containerColor), state: gridState,
                          verticalArrangement: .spacedBy(yearsVerticalPadding, alignment: VAlign.top), horizontalArrangement: .spaceEvenly) { grid in
             grid.items(count: yearRange.count) { index in
-                let year = index + yearRange.lowerBound, text = year.toLocalString()
+                let year = index + yearRange.lowerBound, text = year.toLocalString(locale: calendarModel.locale)
                 var m = Modifier.empty.requiredSize(DatePickerModalTokens.selectionYearContainerWidth, DatePickerModalTokens.selectionYearContainerHeight).onKeyEvent { event in
                     if event.isShiftTab { onYearShiftTabPressed(); return true }
                     if event.isTab { onYearTabPressed(); return true }

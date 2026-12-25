@@ -35,8 +35,9 @@ final class SelectionMovementDeletionContext {
     private let text: String
     private let length: Int
 
-    init(_ field: AndroidTextField) {
-        self.field = field; textLayoutResult = field.layout
+    private let soft: Bool
+    init(_ field: AndroidTextField, soft: Bool = false) {
+        self.field = field; self.soft = soft; textLayoutResult = field.layout
         visibleTextLayoutHeight = field.innerBounds.height
         // The value-based field moves through its own text and maps only for the layout (TextFieldPreparedSelection).
         text = field.keyboardText; length = text.utf16.count
@@ -126,7 +127,7 @@ final class SelectionMovementDeletionContext {
         applyIfNotEmpty(resetCachedX: false) {
             let r = initialValue.collapsed ? TextRange(initialValue.start, selection.end) : initialValue
             let a = field.valueBased ? r.min : field.s(r.min), b = field.valueBased ? r.max : field.s(r.max)
-            field.editAsUser(restartIfChanged: false) { buffer in buffer.composition = nil; buffer.delete(a, b); buffer.selection = TextRange(a) }
+            field.editAsUser(restartIfChanged: !soft) { buffer in buffer.composition = nil; buffer.delete(a, b); buffer.selection = TextRange(a) }
             let now = field.state.selection
             selection = TextRange(field.k(now.start), field.k(now.end))
             wedgeEnd = false

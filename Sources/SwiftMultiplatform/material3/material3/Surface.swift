@@ -62,7 +62,7 @@ public func Surface(selected: Bool, onClick: @escaping () -> Void, modifier: Mod
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
         let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
         interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
-            $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: interactionSource ?? own, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
+            $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: interactionSource ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
         }, file, line, column, content)
     }
 }
@@ -75,7 +75,7 @@ public func Surface(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, mo
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
         let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
         interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
-            $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: interactionSource ?? own, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onValueChange: onCheckedChange)
+            $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: interactionSource ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onValueChange: onCheckedChange)
         }, file, line, column, content)
     }
 }
@@ -86,7 +86,7 @@ func clickableSurface(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ e
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
     let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
     interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
-        $0.childSemantics(file: file, line: line, column: column).clickable(interactionSource: source ?? own, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: role, file: file, line: line, column: column, onClick: onClick)
+        $0.childSemantics(file: file, line: line, column: column).clickable(interactionSource: source ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, role: role, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column, content)
 }
 

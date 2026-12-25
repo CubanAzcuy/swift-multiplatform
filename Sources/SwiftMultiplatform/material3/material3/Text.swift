@@ -63,13 +63,16 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
     }
 }
 
+/// None given, or empty ones that only carry a listener; empty ones of the app's turn styling off.
+private func wantsThemeStyles(_ s: TextLinkStyles?) -> Bool { s.map { $0.isEmpty && $0.listener != nil } ?? true }
+
 /// Links without styles of their own take the theme's: the primary colour and an underline.
 func withThemeLinkStyles(_ text: AnnotatedString) -> AnnotatedString {
-    if !text.linkAnnotations.contains(where: { $0.item.styles?.isEmpty != false }) { return text }
+    if !text.linkAnnotations.contains(where: { wantsThemeStyles($0.item.styles) }) { return text }
     let styles = TextLinkStyles(style: SpanStyle(color: LocalMaterialColorScheme.current.primary, textDecoration: .underline))
     let links = text.linkAnnotations.map { link -> AnnotatedString.Range<LinkAnnotation> in
         var item = link.item
-        if link.item.styles?.isEmpty != false {
+        if wantsThemeStyles(link.item.styles) {
             var own = styles
             own.listener = link.item.styles?.listener
             switch link.item {

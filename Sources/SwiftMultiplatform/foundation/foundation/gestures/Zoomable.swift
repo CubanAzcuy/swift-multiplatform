@@ -92,6 +92,12 @@ public final class ZoomableState: @unchecked Sendable {
 
     /// Whether an axis can pan/bounce: zoomed in (so the user can move the content even if the base
     /// content would fit), or the base content overflows the viewport on that axis.
+    /// Zoomed in, or with content that overflows.
+    var canPan: Bool {
+        bounceable(axis: contentSize.width, viewport: viewportSize.width, scale: zoomScale)
+            || bounceable(axis: contentSize.height, viewport: viewportSize.height, scale: zoomScale)
+    }
+
     func bounceable(axis: CGFloat, viewport: CGFloat, scale: CGFloat) -> Bool {
         scale > minScaleState.untrackedValue + 0.001 || axis > viewport
     }
@@ -207,6 +213,7 @@ public final class ZoomableState: @unchecked Sendable {
 
     func endZoomGesture() {
         zoomingState.value = false
+        panningState.value = false
         // Over-zoomed / under-zoomed: spring the scale back to the clamped bound and the offset back
         // into range simultaneously (critically damped, stiffness 260).
         let minS = minScaleState.untrackedValue, maxS = maxScaleState.untrackedValue
@@ -598,7 +605,8 @@ private enum ZoomableGestures {
                     #else
                     tracker.addPosition(timeMillis: Double(change.uptimeMillis), position: change.position)
                     #endif
-                    if change.positionChanged() { change.consume() }
+                    // With nowhere to pan the moves are a list's or a pager's.
+                    if pastSlop, state.canPan, change.positionChanged() { change.consume() }
                 }
 
                 if !e.changes.contains(where: { $0.pressed }) {
@@ -628,6 +636,7 @@ public extension Modifier {
             }
             .pointerInput(ObjectIdentifier(state), "zoomable-pan-claim") { scope in
                 scope.claimGestures(.drag)
+                scope.claimsOnly { state.canPan }
             }
             .pointerInput(ObjectIdentifier(state), "zoomable-gestures") { scope in
                 var lastTapTime: Int64 = -10_000

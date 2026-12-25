@@ -204,7 +204,6 @@ func Carousel(state: CarouselState, inputs: [CGFloat],
     pageSize.afterContentPadding = after
     state.pageSize = pageSize
     state.pagerState.pageSizeProvider = { [unowned pageSize] viewport in pageSize.pagePx > 0 ? pageSize.pagePx : viewport }
-    state.pagerState.listState.beforeMeasure = { [unowned state] viewport in state.beforeMeasure(viewport) }
     if changed { state.pagerState.listState.node?.requestLayout() }
     HorizontalPager(state: state.pagerState, modifier.semantics(file: file, line: line, column: column) { $0.role = .carousel },
                     contentPadding: EdgeInsets(top: contentPadding.top, bottom: contentPadding.bottom),
@@ -219,6 +218,8 @@ func Carousel(state: CarouselState, inputs: [CGFloat],
             content(scope, page)
         }
     }
+    // After the pager, which puts its own there before the first layout.
+    state.pagerState.listState.beforeMeasure = { [unowned state] viewport in state.beforeMeasure(viewport) }
 }
 
 private extension Modifier {

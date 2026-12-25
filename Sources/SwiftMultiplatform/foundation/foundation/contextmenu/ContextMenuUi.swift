@@ -33,7 +33,11 @@ enum ContextMenuSpec {
 private let defaultPopupProperties = PopupProperties(focusable: true)
 #else
 /// Not focusable where a popup is drawn in the page: it would take keys and Escape from the text behind it.
-private let defaultPopupProperties = PopupProperties(focusable: false)
+private let defaultPopupProperties: PopupProperties = {
+    var p = PopupProperties(focusable: false)
+    p.keepsOutsideTouches = true      // the tap that closes it presses nothing, as with Android's focusable window
+    return p
+}()
 #endif
 
 func ContextMenuPopup(popupPositionProvider: PopupPositionProvider, onDismiss: @escaping () -> Void, modifier: Modifier = .empty,

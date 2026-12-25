@@ -86,6 +86,8 @@ struct LazyAnimationTracker {
     var firstIndex = 0
     /// The padding before the first item then.
     var startPadding: CGFloat = 0
+    /// An item of the pass before had animation specs.
+    var hadSpecs = false
     var previousProvider: LazyItemProvider?   // strong: the host replaces its provider on every update
     var anims: [AnyHashable: LazyItemAnim] = [:]
     /// Removed items fading out: slot, last main/cross, size.

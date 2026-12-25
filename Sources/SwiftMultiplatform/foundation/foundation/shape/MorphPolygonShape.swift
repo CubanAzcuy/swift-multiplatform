@@ -42,6 +42,7 @@ private final class MorphPolygonShapeImpl {
     }
 
     func createPath(_ size: CGSize, _ layoutDirection: LayoutDirection) -> CGPath {
+        guard size.width > 0, size.height > 0 else { return CGMutablePath() }
         let startPoly = start.resolvePolygon(size, layoutDirection), endPoly = end.resolvePolygon(size, layoutDirection)
         if startPoly !== startPolygon || endPoly !== endPolygon {
             morph = Morph(startPoly, endPoly)

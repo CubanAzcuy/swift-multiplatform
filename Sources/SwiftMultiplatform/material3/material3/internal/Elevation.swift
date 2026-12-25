@@ -63,7 +63,7 @@ public struct ComponentElevation: Equatable {
         let easing = CubicBezierEasing(0.4, 0, 0.6, 1)
         if last == pressedElevation { return .tween(durationMillis: 150, easing: easing) }
         if last == hoveredElevation { return .tween(durationMillis: 120, easing: easing) }
-        if last == focusedElevation || last == draggedElevation { return .tween(durationMillis: 150, easing: easing) }
+        if last == focusedElevation || (followsDrags && last == draggedElevation) { return .tween(durationMillis: 150, easing: easing) }
         return .snap()
     }
     /// The elevation now, animated between states.

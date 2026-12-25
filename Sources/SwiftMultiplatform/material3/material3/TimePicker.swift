@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. English strings; only the updated AM/PM toggle (ComposeMaterial3Flags.isUpdatedTimepickerToggleEnabled is always on); no BlendMode, the numbers under the selector are drawn twice; no input mode, so touch is assumed and the dial's numbers take no keyboard focus.
+// Modified for SwiftMultiplatform: translated to Swift. English strings; only the updated AM/PM toggle (ComposeMaterial3Flags.isUpdatedTimepickerToggleEnabled is always on); no BlendMode, the numbers under the selector are drawn twice.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -420,9 +420,9 @@ private final class AnalogTimePickerState: TimePickerState {
             minuteAngle = Float(toMinute(angle)) * radiansPerMinute
             state.minuteInput = toMinute(minuteAngle)
         }
-        if !animate { anim.value.snapTo(offsetAngle(angle)) }
-        else { _ = await anim.value.animateTo(endValueForAnimation(offsetAngle(angle)), animationSpec: spec) }
-        return true
+        if !animate { anim.value.snapTo(offsetAngle(angle)); return true }
+        // Taken over by a drag or another tap: this one goes no further.
+        return await anim.value.animateTo(endValueForAnimation(offsetAngle(angle)), animationSpec: spec).endReason != .interrupted
     }
     private func toHour(_ a: Float) -> Int { Int((a + radiansPerHour / 2 + quarterCircle) / radiansPerHour) % 12 }
     private func toMinute(_ a: Float) -> Int { Int((a + radiansPerMinute / 2 + quarterCircle) / radiansPerMinute) % 60 }
@@ -514,10 +514,21 @@ private func HorizontalTimePicker(state: AnalogTimePickerState, modifier: Modifi
 
 // MARK: - Input and scroll
 
+/// Kotlin's toIntOrNull: the digits of any script, which the fields show in the locale's.
+private func digitsValue(_ text: String) -> Int? {
+    var value = 0
+    if text.isEmpty { return nil }
+    for c in text {
+        guard let d = c.wholeNumberValue, (0...9).contains(d), value <= 999 else { return nil }
+        value = value * 10 + d
+    }
+    return value
+}
+
 private func shouldSwitchFocusToMinute(_ event: KeyEvent, _ hourState: TextFieldState, _ state: TimePickerState) -> Bool {
     let isDigit = (48...57).contains(Int(event.utf16CodePoint))
     let isCursorAtEnd = hourState.selection.start == 2 && hourState.text.utf16.count == 2
-    let valid = Int(hourState.text).map { state.is24hour ? (0...23).contains($0) : (1...12).contains($0) } ?? false
+    let valid = digitsValue(hourState.text).map { state.is24hour ? (0...23).contains($0) : (1...12).contains($0) } ?? false
     return isDigit && isCursorAtEnd && valid
 }
 
@@ -922,7 +933,7 @@ private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: 
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let description = numberContentDescription(selection: state.selection, is24Hour: state.is24hour, number: value)
     let isTheSelectedValue = state.selection == .hour ? value == (state.is24hour ? state.hour : state.hourForDisplay) : value == Int((Float(state.minute) / 5).rounded()) * 5 % 60
-    let selected = remember(file: file, line: line, column: column &+ 1) { derivedStateOf { boundsInParent.value.contains(state.selectorPos) } }
+    let selected = remember(ObjectIdentifier(state), file: file, line: line, column: column &+ 1) { derivedStateOf { boundsInParent.value.contains(state.selectorPos) } }
     let onClockTextClick = { (autoSwitch: Bool) in
         let at = CGPoint(x: boundsInParent.untrackedValue.midX, y: boundsInParent.untrackedValue.midY)
         scope.launch {
@@ -1017,7 +1028,7 @@ private final class TimeInputTransformation: InputTransformation {
             }
         }
         if buffer.length > 2 { buffer.revertAllChanges(); errorHandler?.onError(); return }
-        guard let value = Int(buffer.text), value <= 99 else { buffer.revertAllChanges(); errorHandler?.onError(); return }
+        guard let value = digitsValue(buffer.text), value <= 99 else { buffer.revertAllChanges(); errorHandler?.onError(); return }
         if selection == .hour {
             let target = state.is24hour ? value : value == 12 ? (state.isPm ? 12 : 0) : state.isPm ? value + 12 : value
             if state.isValidHour(target) && state.hour != target { userOverride.value = false }

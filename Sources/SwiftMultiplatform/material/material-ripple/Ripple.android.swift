@@ -78,6 +78,7 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
         super.onDetach(); RippleNode.all[id] = nil
         if used { used = false; changeRipple(2, id, .zero, .zero, 0, 0, bounded) }
         states.removeAll(); pending.removeAll(); focuses.removeAll()
+        assumeMainActor { animated.snapTo(0); ringShown.snapTo(0) }      // reused: nothing is left to take them away
 #if os(Linux)
         ripples.clear()
 #endif

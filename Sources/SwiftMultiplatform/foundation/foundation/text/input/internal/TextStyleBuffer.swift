@@ -203,7 +203,7 @@ final class TextStyleBuffer<T: Equatable>: Equatable {
         let deleted = end - start
         for (id, c) in collapsed {
             // Deleting what is around it takes it.
-            if deleted > 0 && c.at >= start && c.at <= end { removeStyle(c.handle); continue }
+            if deleted > 0 && c.at > start && c.at < end { removeStyle(c.handle); continue }
             let flags = intervalTree.getInterval(c.handle)
             var a = c.at < start ? c.at : c.at <= end ? start : c.at - deleted
             var b = a

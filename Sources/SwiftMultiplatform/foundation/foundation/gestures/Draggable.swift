@@ -242,7 +242,8 @@ public extension Modifier {
         let started = memoLambda(file, line, column, onDragStarted)
         let stopped = memoLambda(file, line, column, onDragStopped)
         let sign: CGFloat = reverseDirection ? -1 : 1
-        let given = memoLambda(file, line, column, { startDragImmediately })
+        // Asked at each down: a `scrollable2D` still on its way is held there and then.
+        let given = memoLambda(file, line, column, { startDragImmediately || (state as? ScrollingLogic2D)?.isMoving == true })
         return pointerInput(ObjectIdentifier(state), reverseDirection, interactionSource.map { ObjectIdentifier($0) }) { scope in
             scope.claimGestures(.connection)
             let session = DragSession()
@@ -252,7 +253,11 @@ public extension Modifier {
             let finish: (Bool) -> Void = { cancelled in
                 active = false
                 turns?.dragMutex.end(turn)
-                let v = session.velocity(scope.node.currentEvent)
+                var v = session.velocity(scope.node.currentEvent)
+                #if os(Android) || os(Linux)
+                let most = scope.viewConfiguration.maximumFlingVelocity
+                v = Velocity(min(max(v.x, -most), most), min(max(v.y, -most), most))
+                #endif
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? .Zero : v * sign)
             }
@@ -268,12 +273,19 @@ public extension Modifier {
                     stopped.fn(v * sign)
                 },
                 cancelled: { finish(true) }))
-            try await scope.detectDrag(nil, start,
-                                       { finish(false) }, { finish(true) }, immediately: { given.fn() }) { change, d in
-                    way.x += d.x; way.y += d.y
-                    session.track(change.uptimeMillis, way)
-                    state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign))
-                }
+            let moved: (PointerInputChange, CGPoint) -> Void = { change, d in
+                way.x += d.x; way.y += d.y
+                session.track(change.uptimeMillis, way)
+                state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign))
+            }
+            #if os(Android) || os(Linux)
+            // Compose's DragStarted: where the slop was crossed, less what went past it.
+            try await scope.dragGesture(nil, alongAxis: false,
+                                        { _, change, over in start(CGPoint(x: change.position.x - over.x, y: change.position.y - over.y)) },
+                                        { _ in finish(false) }, { finish(true) }, immediately: { given.fn() }, moved)
+            #else
+            try await scope.detectDrag(nil, start, { finish(false) }, { finish(true) }, immediately: { given.fn() }, moved)
+            #endif
         }
     }
 }
@@ -350,14 +362,16 @@ final class AnchoredScrollScope<T: Hashable>: ScrollScope {
 /// Compose's AnchoredDraggableState: an offset between anchors that settles to one of them.
 public final class AnchoredDraggableState<T: Hashable> {
     #if os(Android) || os(Linux)
-    private let anchorsState: MutableState<DraggableAnchors<T>>, dragTargetState = mutableStateOf(T?.none)
+    private let anchorsState: MutableState<DraggableAnchors<T>>
     public private(set) var anchors: DraggableAnchors<T> { get { anchorsState.value } set { anchorsState.value = newValue } }
-    /// Where a drag or an animation is going, so what depends on `targetValue` changes when it starts, not when it is half way.
-    private var dragTarget: T? { get { dragTargetState.value } set { if dragTargetState.untrackedValue != newValue { dragTargetState.value = newValue } } }
     #else
     public private(set) var anchors: DraggableAnchors<T>
-    private var dragTarget: T?
     #endif
+    /// Where a drag or an animation is going, so what depends on `targetValue` changes when it starts, not when it is half way.
+    private let dragTargetState = mutableStateOf(T?.none)
+    private var dragTarget: T? { get { dragTargetState.value } set { if dragTargetState.untrackedValue != newValue { dragTargetState.value = newValue } } }
+    /// Held by a finger: new anchors don't move it.
+    private(set) var held = false
     let offsetState = mutableStateOf(CGFloat.nan)
     let currentValueState: MutableState<T>
     let settledValueState: MutableState<T>
@@ -412,18 +426,14 @@ public final class AnchoredDraggableState<T: Hashable> {
     @MainActor func fling(_ velocity: CGFloat, positionalThreshold: @escaping (CGFloat) -> CGFloat, animationSpec: AnimationSpec) async {
         let proposed = computeTarget(offset: offsetState.untrackedValue, velocity: velocity, threshold: positionalThreshold)
         dragTarget = nil
-        #if os(Android) || os(Linux)
         held = false
-        #endif
         await animateTo(confirmValueChange(proposed) ? proposed : currentValueState.untrackedValue, velocity: velocity, animationSpec: animationSpec)
     }
 
     /// After a fling behaviour of the app's own: at an anchor, that is the value.
     @MainActor func flingEnded() {
         dragTarget = nil
-        #if os(Android) || os(Linux)
         held = false
-        #endif
         let o = offsetState.untrackedValue
         if let t = anchors.closestAnchor(o), abs(anchors.positionOf(t) - o) < 0.5 { currentValueState.value = t; settledValueState.value = t }
     }
@@ -431,8 +441,6 @@ public final class AnchoredDraggableState<T: Hashable> {
     #if os(Android) || os(Linux)
     public var targetValue: T { target.value }
     private lazy var target = derivedStateOf { [unowned self] in dragTarget ?? closest(offsetState.value) }
-    /// Held by a finger: new anchors don't move it.
-    private(set) var held = false
 
     private func closest(_ offset: CGFloat) -> T {
         let current = currentValueState.value
@@ -474,11 +482,13 @@ public final class AnchoredDraggableState<T: Hashable> {
         let target = newTarget ?? (newAnchors.hasAnchorFor(currentValueState.untrackedValue) ? currentValueState.untrackedValue
                                     : newAnchors.closestAnchor(offsetState.untrackedValue.isNaN ? 0 : offsetState.untrackedValue))
         #endif
-        #if os(Android) || os(Linux)
         if held { return }
-        if animating.untrackedValue { if let newTarget { dragTarget = newTarget }; return }
-        #endif
-        if let target, !animating.untrackedValue {
+        if animating.untrackedValue {
+            // The running animation goes on to where the anchor nearest to it is now.
+            dragTarget = newTarget ?? newAnchors.closestAnchor(offsetState.untrackedValue) ?? dragTarget
+            return
+        }
+        if let target {
             offsetState.value = newAnchors.positionOf(target)
             currentValueState.value = target; settledValueState.value = target
         }
@@ -494,7 +504,7 @@ public final class AnchoredDraggableState<T: Hashable> {
         dragTo(n)
         #else
         offsetState.value = n
-        dragTarget = computeTarget(offset: n, velocity: 0)
+        if !animating.untrackedValue { dragTarget = computeTarget(offset: n, velocity: 0) }
         #endif
         return n - o
     }
@@ -518,8 +528,8 @@ public final class AnchoredDraggableState<T: Hashable> {
         let target = computeTarget(offset: offsetState.untrackedValue, velocity: velocity)
 
         dragTarget = nil
-        #if os(Android) || os(Linux)
         held = false
+        #if os(Android) || os(Linux)
         return await animateToWithDecay(confirmValueChange(target) ? target : currentValueState.untrackedValue, velocity: velocity)
         #else
         if confirmValueChange(target) {
@@ -594,7 +604,6 @@ public final class AnchoredDraggableState<T: Hashable> {
         let my = token
         animating.value = true
         let start = offsetState.untrackedValue.isNaN ? end : offsetState.untrackedValue
-        #if os(Android) || os(Linux)
         held = false
         dragTarget = target
         // The anchors may move on the way, when the sheet grows or the keyboard opens: carry on to the new place.
@@ -602,7 +611,12 @@ public final class AnchoredDraggableState<T: Hashable> {
         while true {
             speed = await animateScalar(from: from, to: to, velocity: speed, spec: animationSpec ?? snapAnimationSpec, clock: clock,
                                         isCurrent: { my == token && anchors.positionOf(dragTarget ?? target) == to }, speed: { self.note($0) }) {
-                                            dragTo(withinAnchors ? min(max($0, anchors.minAnchor()), anchors.maxAnchor()) : $0) }
+                                            #if os(Android) || os(Linux)
+                                            dragTo(withinAnchors ? min(max($0, anchors.minAnchor()), anchors.maxAnchor()) : $0)
+                                            #else
+                                            offsetState.value = $0
+                                            #endif
+                                        }
             if my == token, let latest = dragTarget { target = latest }
             let now = anchors.positionOf(target)
             if my != token || now.isNaN || now == to || Task.isCancelled { break }
@@ -610,10 +624,6 @@ public final class AnchoredDraggableState<T: Hashable> {
         }
         if my == token { dragTarget = nil }
         if my == token, Task.isCancelled { animating.value = false; return }        // a finger stopped it on the way
-        #else
-        _ = await animateScalar(from: start, to: end, velocity: velocity, spec: animationSpec ?? snapAnimationSpec, clock: clock,
-                                isCurrent: { my == token }, speed: { self.note($0) }) { offsetState.value = $0 }
-        #endif
         if my == token {
             animating.value = false
             currentValueState.value = target
@@ -625,9 +635,7 @@ public final class AnchoredDraggableState<T: Hashable> {
     public func snapTo(_ target: T) {
         token += 1
         dragTarget = nil
-        #if os(Android) || os(Linux)
         held = false
-        #endif
         let p = anchors.positionOf(target)
         if !p.isNaN { offsetState.value = p }
         currentValueState.value = target
@@ -638,9 +646,7 @@ public final class AnchoredDraggableState<T: Hashable> {
     /// A new drag interrupts a running settle.
     @MainActor func stopAnimation() {
         token += 1
-        #if os(Android) || os(Linux)
         held = true; dragTarget = nil
-        #endif
         if animating.untrackedValue { animating.value = false }
     }
 }

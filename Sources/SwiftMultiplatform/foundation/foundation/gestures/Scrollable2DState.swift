@@ -66,20 +66,21 @@ public protocol Scroll2DScope: AnyObject {
 /// Compose's `Scrollable2DState { }`: the closure gets the points to scroll and returns those it used.
 public final class DefaultScrollable2DState: Scrollable2DState, Scroll2DScope {
     let onDelta: LambdaBox<(CGPoint) -> CGPoint>
-    private let scrollMutex = MutatorMutex(), scrolling = mutableStateOf(false)
+    private let scrollMutex = MutatorMutex(), progress = ScrollProgress()
     public convenience init(_ consumeScrollDelta: @escaping (CGPoint) -> CGPoint) { self.init(box: LambdaBox(consumeScrollDelta)) }
     init(box: LambdaBox<(CGPoint) -> CGPoint>) { onDelta = box }
 
     public func scrollBy(_ delta: CGPoint) -> CGPoint { delta.x.isNaN || delta.y.isNaN ? .zero : onDelta.fn(delta) }
     @MainActor public func scroll(_ scrollPriority: MutatePriority, _ block: @escaping @MainActor (Scroll2DScope) async -> Void) async {
         _ = await scrollMutex.mutate(scrollPriority) { [self] in
-            scrolling.value = true
-            defer { scrolling.value = false }
+            // Counted: a cancelled scroll may end after the one that took over began.
+            progress.begin()
+            defer { progress.end() }
             await block(self)
         }
     }
     public func dispatchRawDelta(_ delta: CGPoint) -> CGPoint { onDelta.fn(delta) }
-    public var isScrollInProgress: Bool { scrolling.value }
+    public var isScrollInProgress: Bool { progress.state.value }
     public func canScroll(_ offset: CGPoint) -> Bool { true }
 }
 

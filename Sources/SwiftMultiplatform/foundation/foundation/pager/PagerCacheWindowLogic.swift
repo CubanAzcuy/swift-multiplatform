@@ -24,7 +24,8 @@ final class PagerCacheWindow: LazyLayoutCacheWindow {
     var isNonScrollCachingEnabled: Bool { false }
     func calculateAheadWindow(_ viewport: CGFloat) -> CGFloat {
         guard let info = state?.layoutInfoState.untrackedValue, let page = info.visibleItemsInfo.first?.size else { return 0 }
-        return page + info.mainAxisItemSpacing
+        // Past the pages the pager keeps composed anyway.
+        return (page + info.mainAxisItemSpacing) * CGFloat(1 + (state?.beyondBoundsPages ?? 0))
     }
     func calculateBehindWindow(_ viewport: CGFloat) -> CGFloat { 0 }
 }

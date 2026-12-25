@@ -81,7 +81,17 @@ final class TextFieldController: PlatformTextInputClient {
     var inputEditable: Bool { editable }
     var inputSecure: Bool { secure }
     var inputSingleLine: Bool { singleLine }
-    var inputOptions: KeyboardOptions { options.merge(transformation?.keyboardOptions) }
+    // The field's own options count over the transformation's.
+    var inputOptions: KeyboardOptions { transformation?.keyboardOptions.map { $0.merge(options) } ?? options }
+    private var traits: (KeyboardOptions, Bool, Bool)?
+    /// UIKit reads the keyboard's traits when the input views load: a focused field whose options change loads them again.
+    func reloadIfTraitsChanged() {
+        let now = (inputOptions, secure, editable), old = traits
+        traits = now
+        guard focused, let old, old != now else { return }
+        startInput(service, showKeyboard: editable)
+        service?.host.reloadInputViews()
+    }
     weak var node: LayoutNode?
     var inputContentType: UITextContentType? { node?.ownSemantics()?.contentType?.uiTextContentType }
     var inputLayout: TextLayoutResult? { layout }
@@ -412,6 +422,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
            k.text != state.text || k.range != NSRange(location: state.selection.min, length: state.selection.length) {
             c.inputEndCorrection()
         }
+        c.reloadIfTraitsChanged()
         if c.focused { service?.notifyChanged(c) }
     }
     DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) {
@@ -631,7 +642,9 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         // overlay layers below, so blinking and handle drags never re-record the glyphs.
         Box(Modifier.onGloballyPositioned { c.innerOrigin = $0.layoutRect.origin }) {
             // Selection highlight + spell-check underlines behind the glyphs (own RenderNode).
-            Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
+            // A one line field's text is pushed left under it: cut at the box, the handles' knobs are not.
+            let highlights = Modifier.matchParentSize()
+            Spacer((c.singleLine ? highlights.clipToBounds() : highlights).graphicsLayer { _ in }.drawBehind { s in
                 marks?.draw(s, c, offset: CGPoint(x: c.textOrigin.x - c.innerOrigin.x, y: c.textOrigin.y - c.innerOrigin.y), light: page)
                 guard isFocused.value, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
@@ -674,7 +687,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                     s.drawCircle(dotColor, radius: MacDots.diameter(textStyle.size) / 2, center: CGPoint(x: r.minX + MacDots.pitch(textStyle.size) * (CGFloat(i) + 0.5), y: r.midY + 0.5))
                 }
             } : textMod
-            BasicText(styled ?? AnnotatedString(display), modifier: textMod, style: shown, onTextLayout: { l in
+            BasicText(styled ?? AnnotatedString(display), modifier: c.singleLine ? Modifier.clipToBounds().then(textMod) : textMod, style: shown, onTextLayout: { l in
                 c.layout = l
                 c.ensureCaretVisible()
                 if onValueChange != nil { onTextLayout?(l) }
@@ -836,9 +849,12 @@ private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputSe
                     let finger = c.unshown(change.rootPosition)
                     let p = CGPoint(x: finger.x - c.textOrigin.x - grab.x, y: finger.y - c.textOrigin.y - grab.y)
                     let o = c.offset(at: p)
-                    // At least one character stays selected.
-                    let a = isEnd ? sel.min : min(o, max(0, sel.max - 1)), b = isEnd ? max(o, sel.min + 1) : sel.max
-                    c.inputSetSelection(NSRange(location: a, length: max(1, b - a)))
+                    // At least one character stays selected, whole: an emoji is two units.
+                    let ns = c.state.text as NSString
+                    let low = sel.max > 0 ? ns.rangeOfComposedCharacterSequence(at: sel.max - 1).location : 0
+                    let high = sel.min < ns.length ? NSMaxRange(ns.rangeOfComposedCharacterSequence(at: sel.min)) : ns.length
+                    let a = isEnd ? sel.min : min(o, low), b = isEnd ? max(o, high) : sel.max
+                    c.inputSetSelection(NSRange(location: a, length: max(0, b - a)))
                     service?.notifyChanged(c)
                     c.ensureCaretVisible()
                     let caret = l.getCursorRect(c.d(isEnd ? c.state.selection.max : c.state.selection.min))
@@ -914,7 +930,16 @@ final class SpellChecker {
         return pref.first { langs.contains($0) } ?? pref.compactMap { p in langs.first { $0.hasPrefix(String(p.prefix(2))) } }.first ?? "en_US"
     }()
 
+    /// By paragraph, so that a key in a long text checks only the paragraph it is in.
     func misspelled(_ text: String) -> [NSRange] {
+        var out: [NSRange] = [], base = 0
+        for p in text.components(separatedBy: "\n") {
+            for r in misspelledParagraph(p) { out.append(NSRange(location: base + r.location, length: r.length)) }
+            base += p.utf16.count + 1
+        }
+        return out
+    }
+    private func misspelledParagraph(_ text: String) -> [NSRange] {
         if let r = cache[text] { return r }
         var out: [NSRange] = []
         let ns = text as NSString
@@ -926,7 +951,7 @@ final class SpellChecker {
             out.append(r)
             start = NSMaxRange(r)
         }
-        if cache.count > 32 { cache.removeAll() }
+        if cache.count > 512 { cache.removeAll() }
         cache[text] = out
         return out
     }

@@ -42,7 +42,7 @@ struct LazyListSnapLayoutInfoProvider: SnapLayoutInfoProvider {
     func calculateSnapOffset(velocity: CGFloat) -> CGFloat {
         let info = layoutInfo
         var lower = -CGFloat.infinity, upper = CGFloat.infinity
-        for item in info.visibleItemsInfo {
+        for item in info.visibleItemsInfo where !item.isPinned {
             let d = calculateDistanceToDesiredSnapPosition(
                 mainAxisViewPortSize: info.singleAxisViewportSize, beforeContentPadding: info.beforeContentPadding,
                 afterContentPadding: info.afterContentPadding, itemSize: item.size, itemOffset: item.offset - state.pendingScroll,
@@ -78,11 +78,12 @@ public struct LazyListSnapFlingBehavior: FlingBehavior {
         let viewport = info.orientation == .vertical ? info.viewportSize.height : info.viewportSize.width
         let pending = state.pendingScroll
         // Distance (scroll units) from each visible item's snap point to the viewport's snap point.
-        let distances: [(index: Int, d: CGFloat)] = info.visibleItemsInfo.map { item in
+        let distances: [(index: Int, d: CGFloat)] = info.visibleItemsInfo.filter { !$0.isPinned }.map { item in
             (item.index, calculateDistanceToDesiredSnapPosition(
                 mainAxisViewPortSize: viewport, beforeContentPadding: info.beforeContentPadding, afterContentPadding: info.afterContentPadding,
                 itemSize: item.size, itemOffset: item.offset - pending, itemIndex: item.index, snapPosition: snapPosition, itemCount: info.totalItemsCount))
         }
+        guard !distances.isEmpty else { return v }
         let stride = (info.visibleItemsInfo.map(\.size).reduce(0, +) / CGFloat(info.visibleItemsInfo.count)) + info.mainAxisItemSpacing
         let k = decelerationRate.friction
         let projected = abs(v) < velocityThreshold ? 0 : v / k

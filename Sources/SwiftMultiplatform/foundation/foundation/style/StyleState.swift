@@ -139,7 +139,10 @@ public final class MutableStyleState: StyleState {
         precondition(!(key is PredefinedKey), "Cannot remove an internal StyleStateKey")
         customStates.removeValue(forKey: key)
     }
-    func getCustomValue<T>(_ key: StyleStateKey<T>) -> T { customStates[key] as? T ?? key.defaultValue }
+    func getCustomValue<T>(_ key: StyleStateKey<T>) -> T {
+        guard let stored = customStates[key] else { return key.defaultValue }      // an optional T: nil `as? T` would be a value
+        return stored as? T ?? key.defaultValue
+    }
     func setCustomValue<T>(_ key: StyleStateKey<T>, _ value: T) { customStates[key] = value }
 
     /// Follows `source` until the returned closure is called.

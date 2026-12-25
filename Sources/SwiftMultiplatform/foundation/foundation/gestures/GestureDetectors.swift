@@ -447,14 +447,34 @@ public extension PointerInputScope {
                                       onDragEnd: @escaping () -> Void = {},
                                       onDragCancel: @escaping () -> Void = {},
                                       onHorizontalDrag: @escaping (PointerInputChange, CGFloat) -> Void) async throws {
-        try await detectDrag(.horizontal, onDragStart, onDragEnd, onDragCancel) { c, d in onHorizontalDrag(c, d.x) }
+        // Compose's: given up where the slop wait is taken away, and only moves along the axis count.
+        claimGestures(.horizontal)
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            var over: CGFloat = 0
+            guard let drag = try await scope.awaitHorizontalPointerSlopOrCancellation(down.id, down.type, { c, o in c.consume(); over = o }) else { return }
+            onDragStart(drag.position)
+            onHorizontalDrag(drag, over)
+            let ended = try await scope.horizontalDrag(drag.id) { c in onHorizontalDrag(c, c.positionChange().x); c.consume() }
+            if ended { onDragEnd() } else { onDragCancel() }
+        }
     }
 
     func detectVerticalDragGestures(onDragStart: @escaping (CGPoint) -> Void = { _ in },
                                     onDragEnd: @escaping () -> Void = {},
                                     onDragCancel: @escaping () -> Void = {},
                                     onVerticalDrag: @escaping (PointerInputChange, CGFloat) -> Void) async throws {
-        try await detectDrag(.vertical, onDragStart, onDragEnd, onDragCancel) { c, d in onVerticalDrag(c, d.y) }
+        // Compose's: given up where the slop wait is taken away, and only moves along the axis count.
+        claimGestures(.vertical)
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            var over: CGFloat = 0
+            guard let drag = try await scope.awaitVerticalPointerSlopOrCancellation(down.id, down.type, { c, o in c.consume(); over = o }) else { return }
+            onDragStart(drag.position)
+            onVerticalDrag(drag, over)
+            let ended = try await scope.verticalDrag(drag.id) { c in onVerticalDrag(c, c.positionChange().y); c.consume() }
+            if ended { onDragEnd() } else { onDragCancel() }
+        }
     }
 
     /// Compose's `detectDragGestures(orientationLock, …)`: `orientationLock` is the axis the slop is measured along (nil: any way;

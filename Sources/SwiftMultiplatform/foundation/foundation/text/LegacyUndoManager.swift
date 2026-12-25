@@ -57,8 +57,8 @@ final class LegacyUndoManager {
 
     func makeSnapshot(_ value: TextFieldValue) {
         forced = false
-        if value == undoStack.last { return }
-        if value.text == undoStack.last?.text { undoStack[undoStack.count - 1] = value; return }
+        // By code units: a change of normalisation is a change.
+        if let last = undoStack.last, value.text.sameCharacters(last.text) { undoStack[undoStack.count - 1] = value; return }
         undoStack.append(value)
         redoStack.removeAll()
         storedCharacters += value.text.utf16.count

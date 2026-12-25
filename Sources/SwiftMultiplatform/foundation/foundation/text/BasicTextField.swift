@@ -109,13 +109,16 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
     state.take(value)
+    // What was last reported: two edits without a frame between are both told.
+    let last = remember(file: file, line: line, column: column &+ 40) { Ref<String?>(nil) }
+    last.value = value
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
                   onKeyboardAction: legacyActions(keyboardActions, singleLine && keyboardOptions.imeAction == .unspecified ? .done : keyboardOptions.imeAction),
                   lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: VisualOutput(visualTransformation), decorator: decorationBox,
-                  secure: secure, onValueChange: { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } },
+                  secure: secure, onValueChange: { s in if !s.text.sameCharacters(last.value ?? value) { last.value = s.text; onValueChange(s.text) } },
                   interactionSource: interactionSource, file: file, line: line, column: column)
 }
 

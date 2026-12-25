@@ -344,6 +344,7 @@ struct OverlaySpec: Equatable {
     var back: BackDispatcher?
     /// Android's FLAG_NOT_TOUCH_MODAL: a focusable popup that lets a touch outside it go on to what is below.
     var notTouchModal = false
+    var keepsOutsideTouches = false
     /// What Android's window of this popup or dialog gets, where it has one of its own (WindowOverlays.android.swift).
     var window = AndroidWindowAttributes()
     #endif
