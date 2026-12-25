@@ -49,6 +49,7 @@ public final class DefaultScrollableState: ScrollableState, TakesTurns {
     public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
         if delta.isNaN { return 0 }
         let used = onDelta.fn(delta)
+        lastScrolled.note(used)
         // A partial consumption means an edge was hit in that direction. On Android and Linux it can always scroll, as Compose's.
         #if !os(Android) && !os(Linux)
         if delta > 0 { canScrollForward = abs(used) >= abs(delta) * 0.5 } else if delta < 0 { canScrollBackward = abs(used) >= abs(delta) * 0.5 }
@@ -60,6 +61,9 @@ public final class DefaultScrollableState: ScrollableState, TakesTurns {
     public func fling(velocity: CGFloat) { flinger.start(velocity, clock: clock, target: self) }
     public func stopFling() { flinger.stop() }
     public var isScrollInProgress: Bool { progress.state.value }
+    private let lastScrolled = LastScrolled()
+    public var lastScrolledForward: Bool { lastScrolled.forward.value }
+    public var lastScrolledBackward: Bool { lastScrolled.backward.value }
     public func setScrollInProgress(_ active: Bool) { if active { progress.begin() } else { progress.end() } }
 
     @MainActor public func animateScrollBy(_ delta: CGFloat) async { await animateScroll(self, by: delta, clock: clock) }
@@ -203,6 +207,10 @@ public struct AndroidFlingBehavior: FlingBehavior {
 #endif
 /// Compose's ScrollableDefaults.
 public enum ScrollableDefaults {
+    /// Whether a scrollable's deltas run against the finger.
+    public static func reverseDirection(layoutDirection: LayoutDirection, orientation: Orientation, reverseScrolling: Bool) -> Bool {
+        (layoutDirection == .rtl && orientation != .vertical) == reverseScrolling
+    }
 #if os(Android) || os(Linux)
     @MainActor public static func flingBehavior() -> FlingBehavior { AndroidFlingBehavior() }
 #else

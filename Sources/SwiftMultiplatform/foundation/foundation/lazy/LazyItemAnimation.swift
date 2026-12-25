@@ -49,6 +49,8 @@ extension LayoutNode {
 /// Running animation values for one item key.
 final class LazyItemAnim {
     var tx: CGFloat = 0, ty: CGFloat = 0, alpha: CGFloat = 1
+    /// Of a running placement, along the list and across it: an interrupted one goes on with them.
+    var velocity: [Float] = [0, 0]
     var placementToken = 0, alphaToken = 0
     var isIdle: Bool { tx == 0 && ty == 0 && alpha == 1 && placementToken == 0 && alphaToken == 0 }
 }
@@ -58,10 +60,14 @@ struct LazyAnimationTracker {
     var last: [AnyHashable: (main: CGFloat, cross: CGFloat)] = [:]
     var lastPlaced: [(AnyHashable, CGFloat, CGFloat)] = []
     var anchor: AnyHashable?
+    /// The first visible index then.
+    var firstIndex = 0
     var previousProvider: LazyItemProvider?   // strong: the host replaces its provider on every update
     var anims: [AnyHashable: LazyItemAnim] = [:]
     /// Removed items fading out: slot, last main/cross, size.
     var disappearing: [AnyHashable: (slot: LazyListHost.Slot, main: CGFloat, cross: CGFloat)] = [:]
-    var active: Bool { !anims.isEmpty || !disappearing.isEmpty }
+    /// Items a data change sent out of the viewport, on their way: slot, where they go to.
+    var movingAway: [AnyHashable: (slot: LazyListHost.Slot, main: CGFloat, cross: CGFloat)] = [:]
+    var active: Bool { !anims.isEmpty || !disappearing.isEmpty || !movingAway.isEmpty }
 }
 #endif

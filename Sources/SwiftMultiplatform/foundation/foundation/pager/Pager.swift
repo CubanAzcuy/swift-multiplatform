@@ -129,6 +129,8 @@ public final class PagerState {
     public var isScrollInProgress: Bool { listState.isScrollInProgress }
     public var canScrollForward: Bool { listState.canScrollForward }
     public var canScrollBackward: Bool { listState.canScrollBackward }
+    public var lastScrolledForward: Bool { listState.lastScrolledForward }
+    public var lastScrolledBackward: Bool { listState.lastScrolledBackward }
 
     /// Jumps to `page` (offset as a fraction of a page).
     public func scrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0) {
