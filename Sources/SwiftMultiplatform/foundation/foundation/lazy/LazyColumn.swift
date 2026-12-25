@@ -44,6 +44,8 @@ public struct LazyListLayoutInfo: Equatable {
     public var mainAxisItemSpacing: CGFloat = 0
     public var reverseLayout = false
     public var orientation: Orientation = .vertical
+    /// Compose's LazyGridLayoutInfo.maxSpan: how many cells a line has; 0 for a list.
+    public var maxSpan = 0
 }
 
 /// Compose's LazyGrid names over the shared lazy engine.
@@ -90,10 +92,8 @@ public final class LazyListState: Scrollable, TakesTurns {
         ends.effect(on: node, layer: node?.isolationLayer, vertical: layoutInfoState.untrackedValue.orientation == .vertical)
     }
     var flingBehavior: FlingBehavior?
-    #if os(Android) || os(Linux)
-    /// Called with the viewport's main size before each measure (a pager whose page size comes from it).
+    /// Called with the viewport's main size before each measure (a pager whose page size or first offset comes from it).
     var beforeMeasure: ((CGFloat) -> Void)?
-    #endif
     /// Compose's beyondViewportPageCount: items composed past each end of the viewport.
     var beyondBoundsPages = 0
 
@@ -342,6 +342,35 @@ public final class LazyListScope {
         intervals.append(iv)
     }
 
+    /// Compose's `stickyHeader { index -> }`: the content is told the header's place in the list.
+    public func stickyHeader(key: AnyHashable? = nil, contentType: AnyHashable = "stickyHeader", content: @escaping (Int) -> Void) {
+        let index = intervals.reduce(0) { $0 + $1.count }
+        stickyHeader(key: key, contentType: contentType) { content(index) }
+    }
+    public func items(count: Int, key: ((Int) -> AnyHashable)? = nil, span: @escaping (LazyGridItemSpanScope, Int) -> GridItemSpan,
+                      contentType: @escaping (Int) -> AnyHashable = { _ in "item" }, itemContent: @escaping (Int) -> Void) {
+        var iv = Interval(count: count, key: key, contentType: contentType, content: itemContent)
+        iv.span = { i, sc in span(sc, i).currentLineSpan }
+        intervals.append(iv)
+    }
+    public func itemsIndexed<T>(_ data: [T], key: ((Int, T) -> AnyHashable)? = nil, span: @escaping (LazyGridItemSpanScope, Int, T) -> GridItemSpan,
+                                contentType: @escaping (Int, T) -> AnyHashable = { _, _ in "item" }, itemContent: @escaping (Int, T) -> Void) {
+        itemsIndexed(data, key: key, contentType: contentType, itemContent: itemContent)
+        intervals[intervals.count - 1].span = { i, sc in span(sc, i, data[i]).currentLineSpan }
+    }
+    // The same for staggered grids.
+    public func items(count: Int, key: ((Int) -> AnyHashable)? = nil, contentType: @escaping (Int) -> AnyHashable = { _ in "item" },
+                      span: @escaping (Int) -> StaggeredGridItemSpan, itemContent: @escaping (Int) -> Void) {
+        var iv = Interval(count: count, key: key, contentType: contentType, content: itemContent)
+        iv.fullLine = { span($0) == .fullLine }
+        intervals.append(iv)
+    }
+    public func itemsIndexed<T>(_ data: [T], key: ((Int, T) -> AnyHashable)? = nil, contentType: @escaping (Int, T) -> AnyHashable = { _, _ in "item" },
+                                span: @escaping (Int, T) -> StaggeredGridItemSpan, itemContent: @escaping (Int, T) -> Void) {
+        itemsIndexed(data, key: key, contentType: contentType, itemContent: itemContent)
+        intervals[intervals.count - 1].fullLine = { span($0, data[$0]) == .fullLine }
+    }
+
     // Grid DSL (LazyGridScope): items with spans.
     public func item(key: AnyHashable? = nil, span: ((LazyGridItemSpanScope) -> GridItemSpan)?, contentType: AnyHashable = "item",
                      content: @escaping () -> Void) {
@@ -503,7 +532,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         #endif
         /// Held composed while off screen (Compose's PinnableContainer): a video that plays, a text with a selection in it.
         var pins = 0
-        var pinnable: LazyLayoutPinnableItem?
+        var pinnable: LazyListPinnableItem?
         init(root: LayoutNode, composition: Composition, key: AnyHashable, contentType: AnyHashable) {
             self.root = root; self.composition = composition; self.key = key; self.contentType = contentType
         }
@@ -751,7 +780,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         s.localsVersion = localsVersion
         var m = locals
         m[ObjectIdentifier(LocalSaveableStateRegistry)] = Optional(s.registry) as Any
-        let pin = s.pinnable ?? LazyLayoutPinnableItem(self, s.root)
+        let pin = s.pinnable ?? LazyListPinnableItem(self, s.root)
         s.pinnable = pin; pin.parent = LocalPinnableContainer.value(in: locals)
         m[ObjectIdentifier(LocalPinnableContainer)] = Optional<PinnableContainer>(pin) as Any
         #if os(Android) || os(Linux)
@@ -867,16 +896,30 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     struct Placed { let slot: Slot; var main: CGFloat; let cross: CGFloat; let lane: Int; let crossSize: CGFloat; let index: Int }
 
-    /// Items placed outside the viewport for assistive tech (see `measure`).
+    /// Items placed outside the viewport: for assistive tech, pinned ones and those a focus search asks for (see `measure`).
     private var beyondPlaced: [Placed] = []
+    /// What a focus search asked to have composed (Compose's LazyLayoutBeyondBoundsInfo).
+    let beyondBoundsInfo = LazyLayoutBeyondBoundsInfo()
+    var isReversed: Bool { reverse }
+    private var isHolding: Bool { beyondBoundsInfo.hasIntervals() || active.values.contains { $0.pins > 0 } }
+
+    /// The pinned items and those asked for beyond bounds that are not in place yet, ascending.
+    private func heldItems(_ placed: [Placed]) -> [Int] {
+        var held = Set(active.values.filter { $0.pins > 0 }.compactMap { provider.index(of: $0.key) })
+        if beyondBoundsInfo.hasIntervals() {
+            let end = min(beyondBoundsInfo.end, provider.count - 1)
+            if beyondBoundsInfo.start <= end { held.formUnion(beyondBoundsInfo.start...end) }
+        }
+        for p in placed { held.remove(p.index) }
+        for p in beyondPlaced { held.remove(p.index) }
+        return held.sorted()
+    }
     /// Lines composed past each end of the viewport: 1 while VoiceOver / Switch Control run (or forced by
     /// tests), else 0 (Compose's default).
     static var beyondBoundsLinesOverride: Int?
     static var beyondBoundsLines: Int {
         if let o = beyondBoundsLinesOverride { return o }
-        #if os(Android) || os(Linux)
-        if InputModeManager.shared.current == .keyboard { return 1 }      // for the focus search
-        #elseif os(tvOS)
+        #if os(tvOS)
         return 2                // the remote's next stop has to be there, and what is left of the page under a tab bar
         #endif
         #if !os(tvOS)
@@ -1029,9 +1072,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         guard let state else { return CGSize(width: c.minW, height: c.minH) }
         let crossBound = vertical ? c.maxW : c.maxH
         let viewport = mainBound
-        #if os(Android) || os(Linux)
         state.beforeMeasure?(viewport)
-        #endif
         let beyondLines = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages)
         let crossInner = max(0, (crossBound.isFinite ? crossBound : 0) - crossStartPad - crossEndPad)
         laneSizes = cells?.laneSizes(crossInner, crossSpacing) ?? [crossBound.isFinite ? crossInner : .infinity]
@@ -1172,18 +1213,21 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             }
         }
 
-        // Pinned items are measured and placed past the ends, as Compose places them outside the viewport.
-        if active.values.contains(where: { $0.pins > 0 }) {
-            var before = top, after = result.bottom + spacing
-            let held = active.values.filter { $0.pins > 0 && $0.pass != pass }.compactMap { provider.index(of: $0.key) }.sorted()
-            for i in held.reversed() where i < items(inLine: firstLine).lowerBound {
-                let l = lineOf(i), h = measureLine(l, ctx, mainMax: viewport)
-                before -= advance(h)
-                for var p in lineBuf where p.index == i { p.main = before; beyondPlaced.append(p) }
+        // Pinned items and those asked for are measured and placed past the ends, as Compose places them outside the viewport.
+        if isHolding {
+            var before = min(top, beyondPlaced.map(\.main).min() ?? top), after = result.bottom + spacing
+            for p in beyondPlaced where p.main >= result.bottom {
+                after = max(after, p.main + (vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width) + spacing)
             }
-            for i in held where i >= items(inLine: firstLine).lowerBound {
-                let h = measureLine(lineOf(i), ctx, mainMax: viewport)
-                for var p in lineBuf where p.index == i { p.main = after; beyondPlaced.append(p) }
+            let lines = heldItems(placed).map { lineOf($0) }.reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } }
+            for l in lines.reversed() where l < firstLine {
+                let h = measureLine(l, ctx, mainMax: viewport)
+                before -= advance(h)
+                for var p in lineBuf { p.main = before; beyondPlaced.append(p) }
+            }
+            for l in lines where l >= firstLine {
+                let h = measureLine(l, ctx, mainMax: viewport)
+                for var p in lineBuf { p.main = after; beyondPlaced.append(p) }
                 after += advance(h)
             }
         }
@@ -1207,6 +1251,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 }
                 stickingSize = max(0, pos + hSize)
                 hp.main = pos
+                beyondPlaced.removeAll { $0.index == h }
                 placed.append(hp)                // last: drawn above the items
             }
         }
@@ -1230,16 +1275,22 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var start: [CGFloat] = []
         var endsBefore: [CGFloat] = []    // lanes × n: lane ends before item i
         var valid = 0
+        var lastKey: AnyHashable?         // of item main.count - 1, to tell items added at the end
         var measuredSum: CGFloat = 0, measuredCount = 0
         var estimate: CGFloat { measuredCount > 0 ? measuredSum / CGFloat(measuredCount) : 100 }
     }
     private var sg = Stagger()
 
     private func sgReset(_ n: Int, lanes: Int, cross: CGFloat) {
-        // Keep measured sizes by index when only the data identity changed but the count/lanes did not.
-        let keep = sg.lanes == lanes && sg.crossKey == cross && sg.main.count == n
+        // Keep measured sizes by index when only the data identity changed but the count/lanes did not, or items were added at the
+        // end (the same lanes as before for what was there).
+        let old = sg.main.count, same = sg.lanes == lanes && sg.crossKey == cross
+        let keep = same && old == n
+        let appended = same && old > 0 && n > old && sg.lastKey == provider.key(old - 1)
         sg.provider = provider; sg.lanes = lanes; sg.crossKey = cross
-        if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
+        sg.lastKey = provider.key(n - 1)
+        if appended { sg.main += Array(repeating: -1, count: n - old) }
+        else if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
         sg.lane = Array(repeating: 0, count: n); sg.start = Array(repeating: 0, count: n)
         sg.endsBefore = Array(repeating: 0, count: n * lanes); sg.valid = 0
     }
@@ -1350,6 +1401,20 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             }
             if !changed { break }
         }
+        // Pinned items, those a focus search asks for and, while assistive tech runs, the ones next to the viewport.
+        let beyondCount = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages) * L
+        if isHolding || beyondCount > 0 {
+            var wanted = heldItems(placed)
+            if beyondCount > 0, let lo = placed.map(\.index).min(), let hi = placed.map(\.index).max() {
+                let shown = Set(placed.map(\.index))
+                wanted = Set(wanted).union((max(0, lo - beyondCount)...min(n - 1, hi + beyondCount)).filter { !shown.contains($0) }).sorted()
+            }
+            for i in wanted {
+                var p = measureItem(i)
+                p.main = sg.start[i] + mainStartPad - pos
+                beyondPlaced.append(p)
+            }
+        }
         let scrolled = state.pendingScroll
         state.pendingScroll = 0
         let first = placed.min { $0.index < $1.index }
@@ -1398,6 +1463,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         info.afterContentPadding = mainEndPad
         info.mainAxisItemSpacing = spacing
         info.reverseLayout = reverse
+        info.maxSpan = isGrid && !staggered ? laneCount : 0
         info.orientation = vertical ? .vertical : .horizontal
         info.visibleItemsInfo = (zip(placed, placed.dropFirst()).allSatisfy { $0.index < $1.index } ? placed : placed.sorted { $0.index < $1.index }).map { p in
             let size = vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width
@@ -1472,10 +1538,26 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     /// Rows × columns along the layout's axes (unknown line count for staggered grids: -1, as Compose).
     var collectionInfo: CollectionInfo {
+        #if os(Android) || os(Linux)
+        if isGrid { return CollectionInfo(rowCount: -1, columnCount: -1) }      // as Compose's grids
+        #endif
         let lanes = isGrid ? laneCount : 1
         let lines = staggered ? -1 : (isGrid ? lineCount : provider.count)
         return vertical ? CollectionInfo(rowCount: lines, columnCount: lanes)
                         : CollectionInfo(rowCount: lanes, columnCount: lines)
+    }
+
+    func indexForKey(_ key: AnyHashable) -> Int { (0..<provider.count).first { provider.key($0) == key } ?? -1 }
+
+    /// Where a pager is and how far it goes (Compose's currentAbsoluteScrollOffset and calculateNewMaxScrollOffset).
+    var pagerScrollRange: (CGFloat, CGFloat) {
+        guard let state else { return (0, 0) }
+        let info = state.layoutInfoState.untrackedValue
+        guard let page = info.visibleItemsInfo.first?.size else { return (0, 0) }
+        let stride = page + info.mainAxisItemSpacing
+        let viewport = vertical ? info.viewportSize.height : info.viewportSize.width
+        let end = stride * CGFloat(provider.count) + info.beforeContentPadding + info.afterContentPadding - info.mainAxisItemSpacing - viewport
+        return (CGFloat(state.index) * stride + state.offset, max(0, end))
     }
 
     /// Main-axis size without content padding (Compose's getScrollViewportLength).
@@ -1631,7 +1713,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         strategy?.window?.resetStrategy()
         let s: Strategy
         #if os(Android) || os(Linux)
-        let wanted = window ?? (isPager ? nil : defaultCacheWindow(state))
+        let wanted = window ?? (isPager ? PagerCacheWindow(state) : defaultCacheWindow(state))
         #else
         let wanted = window                       // else the next item only: see LazyListDefaults
         #endif
@@ -1779,6 +1861,24 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         active.removeAll()
         pool.removeAll()
         visible.removeAll()
+    }
+}
+
+extension LazyListHost: LazyLayoutBeyondBoundsState {
+    var hasVisibleItems: Bool { state?.layoutInfoState.untrackedValue.visibleItemsInfo.isEmpty == false }
+    var firstPlacedIndex: Int { max(0, (state?.index ?? 0) - (state?.beyondBoundsPages ?? 0)) }
+    var lastPlacedIndex: Int {
+        let last = state?.layoutInfoState.untrackedValue.visibleItemsInfo.last?.index ?? 0
+        return max(0, min(itemCount - 1, last + (state?.beyondBoundsPages ?? 0)))
+    }
+    func itemsPerViewport() -> Int {
+        guard let info = state?.layoutInfoState.untrackedValue, !info.visibleItemsInfo.isEmpty else { return 0 }
+        let viewport = info.orientation == .vertical ? info.viewportSize.height : info.viewportSize.width
+        // Grids count lines, lists and staggered grids items.
+        var size: CGFloat = 0, count = 0, line = -1
+        for i in info.visibleItemsInfo where staggered || i.line != line { size += i.size; count += 1; line = i.line }
+        let average = size / CGFloat(count) + info.mainAxisItemSpacing
+        return average <= 0 ? 1 : max(1, Int(viewport / average))
     }
 }
 

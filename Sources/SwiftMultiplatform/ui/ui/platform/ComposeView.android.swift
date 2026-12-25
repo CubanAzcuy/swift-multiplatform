@@ -328,10 +328,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             }
         }
         AndroidPrefetchScheduler.shared.doFrame(nanos)
-#if os(Linux)
         frameMillis = Double(nanos) / 1e6
         MainActor.assumeIsolated { stepWheel() }
-#endif
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose(deferMovableContent: true)
         focusOwner.deliverToNew(); modifierLocalManager.triggerUpdates()
@@ -403,11 +401,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
     // Touch. Compose's pointer input sees every finger; a drag past the slop scrolls.
     private weak var frontWindow: LayoutNode?
-#if os(Linux)
-    /// The wheel's scroll that is under way (DesktopScrollable.linux.swift).
+    /// The wheel's scroll that is under way (MouseWheelScrollingLogic.swift).
     var wheel: DesktopWheelScroll?
     private(set) var frameMillis = 0.0
-#endif
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var vertical = true
     private let velocity = VelocityTracker()
@@ -423,6 +419,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public var touchMeta: Int32 = 0 { didSet { PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(touchMeta))) } }
     public var handwritingSlopPx: CGFloat = 0
     var handwritingSlop: CGFloat { handwritingSlopPx / scale }
+#if os(Android)
+    /// Carries the wheel's scroll on by a frame.
+    @MainActor func stepWheel() {
+        guard let w = wheel else { return }
+        if !w.step(frameMillis) { wheel = nil }
+        requestFrame()
+    }
+    @MainActor func stopWheel() { wheel?.stop(); wheel = nil }
+#endif
     func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
     /// 0 the wheel: handlers first, then what scrolls under the pointer. 1 hovering, 2 gone.
     @MainActor public func mouse(_ kind: Int32, xPx: Float, yPx: Float, h: Float, v: Float, hf: Float, vf: Float) -> Bool {
@@ -441,8 +446,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 if case .scrollable(let s, _) = e { return d > 0 ? !s.canScrollForward : !s.canScrollBackward }
                 return true
             }
+            // Parts of a notch come from a touchpad or a free wheel: straight there.
+            let notches = vertical ? v : h, precise = notches != notches.rounded(), at = CACurrentMediaTime() * 1000
+            if let w = wheel, w.vertical == vertical, w.chain.target === entries.first?.asScrollable {
+                w.add(d, precise: precise, now: at); used = true; continue
+            }
             guard let c = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-            c.isMouseWheel = true; c.begin(); c.dispatchDrag(d); c.release(velocity: 0); used = true
+            stopWheel()
+            wheel = DesktopWheelScroll(c, vertical: vertical)
+            wheel?.add(d, precise: precise, now: at); used = true
         }
         return used
     }
@@ -474,6 +486,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: overlayNodes.last); requestFrame() }
         if action == .cancel { chain?.release(velocity: 0); chain = nil; dragging = nil; pointerDispatcher.cancelAll(); return }
         if first {
+            stopWheel()
             chain = nil; dragging = changed; down = at(fingers[0]); last = down; track(down, uptimeMs, first: true)
             // A list that still moves stops under the finger and is dragged from there (startDragImmediately).
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode

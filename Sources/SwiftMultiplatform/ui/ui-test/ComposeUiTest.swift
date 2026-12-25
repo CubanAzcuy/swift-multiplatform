@@ -778,6 +778,13 @@ public final class SemanticsNodeInteraction {
         _ = a.action(index)
         return self
     }
+    @discardableResult public func performScrollToKey(_ key: AnyHashable) throws -> Self {
+        let n = try fetchSemanticsNode()
+        guard let find = n.config.indexForKey else { throw ComposeTestAssertionError("Failed: IndexForKey not defined on\n" + describe(n)) }
+        let index = find(key)
+        guard index >= 0 else { throw ComposeTestAssertionError("Failed: found no index for key \(key) on\n" + describe(n)) }
+        return try performScrollToIndex(index)
+    }
     /// Scrolls this container, a list from its start, until a descendant matching `matcher` is visible.
     @discardableResult public func performScrollToNode(_ matcher: SemanticsMatcher) throws -> Self {
         func find() throws -> TestSemanticsNode? {

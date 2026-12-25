@@ -100,6 +100,8 @@ public final class SemanticsPropertyReceiver {
         return scrollBy?.action(sign * dx, sign * dy) ?? false
     }
     public var scrollToIndex: AccessibilityAction<(Int) -> Bool>?
+    /// The index of the item with this key in a lazy layout, -1 when there is none (Compose's indexForKey).
+    public var indexForKey: ((AnyHashable) -> Int)?
     public var setProgress: AccessibilityAction<(Float) -> Bool>?
     public var dismiss: AccessibilityAction<() -> Bool>?
     public var expand: AccessibilityAction<() -> Bool>?
@@ -190,7 +192,7 @@ public final class SemanticsPropertyReceiver {
         take(\.stateDescription); take(\.toggleableState); take(\.selected); take(\.progressBarRangeInfo); take(\.editableText); take(\.textSelectionRange)
         take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
         take(\.isHeading); take(\.isDisabled); take(\.isPassword); take(\.isTraversalGroup); take(\.isSelectableGroup); take(\.isSearchField); take(\.isMultilineText)
-        take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollMirrored); take(\.scrollToIndex); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
+        take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollMirrored); take(\.scrollToIndex); take(\.indexForKey); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
         take(\.setText); take(\.insertTextAtCursor); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)
         #if os(Android) || os(Linux)
         take(\.pageUp); take(\.pageDown); take(\.pageLeft); take(\.pageRight); take(\.onFillData); take(\.onAutofillText)
@@ -307,6 +309,7 @@ extension LayoutNode {
                     guard i >= 0, i < count else { return false }
                     s.scrollToItem(i); return true
                 }
+                c.indexForKey = { [weak host] in host?.indexForKey($0) ?? -1 }
             }
             any = true
         }

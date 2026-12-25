@@ -33,7 +33,17 @@ public struct PagerLayoutInfo: Equatable {
     public let orientation: Orientation
     public let reverseLayout: Bool
     public let beyondViewportPageCount: Int
+    public let snapPosition: SnapPosition
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.visiblePagesInfo == b.visiblePagesInfo && a.pageSize == b.pageSize && a.pageSpacing == b.pageSpacing
+            && a.viewportStartOffset == b.viewportStartOffset && a.viewportEndOffset == b.viewportEndOffset
+            && a.beforeContentPadding == b.beforeContentPadding && a.afterContentPadding == b.afterContentPadding
+            && a.viewportSize == b.viewportSize && a.orientation == b.orientation && a.reverseLayout == b.reverseLayout
+            && a.beyondViewportPageCount == b.beyondViewportPageCount && type(of: a.snapPosition) == type(of: b.snapPosition)
+    }
 }
+
 public extension PagerState {
     /// Changes with every scrolled frame: read it where you lay out or draw, not while composing.
     var layoutInfo: PagerLayoutInfo {
@@ -43,7 +53,7 @@ public extension PagerState {
                                viewportStartOffset: i.viewportStartOffset, viewportEndOffset: i.viewportEndOffset,
                                beforeContentPadding: i.beforeContentPadding, afterContentPadding: i.afterContentPadding,
                                viewportSize: i.viewportSize, orientation: i.orientation, reverseLayout: i.reverseLayout,
-                               beyondViewportPageCount: listState.beyondBoundsPages)
+                               beyondViewportPageCount: listState.beyondBoundsPages, snapPosition: snapPosition)
     }
 }
 #endif

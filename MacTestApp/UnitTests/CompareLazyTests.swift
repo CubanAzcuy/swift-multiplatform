@@ -310,4 +310,138 @@ final class CompareLazyTests: XCTestCase {
         await state.scroll(.userInput) { s in _ = s.scrollBy(CGPoint(x: 3, y: 4)); XCTAssertTrue(state.isScrollInProgress) }
         XCTAssertEqual(at, CGPoint(x: 3, y: 4)); XCTAssertFalse(state.isScrollInProgress)
     }
+
+    // LazyLayoutBeyondBoundsProviderModifierNode: one item more each time, until the block has what it looks for.
+    func testALayoutBeyondBoundsComposesItemByItem() throws {
+        let s = LazyListState(); var composed = Set<Int>()
+        try run({ LazyColumn(Modifier.fillMaxSize(), state: s) { l in l.items(count: 100) { i in composed.insert(i); self.box("i\(i)") } } }) { t in
+            let host = try XCTUnwrap(s.node?.lazyHost)
+            var steps = 0
+            let found: Bool? = host.layout(.after) { _ in steps += 1; return composed.contains(10) ? true : nil }
+            XCTAssertEqual(found, true); XCTAssertEqual(steps, 3); XCTAssertFalse(composed.contains(11))
+            // Not across the list, and two viewports at most.
+            steps = 0
+            XCTAssertNil(host.layout(.left) { _ -> Bool? in steps += 1; return nil }); XCTAssertEqual(steps, 0)
+            XCTAssertNil(host.layout(.after) { _ -> Bool? in steps += 1; return nil }); XCTAssertEqual(steps, 16)
+            try t.waitForIdle()
+            XCTAssertEqual(s.firstVisibleItemIndex, 0); XCTAssertEqual(s.layoutInfo.visibleItemsInfo.last?.index, 7)
+        }
+    }
+}
+extension CompareLazyTests {
+    // lazyLayoutSemantics: indexForKey, which performScrollToKey asks.
+    func testScrollingToAKey() throws {
+        let s = LazyListState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s) { l in l.items(Array(0..<100), key: { "k\($0)" }) { i in Box(Modifier.size(100, 50)) {} } } }
+            try t.onNodeWithTag("list").performScrollToKey("k40")
+            try t.waitForIdle()
+            XCTAssertEqual(s.firstVisibleItemIndex, 40)
+            XCTAssertThrowsError(try t.onNodeWithTag("list").performScrollToKey("none"))
+        }
+    }
+}
+extension CompareLazyTests {
+    // PagerState: the current page is the one nearest the snap position, and the initial fraction is kept.
+    func testPagerSnapPositionAndInitialFraction() throws {
+        var state: PagerState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let s = rememberPagerState(pageCount: { 10 })
+                let _ = { state = s }()
+                HorizontalPager(state: s, Modifier.fillMaxSize(), pageSize: .fixed(100), snapPosition: .center) { _ in }
+            }
+            let s = try XCTUnwrap(state)
+            XCTAssertEqual(s.currentPage, 1); XCTAssertEqual(s.currentPageOffsetFraction, 0)
+            XCTAssertEqual(s.getOffsetDistanceInPages(3), 2)
+            s.scrollToPage(4); try t.waitForIdle()
+            XCTAssertEqual(s.currentPage, 4); XCTAssertEqual(s.listState.firstVisibleItemIndex, 3)
+        }
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let s = rememberPagerState(initialPage: 2, initialPageOffsetFraction: 0.25, pageCount: { 10 })
+                let _ = { state = s }()
+                HorizontalPager(state: s, Modifier.fillMaxSize()) { _ in }
+            }
+            let s = try XCTUnwrap(state)
+            XCTAssertEqual(s.currentPage, 2); XCTAssertEqual(s.currentPageOffsetFraction, 0.25)
+        }
+    }
+
+    func testPagerSnapDistanceAtMost() {
+        let d = PagerSnapDistance.atMost(2)
+        XCTAssertEqual(d.calculateTargetPage(5, 12, 1000, 100, 0), 7)
+        XCTAssertEqual(d.calculateTargetPage(5, 0, -1000, 100, 0), 3)
+        XCTAssertEqual(d.calculateTargetPage(5, 6, 1000, 100, 0), 6)
+    }
+}
+private final class SavingProvider: LazyLayoutItemProvider {
+    var values: [Int: MutableState<Int>] = [:]
+    var itemCount: Int { 30 }
+    func Item(_ index: Int, key: AnyHashable) {
+        let v = rememberSaveable { mutableStateOf(0) }
+        values[index] = v
+        Box(Modifier.size(100, 50)) {}
+    }
+}
+extension CompareLazyTests {
+    // LazySaveableStateHolder: an item of a custom lazy layout has its saved state again when it comes back.
+    func testACustomLazyLayoutKeepsSaveableState() throws {
+        let provider = SavingProvider(), first = mutableStateOf(0)
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let at = first.value
+                LazyLayout(itemProvider: { provider }, Modifier.fillMaxSize(), maxSlotsToRetainForReuse: 2) { scope, c in
+                    let placeables = (at..<at + 3).flatMap { scope.measure($0, Constraints()) }
+                    return scope.layout(c.maxW, c.maxH) { p in for (i, x) in placeables.enumerated() { x.place(x: 0, y: CGFloat(i) * 50) } }
+                }
+            }
+            provider.values[0]?.value = 7
+            first.value = 10; try t.waitForIdle()
+            provider.values[0] = nil
+            first.value = 0; try t.waitForIdle()
+            XCTAssertEqual(provider.values[0]?.value, 7)
+            XCTAssertEqual(provider.values[1]?.value, 0)
+        }
+    }
+
+    // LazyGridScope.items(count:span:) and stickyHeader's index.
+    func testGridSpansByCountAndStickyHeaderIndex() throws {
+        var header = -1
+        try run({
+            LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize()) { l in
+                l.items(count: 2, span: { s, _ in GridItemSpan(s.maxLineSpan) }) { self.box("i\($0)", 10, 20) }
+                l.stickyHeader { index in header = index; self.box("h", 10, 20) }
+            }
+        }) { t in
+            XCTAssertEqual(try self.frame(t, "i1").minY, 20)
+            XCTAssertEqual(header, 2)
+        }
+    }
+}
+extension CompareLazyTests {
+    // LazyStaggeredGridLaneInfo: items added at the end don't move what is on screen to other lanes.
+    func testAStaggeredGridKeepsItsLanesWhenItemsAreAdded() throws {
+        let count = mutableStateOf(40), state = LazyStaggeredGridState()
+        try run({
+            let n = count.value
+            LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                l.items(count: n) { self.box("i\($0)", 10, CGFloat(30 + ($0 * 37) % 90)) }
+            }
+        }) { t in
+            state.scrollBy(400); try t.waitForIdle()
+            let before = state.layoutInfo.visibleItemsInfo.map { [CGFloat($0.index), $0.offset, $0.crossOffset] }
+            count.value = 80; try t.waitForIdle()
+            let after = state.layoutInfo.visibleItemsInfo.map { [CGFloat($0.index), $0.offset, $0.crossOffset] }
+            XCTAssertEqual(Array(after.prefix(before.count)), before)
+        }
+    }
+
+    // LazyGridLayoutInfo.maxSpan.
+    func testGridLayoutInfoHasItsMaxSpan() throws {
+        let state = LazyGridState()
+        try run({ LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxSize(), state: state) { l in l.items(count: 9) { self.box("i\($0)", 10, 20) } } }) { _ in
+            XCTAssertEqual(state.layoutInfo.maxSpan, 3)
+        }
+    }
 }

@@ -47,10 +47,13 @@ public final class DefaultScrollableState: ScrollableState, TakesTurns {
     init(box: LambdaBox<(CGFloat) -> CGFloat>) { onDelta = box }
 
     public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
+        if delta.isNaN { return 0 }
         let used = onDelta.fn(delta)
-        // A partial consumption means an edge was hit in that direction.
+        // A partial consumption means an edge was hit in that direction. On Android and Linux it can always scroll, as Compose's.
+        #if !os(Android) && !os(Linux)
         if delta > 0 { canScrollForward = abs(used) >= abs(delta) * 0.5 } else if delta < 0 { canScrollBackward = abs(used) >= abs(delta) * 0.5 }
         if used != 0 { if delta > 0 { canScrollBackward = true } else { canScrollForward = true } }
+        #endif
         return used
     }
     public func scrollBy(_ delta: CGFloat) { _ = dispatchRawDelta(delta) }
@@ -416,7 +419,12 @@ struct ScrollableElement: ModifierNodeElement {
     var bringIntoViewSpec: BringIntoViewSpec? = nil
     static func == (a: Self, b: Self) -> Bool {
         a.state === b.state && a.vertical == b.vertical && a.enabled == b.enabled && a.reverseDirection == b.reverseDirection
-            && a.overscrollEffect === b.overscrollEffect && a.interactionSource === b.interactionSource
+            && a.overscrollEffect === b.overscrollEffect && a.interactionSource === b.interactionSource && same(a.flingBehavior, b.flingBehavior)
+    }
+    /// The same object; a value counts as changed.
+    private static func same(_ a: FlingBehavior?, _ b: FlingBehavior?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return (a as AnyObject) === (b as AnyObject)
     }
     func create() -> ScrollableModifierNode { let n = ScrollableModifierNode(); update(n); return n }
     func update(_ node: ScrollableModifierNode) {
@@ -427,7 +435,29 @@ struct ScrollableElement: ModifierNodeElement {
 }
 
 /// Found by the host's hit test; `target` is what a finger moves.
-final class ScrollableModifierNode: ModifierNode {
+final class ScrollableModifierNode: ModifierNode, SemanticsModifierNode, KeyInputModifierNode, MeasuredSizeAwareModifierNode {
+    private var size = CGSize.zero
+    func onRemeasured(_ size: CGSize) { self.size = size }
+    /// TalkBack and VoiceOver scroll it.
+    func applySemantics(_ receiver: SemanticsPropertyReceiver) {
+        guard enabled else { return }
+        receiver.scrollBy { [weak self] dx, dy in
+            guard let self else { return false }
+            return self.target.dispatchRawDelta(self.vertical ? dy : dx) != 0
+        }
+    }
+    /// PageUp and PageDown move by what shows.
+    func onKeyEvent(_ event: KeyEvent) -> Bool {
+        guard enabled, event.key == .PageDown || event.key == .PageUp, event.type == .keyDown, !event.isCtrlPressed else { return false }
+        let mutex = (target as? TakesTurns)?.scrollMutex
+        let turn = mutex?.take(.userInput)
+        if mutex != nil, turn == nil { return true }
+        let page = vertical ? size.height : size.width
+        _ = target.dispatchRawDelta(event.key == .PageUp ? -page : page)
+        mutex?.end(turn)
+        return true
+    }
+
     var state: Scrollable?
     var vertical = true
     var enabled = true
