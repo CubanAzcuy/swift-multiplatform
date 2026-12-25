@@ -92,12 +92,17 @@ final class EffectsTests: CompositionTestCase {
     }
 
     func testState3() {
-        // Swift has no delegation by a state: the state's own value is read and written.
-        let initial = "initial", expected = "expected"
-        let myState = mutableStateOf(initial)
-        myState.value = expected
-        XCTAssertEqual(expected, myState.value, "state object after write")
-        XCTAssertEqual(expected, myState.value, "reader after write")
+        // Swift has no delegation by a state: the state's own value is read and written, here by a composition.
+        var write = {}
+        compose {
+            let text = remember { mutableStateOf("initial") }
+            write = { text.value = "expected" }
+            Text(text.value)
+        }
+        validate("initial")
+        write()
+        expectChanges()
+        validate("expected")
     }
 
     func testCommit1() {
@@ -348,6 +353,26 @@ final class EffectsTests: CompositionTestCase {
         advance()
         XCTAssertEqual(1, advanceCount())
         validate("3", "Some text")
+    }
+    func testAnAbandonedPassRunsNoEffects() {
+        struct Failed: Error {}
+        var log: [String] = []
+        compose {
+            SideEffect { log.append("side") }
+            DisposableEffect(1) { log.append("effect"); return { log.append("dispose") } }
+            reportCompositionError(Failed())
+        }
+        XCTAssertEqual([], log)
+    }
+
+    func testDisposeRunsOnDisposeInReverse() {
+        var log: [String] = []
+        compose {
+            DisposableEffect(1) { { log.append("a") } }
+            DisposableEffect(2) { { log.append("b") } }
+        }
+        composition.dispose()
+        XCTAssertEqual(["b", "a"], log)
     }
 }
 

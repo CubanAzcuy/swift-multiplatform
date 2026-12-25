@@ -378,9 +378,9 @@ final class CompositionObserverTests: CompositionTestCase {
 
     func testObserveComposition_insertMovableContent() {
         var depth = 0
-        var scopeEventsOutsideComposition = 0
+        var scopeEventsOutsideComposition = 0, begins = 0
         let observer = Observer()
-        observer.begin = { _ in depth += 1 }
+        observer.begin = { _ in depth += 1; begins += 1 }
         observer.end = { _ in depth -= 1 }
         observer.enter = { _ in if depth == 0 { scopeEventsOutsideComposition += 1 } }
         observer.exit = { _ in if depth == 0 { scopeEventsOutsideComposition += 1 } }
@@ -397,8 +397,10 @@ final class CompositionObserverTests: CompositionTestCase {
         // Moving the content into the subcomposition inserts it with insertMovableContent, which
         // must report its scopes between onBeginComposition and onEndComposition.
         inSubcomposition.value = true
+        let before = begins
         expectChanges()
 
+        XCTAssertGreaterThan(begins, before, "the observer heard of the move")
         XCTAssertEqual(0, depth)
         XCTAssertEqual(0, scopeEventsOutsideComposition)
     }
@@ -436,6 +438,8 @@ final class CompositionObserverTests: CompositionTestCase {
             for i in indexes { data[i].value += 1 }
             expectChanges()
             XCTAssertEqual(indexes, validated)
+            XCTAssertEqual(Set(indexes), Set(reads.keys), "every read was reported")
+            XCTAssertEqual(Set(indexes), Set(invalidations.keys), "every invalidation was reported")
 
             for (i, v) in reads {
                 XCTAssertTrue(indexes.contains(i))

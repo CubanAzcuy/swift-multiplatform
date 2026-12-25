@@ -254,6 +254,26 @@ final class CompositionTests: CompositionTestCase {
         expectNoChanges()
     }
 
+    /// The tree is the same whether or not a row ran again, so count the runs.
+    func testUnchangedRowsAreSkipped() {
+        let points = [Point(1, 2), Point(2, 3)]
+        let second = mutableStateOf(Point(2, 3))
+        var runs: [Point: Int] = [:]
+        var scope: RecomposeScope?
+        func row(_ point: Point) { Composable([point]) { runs[point, default: 0] += 1; Text("\(point.x)") } }
+        compose {
+            scope = currentRecomposeScope
+            row(points[0])
+            row(second.value)
+        }
+        scope?.invalidate()
+        advance()
+        XCTAssertEqual([Point(1, 2): 1, Point(2, 3): 1], runs, "unchanged rows are skipped")
+        second.value = Point(4, 5)
+        advance()
+        XCTAssertEqual([Point(1, 2): 1, Point(2, 3): 1, Point(4, 5): 1], runs, "only the changed one ran")
+    }
+
     func testMovingMemoization() {
         var points = [Point(1, 2), Point(2, 3), Point(4, 5), Point(6, 7)]
         var scope: RecomposeScope?
@@ -1964,8 +1984,10 @@ final class CompositionTests: CompositionTestCase {
 
     func testRestartOfDefaultFunctions() {
         let stateA = mutableIntStateOf(1000), stateB = mutableIntStateOf(2000)
+        var runs = 0
         func Defaults(a: Int = 1, b: Int = 2, c: Int = 3, d: Int = 4) {
             Composable([a, b, c, d]) {
+                runs += 1
                 XCTAssertEqual([1, 2, 3, 4], [a, b, c, d])
                 _ = stateA.value
             }
@@ -1978,8 +2000,10 @@ final class CompositionTests: CompositionTestCase {
         }
         stateB.value += 1
         advance()
+        XCTAssertEqual(1, runs, "nothing it takes or reads changed")
         stateA.value += 1
         advance()
+        XCTAssertEqual(2, runs)
     }
 
     private func rememberAfterKeys(nested: Bool) {
@@ -2357,9 +2381,11 @@ final class CompositionTests: CompositionTestCase {
     func testRemember_defaultParamInRestartableFunction() {
         let number = compositionLocalOf { 0 }
         let state = mutableIntStateOf(0)
+        var seen: [Int] = []
         func Test(_ n: Int) {
             Composable([n]) {
                 let remembered = remember(n) { n + 1 }
+                seen.append(n)
                 XCTAssertEqual(remembered, n + 1)
             }
         }
@@ -2368,6 +2394,7 @@ final class CompositionTests: CompositionTestCase {
         state.value += 1
         advance()
         revalidate()
+        XCTAssertEqual([0, 1], seen)
     }
 
     func testAppendingRememberAfterLoop() {
@@ -2428,7 +2455,7 @@ final class CompositionTests: CompositionTestCase {
             state.value += 1
             advance(ignorePendingWork: true)
         }
-        XCTAssertLessThanOrEqual(SnapshotEngine.derivedByDependency[ObjectIdentifier(state)]?.filter { $0.value != nil }.count ?? 0, 1)
+        XCTAssertEqual(SnapshotEngine.derivedByDependency[ObjectIdentifier(state)]?.filter { $0.value != nil }.count, 1)
     }
 
     func testRemoveGroupAtEndOfGroup() {

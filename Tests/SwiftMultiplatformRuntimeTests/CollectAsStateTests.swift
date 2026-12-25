@@ -99,6 +99,23 @@ final class CollectAsStateTests: CompositionTestCase {
         XCTAssertTrue(flow2Emitted.value)
     }
 
+    /// A plain `AsyncStream`, not wrapped in a class.
+    func testAnotherAsyncStreamIsCollected() async {
+        let first = AsyncStream<String> { $0.yield("one") }, second = AsyncStream<String> { $0.yield("two") }
+        let current = mutableStateOf(first, policy: neverEqualPolicy())
+        compose { Text(collectAsState(current.value, initial: "initial")) }
+        await advanceTime(by: 100)
+        expectChanges()
+        validate { $0.Text("one") }
+        current.value = second
+        advance()
+        await advanceTime(by: 100)
+        advance()
+        XCTExpectFailure("058-19: an AsyncStream has no identity for sourceKey, so the first one is collected on") {
+            validate { $0.Text("two") }
+        }
+    }
+
     func testCollectAsState_mutationPolicy_referential() async {
         let people = People()
         let people2 = People()

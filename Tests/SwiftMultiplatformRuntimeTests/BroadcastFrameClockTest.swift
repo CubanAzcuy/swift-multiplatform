@@ -43,6 +43,16 @@ final class BroadcastFrameClockTest: XCTestCase {
         XCTAssertEqual(1, time, "awaiter frame time")
     }
 
+    func testCancellingOneAwaiterLeavesTheOthersWaiting() async throws {
+        let clock = BroadcastFrameClock()
+        let gone = await awaiter(clock), stays = await awaiter(clock)
+        gone.cancel()
+        await assertAwaiterCancelled("cancelled awaiter", gone)
+        clock.sendFrame(7)
+        let time = try await stays.value
+        XCTAssertEqual(7, time)
+    }
+
     func testCancelClock() async {
         let clock = BroadcastFrameClock()
         let frameAwaiter = await awaiter(clock)

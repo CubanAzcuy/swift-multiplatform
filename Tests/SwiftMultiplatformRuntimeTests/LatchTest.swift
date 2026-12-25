@@ -17,14 +17,15 @@
 import XCTest
 @testable import SwiftMultiplatformRuntime
 
-private actor Finished { private(set) var count = 0; func add() { count += 1 } }
+// On the main actor, where the awaiting tasks run: yielding it is then enough for the count to be up to date.
+@MainActor private final class Finished { private(set) var count = 0; func add() { count += 1 } }
 
 @MainActor
 final class LatchTest: XCTestCase {
     private func awaiter(_ latch: Latch, _ finished: Finished) async -> Task<Void, Error> {
         let task = Task { @MainActor in
             try await latch.await()
-            await finished.add()
+            finished.add()
         }
         for _ in 0..<20 { await Task.yield() }
         return task
@@ -36,8 +37,21 @@ final class LatchTest: XCTestCase {
 
         let finished = Finished()
         _ = await awaiter(latch, finished)
-        let count = await finished.count
+        let count = finished.count
         XCTAssertEqual(1, count, "await did not suspend")
+    }
+
+    func testACancelledAwaiterIsLetGoAndTheOthersWaitOn() async throws {
+        let latch = Latch()
+        latch.closeLatch()
+        let finished = Finished()
+        let gone = await awaiter(latch, finished), stays = await awaiter(latch, finished)
+        gone.cancel()
+        do { try await gone.value; XCTFail("cancelled, yet it went on") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertEqual(0, finished.count)
+        latch.openLatch()
+        try await stays.value
+        XCTAssertEqual(1, finished.count)
     }
 
     func testClosedSuspendsReleasesAll() async throws {
@@ -48,12 +62,12 @@ final class LatchTest: XCTestCase {
         let finished = Finished()
         var awaiters: [Task<Void, Error>] = []
         for _ in 1...5 { awaiters.append(await awaiter(latch, finished)) }
-        var count = await finished.count
+        var count = finished.count
         XCTAssertEqual(0, count, "all awaiters still active")
 
         latch.openLatch()
         for a in awaiters { try await a.value }
-        count = await finished.count
+        count = finished.count
         XCTAssertEqual(5, count)
     }
 }

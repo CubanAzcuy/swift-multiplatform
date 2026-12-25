@@ -712,6 +712,48 @@ final class CompositionReusingTests: CompositionTestCase {
         XCTAssertEqual(0, rememberedState.abandonCount)
     }
 
+    func testReuseForgetsAndRemembersInOrder() {
+        var events: [String] = []
+        let log = { (s: String) in events.append(s) }
+        let key = mutableStateOf(0), active = mutableStateOf(true)
+        compose {
+            ReusableContentHost(active.value) {
+                ReusableContent(key.value) {
+                    _ = remember { LoggedObserver("a", log) }
+                    _ = remember { LoggedObserver("b", log) }
+                }
+            }
+        }
+        events = []
+        key.value = 1; advance()
+        XCTAssertEqual(["forget b", "forget a", "remember a", "remember b"], events)
+        events = []
+        active.value = false; advance()
+        XCTAssertEqual(["forget b", "forget a"], events)
+    }
+
+    @MainActor
+    func testLaunchedEffectIsCancelledOnDeactivateAndLaunchedAgain() async {
+        final class Log: @unchecked Sendable { var events: [String] = [] }
+        let log = Log(), active = mutableStateOf(true)
+        compose {
+            ReusableContentHost(active.value) {
+                LaunchedEffect("k") { _ in
+                    log.events.append("launch")
+                    do { try await delay(1_000_000) } catch { log.events.append("cancel") }
+                }
+            }
+        }
+        await advanceTime(by: 1)
+        XCTAssertEqual(["launch"], log.events)
+        active.value = false; advance()
+        await advanceTime(by: 1)
+        XCTAssertEqual(["launch", "cancel"], log.events)
+        active.value = true; advance()
+        await advanceTime(by: 1)
+        XCTAssertEqual(["launch", "cancel", "launch"], log.events)
+    }
+
     func testReusableContentHost_movableContent() {
         let active = mutableStateOf(true)
         let state = mutableIntStateOf(0)
@@ -735,7 +777,18 @@ final class CompositionReusingTests: CompositionTestCase {
 
         // Validate that detaching the composition will not leave the composition in an invalid
         // state.
+        XCTAssertNotNil(subcomposition)
         subcomposition?.setContent { Text("This is a test") }
+        XCTAssertNil(subcomposition?.lastError)
+        validate { $0.Text("This is a test") }
         subcomposition?.dispose()
     }
+}
+
+private final class LoggedObserver: RememberObserver {
+    let name: String, log: (String) -> Void
+    init(_ name: String, _ log: @escaping (String) -> Void) { self.name = name; self.log = log }
+    func onRemembered() { log("remember \(name)") }
+    func onForgotten() { log("forget \(name)") }
+    func onAbandoned() { log("abandon \(name)") }
 }

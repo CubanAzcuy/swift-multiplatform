@@ -109,17 +109,20 @@ final class ReuseStructureTests: XCTestCase {
     }
 
     func testRandomLazyLikeSequences() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = SeededRNG(seed: 0x5EED)
         for round in 0..<300 {
             let root = TNode("root")
             let rec = Recomposer()
             let comp = Composition(rootNode: root, applier: TApplier(root), recomposer: rec)
             var current = Int.random(in: 0..<conditional.count, using: &rng)
             comp.setContent(conditional[current])
+            // The state of the composition under test: the comparison's compositions append theirs to `toggles` too.
+            var mine = current >= contents.count ? toggles.last : nil
             for step in 0..<12 {
-                switch Int.random(in: 0..<4, using: &rng) {
+                let op = Int.random(in: 0..<4, using: &rng)
+                switch op {
                 case 0:   // toggle an item's own state, then recompose (tap)
-                    toggles.last?.value.toggle()
+                    mine?.value.toggle()
                     rec.performRecompose()
                 case 1:   // scroll out and reuse for another item
                     comp.deactivate()
@@ -137,8 +140,8 @@ final class ReuseStructureTests: XCTestCase {
                 }
                 let expectedRoot = TNode("root")
                 let fresh = Composition(rootNode: expectedRoot, applier: TApplier(expectedRoot), recomposer: nil)
-                let expandedNow = toggles.last?.value ?? false
-                forcedExpanded = expandedNow
+                if op != 0 { mine = current >= contents.count ? toggles.last : nil }
+                forcedExpanded = mine?.value ?? false
                 fresh.setContent(conditional[current])
                 forcedExpanded = nil
                 XCTAssertEqual(dump(root), dump(expectedRoot), "round \(round) step \(step)")

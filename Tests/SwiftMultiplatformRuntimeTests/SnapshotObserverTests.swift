@@ -254,25 +254,36 @@ final class SnapshotObserverTests: XCTestCase {
     func testCanCorrelateCreatingAndCreating() {
         final class Marker {}
         var key: Marker?
+        var heard: [Marker] = []
         var correlated = false
         let observer = Observer()
         observer.preCreate = { _, _ in
             let marker = Marker()
             key = marker
-            return SnapshotInstanceObservers(readObserver: { _ in _ = marker })
+            return SnapshotInstanceObservers(readObserver: { _ in heard.append(marker) })
         }
         var given: SnapshotInstanceObservers?
         observer.created = { _, _, observers in given = observers }
         observing(observer) {
             let state = mutableIntStateOf(0)
             let snapshot = Snapshot.takeMutableSnapshot()
-            // Swift cannot compare two closures: what was given back holds what was made for it.
-            weak var held = key
-            key = nil
-            correlated = given != nil && held != nil
-            _ = state
+            // Swift cannot compare two closures: what was given back is called, and must be the one made for this creation.
+            given?.readObserver?(state)
+            correlated = heard.count == 1 && heard.first === key
             snapshot.dispose()
         }
         XCTAssertTrue(correlated)
+    }
+
+    func testADisposedObserverHearsNothing() throws {
+        var calls = 0
+        let observer = Observer()
+        observer.created = { _, _, _ in calls += 1 }
+        observer.preDispose = { _ in calls += 1 }
+        Snapshot.observeSnapshots(observer).dispose()
+        let snapshot = Snapshot.takeMutableSnapshot()
+        try snapshot.apply().check()
+        snapshot.dispose()
+        XCTAssertEqual(0, calls)
     }
 }

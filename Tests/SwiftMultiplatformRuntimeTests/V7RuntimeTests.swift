@@ -24,12 +24,13 @@ func Card(_ title: String, file: StaticString = #fileID, line: UInt = #line, col
 }
 
 var clickerRuns = 0
+var clickerAction: (() -> Void)?
 /// An event callback param: never invoked during composition, so the callee keeps skipping.
 func Clicker(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onClick: @escaping () -> Void) {
     let c = Composer.current!
     let key = siteKey(file, line, column)
     let box = c.rememberLambda(key &+ 1, onClick)
-    restartable(key, [box.token]) { clickerRuns += 1; Leaf("button") }
+    restartable(key, [box.token]) { clickerRuns += 1; clickerAction = { box.fn() }; Leaf("button") }
 }
 
 final class V7RuntimeTests: XCTestCase {
@@ -364,7 +365,7 @@ final class V7RuntimeTests: XCTestCase {
             let a = root.children[0], b = root.children[1]
             XCTAssertEqual(a.texts, inA.value ? ["m"] : [], "step \(step)")
             XCTAssertEqual(b.texts, inA.value ? [] : ["m"], "step \(step)")
-            XCTAssertEqual(Set(ids.suffix(1)).count, 1)
+            XCTAssertEqual(Set(ids).count, 1, "step \(step)")
             XCTAssertEqual(Counter.remembered, 1, "state moved, not recreated (step \(step))")
             XCTAssertEqual(Counter.forgotten, 0)
         }
@@ -429,6 +430,9 @@ final class V7RuntimeTests: XCTestCase {
         tick.value = 1
         settle()
         XCTAssertEqual(clickerRuns, 1, "callee skipped")
+        clickerAction?()
+        XCTAssertEqual(clicks, 1, "the skipped callee calls the newest closure")
+        clickerAction = nil
     }
 
     // MARK: Reports and tracing
@@ -461,7 +465,10 @@ final class V7RuntimeTests: XCTestCase {
     // MARK: Stable keys
 
     func testStableHashIsDeterministic() {
-        XCTAssertEqual(stableHash(AnyHashable("item-1")), stableHash(AnyHashable("item-1")))
+        // FNV-1a of the key string, worked out here: the same in another launch, which Swift's seeded hash would not be.
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in "s:item-1".utf8 { h ^= UInt64(b); h = h &* 0x100_0000_01b3 }
+        XCTAssertEqual(stableHash(AnyHashable("item-1")), Int(truncatingIfNeeded: h))
         XCTAssertEqual(stableKeyString(AnyHashable(5)), "i:5")
         XCTAssertNil(stableKeyString(AnyHashable(UnstableKey())))
     }

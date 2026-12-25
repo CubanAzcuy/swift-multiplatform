@@ -51,6 +51,11 @@ final class CompareEngineTests: XCTestCase {
         XCTAssertTrue(map.containsKey("a"))
         XCTAssertTrue(map.containsValue(1))
         XCTAssertFalse(set.addAll([1]))
+        var writes = 0
+        let snapshot = takeMutableSnapshot(writeObserver: { _ in writes += 1 })
+        snapshot.enter { _ = map.put("a", 1); _ = set.addAll([1]) }
+        snapshot.dispose()
+        XCTAssertEqual(writes, 0, "nothing was written")
         XCTAssertTrue(set.retainAll([2, 3]))
         XCTAssertEqual(set.toSet(), [2])
     }

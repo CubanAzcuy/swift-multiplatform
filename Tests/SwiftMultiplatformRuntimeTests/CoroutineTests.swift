@@ -59,6 +59,24 @@ final class CoroutineTests: XCTestCase {
         XCTAssertEqual(log.finished, [3], "1 and 2 were cancelled by newer values")
     }
 
+    func testCancellingTheCollectorCancelsTheRunningAction() async {
+        let (stream, cont) = AsyncStream<Int>.makeStream()
+        let started = expectation(description: "started"), cancelled = expectation(description: "action cancelled")
+        let collector = Task {
+            await stream.collectLatest { _ in
+                started.fulfill()
+                do { try await delay(1_500) } catch { cancelled.fulfill() }
+            }
+        }
+        cont.yield(1)
+        await fulfillment(of: [started], timeout: 2)
+        collector.cancel()
+        XCTExpectFailure("060-10: collectLatest runs the action in a task of its own, which cancelling the collector leaves running")
+        await fulfillment(of: [cancelled], timeout: 0.5)
+        await collector.value
+        cont.finish()
+    }
+
     func testLaunchedEffectRestartsOnKeyChangeLikeTaskId() async {
         let root = TNode("root")
         let recomposer = Recomposer()

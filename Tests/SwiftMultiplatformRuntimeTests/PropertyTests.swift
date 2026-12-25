@@ -114,7 +114,9 @@ final class KeyedChildrenPropertyTests: ParityTestCase {
             composition.setContent {
                 for i in items.value {
                     key(i) {
-                        kept[i] = remember { () -> Int in made[i, default: 0] += 1; return made[i]! }
+                        let owner = remember { () -> Int in made[i, default: 0] += 1; return i }
+                        XCTAssertEqual(owner, i, "another key's state")
+                        kept[i] = owner
                         Label("\(i)")
                         if i % 3 == 0 { Label("+\(i)") }
                     }
@@ -407,6 +409,7 @@ final class ComposerPropertyTests: XCTestCase {
                 let t0 = DispatchTime.now().uptimeNanoseconds
                 comp.setContent { for i in 0..<n { key(i) { Restartable(i) { _ = remember { i }; Leaf("a"); Restartable(0) { Leaf("b") } } } } }
                 best = min(best, Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+                XCTAssertEqual(root.children.count, 2 * n)
                 comp.dispose()
             }
             print("FIRST|\(n) rows|\(best) ms")
@@ -499,7 +502,7 @@ final class ComposerPropertyTests: XCTestCase {
                     }
                     data.value = d
                 } else {
-                    for (_, s) in inner where rng.chance(0.5) { s.value += 1 }
+                    for (_, s) in inner.sorted(by: { $0.key < $1.key }) where rng.chance(0.5) { s.value += 1 }
                 }
                 frame(recomposer)
                 var expected: [String] = []

@@ -80,6 +80,20 @@ final class ProduceStateTests: CompositionTestCase {
         XCTAssertEqual(2, producerStarts)
     }
 
+    func testProduceState_keyChangeCancelsTheOldProducer() async {
+        let key = mutableIntStateOf(0)
+        var ended: [Int] = []
+        compose {
+            let k = key.intValue
+            _ = produceState(initial: "initial", k) { scope in await scope.awaitDispose { ended.append(k) } }
+        }
+        await runTasks()
+        key.intValue = 1
+        expectChanges()
+        await runTasks()
+        XCTAssertEqual(ended, [0])
+    }
+
     func testProduceState_cancelledOnDisposal() async {
         let show = mutableStateOf(true)
         var cancelled = false

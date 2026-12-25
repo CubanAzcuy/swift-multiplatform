@@ -65,6 +65,7 @@ final class RememberSaveableWithMutableStateTest: SaveableCompositionTestCase {
         emulateSavedInstanceStateRestore()
 
         XCTAssertTrue(state!.contains(1))
+        XCTAssertFalse(state!.contains(0), "replaced, not added to the initial set")
     }
 
     func testSimpleSerializable() {
@@ -110,7 +111,7 @@ final class RememberSaveableWithMutableStateTest: SaveableCompositionTestCase {
 
     func testStateSaverReturnsNull() {
         let saver = Saver<String, String>(save: { (_: String) -> String? in nil }, restore: { $0 })
-        let state = restore({ rememberSaveable(stateSaver: saver) { mutableStateOf("value") } }) { _ in }
+        let state = restore({ rememberSaveable(stateSaver: saver) { mutableStateOf("value") } }) { $0.value = "changed" }
         XCTAssertEqual(state?.value, "value")
     }
 

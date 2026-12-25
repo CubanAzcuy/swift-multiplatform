@@ -510,6 +510,23 @@ final class RetainTests: CompositionTestCase {
         return store
     }
 
+    /// A value kept while the content was away, that the content does not ask for when it returns, is retired then.
+    func testRetain_unclaimedValueIsRetiredWhenContentReturns() {
+        let store = enabledStore()
+        let show = mutableStateOf(true)
+        var key = "1"
+        compose { [self] in
+            if show.value { LocalRetainedValuesStoreProvider(store) { lastSeen = retain(key) { make() } } }
+        }
+        show.value = false
+        advance()
+        factoryResults[0].assertCounts(retained: 1, entered: 1, exited: 1, retired: 0)
+        key = "2"
+        show.value = true
+        advance()
+        factoryResults[0].assertCounts(retained: 1, entered: 1, exited: 1, retired: 1)
+    }
+
     func testRetain_inMovableContent_experiencesOriginRetentionPolicy() {
         let store = ManagedRetainedValuesStore()
         var showContent = true
@@ -761,6 +778,7 @@ final class RetainTests: CompositionTestCase {
         }
         expectNoChanges()
         XCTAssertNotNil(retainedContentHostScope, "retainedContentHostScope not initialized")
+        XCTAssertTrue(retainedContentHostScope === childStore, "the child store is what is provided")
         XCTAssertFalse(isRetaining(retainedContentHostScope!))
     }
 
@@ -1133,8 +1151,8 @@ private final class CountingRetainObject: RetainObserver {
     func onRetired() { retired += 1; assertValidCounts() }
     func onUnused() { unused += 1; assertValidCounts() }
 
-    func assertCounts(retained: Int, entered: Int, exited: Int, retired: Int, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual("[Retained: \(self.retained), Entered: \(self.entered), Exited: \(self.exited), Retired: \(self.retired), Unused: \(unused)]",
+    func assertCounts(retained: Int, entered: Int, exited: Int, retired: Int, unused: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual("[Retained: \(self.retained), Entered: \(self.entered), Exited: \(self.exited), Retired: \(self.retired), Unused: \(self.unused)]",
                        "[Retained: \(retained), Entered: \(entered), Exited: \(exited), Retired: \(retired), Unused: \(unused)]",
                        "Received an unexpected number of callback invocations", file: file, line: line)
     }

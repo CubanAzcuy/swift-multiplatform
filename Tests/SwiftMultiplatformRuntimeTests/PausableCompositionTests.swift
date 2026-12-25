@@ -208,9 +208,8 @@ final class PausableCompositionTests: CompositionTestCase {
         #if os(Android) || os(Linux)
         XCTAssertEqual(expected, driver.iteration, file: file, line: line)
         #else
-        XCTExpectFailure("Apple runs one postponed body a slice") {
-            XCTAssertEqual(expected, driver.iteration, file: file, line: line)
-        }
+        // Apple runs one postponed body a slice: more slices than Google's.
+        XCTAssertGreaterThan(driver.iteration, expected, file: file, line: line)
         #endif
     }
 
@@ -409,6 +408,20 @@ final class PausableCompositionTests: CompositionTestCase {
             own.close()
         }
         block(composition)
+    }
+
+    func testCancelRunsNoEffects() {
+        var log: [String] = []
+        pausable { composition in
+            let handle = composition.setPausableContent {
+                log.append("composed")
+                SideEffect { log.append("side") }
+                DisposableEffect(0) { log.append("start"); return { log.append("stop") } }
+            }
+            handle.resume { false }
+            handle.cancel()
+        }
+        XCTAssertEqual(log, ["composed"])
     }
 
     /// Where Kotlin's content throws, a Swift composable reports the error.

@@ -706,6 +706,7 @@ final class SnapshotStateObserverTestsCommon: XCTestCase {
             state1.intValue += 1
             state2.intValue += 1
             Snapshot.sendApplyNotifications()
+            XCTAssertEqual(2, state1.value, "the recursion ran to its end")
         }
     }
 
@@ -736,6 +737,7 @@ final class SnapshotStateObserverTestsCommon: XCTestCase {
             state3.intValue += 1
             state4.intValue += 1
             Snapshot.sendApplyNotifications()
+            XCTAssertEqual(2, state1.value, "the recursion ran to its end")
         }
     }
 

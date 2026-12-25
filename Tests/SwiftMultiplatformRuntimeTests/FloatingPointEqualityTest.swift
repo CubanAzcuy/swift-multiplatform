@@ -15,10 +15,12 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's FloatingPointEqualityTest.kt.
 import XCTest
+@testable import SwiftMultiplatformRuntime
 
+// What decides skipping is asked: not a number is the same as itself there, as for Compose's `changed(Float)`.
 final class FloatingPointEqualityTest: XCTestCase {
-    private func assertEqualsWithNanFix<F: BinaryFloatingPoint>(_ a: F, _ b: F, line: UInt = #line) { XCTAssertTrue(a == b, "\(a) == \(b) returned false, expected true", line: line) }
-    private func assertNotEqualsWithNanFix<F: BinaryFloatingPoint>(_ a: F, _ b: F, line: UInt = #line) { XCTAssertFalse(a == b, "\(a) == \(b) returned true, expected false", line: line) }
+    private func assertEqualsWithNanFix<F: BinaryFloatingPoint>(_ a: F, _ b: F, line: UInt = #line) { XCTAssertTrue(areEqual(a, b), "\(a) == \(b) returned false, expected true", line: line) }
+    private func assertNotEqualsWithNanFix<F: BinaryFloatingPoint>(_ a: F, _ b: F, line: UInt = #line) { XCTAssertFalse(areEqual(a, b), "\(a) == \(b) returned true, expected false", line: line) }
 
     func testFloat_arbitraryValueEquality() {
         assertEqualsWithNanFix(12345 as Float, 12345)
@@ -26,10 +28,10 @@ final class FloatingPointEqualityTest: XCTestCase {
         assertNotEqualsWithNanFix(12.34 as Float, 12.30)
     }
     func testFloat_inequalityFromLossOfPrecision() { let hundredth: Float = 0.01; assertNotEqualsWithNanFix(0.5, hundredth * 5) }
-    func testFloat_nanConstant_doesNotEqualItself() { assertNotEqualsWithNanFix(Float.nan, Float.nan) }
-    func testFloat_nonCanonicalNans_areNotEqual() {
+    func testFloat_nanConstant_equalsItself() { assertEqualsWithNanFix(Float.nan, Float.nan) }
+    func testFloat_nonCanonicalNan_equalsItself() {
         let unconventionalNan = Float(bitPattern: 0x7FC0ABCD)
-        assertNotEqualsWithNanFix(unconventionalNan, unconventionalNan)
+        assertEqualsWithNanFix(unconventionalNan, unconventionalNan)
     }
     func testFloat_negativeZero_doesEqualsPositiveZero() { assertEqualsWithNanFix(-0.0 as Float, 0) }
     func testFloat_negativeZero_equalsNegativeZero() { assertEqualsWithNanFix(-0.0 as Float, -0.0) }
@@ -37,16 +39,22 @@ final class FloatingPointEqualityTest: XCTestCase {
     func testFloat_positiveInfinity_EqualsPositiveInfinity() { assertEqualsWithNanFix(Float.infinity, Float.infinity) }
     func testFloat_negativeInfinity_doesNotEqualPositiveInfinity() { assertNotEqualsWithNanFix(-Float.infinity, Float.infinity) }
     func testFloat_negativeInfinity_equalsNegativeInfinity() { assertEqualsWithNanFix(-Float.infinity, -Float.infinity) }
+    func testAValueHoldingNaNIsTheSameAsItself() {
+        struct Four: Equatable { var a = Float.nan, b = Float.nan, c = Float.nan, d = Float.nan }
+        XCTExpectFailure("060-17: only a bare Double or Float gets the not-a-number rule, a struct holding one differs from itself") {
+            XCTAssertTrue(areEqual(Four(), Four()))
+        }
+    }
     func testDouble_arbitraryValueEquality() {
         assertEqualsWithNanFix(12345 as Double, 12345)
         assertEqualsWithNanFix(-98.076 as Double, -98.076)
         assertNotEqualsWithNanFix(12.34 as Double, 12.30)
     }
     func testDouble_inequalityFromLossOfPrecision() { let hundredth: Double = 0.01; assertNotEqualsWithNanFix(0.5, hundredth * 5) }
-    func testDouble_nanConstant_doesNotEqualItself() { assertNotEqualsWithNanFix(Double.nan, Double.nan) }
-    func testDouble_nonCanonicalNans_areNotEqual() {
+    func testDouble_nanConstant_equalsItself() { assertEqualsWithNanFix(Double.nan, Double.nan) }
+    func testDouble_nonCanonicalNan_equalsItself() {
         let unconventionalNan = Double(bitPattern: 0x7FF0ABCDEF123456)
-        assertNotEqualsWithNanFix(unconventionalNan, unconventionalNan)
+        assertEqualsWithNanFix(unconventionalNan, unconventionalNan)
     }
     func testDouble_negativeZero_doesEqualsPositiveZero() { assertEqualsWithNanFix(-0.0 as Double, 0) }
     func testDouble_negativeZero_equalsNegativeZero() { assertEqualsWithNanFix(-0.0 as Double, -0.0) }

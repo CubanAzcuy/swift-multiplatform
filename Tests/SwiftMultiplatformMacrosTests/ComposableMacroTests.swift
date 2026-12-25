@@ -100,6 +100,7 @@ final class ComposableMacroTests: XCTestCase {
         }
         """)
         XCTAssertTrue(out.contains("if v < 0 { continue }") || out.contains("if v < 0 {\n continue"), out)
+        XCTAssertFalse(out.contains("{\nif v < 0"), "a statement with continue is not wrapped: \(out)")
         XCTAssertTrue(out.contains("$0.alpha = 0.5"), out)
         XCTAssertFalse(out.contains("withCallSite(") && out.contains("{\n$0.alpha"), "the $0 statement is not wrapped")
     }
@@ -140,6 +141,7 @@ final class ComposableMacroTests: XCTestCase {
         XCTAssertTrue(out.contains("defer {\n SwiftMultiplatformRuntime.CallSite.leave(") || out.contains("CallSite.leave("), out)
         XCTAssertTrue(out.contains("@Remembered var count = 0"), "wrapper decls are salted, not rewritten: \(out)")
         XCTAssertTrue(out.contains("Text(\"\\($0)\")"), "$0 statements stay in their closure: \(out)")
+        XCTAssertFalse(out.contains("{\nText(\"\\($0)\")"), "no wrapper opens right before a $0 statement: \(out)")
         let reparsed = Parser.parse(source: "func __check() {\n" + out + "\n}")
         XCTAssertFalse(reparsed.hasError, out)
     }

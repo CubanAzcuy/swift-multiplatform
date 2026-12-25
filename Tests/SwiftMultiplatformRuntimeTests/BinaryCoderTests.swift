@@ -27,6 +27,14 @@ final class BinaryCoderTests: XCTestCase {
         XCTAssertEqual(BinaryValue.decode(value.encoded()), value)
     }
 
+    func testWhatIsEncodedCanBeDecoded() {
+        var value = BinaryValue.int(1)
+        for _ in 0..<70 { value = .list([value]) }
+        XCTExpectFailure("058-11: encoded() has no depth limit, decode refuses from depth 64, so a deep value is saved and never restored") {
+            XCTAssertEqual(BinaryValue.decode(value.encoded()), value)
+        }
+    }
+
     func testDamagedBytesAreRefused() {
         let good = BinaryValue.list([.string("hello"), .double(1.5)]).encoded()
         for n in 0..<good.count { XCTAssertNil(BinaryValue.decode(Array(good.prefix(n)))) }

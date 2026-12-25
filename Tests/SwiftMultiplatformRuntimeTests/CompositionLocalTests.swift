@@ -76,7 +76,7 @@ final class CompositionLocalTests: CompositionTestCase {
     func testRecompose_Static() { recompose(staticCompositionLocalOf { "Default" }, validatingFirst: true) }
 
     private func subCompose(_ text: CompositionLocal<String>, _ int: CompositionLocal<Int>, checkOutside: Bool) {
-        var someText = "Unmodified"
+        var someText = "Unmodified", seen = ""
         compose {
             self.invalidates.append(currentRecomposeScope)
             CompositionLocalProvider(text.provides(someText), int.provides(0)) {
@@ -86,6 +86,7 @@ final class CompositionLocalTests: CompositionTestCase {
                 }
                 self.ReadString(text)
                 TestSubcomposition {
+                    seen = text.current
                     XCTAssertEqual(someText, text.current)
                     XCTAssertEqual(0, int.current)
                     CompositionLocalProvider(int.provides(42)) {
@@ -99,6 +100,7 @@ final class CompositionLocalTests: CompositionTestCase {
         doInvalidate()
         expectChanges()
         validate { $0.Text(someText) }
+        XCTAssertEqual("Modified", seen, "the subcomposition ran again")
     }
     func testSubCompose_Dynamic() { subCompose(LocalSomeText, LocalSomeInt, checkOutside: false) }
     func testSubCompose_Static() {
@@ -110,6 +112,41 @@ final class CompositionLocalTests: CompositionTestCase {
         others.forEach { $0.dispose() }
         others = []
         super.tearDown()
+    }
+
+    func testStaticChangeReachesASubcompositionThatReadsNoState() {
+        let local = staticCompositionLocalOf { "Default" }
+        let value = mutableStateOf("a")
+        let host = View("host")
+        var made: Composition?
+        compose {
+            CompositionLocalProvider(local.provides(value.value)) {
+                let context = rememberCompositionContext()
+                if made == nil {
+                    let sub = Composition(rootNode: host, applier: ViewApplier(host), parent: context)
+                    sub.setContent { Text(local.current) }
+                    made = sub
+                    self.others.append(sub)
+                }
+            }
+        }
+        value.value = "b"
+        expectChanges()
+        XCTAssertEqual("b", host.children.first?.text)
+    }
+
+    func testComputedDefaultFollowsItsBase() {
+        let base = compositionLocalOf { 0 }
+        let twice = compositionLocalWithComputedDefaultOf { $0.currentValue(base) * 2 }
+        let value = mutableStateOf(1)
+        compose {
+            CompositionLocalProvider(base.provides(value.value)) {
+                Composable([]) { Text("\(twice.current)") }
+            }
+        }
+        value.value = 5
+        expectChanges()
+        validate { $0.Text("10") }
     }
 
     /// Google's `testDeferredSubcomposition`: what composes `block` when it is called, with this place's context.
@@ -231,9 +268,12 @@ final class CompositionLocalTests: CompositionTestCase {
         let state = mutableStateOf(0), providedValue = mutableStateOf(100), providedStatic = mutableStateOf(2000)
         let includeProviders = mutableStateOf(true)
         let local = compositionLocalOf { 0 }, fixed = staticCompositionLocalOf { -1 }
+        var runs = 0
         func Validate(_ provided: Int) {
             Composable([provided]) {
+                runs += 1
                 XCTAssertEqual(provided, local.current)
+                XCTAssertEqual(providedStatic.value, fixed.current)
                 _ = state.value                       // observed, for invalidations
             }
         }
@@ -249,17 +289,27 @@ final class CompositionLocalTests: CompositionTestCase {
         includeProviders.value = false
         advance()
         includeProviders.value = true
-        advance()
+        expectChanges()
+        var before = runs
         providedValue.value += 1
-        advance()
+        expectChanges()
+        XCTAssertGreaterThan(runs, before)
+        before = runs
         state.value += 1
-        advance()
+        expectChanges()
+        XCTAssertGreaterThan(runs, before)
     }
 
-    /// Google's composes nothing either.
     func testCanProvideManyProvidersSimultaneously() {
-        let locals = (1...1000).map { _ in compositionLocalOf { 2 } }
-        XCTAssertEqual(1000, locals.count)
+        let locals = (1...1000).map { _ in compositionLocalOf { -1 } }
+        var read = 0
+        compose {
+            let c = Composer.current!
+            c.startProviders(siteKey(#fileID, #line, #column), locals.enumerated().map { $1.provides($0) })
+            for (i, local) in locals.enumerated() { XCTAssertEqual(i, local.current); read += 1 }
+            c.endProviders()
+        }
+        XCTAssertEqual(1000, read)
     }
 
     /// Google's is of the persistent map its locals are in; ours are in a dictionary.

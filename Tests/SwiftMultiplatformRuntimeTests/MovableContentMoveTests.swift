@@ -523,7 +523,8 @@ final class MovableContentMoveTests: XCTestCase {
         XCTAssertTrue(Life.made[0].isGone)
         XCTAssertFalse(all(itemRoot).contains { $0 === m })
         item.setContentWithReuse { other = life(2); content() }
-        XCTAssertNotNil(other)
+        XCTAssertEqual(other?.content, 2)
+        XCTAssertEqual(other?.isAlive, true)
         XCTAssertEqual(Life.made.filter { $0.content == 0 }.count, 2, "no stale state")
         XCTAssertEqual(text(itemRoot), ["m"])
         XCTAssertFalse(all(itemRoot).contains { $0 === m })
@@ -621,6 +622,7 @@ final class MovableContentMoveTests: XCTestCase {
         content = nil
         XCTAssertNil(gone)
         XCTAssertNil(goneNode)
+        XCTAssertEqual(Life.made.count, 1, "the content composed")
         XCTAssertTrue(Life.made.allSatisfy(\.isGone))
     }
 
@@ -656,6 +658,27 @@ final class MovableContentMoveTests: XCTestCase {
 // MARK: - Property test
 
 private let PlaceLocal = staticCompositionLocalOf { -1 }
+
+extension MovableContentMoveTests {
+    /// A screen taken down between the pass that let the content go and the layout that would receive it.
+    func testDisposingWhileContentIsOnItsWay() {
+        let otherRoot = TNode("other"), otherRecomposer = Recomposer()
+        let other = Composition(rootNode: otherRoot, applier: TApplier(otherRoot), recomposer: otherRecomposer)
+        let here = mutableStateOf(true)
+        other.setContent {
+            let content = remember { movableContentOf { _ = life(); Leaf("m") } }
+            if here.value { content() }
+        }
+        here.value = false
+        Snapshot.sendApplyNotifications()
+        otherRecomposer.performRecompose(deferMovableContent: true)
+        other.dispose()
+        _ = otherRecomposer.finishMovableContent()
+        XCTAssertEqual(Life.made.count, 1)
+        XCTAssertTrue(Life.made.allSatisfy(\.isGone))
+        XCTAssertFalse(otherRecomposer.movableStore.hasWork)
+    }
+}
 
 final class MovableContentPropertyTests: XCTestCase {
     /// Places 0–1 are in the parent composition, 2–3 in subcompositions that follow state, 4–6 in compositions made

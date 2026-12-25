@@ -56,6 +56,25 @@ private extension SlotTable {
 }
 
 final class SlotTableTests: XCTestCase {
+    func testExtractAndInsertKeepSlotsAndAnchors() {
+        let t = testSlots([1, 2, 3])
+        for (g, v) in [(1, "a"), (2, "b"), (3, "c")] {
+            t.slots.insert(v, at: g - 1)
+            t.dataCounts[g] = 1
+            t.dataSizes[g] = 1
+            t.resize([0], groups: 0, data: 1, nodes: 0)
+        }
+        let anchor = t.anchor(at: 2)
+        let sub = t.extract(2, 1, dataAt: 1, dataCount: 1)
+        t.resize([0], groups: -1, data: -1, nodes: 0)
+        t.insertSubtree(at: 3, dataAt: 2, sub)
+        t.resize([0], groups: 1, data: 1, nodes: 0)
+        t.validate()
+        XCTAssertEqual([1, 3, 2], t.childKeys)
+        XCTAssertEqual(["a", "c", "b"], t.slots.map { $0 as? String })
+        XCTAssertEqual(3, anchor.location)
+    }
+
     func testCanCreate() {
         _ = SlotTable()
     }

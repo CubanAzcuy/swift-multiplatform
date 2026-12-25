@@ -60,7 +60,7 @@ final class RecomposerTests: CompositionTestCase {
         await own.join()
         await wait("the runner") { runner.done() }
         try! Snapshot.withMutableSnapshot { state.value = 2 }
-        await wait("no pending work") { own.currentState <= .pendingWork }
+        XCTAssertEqual(.shutDown, own.currentState)
         XCTAssertEqual(1, last, "expected no recomposition by closed recomposer")
         composition.dispose()
     }
@@ -270,15 +270,35 @@ final class RecomposerTests: CompositionTestCase {
         defer { handle.dispose() }
         XCTAssertTrue(applications.isEmpty)
         // One frame: the write the effect made is told before the frame is over.
-        XCTAssertTrue(recomposer.performRecompose(maxPasses: 1))
-        Snapshot.sendApplyNotifications()
+        XCTAssertTrue(recomposer.performRecompose())
         XCTAssertEqual(2, recompositions)
         XCTAssertEqual([[ObjectIdentifier(countFromEffect)]], applications)
+    }
+
+    /// The one helper that counts frames forces a single pass: here the default is used. Apple runs up to 8 passes in a frame,
+    /// so what an effect writes is composed in the same frame; Android and Linux wait for the next one, as Compose does.
+    func testPassesOfOneDefaultFrame() {
+        let state = mutableStateOf(0)
+        var composed = 0
+        compose {
+            composed += 1
+            let v = state.value
+            if v > 0 && v < 5 { SideEffect { state.value = v + 1 } }
+        }
+        state.value = 1
+        Snapshot.sendApplyNotifications()
+        recomposer.performRecompose()
+        #if os(Android) || os(Linux)
+        XCTAssertEqual(2, composed)
+        #else
+        XCTAssertEqual(6, composed)
+        #endif
     }
 
     @MainActor
     func testValidatePotentialDeadlock() async {
         let state = mutableIntStateOf(0)
+        var writes = 0
         compose {
             for _ in 0..<200 { Text("This is some text: \(state.value)") }
             LaunchedEffect(0) { _ in
@@ -287,6 +307,7 @@ final class RecomposerTests: CompositionTestCase {
                         state.value += 1
                         Snapshot.registerGlobalWriteObserver { _ in }.dispose()
                     }.value
+                    writes += 1
                 }
             }
             LaunchedEffect(1) { _ in
@@ -303,6 +324,7 @@ final class RecomposerTests: CompositionTestCase {
             recomposer.frameClock.sendFrame(Int64(frame + 1) * 16_000_000)
             advance(ignorePendingWork: true)
         }
+        XCTAssertGreaterThan(writes, 0, "the concurrent writer never ran")
     }
 
     @MainActor

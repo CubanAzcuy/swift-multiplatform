@@ -47,11 +47,14 @@ final class ComputedSnapshotStateTests: XCTestCase {
         let c = computedStateOf { a.value + b.value }
         let snapshot = takeMutableSnapshot()
         defer { snapshot.dispose() }
-        XCTAssertEqual(11, c.value)
-        a.value += 1
-        XCTAssertEqual(12, c.value)
-        b.value += 10
-        XCTAssertEqual(22, c.value)
+        snapshot.enter {
+            XCTAssertEqual(11, c.value)
+            a.value += 1
+            XCTAssertEqual(12, c.value)
+            b.value += 10
+            XCTAssertEqual(22, c.value)
+        }
+        XCTAssertEqual(11, c.value, "not applied")
     }
 
     func testSnapshotsAreIsolatedFromGlobalChanges() {
@@ -222,11 +225,11 @@ final class ComputedSnapshotStateTests: XCTestCase {
             static func == (a: Item, b: Item) -> Bool { a.value == b.value }
         }
         let item1 = Item("test"), item2 = Item("test")
-        let state = mutableStateOf(item1)
+        let state = mutableStateOf(item1, policy: referentialEqualityPolicy())      // or the equal item is not even written
         let computed = computedStateOf(policy: referentialEqualityPolicy()) { state.value }
-        XCTAssertEqual(item1, computed.value)
+        XCTAssertTrue(computed.value === item1)
         state.value = item2
-        XCTAssertEqual(item2, computed.value)
+        XCTAssertTrue(computed.value === item2)
     }
 
     func testCustomMutationPolicyNeverEqual() {

@@ -49,6 +49,7 @@ final class CarouselMotionTests: XCTestCase {
             }
             var last = edges(h.dump())
             XCTAssertGreaterThan(last.count, 2)
+            let start = last
             for step in 1...120 {
                 _ = state.dispatchRawDelta(1.3)          // not a whole number of pixels
                 h.frame()
@@ -57,10 +58,12 @@ final class CarouselMotionTests: XCTestCase {
                 // What is worked out from the scroll position is on screen in the same frame as the pages.
                 XCTAssertEqual(h.dump(), shown, "something lagged behind at step \(step)")
                 let now = edges(shown)
+                XCTAssertGreaterThanOrEqual(now.count, 3, "items gone at step \(step)")
                 // The first items stay the same ones while less than a page is scrolled.
                 for i in 0..<min(3, now.count, last.count) { XCTAssertLessThanOrEqual(now[i], last[i] + 0.01, "item \(i) stepped back at step \(step)") }
                 last = now
             }
+            XCTAssertNotEqual(last, start, "nothing moved")
             h.close()
         }
     }

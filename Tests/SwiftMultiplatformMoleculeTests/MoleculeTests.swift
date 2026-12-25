@@ -19,9 +19,23 @@ final class MoleculePresenterTests: XCTestCase {
         XCTAssertEqual(presenter.currentValue, HeadlessCounterModel(n: 5))
         XCTAssertEqual(presenter.recompositionCount, 1)
 
-        // An unchanged value does not count as a recomposition emission.
-        state.value = 5
+        presenter.dispose()
+    }
+
+    /// A recomposition that gives an equal model does not count as an emission.
+    func testAnEqualModelIsNotEmittedAgain() {
+        let state = mutableStateOf(0)
+        var runs = 0
+        let presenter = presentHeadless(mode: .immediate) { () -> HeadlessCounterModel in
+            runs += 1
+            return HeadlessCounterModel(n: state.value / 10)
+        }
+        state.value = 50
         Snapshot.sendApplyNotifications()
+        XCTAssertEqual(presenter.recompositionCount, 1)
+        state.value = 51
+        Snapshot.sendApplyNotifications()
+        XCTAssertEqual(runs, 3, "it did recompose")
         XCTAssertEqual(presenter.recompositionCount, 1)
         presenter.dispose()
     }
@@ -75,10 +89,49 @@ final class MoleculePresenterTests: XCTestCase {
     func testLaunchMoleculeWithProvidedStores() {
         let store = ManagedRetainedValuesStore()
         let registry = CodableSaveableStateRegistry()
+        var seenStore: AnyObject?, seenRegistry: AnyObject?
         let presenter = launchMolecule(mode: .immediate, retainedStore: store,
-                                       saveableRegistry: registry) { HeadlessCounterModel(n: 3) }
+                                       saveableRegistry: registry) { () -> HeadlessCounterModel in
+            seenStore = LocalRetainedValuesStore.current
+            seenRegistry = LocalCodableSaveableStateRegistry.current
+            return HeadlessCounterModel(n: 3)
+        }
         XCTAssertEqual(presenter.currentValue, HeadlessCounterModel(n: 3))
+        XCTAssertTrue(seenStore === store)
+        XCTAssertTrue(seenRegistry === registry)
         presenter.dispose()
+    }
+
+    func testADroppedMoleculeIsFreedAndEndsItsStream() async {
+        weak var gone: Molecule<Int>?
+        var values: AsyncStream<Int>.AsyncIterator?
+        var forgotten = 0
+        do {
+            let molecule = launchMolecule { () -> Int in
+                DisposableEffect("k") { return { forgotten += 1 } }
+                return 1
+            }
+            gone = molecule
+            values = molecule.values.makeAsyncIterator()
+        }
+        XCTAssertNil(gone)
+        XCTAssertEqual(forgotten, 1)
+        let first = await values?.next()
+        XCTAssertEqual(first, 1)
+        let tail = await values?.next()
+        XCTAssertNil(tail)
+    }
+
+    func testFrameClockMoleculeWaitsForItsFrame() {
+        let state = mutableStateOf(0)
+        let molecule = launchMolecule(mode: .frameClock) { state.value }
+        state.value = 5
+        Snapshot.sendApplyNotifications()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(molecule.value, 0)
+        molecule.sendFrame(16_000_000)
+        XCTAssertEqual(molecule.value, 5)
+        molecule.dispose()
     }
 
     func testMoleculeEmitsModels() {
