@@ -132,7 +132,7 @@ final class FontResolver {
     static let shared = FontResolver()
     private struct Key: Hashable {
         let size: CGFloat; let weight: Int; let italic: Bool; let family: FontFamily; let features: String?
-        let bold: Bool; let language: String?
+        let bold: Bool; let language: String?; let slants: Bool
     }
     private var cache: [Key: CTFont] = [:]
     private var registered: Set<URL> = []
@@ -142,8 +142,9 @@ final class FontResolver {
 
     /// `transform`: Compose's TextGeometricTransform, as the font's matrix, so that widths, breaks and glyphs all follow it.
     func font(size: CGFloat, weight: FontWeight, italic: Bool, family: FontFamily, features: String?,
-              language: String? = nil, transform: TextGeometricTransform? = nil) -> CTFont {
-        let plain = font(size: size, weight: weight, italic: italic, family: family, features: features, language: language)
+              language: String? = nil, transform: TextGeometricTransform? = nil, synthesis: FontSynthesis? = nil) -> CTFont {
+        let plain = font(size: size, weight: weight, italic: italic, family: family, features: features, language: language,
+                         slants: (synthesis ?? .All).isStyleOn)
         guard let transform, transform != .None else { return plain }
         // Android's skew goes to the right when negative.
         var m = CTFontGetMatrix(plain).concatenating(CGAffineTransform(a: transform.scaleX, b: 0, c: -transform.skewX, d: 1, tx: 0, ty: 0))
@@ -151,10 +152,10 @@ final class FontResolver {
     }
 
     private func font(size: CGFloat, weight: FontWeight, italic: Bool, family: FontFamily, features: String?,
-                      language: String?) -> CTFont {
+                      language: String?, slants: Bool) -> CTFont {
         let bold = BoldText.isOn
         let key = Key(size: size, weight: weight.weight, italic: italic, family: family, features: features, bold: bold,
-                      language: language)
+                      language: language, slants: slants)
         if let f = cache[key] { return f }
         let w: FontWeight
         if case .system(let design) = family.kind { w = BoldText.weight(weight, design) } else { w = BoldText.weight(weight, nil) }
@@ -163,7 +164,7 @@ final class FontResolver {
         case .system(let design):
             ui = systemUIFont(size: size, weight: w, italic: italic, design: design)
         case .faces(let faces):
-            ui = face(faces, weight: w, italic: italic, size: size)
+            ui = face(faces, weight: w, italic: italic, size: size, slants: slants)
         }
         var ct = ui as CTFont
         if let features, !features.isEmpty {
@@ -188,7 +189,7 @@ final class FontResolver {
         return ct
     }
 
-    private func face(_ faces: [Font], weight: FontWeight, italic: Bool, size: CGFloat) -> UIFont {
+    private func face(_ faces: [Font], weight: FontWeight, italic: Bool, size: CGFloat, slants: Bool) -> UIFont {
         guard !faces.isEmpty else { return .systemFont(ofSize: size) }
         let best = FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)[0]
         var name: String?
@@ -208,11 +209,18 @@ final class FontResolver {
             let d = ui.fontDescriptor.addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): variation])
             ui = UIFont(descriptor: d, size: size)
         }
-        if italic && best.style != .italic {   // synthesize oblique like Android's FontSynthesis
+        if italic && slants && best.style != .italic {   // synthesize oblique like Android's FontSynthesis
             var m = CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)
             ui = CTFontCreateCopyWithAttributes(ui as CTFont, size, &m, nil) as UIFont
         }
         return ui
+    }
+
+    /// Whether `family` has no bold face for `weight`, so that the letters are widened (FontSynthesis). The weight asked for,
+    /// not the Bold Text setting's: iOS leaves an app's own fonts alone there.
+    func fakesBold(_ family: FontFamily, _ weight: FontWeight, italic: Bool, synthesis: FontSynthesis?) -> Bool {
+        guard case .faces(let faces) = family.kind, !faces.isEmpty, weight.weight >= 600 else { return false }
+        return (synthesis ?? .All).synthesizesWeight(FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)[0], weight)
     }
 
     /// Registers a font file once; returns its PostScript names.
@@ -286,12 +294,12 @@ public final class TextLayouter {
     private struct AttrKey: Hashable { let text: AnnotatedString; let size: CGFloat; let role: FontRole
         let family: FontFamily?; let spacing: TextUnit; let features: String?; let shift: BaselineShift?
         let deco: TextDecoration?; let bg: Color?; let shadow: Shadow?; let locale: LocaleList?
-        let transform: TextGeometricTransform? }
+        let transform: TextGeometricTransform?; let synthesis: FontSynthesis? }
     private var attrCache: [AttrKey: (NSMutableAttributedString, [ResolvedSpan])] = [:]
     func cachedAttributed(_ text: AnnotatedString, style: TextStyle) -> (NSMutableAttributedString, [ResolvedSpan]) {
         let k = AttrKey(text: text, size: style.size, role: style.role, family: style.fontFamily, spacing: style.letterSpacing,
                         features: style.fontFeatureSettings, shift: style.baselineShift, deco: style.textDecoration,
-                        bg: style.background, shadow: style.shadow, locale: style.localeList, transform: style.textGeometricTransform)
+                        bg: style.background, shadow: style.shadow, locale: style.localeList, transform: style.textGeometricTransform, synthesis: style.fontSynthesis)
         if let v = attrCache[k] { return v }
         let v = Self.attributed(text, style: style)
         if attrCache.count > 3000 { attrCache.removeAll(keepingCapacity: true) }
@@ -347,6 +355,7 @@ public final class TextLayouter {
     }
 
     static let spanKey = NSAttributedString.Key("MCSpan")
+    static let fakeBoldKey = NSAttributedString.Key("MCFakeBold")
 
     /// Builds the attributed string: fonts, kerning (letterSpacing) and span indices.
     static func attributed(_ text: AnnotatedString, style: TextStyle) -> (NSMutableAttributedString, [ResolvedSpan]) {
@@ -366,8 +375,13 @@ public final class TextLayouter {
             let font = FontResolver.shared.font(size: size, weight: s.fontWeight ?? style.role.weight,
                                                 italic: (s.fontStyle ?? (style.role.italic ? .italic : .normal)) == .italic,
                                                 family: family, features: s.fontFeatureSettings,
-                                                language: s.localeList?.tags.first, transform: s.textGeometricTransform)
+                                                language: s.localeList?.tags.first, transform: s.textGeometricTransform,
+                                                synthesis: s.fontSynthesis)
             var attrs: [NSAttributedString.Key: Any] = [.init(kCTFontAttributeName as String): font]
+            if FontResolver.shared.fakesBold(family, s.fontWeight ?? style.role.weight,
+                                             italic: (s.fontStyle ?? (style.role.italic ? .italic : .normal)) == .italic, synthesis: s.fontSynthesis) {
+                attrs[fakeBoldKey] = true
+            }
             if let ls = s.letterSpacing.toPoints(fontSize: size), ls != 0 { attrs[.init(kCTKernAttributeName as String)] = ls }
             if let lang = s.localeList?.tags.first { attrs[.init(kCTLanguageAttributeName as String)] = lang }
             let rs = ResolvedSpan(color: s.color, background: s.background, decoration: s.textDecoration ?? .none,
@@ -518,7 +532,8 @@ public final class TextLayouter {
         var usedHeight: CGFloat = 0
         let defaultFont = FontResolver.shared.font(size: style.size, weight: style.role.weight, italic: style.role.italic,
                                                    family: style.fontFamily ?? FontFamily(design: style.role.design),
-                                                   features: style.fontFeatureSettings, transform: style.textGeometricTransform)
+                                                   features: style.fontFeatureSettings, transform: style.textGeometricTransform,
+                                                   synthesis: style.fontSynthesis)
 
         paraLoop: for (pi, p) in paras.enumerated() {
             let ps = p.style

@@ -434,4 +434,20 @@ final class CompareTextTests: XCTestCase {
         p.fillBoundingBoxes(TextRange(0, 5), &boxes, 0)
         XCTAssertGreaterThan(boxes[16], boxes[0])
     }
+
+    // FontSynthesis: a family with only a regular face gets widened letters for bold, unless that is turned off.
+    func testBoldIsMadeUpForAFamilyWithoutABoldFace() {
+        let regular = Font("Courier"), family = FontFamily(regular)
+        XCTAssertTrue(FontSynthesis.All.synthesizesWeight(regular, .bold))
+        XCTAssertFalse(FontSynthesis.All.synthesizesWeight(regular, .W500))
+        XCTAssertFalse(FontSynthesis.Style.synthesizesWeight(regular, .bold))
+        let drawn = FontSynthesis.None.synthesizeTypeface(regular, .bold, .italic)
+        XCTAssertEqual(drawn.weight, .normal)
+        XCTAssertFalse(drawn.italic)
+        XCTAssertTrue(FontResolver.shared.fakesBold(family, .bold, italic: false, synthesis: nil))
+        XCTAssertFalse(FontResolver.shared.fakesBold(family, .bold, italic: false, synthesis: FontSynthesis.None))
+        XCTAssertFalse(FontResolver.shared.fakesBold(family, .normal, italic: false, synthesis: nil))
+        XCTAssertEqual(SpanStyle(fontSynthesis: FontSynthesis.None).merge(SpanStyle()).fontSynthesis, FontSynthesis.None)
+        XCTAssertEqual(TextStyle(fontSynthesis: FontSynthesis.Weight).spanStyle.fontSynthesis, FontSynthesis.Weight)
+    }
 }
