@@ -316,13 +316,17 @@ final class PointerTarget {
             c.consume()
             pressed = true; left = false
             press(true, false, c.position)
-        } else if c.changedToUpIgnoreConsumed {
+        } else if Self.isUp(e) {
+            #if os(Android) || os(Linux)
+            let fire = pressed && !c.isConsumed      // Compose clicks on any up of a press that was not cancelled
+            #else
             let fire = pressed && !c.isConsumed && !c.isOutOfBounds(bounds, extendedTouchPadding: reach(c))
+            #endif
             if pressed { press(false, !fire, c.position) }
             pressed = false; left = false
             if fire { c.consume(); click() }
         } else if pressed {
-            if c.isConsumed || c.isOutOfBounds(bounds, extendedTouchPadding: reach(c)) {
+            if e.changes.contains(where: { $0.isConsumed || $0.isOutOfBounds(bounds, extendedTouchPadding: reach($0)) }) {
                 pressed = false
                 #if !(os(Android) || os(Linux))
                 left = !c.isConsumed
@@ -335,6 +339,14 @@ final class PointerTarget {
                 press(true, false, c.position)
             }
         }
+    }
+
+    private static func isUp(_ e: PointerEvent) -> Bool {
+        #if os(Android) || os(Linux)
+        return e.changes.allSatisfy(\.changedToUpIgnoreConsumed)      // with two fingers on it, when the last one lifts
+        #else
+        return e.changes.first?.changedToUpIgnoreConsumed == true
+        #endif
     }
 
     /// How far beside it a finger may be (Compose's extendedTouchPadding; on Apple's systems at least 16 pt).

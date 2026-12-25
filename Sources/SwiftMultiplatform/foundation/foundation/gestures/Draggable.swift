@@ -140,7 +140,7 @@ public extension Modifier {
         // Not a key: changing it during a drag doesn't end the drag.
         let given = memoLambda(file, line, column, { startDragImmediately }), moving = state as? MovingDraggable, immediately = { given.fn() || moving?.isMoving == true }
         return pointerInput(ObjectIdentifier(state), vertical, reverseDirection, interactionSource.map { ObjectIdentifier($0) }) { scope in
-            scope.claimGestures(vertical ? .vertical : .horizontal)
+            scope.claimGestures([vertical ? .vertical : .horizontal, .connection])
             let session = DragSession()
             // The speed is the finger's: positions inside the element are no use when it moves along with the finger.
             var way: CGFloat = 0
@@ -183,6 +183,7 @@ public extension Modifier {
         let sign: CGFloat = reverseDirection ? -1 : 1
         let given = memoLambda(file, line, column, { startDragImmediately })
         return pointerInput(ObjectIdentifier(state), reverseDirection, interactionSource.map { ObjectIdentifier($0) }) { scope in
+            scope.claimGestures(.connection)
             let session = DragSession()
             var way = CGPoint.zero, active = false
             let turns = state as? DragTurns

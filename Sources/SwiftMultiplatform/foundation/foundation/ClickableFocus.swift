@@ -20,17 +20,20 @@ import SwiftMultiplatformRuntime
 
 /// A clickable element's focus target: takes the focus from a keyboard (never in touch mode),
 /// tells its interaction source, and clicks on Enter, numpad Enter, Space and the D-pad's centre.
-final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode {
+final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, CompositionLocalConsumerModifierNode {
     var source: MutableInteractionSource?
     var click: () -> Void = {}
     var longClick: (() -> Void)?
     var doubleClick: (() -> Void)?
-    var haptics: (() -> Void)?
 
     private var focusInteraction: FocusInteraction.Focus?
     private var presses: [Key: PressInteraction.Press] = [:]
     private var longJobs: [Key: Task<Void, Never>] = [:], longDone: Set<Key> = []
-    private var firstClick: (key: Key, job: Task<Void, Never>)?
+    /// A key's first click that waits for a second (DoubleKeyClickState).
+    private final class DoubleKeyClickState {
+        var job: Task<Void, Never>?, done = false, doubleTapMinTimeMillisElapsed = false
+    }
+    private var doubleKeyClickStates: [Key: DoubleKeyClickState] = [:]
 
     override init() {
         super.init()
@@ -55,7 +58,7 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode {
         for p in presses.values { interactions?.emit(PressInteraction.Cancel(press: p)) }
         presses.removeAll()
         longJobs.values.forEach { $0.cancel() }; longJobs.removeAll(); longDone.removeAll()
-        firstClick?.job.cancel(); firstClick = nil
+        doubleKeyClickStates.values.forEach { $0.job?.cancel() }; doubleKeyClickStates.removeAll()
         if let f = focusInteraction { focusInteraction = nil; interactions?.emit(FocusInteraction.Unfocus(focus: f)) }
     }
     override func onDetach() { release(); super.onDetach() }
@@ -70,11 +73,21 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode {
             let p = PressInteraction.Press(pressPosition: CGPoint(x: size.width / 2, y: size.height / 2))
             presses[key] = p
             interactions?.emit(p)
-            if longClick != nil {
+            if longClick != nil, longJobs[key] == nil {
+                let timeout = currentValueOf(LocalViewConfiguration).longPressTimeoutMillis
                 longJobs[key] = Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    try? await Task.sleep(nanoseconds: UInt64(timeout) * 1_000_000)
                     guard !Task.isCancelled, let self else { return }
-                    self.longDone.insert(key); self.haptics?(); self.longClick?()
+                    self.longDone.insert(key); self.longClick?()
+                }
+            }
+            // The second press: too soon after the first one it is no double click, and the first one counts.
+            if let state = doubleKeyClickStates[key] {
+                if !state.done {
+                    state.job?.cancel()
+                    if !state.doubleTapMinTimeMillisElapsed { click(); doubleKeyClickStates[key] = nil }
+                } else {
+                    doubleKeyClickStates[key] = nil
                 }
             }
             return true
@@ -83,16 +96,24 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode {
         interactions?.emit(PressInteraction.Release(press: p))
         longJobs.removeValue(forKey: key)?.cancel()
         let wasLong = longDone.remove(key) != nil
-        if wasLong { return true }
-        guard doubleClick != nil else { click(); return true }
-        if let first = firstClick, first.key == key {
-            first.job.cancel(); firstClick = nil; doubleClick?()
-        } else {
-            firstClick = (key, Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 300_000_000)
+        guard doubleClick != nil else { if !wasLong { click() }; return true }
+        if doubleKeyClickStates[key] == nil {
+            if wasLong { return true }
+            let state = DoubleKeyClickState()
+            doubleKeyClickStates[key] = state
+            let v = currentValueOf(LocalViewConfiguration), least = v.doubleTapMinTimeMillis, timeout = v.doubleTapTimeoutMillis
+            state.job = Task { @MainActor [weak self, weak state] in
+                try? await Task.sleep(nanoseconds: UInt64(least) * 1_000_000)
+                if Task.isCancelled { return }
+                state?.doubleTapMinTimeMillisElapsed = true
+                try? await Task.sleep(nanoseconds: UInt64(max(0, timeout - least)) * 1_000_000)
                 guard !Task.isCancelled, let self else { return }
-                self.firstClick = nil; self.click()
-            })
+                state?.done = true
+                self.click()
+            }
+        } else {
+            if !wasLong { doubleClick?() }
+            doubleKeyClickStates[key] = nil
         }
         return true
     }
@@ -103,7 +124,6 @@ struct ClickableFocusElement: ModifierNodeElement {
     var source: MutableInteractionSource?
     var long: (() -> Void)?
     var double: (() -> Void)?
-    var haptics: (() -> Void)?
     static func == (a: Self, b: Self) -> Bool {
         a.callback === b.callback && a.source === b.source && (a.long == nil) == (b.long == nil) && (a.double == nil) == (b.double == nil)
     }
@@ -111,7 +131,7 @@ struct ClickableFocusElement: ModifierNodeElement {
     func update(_ node: ClickableFocusNode) {
         node.source = source
         node.click = { [callback] in callback.fn() }
-        node.longClick = long; node.doubleClick = double; node.haptics = haptics
+        node.longClick = long; node.doubleClick = double
     }
 }
 #endif

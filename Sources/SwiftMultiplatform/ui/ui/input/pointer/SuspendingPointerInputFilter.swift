@@ -143,6 +143,8 @@ public struct GestureClaim: OptionSet, Sendable {
     /// direction (iOS 26's content back-swipe: a carousel or horizontal list scrolls first; at its start, the
     /// page pops). Without it a claim always wins, as a slider's.
     public static let yieldsToScroll = GestureClaim(rawValue: 8)
+    /// The handler is a `draggable`: what is inside waits before it shows a press (GestureNode).
+    static let connection = GestureClaim(rawValue: 16)
 }
 
 @PointerInputActor
