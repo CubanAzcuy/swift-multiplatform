@@ -205,7 +205,7 @@ final class CompareUiTestInputTests: XCTestCase {
             // What is only clickable takes no focus in touch mode.
             _ = try t.runOnIdle { InputModeManager.shared.requestInputMode(.keyboard) }
             XCTAssertThrowsError(try t.sendIndirectPointerInput(.x, inputDeviceSize: CGSize(width: 100, height: 100)) { $0.click() })
-            _ = try t.runOnIdle { focus.requestFocus() }
+            XCTAssertTrue(try t.runOnIdle { focus.requestFocus() }, "\(InputModeManager.shared.current)")
             try t.sendIndirectPointerInput(.x, inputDeviceSize: CGSize(width: 100, height: 100)) { $0.click() }
             try t.waitForIdle()
             XCTAssertEqual(clicks, 1)

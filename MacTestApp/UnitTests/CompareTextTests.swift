@@ -237,7 +237,7 @@ final class CompareTextTests: XCTestCase {
     }
 
     private func menuNode(_ value: ProvidedValue) throws -> LayoutNode {
-        var at: LayoutCoordinates?
+        var at: LayoutCoordinates?, node: LayoutNode?
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
             try t.setContent {
                 CompositionLocalProvider(value) {
@@ -245,8 +245,9 @@ final class CompareTextTests: XCTestCase {
                 }
             }
             try t.waitForIdle()
+            node = at?.node              // coordinates know their node only while it is shown
         }
-        return try XCTUnwrap(at?.node)
+        return try XCTUnwrap(node)
     }
 
     func testAppTextContextMenu() async throws {
@@ -652,15 +653,16 @@ extension CompareTextTests {
 }
 
 extension CompareTextTests {
+    // (Foundation itself shortens zh-Hant-TW to zh-TW, its likely script; one that is not the likely one stays.)
     // Locale.kt and LocaleList.kt: Locale objects out of the list, and Compose's language tag.
     func testLocaleListGivesLocales() {
-        let list = LocaleList(Locale(identifier: "zh_Hant_TW"), Locale(identifier: "de-AT"))
-        XCTAssertEqual(list.tags, ["zh-Hant-TW", "de-AT"])
+        let list = LocaleList(Locale(identifier: "sr_Latn_RS"), Locale(identifier: "de-AT"))
+        XCTAssertEqual(list.tags, ["sr-Latn-RS", "de-AT"])
         XCTAssertEqual(list.size, 2)
         XCTAssertEqual(list[1].toLanguageTag(), "de-AT")
-        XCTAssertEqual(list[0].language.script?.identifier, "Hant")
+        XCTAssertEqual(list[0].language.script?.identifier, "Latn")
         XCTAssertTrue(list.contains(Locale(identifier: "de_AT")))
-        XCTAssertEqual(list, LocaleList("zh-Hant-TW,de-AT"))
+        XCTAssertEqual(list, LocaleList("sr-Latn-RS,de-AT"))
     }
 }
 
