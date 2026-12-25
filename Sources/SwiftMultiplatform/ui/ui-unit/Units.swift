@@ -55,6 +55,8 @@ public struct IntSize: Hashable, CustomStringConvertible {
     public init(_ width: Int, _ height: Int) { self.width = width; self.height = height }
     public init(width: Int, height: Int) { self.init(width, height) }
     public static let Zero = IntSize(0, 0)
+    public func component1() -> Int { width }
+    public func component2() -> Int { height }
     public var center: IntOffset { IntOffset(width / 2, height / 2) }
     public func toSize() -> CGSize { CGSize(width: width, height: height) }
     public func toIntRect() -> IntRect { IntRect(offset: .Zero, size: self) }
@@ -194,6 +196,7 @@ public extension CGRect {
         self.init(x: left, y: top, width: right - left, height: bottom - top)
     }
     init(offset: CGPoint, size: CGSize) { self.init(origin: offset, size: size) }
+    init(topLeft: CGPoint, bottomRight: CGPoint) { self.init(left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y) }
     init(center: CGPoint, radius: CGFloat) { self.init(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2) }
     static let Zero = CGRect.zero
     var left: CGFloat { minX }
