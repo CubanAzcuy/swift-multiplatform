@@ -490,3 +490,108 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // LazyStaggeredGridScrollPosition and LaneInfo: each lane keeps its first item, so data changes before them don't move
+    // anything to another lane, and a scroll back past a full line finds the lanes and gaps it left.
+    func testAStaggeredGridKeepsItsLanesAfterInsertsAndRemovalsBefore() throws {
+        let ids = mutableStateOf(Array(0..<80)), state = LazyStaggeredGridState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let list = ids.value
+                LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(list, key: { $0 }) { i in Box(Modifier.size(10, CGFloat(30 + abs(i * 37) % 90)).testTag("i\(i)")) {} }
+                }
+            }
+            for _ in 0..<6 { state.scrollBy(130); try t.waitForIdle() }
+            let first = state.firstVisibleItemIndex, key = ids.value[first]
+            func corner(_ i: Int) throws -> CGPoint {
+                let r = try t.onNodeWithTag("i\(i)").fetchSemanticsNode().unclippedBoundsInRoot
+                return CGPoint(x: r.minX, y: r.minY)
+            }
+            let before = try (key...(key + 4)).map(corner)
+            ids.value = [-1, -2, -3] + ids.value
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, first + 3)
+            XCTAssertEqual(try (key...(key + 4)).map(corner), before)
+            ids.value.removeFirst(5)
+            try t.waitForIdle()
+            XCTAssertEqual(try (key...(key + 4)).map(corner), before)
+        }
+    }
+
+    func testAStaggeredGridComesBackTheSameWayAcrossAFullLine() throws {
+        let state = LazyStaggeredGridState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(count: 100, span: { $0 == 9 ? .fullLine : .singleLane }) { i in
+                        Box(Modifier.size(10, CGFloat(30 + (i * 37) % 90)).testTag("i\(i)")) {}
+                    }
+                }
+            }
+            func corner(_ i: Int) throws -> CGPoint {
+                let r = try t.onNodeWithTag("i\(i)").fetchSemanticsNode().unclippedBoundsInRoot
+                return CGPoint(x: r.minX, y: r.minY)
+            }
+            state.scrollBy(150); try t.waitForIdle()
+            let seven = try corner(7), nine = try corner(9)
+            for _ in 0..<12 { state.scrollBy(150); try t.waitForIdle() }
+            for _ in 0..<12 { state.scrollBy(-150); try t.waitForIdle() }
+            XCTAssertEqual(try corner(7), seven)
+            XCTAssertEqual(try corner(9), nine)
+            state.scrollBy(-500); try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 0)
+            XCTAssertEqual(state.firstVisibleItemScrollOffset, 0)
+            XCTAssertEqual(try corner(0).y, 0)
+            XCTAssertEqual(try corner(1).y, 0)
+        }
+    }
+
+    // fillNearestIndices: a jump far ahead composes only what is around the item.
+    func testAStaggeredGridJumpsWithoutComposingWhatItSkips() throws {
+        let state = LazyStaggeredGridState()
+        var composed = Set<Int>()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(count: 10_000) { i in
+                        composed.insert(i)
+                        Box(Modifier.size(10, CGFloat(30 + (i * 37) % 90)))
+                    }
+                }
+            }
+            state.scrollToItem(5000); try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 5000)
+            XCTAssertLessThan(composed.count, 80)
+            XCTAssertTrue(state.canScrollForward)
+            XCTAssertTrue(state.canScrollBackward)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // LazyLayoutItemAnimator: each root of an item has its own animation; one without animateItem just jumps.
+    func testEachRootOfAnItemAnimatesByItself() throws {
+        let order = mutableStateOf([0, 1])
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let list = order.value
+                LazyColumn(Modifier.fillMaxSize()) { l in
+                    l.items(list, key: { $0 }) { i in
+                        Box(Modifier.animateItem().size(100, 50).testTag("moving\(i)")) {}
+                        Box(Modifier.size(100, 50).testTag("still\(i)")) {}
+                    }
+                }
+            }
+            t.mainClock.autoAdvance = false
+            order.value = [1, 0]
+            for _ in 0..<3 { t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertEqual(try t.onNodeWithTag("still0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+            XCTAssertLessThan(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+        }
+    }
+}

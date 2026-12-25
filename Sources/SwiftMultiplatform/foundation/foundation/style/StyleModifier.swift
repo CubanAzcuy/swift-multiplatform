@@ -35,6 +35,11 @@ public extension Modifier {
     func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ style3: Style) -> Modifier {
         styleable(styleState, style1.then(style2).then(style3))
     }
+    /// Any number of them, each over the ones before.
+    func styleable(_ styleState: StyleState?, _ styles: [Style]) -> Modifier {
+        guard let first = styles.first else { return self }
+        return styleable(styleState, styles.dropFirst().reduce(first) { $0.then($1) })
+    }
     /// The same, for a component that reads its own properties from a StyleResolver.
     func styleable(_ styleResolver: StyleResolver) -> Modifier {
         self.styleResolver(styleResolver)

@@ -473,3 +473,41 @@ final class CompareScopeDensityTests: XCTestCase {
         }
     }
 }
+
+extension CompareLayoutTests {
+    // Placed again after being left out: what is inside hears onPlaced again.
+    func testDescendantsAreToldOnPlacedAgain() throws {
+        let shown = mutableStateOf(true)
+        var told = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Layout(content: {
+                    Box(Modifier.size(40, 40)) { Box(Modifier.size(10, 10).onPlaced { _ in told += 1 }) {} }
+                }) { measurables, constraints in
+                    let p = measurables[0].measure(constraints.copy(minWidth: 0, minHeight: 0))
+                    return layout(100, 100) { _ in if shown.value { p.place(x: 0, y: 0) } }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(told, 1)
+            shown.value = false; try t.waitForIdle()
+            shown.value = true; try t.waitForIdle()
+            XCTAssertEqual(told, 2)
+        }
+    }
+
+    // modifierLocalMapOf / providedValues.
+    func testAModifierLocalNodeProvidesFromTheStart() {
+        let local = modifierLocalOf { 1 }
+        let provider = ProvidesSeven(local)
+        XCTAssertEqual(provider.provided(ObjectIdentifier(local)) as? Int, 7)
+        provider.provide(local, 9)
+        XCTAssertEqual(provider.provided(ObjectIdentifier(local)) as? Int, 9)
+    }
+}
+
+private final class ProvidesSeven: ModifierNode, ModifierLocalModifierNode {
+    var providedLocals: [ObjectIdentifier: Any] = [:]
+    let providedValues: ModifierLocalMap
+    init(_ local: ProvidableModifierLocal<Int>) { providedValues = modifierLocalMapOf(local.to(7)); super.init() }
+}

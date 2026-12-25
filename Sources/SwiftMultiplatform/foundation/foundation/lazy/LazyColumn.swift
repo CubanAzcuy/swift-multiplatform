@@ -85,6 +85,9 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// Staggered grids: the first item of each lane and how far it is scrolled past (LazyStaggeredGridScrollPosition), saved so that
     /// the lanes come back.
     var laneAnchors: (indices: [Int], offsets: [Double])?
+    /// The keys of those items, and the lanes of the items around them.
+    var laneKeys: [AnyHashable?] = []
+    lazy var laneInfo = LazyStaggeredGridLaneInfo()
     private var hasBeenLaidOut = false
     private var layoutWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var pendingScroll: CGFloat = 0
@@ -1152,9 +1155,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         guard let state, provider.count > 0 else { return (0, 0) }
         let index = min(state.index, provider.count - 1)
         if staggered {
-            guard sg.start.count == provider.count else { return (0, 0) }
-            sgEnsure(index)
-            return (sgLength() + mainStartPad + mainEndPad, sg.start[index] + state.offset)
+            guard sgLengths.count == provider.count else { return (0, 0) }
+            // Asked between a jump and its layout: the estimate.
+            let at = state.laneAnchors == nil ? CGFloat(sgLengths.start(index, spacing: 0)) + state.offset : sgPosition
+            return (sgContent, at)
         }
         guard lengths.count == lineCount else { return (0, 0) }
         return (CGFloat(lengths.length(spacing: Double(spacing))) + mainStartPad + mainEndPad,
@@ -1163,10 +1167,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private func item(at position: CGFloat) -> (index: Int, offset: CGFloat) {
         guard provider.count > 0 else { return (0, 0) }
         if staggered {
-            guard sg.start.count == provider.count else { return (0, 0) }
-            sgEnsure(past: position)
-            let i = sg.start[0..<sg.valid].lastIndex { $0 <= position } ?? 0
-            return (i, position - (i < sg.start.count ? sg.start[i] : 0))
+            guard sgLengths.count == provider.count else { return (0, 0) }
+            let at = sgLengths.line(at: Double(position), spacing: 0)
+            return (at.line, CGFloat(at.offset))
         }
         guard lengths.count == lineCount else { return (0, 0) }
         let at = lengths.line(at: Double(position), spacing: Double(spacing))
@@ -1452,105 +1455,23 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
     }
 
-    // MARK: Staggered grids (Compose's LazyStaggeredGrid: each item goes to the lane that ends first)
+    // MARK: Staggered grids (LazyStaggeredGridMeasure has Compose's algorithm)
 
-    private struct Stagger {
-        weak var provider: LazyItemProvider?
-        var lanes = 0
-        var crossKey: CGFloat = -1
-        var main: [CGFloat] = []          // measured main size, or -1
-        var longest: CGFloat = 0
-        var lane: [Int] = []
-        var start: [CGFloat] = []
-        var endsBefore: [CGFloat] = []    // lanes × n: lane ends before item i
-        var valid = 0
-        var lastKey: AnyHashable?         // of item main.count - 1, to tell items added at the end
-        var measuredSum: CGFloat = 0, measuredCount = 0
-        /// Restored: the lane of the first item of each lane, and its start after that of the lowest of them.
-        var restored: [Int: (lane: Int, after: CGFloat)] = [:]
-        var restoredBase: CGFloat = 0
-        var estimate: CGFloat { measuredCount > 0 ? measuredSum / CGFloat(measuredCount) : 100 }
-    }
-    private var sg = Stagger()
+    /// For the scroll bar: each item's share of the length, where the viewport is along it and how long it all is.
+    private var sgLengths = LineLengths()
+    private weak var sgLengthsProvider: LazyItemProvider?
+    private var sgLanes = 0
+    private var sgPosition: CGFloat = 0
+    private var sgContent: CGFloat = 0
 
-    private func sgReset(_ n: Int, lanes: Int, cross: CGFloat) {
-        // Keep measured sizes by index when only the data identity changed but the count/lanes did not, or items were added at the
-        // end (the same lanes as before for what was there).
-        let old = sg.main.count, same = sg.lanes == lanes && sg.crossKey == cross
-        let keep = same && old == n
-        let appended = same && old > 0 && n > old && sg.lastKey == provider.key(old - 1)
-        sg.provider = provider; sg.lanes = lanes; sg.crossKey = cross
-        sg.lastKey = provider.key(n - 1)
-        sg.restored = [:]
-        if appended { sg.main += Array(repeating: -1, count: n - old) }
-        else if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
-        sg.lane = Array(repeating: 0, count: n); sg.start = Array(repeating: 0, count: n)
-        sg.endsBefore = Array(repeating: 0, count: n * lanes); sg.valid = 0
-    }
-
-    private func sgEnsure(_ upTo: Int) {
-        let L = sg.lanes
-        let upTo = min(upTo, sg.start.count - 1)
-        guard upTo >= sg.valid else { return }
-        var ends = [CGFloat](repeating: 0, count: L)
-        if sg.valid > 0 {
-            let i = sg.valid - 1
-            for l in 0..<L { ends[l] = sg.endsBefore[i * L + l] }
-            let e = sg.start[i] + (sg.main[i] >= 0 ? sg.main[i] : sg.estimate)
-            if sg.lane[i] < 0 { for l in 0..<L { ends[l] = e } } else { ends[sg.lane[i]] = e }
-        }
-        var i = sg.valid
-        let full = provider.hasFullLine
-        while i <= upTo {
-            for l in 0..<L { sg.endsBefore[i * L + l] = ends[l] }
-            let size = sg.main[i] >= 0 ? sg.main[i] : sg.estimate
-            if full && provider.isFullLine(i) {
-                let top = ends.max() ?? 0
-                let st = top + (top > 0 ? spacing : 0)
-                sg.lane[i] = -1; sg.start[i] = st
-                for l in 0..<L { ends[l] = st + size }
-            } else {
-                var best = 0
-                for l in 1..<max(1, L) where ends[l] < ends[best] - 0.01 { best = l }
-                var st = ends[best] + (ends[best] > 0 ? spacing : 0)
-                if let kept = sg.restored[i], kept.lane < L {
-                    best = kept.lane
-                    st = ends[best] + (ends[best] > 0 ? spacing : 0)
-                    if kept.after == 0 { sg.restoredBase = st } else { st = sg.restoredBase + kept.after }
-                }
-                sg.lane[i] = best; sg.start[i] = st
-                ends[best] = st + size
-            }
-            i += 1
-        }
-        sg.valid = upTo + 1
-    }
-
-    /// The content's length: exact once every item has a position, else what is there plus an estimate of the rest.
-    private func sgLength() -> CGFloat {
-        let n = sg.start.count, L = sg.lanes, k = sg.valid - 1
-        guard k >= 0 else { return CGFloat(n) * (sg.estimate + spacing) / CGFloat(max(1, L)) }
-        var total: CGFloat = 0
-        let lastItemSize: CGFloat = sg.main[k] >= 0 ? sg.main[k] : sg.estimate
-        for l in 0..<L {
-            let end: CGFloat = (l == sg.lane[k] || sg.lane[k] < 0) ? sg.start[k] + lastItemSize : sg.endsBefore[k * L + l]
-            total = max(total, end)
-        }
-        return total + CGFloat(n - 1 - k) * (sg.estimate + spacing) / CGFloat(max(1, L))
-    }
-    /// Positions up to the first item that starts past `position`.
-    private func sgEnsure(past position: CGFloat) {
-        let n = sg.start.count
-        while sg.valid < n && (sg.valid == 0 || sg.start[sg.valid - 1] <= position) { sgEnsure(sg.valid + 7) }
-    }
-
-    private func sgSetSize(_ i: Int, _ m: CGFloat) {
-        if sg.main[i] < 0 { sg.measuredSum += m; sg.measuredCount += 1 }
-        else if abs(sg.main[i] - m) > 0.01 { sg.measuredSum += m - sg.main[i] }
-        else { return }
-        sg.main[i] = m
-        sg.longest = max(sg.longest, m)
-        sg.valid = min(sg.valid, i + 1)
+    private func staggeredContext(_ n: Int, viewport: CGFloat, measureSize: @escaping (Int, Int, Bool) -> CGFloat) -> LazyStaggeredGridMeasureContext? {
+        guard let state else { return nil }
+        let provider = provider
+        return LazyStaggeredGridMeasureContext(
+            laneInfo: state.laneInfo, laneCount: laneSizes.count, itemCount: n,
+            mainAxisAvailableSize: viewport - mainStartPad - mainEndPad, beforeContentPadding: mainStartPad,
+            afterContentPadding: mainEndPad, mainAxisSpacing: spacing,
+            isFullSpan: { $0 >= 0 && $0 < n && provider.hasFullLine && provider.isFullLine($0) }, measureSize: measureSize)
     }
 
     private func measureStaggered(_ c: Constraints, _ ctx: MeasureContext, _ state: LazyListState,
@@ -1571,54 +1492,69 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport, pass: commitPass)
             return lastSize
         }
-        let fresh = sg.main.isEmpty
-        if sg.provider !== provider || sg.lanes != L || sg.crossKey != laneSizes[0] || sg.main.count != n { sgReset(n, lanes: L, cross: laneSizes[0]) }
-        if fresh, let saved = state.laneAnchors, saved.indices.count == L,
-           let lowest = saved.indices.indices.filter({ saved.indices[$0] >= 0 }).min(by: { saved.indices[$0] < saved.indices[$1] }) {
-            for l in 0..<L where saved.indices[l] >= 0 && saved.indices[l] < n {
-                sg.restored[saved.indices[l]] = (l, CGFloat(saved.offsets[lowest] - saved.offsets[l]))
-            }
+        // The scroll bar's lengths follow the data by key.
+        var estimatePosition = sgLanes != L
+        if sgLanes != L { sgLengths.reset(n) }
+        else if sgLengths.count != n || sgLengthsProvider !== provider {
+            sgLengths.adopt(n, key: { provider.key($0) }, line: { provider.index(of: $0) })
         }
-        var anchor = min(max(state.index, 0), n - 1)
-        if let k = state.anchorKey, let f = provider.index(of: k, near: state.index) { anchor = f }
-        let laneCross = { (l: Int) -> CGFloat in self.lanePositions[l] }
+        sgLengthsProvider = provider; sgLanes = L
 
-        func measureItem(_ i: Int) -> Placed {
+        var measured: [Int: Placed] = [:]
+        func measureItem(_ i: Int, _ lane: Int, _ isFull: Bool) -> CGFloat {
             let s = slot(for: i); s.pass = pass
-            let isFull = sg.lane[i] < 0
             lastMeasureContext = ctx
-            let sz = s.root.measure(staggeredConstraints(i), ctx)
-            sgSetSize(i, vertical ? sz.height : sz.width)
-            return Placed(slot: s, main: 0, cross: isFull ? 0 : laneCross(sg.lane[i]), lane: max(0, sg.lane[i]),
-                          crossSize: vertical ? sz.width : sz.height, index: i)
+            let sz = s.root.measure(staggeredConstraints(lane, isFull), ctx)
+            let main = vertical ? sz.height : sz.width
+            sgLengths.set(i, Double(isFull ? main + spacing : (main + spacing) / CGFloat(L)), key: provider.key(i))
+            measured[i] = Placed(slot: s, main: 0, cross: isFull ? 0 : lanePositions[lane], lane: isFull ? 0 : lane,
+                                 crossSize: vertical ? sz.width : sz.height, index: i)
+            return main
         }
+        guard let grid = staggeredContext(n, viewport: viewport, measureSize: measureItem) else { return lastSize }
 
-        var placed: [Placed] = []
-        var pos: CGFloat = 0
-        for _ in 0..<3 {                     // sizes replace estimates; settle in a few passes
-            sgEnsure(anchor)
-            pos = sg.start[anchor] + state.offset + asked
-            sgEnsure(past: pos + viewport)
-            // The end holds the position once it is known.
-            pos = max(0, pos)
-            if sg.valid == n { pos = min(pos, max(0, sgLength() + mainStartPad + mainEndPad - viewport)) }
-            // First item that can be visible: starts are non-decreasing; back off by the largest size.
-            var lo = 0, hi = sg.valid - 1
-            while lo < hi { let mid = (lo + hi) / 2; if sg.start[mid] < pos - mainStartPad - max(sg.longest, sg.estimate) { lo = mid + 1 } else { hi = mid } }
-            placed.removeAll(keepingCapacity: true)
-            var changed = false
-            var i = lo
-            while i < n {
-                sgEnsure(i)
-                guard sg.start[i] + mainStartPad < pos + viewport else { break }
-                let before = sg.main[i]
-                var p = measureItem(i)
-                if before < 0 || abs(before - sg.main[i]) > 0.01 { changed = true }
-                p.main = sg.start[i] + mainStartPad - pos
-                if p.main + sg.main[i] > 0 { placed.append(p) }
-                i += 1
+        // Where each lane was, or what a scroll to an item starts them with.
+        var indices: [Int], offsets: [CGFloat]
+        if let saved = state.laneAnchors, !saved.indices.isEmpty {
+            indices = saved.indices
+            offsets = saved.offsets.map { CGFloat($0) }
+            // The first item's key says where it went (updateScrollPositionIfTheFirstItemWasMoved).
+            if let key = state.anchorKey {
+                let found = provider.index(of: key, near: state.index)
+                var moved = found ?? indices[0]
+                #if !(os(Android) || os(Linux))
+                // Items added or removed before all the lanes' first ones: each lane keeps its own, so none changes lanes.
+                if let found, found != state.index, state.laneKeys.count == indices.count {
+                    let delta = found - state.index
+                    if indices.indices.allSatisfy({ l in
+                        let i = indices[l] + delta
+                        return indices[l] < 0 || (i >= 0 && i < n && provider.key(i) == state.laneKeys[l])
+                    }) {
+                        for l in indices.indices where indices[l] >= 0 { indices[l] += delta }
+                        state.laneInfo.shift(by: delta)
+                        moved = found
+                        estimatePosition = true
+                    }
+                }
+                #endif
+                if !indices.contains(moved) {
+                    indices = grid.fillNearestIndices(min(max(moved, 0), n - 1))
+                    estimatePosition = true
+                }
             }
-            if !changed { break }
+        } else {
+            indices = grid.fillNearestIndices(min(max(state.index, 0), n - 1))
+            offsets = Array(repeating: state.offset, count: indices.count)
+            estimatePosition = true
+        }
+        (indices, offsets) = grid.initialPosition(indices, offsets)
+        let result = grid.measure(scrollDelta: -asked, initialItemIndices: indices, initialItemOffsets: offsets,
+                                  scrollToBeConsumed: -asked, canRestartMeasure: true)
+
+        var placed: [Placed] = result.visibleItems.compactMap { item, offset in
+            guard var p = measured[item.index] else { return nil }
+            p.main = offset + mainStartPad
+            return p
         }
         // Pinned items, those a focus search asks for and, while assistive tech runs, the ones next to the viewport.
         let beyondCount = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages) * L
@@ -1628,49 +1564,98 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 let shown = Set(placed.map(\.index))
                 wanted = Set(wanted).union((max(0, lo - beyondCount)...min(n - 1, hi + beyondCount)).filter { !shown.contains($0) }).sorted()
             }
-            for i in wanted {
-                sgEnsure(i)
-                var p = measureItem(i)
-                p.main = sg.start[i] + mainStartPad - pos
-                beyondPlaced.append(p)
-            }
+            placeBeyond(wanted.filter { $0 < n }, grid, result, placed, measureItem)
         }
-        let scrolled = isApproach ? 0 : asked
-        if !isApproach { state.pendingScroll -= scrolled }
-        // How far the end of the content holds the position back of where it was.
-        let scrolledBack = ctx.lookahead ? sg.start[anchor] + state.offset + min(0, asked) - pos : 0
-        let first = placed.min { $0.index < $1.index }
-        let index = first?.index ?? anchor
-        let offset = first.map { pos - sg.start[$0.index] } ?? 0
-        sgEnsure(anchor)
-        let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
-        lastSize = sized(pos > 0 ? viewport : sgLength() + mainStartPad + mainEndPad)
+
+        var index = Int.max
+        for i in result.firstVisibleItemIndices { if i <= 0 { index = 0; break }; index = min(index, i) }
+        if index == Int.max { index = 0 }
+        var offset = CGFloat.infinity
+        for l in result.firstVisibleItemIndices.indices where result.firstVisibleItemIndices[l] == index {
+            offset = min(offset, result.firstVisibleItemScrollOffsets[l])
+        }
+        if offset == .infinity { offset = 0 }
+
+        let maxEnd = result.currentItemOffsets.max() ?? 0
+        lastSize = sized(maxEnd + mainStartPad + mainEndPad)
         if !ctx.lookahead { keepAroundStaggered(placed) }
-        var lanes = (indices: [Int](repeating: -1, count: L), offsets: [Double](repeating: 0, count: L))
-        for p in placed where sg.lane[p.index] >= 0 && (lanes.indices[p.lane] < 0 || p.index < lanes.indices[p.lane]) {
-            lanes.indices[p.lane] = p.index
-            lanes.offsets[p.lane] = Double(mainStartPad - p.main)
+        if !isApproach {
+            state.pendingScroll -= asked
+            state.laneAnchors = (result.firstVisibleItemIndices, result.firstVisibleItemScrollOffsets.map { Double($0) })
+            #if !(os(Android) || os(Linux))
+            state.laneKeys = result.firstVisibleItemIndices.map { $0 >= 0 && $0 < n ? provider.key($0) : nil }
+            #endif
+            if !barShows(state) || sgLengths.estimate == 0 { sgLengths.updateEstimate() }
+            let start = CGFloat(sgLengths.start(index, spacing: 0)) + offset
+            sgPosition = index == 0 ? offset : max(offset, estimatePosition ? start : sgPosition + result.movement)
+            let last = max(-1, result.currentItemIndices.max() ?? -1)
+            let rest = sgLengths.start(n, spacing: 0) - sgLengths.start(min(n, last + 1), spacing: 0)
+            sgContent = sgPosition + mainStartPad + maxEnd + mainEndPad + CGFloat(rest)
         }
-        if !isApproach { state.laneAnchors = lanes }
-        let reachedEnd = placed.contains { $0.index == n - 1 } && lastEnd + mainEndPad <= viewport + 0.5
-        commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd,
-               bottom: lastEnd, viewport: viewport, pass: commitPass)
+        placed.sort { $0.index < $1.index }
+        commit(state, index: index, offset: offset, placed: placed, reachedEnd: !result.canScrollForward,
+               bottom: maxEnd + mainStartPad, viewport: viewport, pass: commitPass)
         if isApproach {
             if index == state.index, abs(offset - state.offset) < 0.5 { state.deltaBetweenPasses.stop() }
         } else {
-            state.listCanBackward = pos > 0.5
-            notifyPrefetch(state, scrolled)
-            if ctx.lookahead { scrollBackForApproach(state, scrolledBack) }
+            state.listCanBackward = index > 0 || offset > 0.5
+            notifyPrefetch(state, asked)
+            if ctx.lookahead { scrollBackForApproach(state, result.scrolledBack) }
         }
         return lastSize
     }
 
-    private func staggeredConstraints(_ i: Int) -> Constraints {
-        let w = sg.lane[i] < 0 ? laneSpan(0, laneSizes.count) : laneSizes[sg.lane[i]]
+    /// Items outside the viewport, stacked on from their lanes' ends (calculateExtraItems).
+    private func placeBeyond(_ wanted: [Int], _ grid: LazyStaggeredGridMeasureContext, _ result: LazyStaggeredGridMeasureResult,
+                             _ placed: [Placed], _ measureItem: (Int, Int, Bool) -> CGFloat) {
+        let L = laneSizes.count
+        var tops = [CGFloat](repeating: 0, count: L), found = [Bool](repeating: false, count: L)
+        for (item, offset) in result.visibleItems {
+            for l in item.lane..<(item.lane + item.span) where !found[l] { tops[l] = offset; found[l] = true }
+        }
+        var ends = result.currentItemOffsets
+        let shown = Set(placed.map(\.index))
+        let firsts = result.firstVisibleItemIndices
+        var before: [Int] = [], after: [Int] = []
+        for i in wanted where !shown.contains(i) {
+            let lane = grid.laneInfo.getLane(i)
+            let isBefore = lane >= 0 && lane < L ? firsts[lane] > i : firsts.allSatisfy { $0 > i }
+            if isBefore { before.append(i) } else { after.append(i) }
+        }
+        func add(_ i: Int, up: Bool) {
+            let isFull = grid.isFullSpan(i)
+            let kept = grid.laneInfo.getLane(i)
+            let lane = isFull ? 0 : (kept >= 0 && kept < L ? kept : 0)
+            let range = isFull ? 0..<L : lane..<(lane + 1)
+            let size = measureItem(i, lane, isFull)
+            let s = slot(for: i)
+            var main: CGFloat
+            if up {
+                main = (range.map { tops[$0] }.min() ?? 0) - size - spacing
+                for l in range { tops[l] = main }
+            } else {
+                main = range.map { ends[$0] }.max() ?? 0
+                for l in range { ends[l] = main + size + spacing }
+            }
+            let sz = s.root.measuredSize
+            beyondPlaced.append(Placed(slot: s, main: main + mainStartPad, cross: isFull ? 0 : lanePositions[lane], lane: lane,
+                                       crossSize: vertical ? sz.width : sz.height, index: i))
+        }
+        for i in before.reversed() { add(i, up: true) }
+        for i in after { add(i, up: false) }
+    }
+
+    private func staggeredConstraints(_ lane: Int, _ isFull: Bool) -> Constraints {
+        let w = isFull ? laneSpan(0, laneSizes.count) : laneSizes[min(max(lane, 0), laneSizes.count - 1)]
         return vertical ? Constraints(minW: w, maxW: w, minH: 0, maxH: .infinity) : Constraints(minW: 0, maxW: .infinity, minH: w, maxH: w)
     }
-    /// The lane of an item, -1 for one over all of them; nil past the ends.
-    func staggeredLane(_ i: Int) -> Int? { sg.lane.indices.contains(i) ? sg.lane[i] : nil }
+    /// The lane of an item, -1 for one over all of them; nil when it has none yet.
+    func staggeredLane(_ i: Int) -> Int? {
+        guard i >= 0, i < provider.count else { return nil }
+        if provider.hasFullLine && provider.isFullLine(i) { return -1 }
+        let lane = state?.laneInfo.getLane(i) ?? -1
+        return lane < 0 ? nil : lane
+    }
 
     /// Which pass is being committed: the only one, or one of a LookaheadScope's two.
     private enum MeasurePass { case only, lookahead, approach(MeasureContext) }
@@ -1798,9 +1783,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     }
 
     private func recycle(_ s: Slot) {
-        if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
-            layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
-        }
+        resetAnimations(s)
         let focusOwner = (s.root.rootOwner as? ComposeView ?? state?.node?.rootOwner as? ComposeView)?.focusOwner
         let saved = s.registry.performSave()   // before deactivation unregisters the providers
         if !saved.isEmpty { savedStates[s.key] = saved }
@@ -1917,50 +1900,49 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let oldProvider = tracker.previousProvider
         func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.itemAnimationSpecs }
         func size(_ slot: Slot) -> CGFloat { vertical ? slot.root.measuredSize.height : slot.root.measuredSize.width }
-        // Without new data an item may still move, when one before it changes its size. A staggered grid's estimates move items too.
-        if providerChanged || (anchored && !staggered) {
-            var fromStart: [(p: Placed, previous: Int, spec: AnimationSpec)] = [], fromEnd: [(p: Placed, previous: Int, spec: AnimationSpec)] = []
+        // Without new data an item may still move, when one before it changes its size.
+        if providerChanged || anchored {
+            var fromStart: [(p: Placed, previous: Int)] = [], fromEnd: [(p: Placed, previous: Int)] = []
             for p in placed where providerChanged || !sticky.contains(p.index) {
                 let key = p.slot.key
                 if let old = tracker.last[key] {
                     let dMain = old.main + delta - p.main, dCross = old.cross - p.cross
-                    if abs(dMain) > 0.5 || abs(dCross) > 0.5, let spec = specs(p.slot)?.placement {
-                        startPlacement(p.slot, from: dMain, cross: dCross, spec: spec, clock: clock)
+                    if abs(dMain) > 0.5 || abs(dCross) > 0.5, specs(p.slot)?.placement != nil {
+                        startPlacement(p.slot, from: dMain, cross: dCross, clock: clock)
                     }
                 } else if providerChanged, let node = specs(p.slot) {
                     if let previous = oldProvider?.index(of: key) {
                         // It comes from outside the viewport: in from the edge it was beyond.
-                        if previous != p.index, let spec = node.placement {
-                            if previous < tracker.firstIndex { fromStart.append((p, previous, spec)) } else { fromEnd.append((p, previous, spec)) }
+                        if previous != p.index, node.placement != nil {
+                            if previous < tracker.firstIndex { fromStart.append((p, previous)) } else { fromEnd.append((p, previous)) }
                         }
-                    } else if let spec = node.fadeIn {
-                        startFade(p.slot, from: 0, to: 1, spec: spec, clock: clock, onEnd: nil)
+                    } else if node.fadeIn != nil {
+                        startFade(p.slot, appearing: true, clock: clock, onEnd: nil)
                     }
                 }
             }
             var accumulated: [Int: CGFloat] = [:]
             for item in fromStart.sorted(by: { $0.previous > $1.previous }) {
                 let offset = stack(&accumulated, item.p.lane, laneSpanOf(item.p.index), size(item.p.slot) + spacing)
-                startPlacement(item.p.slot, from: -offset - item.p.main, cross: 0, spec: item.spec, clock: clock)
+                startPlacement(item.p.slot, from: -offset - item.p.main, cross: 0, clock: clock)
             }
             accumulated = [:]
             let viewport = vertical ? lastSize.height : lastSize.width
             for item in fromEnd.sorted(by: { $0.previous < $1.previous }) {
                 let offset = stack(&accumulated, item.p.lane, laneSpanOf(item.p.index), size(item.p.slot) + spacing)
                 let from = viewport + offset - size(item.p.slot) - spacing
-                startPlacement(item.p.slot, from: from - item.p.main, cross: 0, spec: item.spec, clock: clock)
+                startPlacement(item.p.slot, from: from - item.p.main, cross: 0, clock: clock)
             }
         }
         if providerChanged {
             // Removed items that were visible fade out where they were.
             for (key, old) in tracker.last where provider.index(of: key) == nil && tracker.disappearing[key] == nil {
                 tracker.movingAway[key] = nil
-                guard let slot = active[key], let spec = specs(slot)?.fadeOut else { continue }
+                guard let slot = active[key], specs(slot)?.fadeOut != nil else { continue }
                 tracker.disappearing[key] = (slot, old.main, old.cross)
-                startFade(slot, from: tracker.anims[key]?.alpha ?? 1, to: 0, spec: spec, clock: clock) { [weak self] in
+                startFade(slot, appearing: false, clock: clock) { [weak self] in
                     guard let self, let d = self.tracker.disappearing.removeValue(forKey: key) else { return }
-                    self.tracker.anims[key] = nil
-                    d.slot.root.isolationLayer?.props.alpha = 1
+                    self.resetAnimations(d.slot)
                     if self.active[key] === d.slot { self.active[key] = nil; self.recycle(d.slot) }
                     self.state?.node?.requestLayout()
                 }
@@ -1981,7 +1963,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             fading.append(kept(d.slot, d.main + delta, d.cross))
         }
         for (key, m) in tracker.movingAway {
-            guard active[key] === m.slot, !shown.contains(key), (tracker.anims[key]?.placementToken ?? 0) != 0,
+            guard active[key] === m.slot, !shown.contains(key), isPlacing(m.slot),
                   let i = provider.index(of: key) else { tracker.movingAway[key] = nil; continue }
             if m.slot.generation != generation { remeasureLeaving(i) }
             tracker.movingAway[key] = (m.slot, m.main + delta, m.cross)
@@ -2008,12 +1990,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     /// The items the new data put outside the viewport slide out past the edge they went beyond.
     private func startMovingAway(_ shown: Set<AnyHashable>, _ clock: FrameClock?) {
-        var toStart: [(key: AnyHashable, index: Int, slot: Slot, spec: AnimationSpec)] = [], toEnd = toStart
+        var toStart: [(key: AnyHashable, index: Int, slot: Slot)] = [], toEnd = toStart
         for (key, _) in tracker.last where !shown.contains(key) {
             guard let slot = active[key], slot.pass != pass, let new = provider.index(of: key),
                   new != tracker.previousProvider?.index(of: key),
-                  let spec = slot.root.itemAnimationSpecs?.placement else { continue }
-            if new < (state?.index ?? 0) { toStart.append((key, new, slot, spec)) } else { toEnd.append((key, new, slot, spec)) }
+                  slot.root.itemAnimationSpecs?.placement != nil else { continue }
+            if new < (state?.index ?? 0) { toStart.append((key, new, slot)) } else { toEnd.append((key, new, slot)) }
         }
         let viewport = vertical ? lastSize.height : lastSize.width
         let lanes = Dictionary(tracker.lastLanes.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
@@ -2027,7 +2009,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 let offset = stack(&accumulated, lane, span, size)
                 let target = atStart ? -offset : viewport + offset - size
                 tracker.movingAway[item.key] = (item.slot, target, old.cross)
-                startPlacement(item.slot, from: old.main - target, cross: 0, spec: item.spec, clock: clock) { [weak self] in
+                startPlacement(item.slot, from: old.main - target, cross: 0, clock: clock) { [weak self] in
                     self?.tracker.movingAway[item.key] = nil
                     self?.state?.node?.requestLayout()
                 }
@@ -2039,7 +2021,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private func remeasureLeaving(_ i: Int) {
         let s = slot(for: i)
         s.pass = pass
-        guard let ctx = lastMeasureContext, !staggered, s.root.needsMeasure else { return }
+        guard let ctx = lastMeasureContext, s.root.needsMeasure else { return }
+        if staggered {
+            if let c = s.root.lastConstraints { _ = s.root.measure(c, ctx) }       // in the lanes it had
+            return
+        }
         _ = s.root.measure(itemConstraints(laneSizes[0], fixedMain?(vertical ? lastSize.height : lastSize.width)), ctx)
     }
 
@@ -2048,8 +2034,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let a = LazyItemAnim(); tracker.anims[key] = a; return a
     }
 
-    private func applyAnim(_ slot: Slot, _ a: LazyItemAnim) {
-        guard let layer = slot.root.isolationLayer else { return }
+    private func applyAnim(_ node: LayoutNode, _ a: LazyItemAnim) {
+        guard let layer = node.isolationLayer else { return }
         let sign: CGFloat = reverse ? -1 : 1
         // Right to left, what is across a vertical list and along a horizontal one is mirrored.
         let across: CGFloat = state?.node?.layoutDirection == .rtl ? -1 : 1
@@ -2059,9 +2045,46 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         state?.node?.requestDraw()
     }
 
-    private func startPlacement(_ slot: Slot, from dMain: CGFloat, cross dCross: CGFloat, spec: AnimationSpec, clock: FrameClock?,
-                                onEnd: (() -> Void)? = nil) {
-        let key = slot.key
+    private func animKey(_ slot: Slot, _ root: Int?) -> AnyHashable {
+        root.map { AnyHashable(LazyItemRootKey(item: slot.key, root: $0)) } ?? slot.key
+    }
+
+    /// Whether any of the item's roots is still on its way.
+    private func isPlacing(_ slot: Slot) -> Bool {
+        slot.root.itemAnimationUnits.contains { (tracker.anims[animKey(slot, $0.root)]?.placementToken ?? 0) != 0 }
+    }
+
+    /// Forgets the item's animations and puts its layers back.
+    @discardableResult private func resetAnimations(_ slot: Slot) -> Bool {
+        var had = tracker.anims.removeValue(forKey: slot.key) != nil
+        func reset(_ node: LayoutNode) {
+            guard let layer = node.isolationLayer, had || layer.props.alpha != 1 else { return }
+            layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
+        }
+        reset(slot.root)
+        let roots = slot.root.layoutChildren
+        if roots.count > 1 {
+            for (i, node) in roots.enumerated() {
+                had = tracker.anims.removeValue(forKey: animKey(slot, i)) != nil
+                reset(node)
+            }
+        }
+        return had
+    }
+
+    private func startPlacement(_ slot: Slot, from dMain: CGFloat, cross dCross: CGFloat, clock: FrameClock?, onEnd: (() -> Void)? = nil) {
+        var running = 0
+        for unit in slot.root.itemAnimationUnits {
+            guard let spec = unit.specs?.placement else { continue }
+            if unit.root != nil { unit.node.isolate() }
+            running += 1
+            startPlacement(unit.node, animKey(slot, unit.root), from: dMain, cross: dCross, spec: spec, clock: clock,
+                           onEnd: onEnd.map { done in { running -= 1; if running == 0 { done() } } })
+        }
+    }
+
+    private func startPlacement(_ node: LayoutNode, _ key: AnyHashable, from dMain: CGFloat, cross dCross: CGFloat, spec: AnimationSpec,
+                                clock: FrameClock?, onEnd: (() -> Void)?) {
         let a = anim(key)
         // Continue from where a running placement is, with its speed; only a spring can take that over.
         let running = a.placementToken != 0
@@ -2074,7 +2097,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let vertical = vertical
         func set(_ v: [Float]) {
             if vertical { a.ty = CGFloat(v[0]); a.tx = CGFloat(v[1]) } else { a.tx = CGFloat(v[0]); a.ty = CGFloat(v[1]) }
-            applyAnim(slot, a)
+            applyAnim(node, a)
         }
         set(start)
         #if os(Android) || os(Linux)
@@ -2106,19 +2129,36 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
     }
 
-    private func startFade(_ slot: Slot, from: CGFloat, to: CGFloat, spec: AnimationSpec, clock: FrameClock?, onEnd: (() -> Void)?) {
-        let key = slot.key
+    /// Fades the item in, or out: a root without a fade out is gone at once.
+    private func startFade(_ slot: Slot, appearing: Bool, clock: FrameClock?, onEnd: (() -> Void)?) {
+        var running = 0
+        for unit in slot.root.itemAnimationUnits {
+            let spec = appearing ? unit.specs?.fadeIn : unit.specs?.fadeOut
+            if unit.root != nil { unit.node.isolate() }
+            let key = animKey(slot, unit.root)
+            guard let spec else {
+                if !appearing { let a = anim(key); a.alphaToken += 1; a.alpha = 0; applyAnim(unit.node, a) }
+                continue
+            }
+            running += 1
+            startFade(unit.node, key, from: appearing ? 0 : tracker.anims[key]?.alpha ?? 1, to: appearing ? 1 : 0, spec: spec, clock: clock,
+                      onEnd: onEnd.map { done in { running -= 1; if running == 0 { done() } } })
+        }
+    }
+
+    private func startFade(_ node: LayoutNode, _ key: AnyHashable, from: CGFloat, to: CGFloat, spec: AnimationSpec, clock: FrameClock?,
+                           onEnd: (() -> Void)?) {
         let a = anim(key)
         a.alphaToken += 1
         let token = a.alphaToken
-        a.alpha = from; applyAnim(slot, a)
+        a.alpha = from; applyAnim(node, a)
         Task { @MainActor [weak self] in
             _ = await animateScalar(from: from, to: to, velocity: 0, spec: spec, clock: clock,
                                     isCurrent: { a.alphaToken == token && self != nil }) { v in
-                a.alpha = max(0, min(1, v)); self?.applyAnim(slot, a)
+                a.alpha = max(0, min(1, v)); self?.applyAnim(node, a)
             }
             guard a.alphaToken == token else { return }
-            a.alphaToken = 0; a.alpha = to; self?.applyAnim(slot, a)
+            a.alphaToken = 0; a.alpha = to; self?.applyAnim(node, a)
             if let onEnd { onEnd() } else { self?.dropIfIdle(key) }
         }
     }
@@ -2195,12 +2235,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         if end > last { for l in (last + 1)...end { keep(l) } }
     }
     private func keepAroundStaggered(_ placed: [Placed]) {
-        guard let w = strategy?.window, w.hasValidBounds, let first = placed.map(\.index).min(), let last = placed.map(\.index).max() else { return }
+        guard let state, let w = strategy?.window, w.hasValidBounds, let first = placed.map(\.index).min(),
+              let last = placed.map(\.index).max() else { return }
         for lane in w.startIndex.indices {
             let from = max(0, w.startIndex[lane]), to = min(w.endIndex[lane], provider.count - 1)
             guard from <= to else { continue }
-            sgEnsure(to)
-            for i in from...to where (i < first || i > last) && (sg.lane[i] == lane || sg.lane[i] < 0) { slot(for: i).pass = pass }
+            for i in from...to where (i < first || i > last) && state.laneInfo.assignedToLane(i, lane) { slot(for: i).pass = pass }
         }
     }
 
@@ -2225,10 +2265,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             } })
         }
     }
-    func prefetchItem(_ i: Int, _ onItemPrefetched: @escaping (CGFloat) -> Void) -> PrefetchHandle {
-        guard sg.lane.indices.contains(i) else { return DummyHandle.shared }
-        sgEnsure(i)
-        return prefetchState.schedule(i, staggeredConstraints(i), isRequestHighPriority) { onItemPrefetched(self.mainAxisSize($0)) }
+    func prefetchItem(_ i: Int, _ lane: Int, _ onItemPrefetched: @escaping (CGFloat) -> Void) -> PrefetchHandle {
+        guard i >= 0, i < provider.count else { return DummyHandle.shared }
+        let isFull = provider.hasFullLine && provider.isFullLine(i)
+        return prefetchState.schedule(i, staggeredConstraints(lane, isFull), isRequestHighPriority) { onItemPrefetched(self.mainAxisSize($0)) }
     }
     func itemsOfLine(_ l: Int) -> Range<Int>? { l >= 0 && l < lineCount && (lineStarts?.isEmpty != true) ? items(inLine: l) : nil }
     var linesCount: Int { lineCount }

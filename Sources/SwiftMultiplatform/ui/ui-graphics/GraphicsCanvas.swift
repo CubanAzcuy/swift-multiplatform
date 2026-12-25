@@ -56,26 +56,48 @@ public final class Paint {
     var effectiveColor: Color { colorFade >= 1 ? color : color.copy(alpha: color.a * Float(colorFade)) }
 }
 
-/// Compose's `DrawContext` (`size`, `canvas`, `transform`).
+/// Compose's `DrawContext`: what a DrawScope draws with. Everything can be set, for what is drawn from then on.
 public struct DrawContext {
-    public let size: CGSize
+    let scope: DrawScope
     /// Every canvas of one scope shares its saves, so `save` and `restore` pair across calls.
-    public let canvas: GraphicsCanvas
+    private let state: CanvasState
+    init(_ scope: DrawScope, _ state: CanvasState) { self.scope = scope; self.state = state }
+    public var size: CGSize {
+        get { scope.size }
+        nonmutating set { scope.size = newValue }
+    }
+    /// Another canvas: the scope draws into it, at its origin.
+    public var canvas: GraphicsCanvas {
+        get { GraphicsCanvas(scope, state) }
+        nonmutating set {
+            guard newValue.scope !== scope else { return }
+            scope.recorder = newValue.scope.recorder; scope.origin = newValue.scope.origin
+        }
+    }
     /// The layer being recorded into; nil outside `GraphicsLayer.record`.
-    public var graphicsLayer: GraphicsLayer? { canvas.scope.recordingLayer }
-    public var density: CGFloat { canvas.scope.density }
-    public var layoutDirection: LayoutDirection { canvas.scope.layoutDirection }
-    /// `drawContext.transform.translate(…)`: applies to what is drawn from then on, until the canvas is restored.
-    /// `inset` here changes nothing (use the scope's `inset { }`).
+    public var graphicsLayer: GraphicsLayer? { scope.recordingLayer }
+    public var density: CGFloat {
+        get { scope.density }
+        nonmutating set { scope.ownDensity = newValue }
+    }
+    public var layoutDirection: LayoutDirection {
+        get { scope.layoutDirection }
+        nonmutating set { scope.ownDirection = newValue }
+    }
+    /// `drawContext.transform.translate(…)`: applies to what is drawn from then on, until the canvas is restored; `inset`
+    /// changes the size as well, which stays.
     public var transform: DrawTransform {
-        get { DrawTransform(recorder: canvas.scope.recorder, origin: canvas.scope.origin, size: size) }
-        nonmutating set { canvas.state.ends += newValue.ends }       // clips; the rest went to the recorder already
+        get { DrawTransform(recorder: scope.recorder, origin: scope.origin, size: scope.size) }
+        nonmutating set {
+            scope.origin = newValue.origin; scope.size = newValue.size
+            state.ends += newValue.ends                      // clips; the rest went to the recorder already
+        }
     }
 }
 
 /// What `save` has put away; held by the scope, which the canvas holds (so it can't hold the canvas).
 final class CanvasState {
-    struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; var ends: [() -> Void] }
+    struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; let origin: CGPoint; var ends: [() -> Void] }
     var stack: [Saved] = []
     var ends: [() -> Void] = []
 }
@@ -97,7 +119,7 @@ public final class GraphicsCanvas {
 
     // MARK: Save / restore
 
-    public func save() { state.stack.append(CanvasState.Saved(transform: r.transform, clip: r.clip, ends: state.ends)); state.ends = [] }
+    public func save() { state.stack.append(CanvasState.Saved(transform: r.transform, clip: r.clip, origin: scope.origin, ends: state.ends)); state.ends = [] }
 
     /// Compose's `saveLayer(bounds, paint)`: until `restore`, drawing is composited as one group with the
     /// paint's alpha, colour filter and blend mode.
@@ -112,6 +134,7 @@ public final class GraphicsCanvas {
         guard let s = state.stack.popLast() else { state.ends = []; return }
         r.transform = s.transform
         r.clip = s.clip
+        scope.origin = s.origin
         state.ends = s.ends
     }
 
@@ -301,7 +324,7 @@ public extension DrawScope {
     var drawContext: DrawContext {
         let state = canvasState ?? CanvasState()
         canvasState = state
-        return DrawContext(size: size, canvas: GraphicsCanvas(self, state))
+        return DrawContext(self, state)
     }
 
     /// Compose's `drawIntoCanvas { canvas in }`.

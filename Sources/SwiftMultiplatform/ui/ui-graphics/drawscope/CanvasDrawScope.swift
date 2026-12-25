@@ -13,11 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. `draw` only, and `Canvas(image)`: every command is drawn into the bitmap
-// at once, on the main thread. Units are dp at the picture's `density`, as in every DrawScope here.
-#if os(Android) || os(Linux)
+// Modified for SwiftMultiplatform: translated to Swift. Units are points at the given `density`, as in every DrawScope here.
+// `Canvas(image)` is Android's and Linux's: every command is drawn into the bitmap at once, on the main thread.
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import Metal
+#else
 import SwiftMultiplatformFoundation
+#endif
 
+#if os(Android) || os(Linux)
 /// Kotlin's Bridge.drawImage: a frame list's commands drawn into a bitmap. Set in ComposeView.jni.android.swift.
 var androidDrawIntoBitmap: ((Int32, [Int32]) -> Void)!
 
@@ -30,20 +36,34 @@ public func Canvas(_ image: ImageBitmap) -> GraphicsCanvas {
                                     size: CGSize(width: CGFloat(image.width) / image.density, height: CGFloat(image.height) / image.density)))
 }
 
+#endif
+
 /// Compose's CanvasDrawScope: a DrawScope for any canvas.
-public final class CanvasDrawScope {
-    public init() {}
+public final class CanvasDrawScope: DrawScope {
+    /// What it draws into between two `draw` calls: nothing shows.
+    #if os(Android) || os(Linux)
+    private static let nowhere = Recorder(atlas: GlyphAtlas(), scale: PixelGrid.scale)
+    #else
+    private static let nowhere = Recorder(atlas: GlyphAtlas(device: MTLCreateSystemDefaultDevice()!, pageSize: 4), scale: PixelGrid.scale)
+    #endif
+    public init() { super.init(recorder: CanvasDrawScope.nowhere, origin: .zero, size: .zero) }
+
     public func draw(_ density: Density, _ layoutDirection: LayoutDirection, _ canvas: GraphicsCanvas, _ size: CGSize,
                      _ block: (DrawScope) -> Void) {
-        let r = canvas.scope.recorder, before = r.transform
-        // The canvas draws `canvas.density` pixels a dp; the caller wants `density.density`.
+        let r = canvas.scope.recorder, at = canvas.scope.origin, before = r.transform
+        let was = (recorder, origin, self.size, ownDensity, ownDirection, canvasState)
+        // The canvas draws `canvas.density` pixels a point; the caller wants `density.density`.
+        #if os(Android) || os(Linux)
         let k = density.density / (PixelGrid.scale * canvas.baseScale)
-        r.transform = CGAffineTransform(scaleX: k, y: k).concatenating(before)
-        let given = (r.givenDensity, r.givenDirection)
-        r.givenDensity = density.density; r.givenDirection = layoutDirection
-        block(DrawScope(recorder: r, origin: .zero, size: size))
+        #else
+        let k = density.density / r.scale
+        #endif
+        r.transform = CGAffineTransform(translationX: -at.x, y: -at.y).concatenating(CGAffineTransform(scaleX: k, y: k))
+            .concatenating(CGAffineTransform(translationX: at.x, y: at.y)).concatenating(before)
+        recorder = r; origin = at; self.size = size; ownDensity = density.density; ownDirection = layoutDirection; canvasState = nil
+        block(self)
         r.transform = before
-        (r.givenDensity, r.givenDirection) = given
+        (recorder, origin, self.size, ownDensity, ownDirection, canvasState) = was
     }
 }
 #endif

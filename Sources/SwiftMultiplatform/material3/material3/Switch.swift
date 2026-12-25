@@ -53,7 +53,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                     let p = measurable.measure(Constraints(minW: s, maxW: s, minH: s, maxH: s))
                     return SwiftMultiplatform.layout(s, s) { _ in p.placeRelative(x: CGFloat(offsetNow.value).rounded(.down) / px, y: 0) }
                 }
-                .indication(source, RippleIndication(bounded: false, radius: SwitchTokens.stateLayerSize / 2, color: nil).resolved())
+                .indication(source, RippleIndication(bounded: false, radius: SwitchTokens.stateLayerSize / 2, color: nil))
                 .background(c.thumb(enabled, checked), shape: SwitchTokens.handleShape(LocalMaterialShapes.current)), contentAlignment: .center) {
                 if let thumbContent { CompositionLocalProvider(LocalContentColor.provides(c.icon(enabled, checked)), content: thumbContent) }
             }

@@ -368,3 +368,29 @@ final class CompareTransitionListsTests: XCTestCase {
         }
     }
 }
+
+extension CompareSharedElementTests {
+    // obtainBoundsFromLastTarget: with no element visible before, the bounds start where the other one is laid out.
+    func testAMatchStartsFromAnElementThatWasNeverTheVisibleOne() throws {
+        let shown = mutableStateOf(false)
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let on = shown.value
+                SharedTransitionLayout(Modifier.size(300, 300)) { scope in
+                    let a = scope.rememberSharedContentState(key: "k"), b = scope.rememberSharedContentState(key: "k")
+                    Box(Modifier.offset(x: 0, y: 0).sharedElementWithCallerManagedVisibility(a, visible: on).size(40, 40).testTag("a"))
+                    Box(Modifier.offset(x: 0, y: 200).sharedElementWithCallerManagedVisibility(b, visible: false).size(40, 40).testTag("b"))
+                }
+            }
+            t.mainClock.autoAdvance = false
+            shown.value = true
+            t.mainClock.advanceTimeBy(64)
+            let y = try rect(t, "a").minY
+            XCTAssertGreaterThan(y, 0)
+            XCTAssertLessThan(y, 200)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "a").minY, 0, accuracy: 0.5)
+        }
+    }
+}

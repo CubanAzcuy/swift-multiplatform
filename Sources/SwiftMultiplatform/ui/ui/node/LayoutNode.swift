@@ -1544,6 +1544,12 @@ public final class LayoutNode {
 
     // MARK: Place
 
+    /// No longer placed: what is inside is placed anew when it comes back, and hears `onPlaced` again (as Compose).
+    private func forgetPlacement() {
+        needsPlacement = true
+        for c in children { c.forgetPlacement() }
+    }
+
     func place(at origin: CGPoint, _ ctx: MeasureContext) {
         // Compose skips placement when nothing moved: same position, not re-measured since the last
         // place. Positions are absolute, so a moved parent still re-places its subtree.
@@ -1871,7 +1877,10 @@ public final class LayoutNode {
                 let scope = PlacementScope(origin: o, parentWidth: width, layoutDirection: layoutDirection, ctx: ctx,
                                            dryRun: false, parent: self)
                 ctx.observer.layout(self) { scope.run(block) }       // state read only while placing also places again
-                for ch in placed where !ctx.lookahead && ch.isPlaced != ch.placeMark { ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing() }
+                for ch in placed where !ctx.lookahead && ch.isPlaced != ch.placeMark {
+                    ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing()
+                    if !ch.isPlaced { ch.forgetPlacement() }
+                }
             }
         case .subcompose(let host):
             host.place(o, size, ctx, node: self)

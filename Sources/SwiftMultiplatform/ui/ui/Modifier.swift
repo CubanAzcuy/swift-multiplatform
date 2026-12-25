@@ -87,8 +87,15 @@ open class ModifierNode {
         isAttached = true
         if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
         noteFocus()
+        announceProvidedValues()
         if self is UnplacedAwareModifierNode { placementHandle = node.rootOwner?.positionWatch.rects.watchPlacement(self) }
         onAttach()
+    }
+
+    /// Readers below hear of a provider of `providedValues` that came or goes.
+    private func announceProvidedValues() {
+        guard let p = self as? ModifierLocalModifierNode else { return }
+        for id in p.providedValues.values.keys { owner?.rootOwner?.modifierLocalManager.updatedProvider(owner, id) }
     }
 
     /// What has to do with the focus is looked at once the composition is applied (Compose's autoInvalidateNode).
@@ -105,6 +112,7 @@ open class ModifierNode {
 
     func detach() {
         onDetach()      // itself first, as in Compose: what it delegated is still there
+        announceProvidedValues()
         if let d = self as? DelegatingNode { for c in d.delegates where c.isAttached { c.detach() } }
         placementHandle?.unregister(); placementHandle = nil
         coroutineScope.cancelAll()
@@ -420,11 +428,36 @@ public func modifierLocalOf<T>(_ defaultFactory: @escaping () -> T) -> Providabl
     ProvidableModifierLocal(defaultFactory)
 }
 
+/// Compose's ModifierLocalMap: the locals a node provides, made with `modifierLocalMapOf`.
+public struct ModifierLocalMap {
+    var values: [ObjectIdentifier: Any] = [:]
+}
+/// A value of one local, for `modifierLocalMapOf`.
+public struct ModifierLocalEntry {
+    let id: ObjectIdentifier, value: Any
+}
+public extension ProvidableModifierLocal {
+    /// Compose's `local to value`.
+    func to(_ value: T) -> ModifierLocalEntry { ModifierLocalEntry(id: ObjectIdentifier(self), value: value) }
+}
+public func modifierLocalMapOf(_ entries: ModifierLocalEntry...) -> ModifierLocalMap {
+    ModifierLocalMap(values: Dictionary(entries.map { ($0.id, $0.value) }, uniquingKeysWith: { $1 }))
+}
+/// Of locals whose values come by `provide`: until then each reads as its default.
+public func modifierLocalMapOf<T>(_ keys: ProvidableModifierLocal<T>...) -> ModifierLocalMap {
+    ModifierLocalMap(values: Dictionary(keys.map { (ObjectIdentifier($0), $0.defaultFactory() as Any) }, uniquingKeysWith: { $1 }))
+}
+
 /// Compose's ModifierLocalModifierNode: `provide(local, value)` and read `current(local)`.
 public protocol ModifierLocalModifierNode: ModifierNode {
     var providedLocals: [ObjectIdentifier: Any] { get set }
+    /// What the node provides from the start: `modifierLocalMapOf(…)`. `provide` changes a value.
+    var providedValues: ModifierLocalMap { get }
 }
 public extension ModifierLocalModifierNode {
+    var providedValues: ModifierLocalMap { ModifierLocalMap() }
+    /// What is provided here under `id`, a later `provide` over what was there from the start.
+    internal func provided(_ id: ObjectIdentifier) -> Any? { providedLocals[id] ?? providedValues.values[id] }
     func provide<T>(_ local: ProvidableModifierLocal<T>, _ value: T) {
         let id = ObjectIdentifier(local), old = providedLocals[id]
         providedLocals[id] = value
@@ -449,7 +482,7 @@ extension ModifierNode {
             var before = !first
             for m in n.allModifierNodes.reversed() {
                 if first, m === self { before = true; continue }
-                if before, let p = m as? ModifierLocalModifierNode, let v = p.providedLocals[id] as? T { return v }
+                if before, let p = m as? ModifierLocalModifierNode, let v = p.provided(id) as? T { return v }
             }
             first = false
             node = n.parent
