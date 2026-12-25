@@ -220,6 +220,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             SkPaint p;
             if (c[i + 4] != 0) p.setShader(paint.refShader());
             p.setAlphaf(g(i + 5));
+            p.setBlendMode(blend);
             canvas->drawVertices(SkVertices::MakeCopy(mode, n, positions.data(), c[i + 4] != 0 ? textures.data() : nullptr,
                                                       colors.data(), m, m > 0 ? indices.data() : nullptr), SkBlendMode::kModulate, p);
             paint.setShader(nullptr);
