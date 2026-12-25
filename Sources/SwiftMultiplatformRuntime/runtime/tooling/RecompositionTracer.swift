@@ -196,7 +196,7 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
     private func stackTrace() -> [String] {
         #if os(Android) || os(Linux)
         let frames = callStackSymbols()
-        // The frames up to the tracer's last one are its own.
+        // The frames up to the tracer's last one are its own; where names are missing, its few stay at the top.
         let own = frames.prefix(8).lastIndex { $0.contains("RecompositionFlowObserver") } ?? -1
         return Array(frames[(own + 1)...])
         #else

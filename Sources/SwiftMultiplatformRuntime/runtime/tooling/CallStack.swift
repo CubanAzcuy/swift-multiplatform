@@ -20,6 +20,8 @@ private struct Frames {
 }
 
 /// The functions being run, the innermost first. A function the library does not export has its library and offset instead of a name.
+/// An app's own library exports none, so its lines read `libComposeApp.so + 0x1334e6c`. The build keeps a copy with the names:
+/// `llvm-symbolizer --obj=.build/symbols/arm64-v8a/libComposeApp.so 0x1334e6c | swift demangle` (llvm-symbolizer is in Android's NDK).
 func callStackSymbols(limit: Int = 64) -> [String] {
     var frames = Frames()
     frames.ips.reserveCapacity(limit)
