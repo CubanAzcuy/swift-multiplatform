@@ -141,7 +141,7 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         XCTAssertEqual(sp.atTextSize(1), sp)
         XCTAssertEqual(sp.atTextSize(1.5).size, 26)          // FontScaleConverterFactory's table: large text grows less
         XCTAssertEqual(sp.atTextSize(1.5).lineHeight.value, 24 * 1.3, accuracy: 0.001)      // in proportion to the text
-        XCTAssertEqual(Density(1, fontScale: 1.5).toDp(.sp(20)), 26)
+        XCTAssertEqual(Density(density: 1, fontScale: 1.5).toDp(.sp(20)), 26)
         XCTAssertEqual(sp.atTextSize(1.5).atTextSize(1.5).size, 26)          // once
         XCTAssertEqual(TextStyle(size: 20).atTextSize(1.5).size, 20)
         XCTAssertEqual(TextStyle(size: 20).copy(fontSize: .sp(10)).atTextSize(2).size, 20)
@@ -155,7 +155,7 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         XCTAssertEqual(body.atTextSize(scale).size, body.size)
         XCTAssertEqual(body.fontSize.value, 17, accuracy: 0.01)
         // Plain sp take Google's curve instead of Apple's.
-        XCTAssertEqual(TextStyle(fontSize: .sp(17)).atTextSize(scale).size, Density(1, fontScale: scale).toDp(.sp(17)), accuracy: 0.01)
+        XCTAssertEqual(TextStyle(fontSize: .sp(17)).atTextSize(scale).size, Density(density: 1, fontScale: scale).toDp(.sp(17)), accuracy: 0.01)
         #endif
     }
 
