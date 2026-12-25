@@ -21,6 +21,8 @@
 #include <cstring>
 #include <cstdlib>
 
+#include "include/core/SkFontArguments.h"
+
 #include "include/core/SkFont.h"
 #include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
@@ -385,10 +387,23 @@ void sc_font_face(int32_t code, const char *spec) {
     Fonts &all = fonts();
     if (all.faces.count(code)) return;
     std::string name(spec);
-    name = name.substr(0, name.find('\t'));          // variation settings aren't applied
+    size_t tab = name.find('\t');
+    std::string settings = tab == std::string::npos ? std::string() : name.substr(tab + 1);      // 'wght' 700, ...
+    name = name.substr(0, tab);
     if (!name.empty() && name[0] == '/') {
         std::string alias = "face" + std::to_string(code);
-        if (auto face = all.manager->makeFromFile(name.c_str())) { all.own->registerTypeface(face, SkString(alias.c_str())); name = alias; }
+        if (auto face = all.manager->makeFromFile(name.c_str())) {
+            std::vector<SkFontArguments::VariationPosition::Coordinate> axes;
+            for (size_t p = 0; (p = settings.find('\'', p)) != std::string::npos && p + 6 <= settings.size(); p += 6)
+                axes.push_back({SkSetFourByteTag(settings[p + 1], settings[p + 2], settings[p + 3], settings[p + 4]), std::strtof(settings.c_str() + p + 6, nullptr)});
+            if (!axes.empty()) {
+                SkFontArguments args;
+                args.setVariationDesignPosition({axes.data(), (int)axes.size()});
+                if (auto varied = face->makeClone(args)) face = varied;
+            }
+            all.own->registerTypeface(face, SkString(alias.c_str()));
+            name = alias;
+        }
     }
     all.faces[code] = name;
 }
