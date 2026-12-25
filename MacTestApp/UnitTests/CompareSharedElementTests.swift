@@ -25,13 +25,15 @@ final class CompareSharedElementTests: XCTestCase {
                        placeholder: PlaceHolderSize = .contentSize, scope out: @escaping (SharedTransitionScope) -> Void = { _ in }) {
         SharedTransitionLayout(Modifier.size(300, 300)) { scope in
             let _ = out(scope)
-            AnimatedContent(big.value, modifier: Modifier.fillMaxSize()) { av, isBig in // as large as the layout: a smaller one clips what is offset out of it
+            // As large as the layout: a smaller one clips what is offset out of it. Its constraints go on to the contents as they are
+            // (AnimatedContent.kt, `measurable.measure(constraints)`), so they let go of the minimum themselves.
+            AnimatedContent(big.value, modifier: Modifier.fillMaxSize()) { av, isBig in
                 let state = scope.rememberSharedContentState(key: "card", config: config)
                 let shared = Modifier.sharedElement(state, animatedVisibilityScope: av, placeHolderSize: placeholder)
                 if isBig {
-                    Box(Modifier.offset(x: 60, y: 100).then(shared).size(120, 80).testTag("to"))
+                    Box(Modifier.wrapContentSize(.topStart).offset(x: 60, y: 100).then(shared).size(120, 80).testTag("to"))
                 } else {
-                    Box(Modifier.offset(x: 10, y: 10).then(shared).size(40, 40).testTag("from"))
+                    Box(Modifier.wrapContentSize(.topStart).offset(x: 10, y: 10).then(shared).size(40, 40).testTag("from"))
                 }
             }
         }
