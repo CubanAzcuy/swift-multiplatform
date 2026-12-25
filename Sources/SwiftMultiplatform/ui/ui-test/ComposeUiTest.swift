@@ -248,7 +248,12 @@ public final class ComposeUiTest {
     func frame(sendClock: Bool) {
         guard view != nil else { return }
         let resumed = sendClock ? awaiterCount : 0
+        #if os(Android) || os(Linux)
+        // As Compose's test clock: what the frame's callbacks resumed runs before the frame composes.
+        for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: sendClock) { pump() } }
+        #else
         for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: sendClock) }
+        #endif
         pump()
         // Tasks resumed by this frame (animations) usually await the next one: give them run-loop turns
         // until they have (bounded), so a busy main queue can't make an animation skip a virtual frame.

@@ -32,15 +32,12 @@ private func everyFrame(upTo nanos: Int64, _ onFrame: (Int64) -> Void) async {
     } while time <= nanos
 }
 
-// Compose's test dispatcher runs what waits for a frame before the frame is composed, so its tests assert while composing. Ours
-// composes first: the same values are compared in the effect, once `expected` is that of the frame.
 private func millis(_ nanos: Int64, _ upper: Int64) -> Float { Float(min(max(nanos / 1_000_000, 0), upper)) }
 
 final class SingleValueAnimationTest: XCTestCase {
     func testAnimate1DTest() throws {
         let enabled = mutableStateOf(false)
         let expected = mutableStateOf(Float(250))
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
@@ -49,14 +46,10 @@ final class SingleValueAnimationTest: XCTestCase {
                         LaunchedEffect(0) { _ in
                             await everyFrame(upTo: 100_000_000) {
                                 expected.value = mix(250, 50, FastOutSlowInEasing.transform(millis($0, 100) / 100))
-                                check()
                             }
                             expected.value = 50     // Animation is finished at this point
                         }
-                        check = {
-                            XCTAssertEqual(CGFloat(expected.value), animationValue)
-                        }
-                        if !enabled.value { check() }
+                        XCTAssertEqual(CGFloat(expected.value), animationValue)
                     } else {
                         XCTAssertEqual(250, animationValue)
                     }
@@ -72,7 +65,6 @@ final class SingleValueAnimationTest: XCTestCase {
     func testAnimate1DOnCoroutineTest() throws {
         let enabled = mutableStateOf(false)
         let expected = mutableStateOf(Float(250))
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
@@ -82,15 +74,11 @@ final class SingleValueAnimationTest: XCTestCase {
                         LaunchedEffect(0) { _ in
                             await everyFrame(upTo: 200_000_000) {
                                 expected.value = mix(250, 50, FastOutLinearInEasing.transform(millis($0, 200) / 200))
-                                check()
                             }
                             expected.value = 50
                         }
                     }
-                    check = {
-                        XCTAssertEqual(expected.value, animationValue)
-                    }
-                    if !enabled.value { check() }
+                    XCTAssertEqual(expected.value, animationValue)
                 }
             }
             try t.runOnIdle { enabled.value = true }
@@ -105,7 +93,6 @@ final class SingleValueAnimationTest: XCTestCase {
         let spec = tween(durationMillis: 100, easing: LinearEasing)
         let size = TwoWayConverter<CGSize>.size, offset = TwoWayConverter<CGPoint>.point
         let enabled = mutableStateOf(false)
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
@@ -116,16 +103,12 @@ final class SingleValueAnimationTest: XCTestCase {
                             await everyFrame(upTo: 100_000_000) {
                                 let fraction = millis($0, 100) / 100
                                 expected.value = [mix(startVal[0], endVal[0], fraction), mix(startVal[1], endVal[1], fraction)]
-                                check()
                             }
                             expected.value = endVal
                         }
                     }
-                    check = {
-                        XCTAssertEqual(size.fromVector(expected.value), sizeValue)
-                        XCTAssertEqual(offset.fromVector(expected.value), pxPositionValue)
-                    }
-                    if !enabled.value { check() }
+                    XCTAssertEqual(size.fromVector(expected.value), sizeValue)
+                    XCTAssertEqual(offset.fromVector(expected.value), pxPositionValue)
                 }
             }
             try t.runOnIdle { enabled.value = true }
@@ -140,7 +123,6 @@ final class SingleValueAnimationTest: XCTestCase {
         let rect = TwoWayConverter<CGRect>.rect
         let enabled = mutableStateOf(false)
         let expected = mutableStateOf(startVal)
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
@@ -150,16 +132,12 @@ final class SingleValueAnimationTest: XCTestCase {
                             await everyFrame(upTo: 100_000_000) {
                                 let fraction = LinearOutSlowInEasing.transform(millis($0, 100) / 100)
                                 expected.value = (0..<4).map { mix(startVal[$0], endVal[$0], fraction) }
-                                check()
                             }
                             expected.value = endVal
                         }
                     }
                     // Check this every frame
-                    check = {
-                        XCTAssertEqual(rect.fromVector(expected.value), pxBoundsValue)
-                    }
-                    if !enabled.value { check() }
+                    XCTAssertEqual(rect.fromVector(expected.value), pxBoundsValue)
                 }
             }
             try t.runOnIdle { enabled.value = true }
@@ -172,7 +150,6 @@ final class SingleValueAnimationTest: XCTestCase {
         let cyan = Color(0, 1, 1)
         let enabled = mutableStateOf(false)
         let expected = mutableStateOf(Color.black)
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
@@ -181,19 +158,15 @@ final class SingleValueAnimationTest: XCTestCase {
                         LaunchedEffect(0) { _ in
                             await everyFrame(upTo: 100_000_000) {
                                 expected.value = lerp(Color.black, cyan, FastOutLinearInEasing.transform(millis($0, 100) / 100))
-                                check()
                             }
                             expected.value = cyan
                         }
                     }
                     // Check every frame
-                    check = {
-                        XCTAssertEqual(expected.value.red, value.red, accuracy: 1 / 255)
-                        XCTAssertEqual(expected.value.green, value.green, accuracy: 1 / 255)
-                        XCTAssertEqual(expected.value.blue, value.blue, accuracy: 1 / 255)
-                        XCTAssertEqual(expected.value.alpha, value.alpha, accuracy: 1 / 255)
-                    }
-                    if !enabled.value { check() }
+                    XCTAssertEqual(expected.value.red, value.red, accuracy: 1 / 255)
+                    XCTAssertEqual(expected.value.green, value.green, accuracy: 1 / 255)
+                    XCTAssertEqual(expected.value.blue, value.blue, accuracy: 1 / 255)
+                    XCTAssertEqual(expected.value.alpha, value.alpha, accuracy: 1 / 255)
                 }
             }
             try t.runOnIdle { enabled.value = true }
@@ -249,7 +222,6 @@ final class SingleValueAnimationTest: XCTestCase {
         let expectedFloat = mutableStateOf(Float(0))
         let expectedOffset = mutableStateOf(CGPoint.zero)
         let enabled = mutableStateOf(false)
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
@@ -271,31 +243,24 @@ final class SingleValueAnimationTest: XCTestCase {
                                 } else {
                                     expectedOffset.value = CGPoint(x: 100, y: 100)
                                 }
-                                check()
                             }
                             expectedFloat.value = 100
                         }
                     }
                     if ownSpecs {
                         // Apple's springs are stepped from frame to frame (hand tuned): as close, not the same bits.
-                        check = {
-                            #if canImport(UIKit)
-                            XCTAssertEqual(expectedOffset.value.x, offsetValue.x, accuracy: 0.5)
-                            XCTAssertEqual(expectedFloat.value, floatValue, accuracy: 0.5)
-                            #else
-                            XCTAssertEqual(expectedOffset.value, offsetValue)
-                            XCTAssertEqual(expectedFloat.value, floatValue)
-                            #endif
-                        }
-                        if !enabled.value { check() }
+                        #if canImport(UIKit)
+                        XCTAssertEqual(expectedOffset.value.x, offsetValue.x, accuracy: 0.5)
+                        XCTAssertEqual(expectedFloat.value, floatValue, accuracy: 0.5)
+                        #else
+                        XCTAssertEqual(expectedOffset.value, offsetValue)
+                        XCTAssertEqual(expectedFloat.value, floatValue)
+                        #endif
                     } else {
                         // Within the visibility threshold
-                        check = {
-                            XCTAssertEqual(expectedOffset.value.x, offsetValue.x, accuracy: 0.1)
-                            XCTAssertEqual(expectedOffset.value.y, offsetValue.y, accuracy: 0.1)
-                            XCTAssertEqual(expectedFloat.value, floatValue, accuracy: 0.5)
-                        }
-                        if !enabled.value { check() }
+                        XCTAssertEqual(expectedOffset.value.x, offsetValue.x, accuracy: 0.1)
+                        XCTAssertEqual(expectedOffset.value.y, offsetValue.y, accuracy: 0.1)
+                        XCTAssertEqual(expectedFloat.value, floatValue, accuracy: 0.5)
                     }
                 }
             }
@@ -346,23 +311,18 @@ final class SingleValueAnimationTest: XCTestCase {
         let firstRun = mutableStateOf(true)
         let enabled = mutableStateOf(false)
         let expected = mutableStateOf(Float(250))
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             try t.setContent {
                 Box {
                     let animationValue = animateDpAsState(enabled.value ? 50 : 250,
                                                           animationSpec: tween(durationMillis: duration.value, easing: FastOutSlowInEasing))
-                    check = {
-                        XCTAssertEqual(CGFloat(expected.value), animationValue)
-                    }
-                    if firstRun.value { check() }
+                    XCTAssertEqual(CGFloat(expected.value), animationValue)
                     if !firstRun.value {
                         LaunchedEffect(enabled.value) { _ in
                             XCTAssertEqual(enabled.value ? 100 : 200, duration.value)
                             await everyFrame(upTo: Int64(duration.value) * 1_000_000) {
                                 let fraction = FastOutSlowInEasing.transform(millis($0, Int64(duration.value)) / Float(duration.value))
                                 expected.value = enabled.value ? mix(250, 50, fraction) : mix(50, 250, fraction)
-                                check()
                             }
                             if !Task.isCancelled { expected.value = enabled.value ? 50 : 250 }
                         }
@@ -392,7 +352,6 @@ final class SingleValueAnimationTest: XCTestCase {
         let expected = mutableStateOf(CGFloat(250))
         var finished = false
         var midpoint = false
-        var check: () -> Void = {}      // what is asserted of this frame, see above
         try runComposeUiTest { t in
             t.mainClock.autoAdvance = false
             try t.setContent {
@@ -401,8 +360,7 @@ final class SingleValueAnimationTest: XCTestCase {
                                                              animationSpec: tween(durationMillis: duration.value, easing: FastOutSlowInEasing),
                                                              visibilityThreshold: visibilityThreshold.value,
                                                              finishedListener: { _ in finished = true }).value
-                    check = { XCTAssertEqual(expected.value, animationValue) }
-                    if firstRun.value { check() }
+                    XCTAssertEqual(expected.value, animationValue)
                     if !firstRun.value {
                         LaunchedEffect(enabled.value) { _ in
                             XCTAssertEqual(enabled.value ? 100 : 200, duration.value)
@@ -410,7 +368,6 @@ final class SingleValueAnimationTest: XCTestCase {
                                 let fraction = FastOutSlowInEasing.transform(millis($0, Int64(duration.value)) / Float(duration.value))
                                 expected.value = CGFloat(enabled.value ? mix(250, 50, fraction) : mix(50, 250, fraction))
                                 if fraction > 0.5 { midpoint = true }
-                                check()
                             }
                             expected.value = enabled.value ? 50 : 250
                         }
