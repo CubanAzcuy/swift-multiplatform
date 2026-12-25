@@ -21,7 +21,6 @@
 #include "include/codec/SkJpegDecoder.h"
 #include "include/codec/SkPngDecoder.h"
 #include "include/codec/SkWebpDecoder.h"
-#include "include/core/SkPathMeasure.h"
 #include "include/pathops/SkPathOps.h"
 
 namespace {
@@ -123,17 +122,31 @@ int32_t sc_path_op(const float *a, int32_t na, const float *b, int32_t nb, int32
     auto r = Op(pathOf(a, na), pathOf(b, nb), ops[op]);
     if (!r) return -1;
     std::vector<float> v{r->getFillType() == SkPathFillType::kEvenOdd ? 1.0f : 0.0f};
-    SkPathMeasure measure(*r, false);
-    do {
-        float length = measure.getLength();
-        if (length <= 0) continue;
-        // A curve's chord is at most `tolerance` from it when the steps are this short for any radius above 2 px.
-        int steps = std::min(2000, std::max(1, (int)std::ceil(length / std::max(1.0f, 4 * std::sqrt(tolerance)))));
-        for (int k = 0; k <= steps; k++) {
-            SkPoint p;
-            if (measure.getPosTan(length * k / steps, &p, nullptr)) { v.push_back(k == 0 ? 0 : 1); v.push_back(p.x()); v.push_back(p.y()); }
+    // Lines keep their end points, so corners stay; only curves are cut into pieces.
+    auto put = [&](int verb, SkPoint p) { v.push_back((float)verb); v.push_back(p.x()); v.push_back(p.y()); };
+    auto curve = [&](const SkPoint *q, bool cubic) {
+        float chord = SkPoint::Distance(q[0], q[1]) + SkPoint::Distance(q[1], q[2]) + (cubic ? SkPoint::Distance(q[2], q[3]) : 0);
+        int n = std::min(256, std::max(2, (int)std::ceil(std::sqrt(chord / std::max(tolerance, 0.01f)) * 2)));
+        for (int k = 1; k <= n; k++) {
+            float t = (float)k / n, u = 1 - t;
+            put(1, cubic ? SkPoint::Make(u*u*u*q[0].x() + 3*u*u*t*q[1].x() + 3*u*t*t*q[2].x() + t*t*t*q[3].x(),
+                                         u*u*u*q[0].y() + 3*u*u*t*q[1].y() + 3*u*t*t*q[2].y() + t*t*t*q[3].y())
+                         : SkPoint::Make(u*u*q[0].x() + 2*u*t*q[1].x() + t*t*q[2].x(), u*u*q[0].y() + 2*u*t*q[1].y() + t*t*q[2].y()));
         }
-    } while (measure.nextContour());
+    };
+    SkPath::Iter it(*r, false);
+    SkPoint q[4];
+    for (SkPath::Verb verb; (verb = it.next(q)) != SkPath::kDone_Verb;) {
+        if (verb == SkPath::kMove_Verb) put(0, q[0]);
+        else if (verb == SkPath::kLine_Verb) put(1, q[1]);
+        else if (verb == SkPath::kQuad_Verb) curve(q, false);
+        else if (verb == SkPath::kCubic_Verb) curve(q, true);
+        else if (verb == SkPath::kConic_Verb) {
+            SkPoint quads[9];      // four quadratics
+            int count = SkPath::ConvertConicToQuads(q[0], q[1], q[2], it.conicWeight(), quads, 2);
+            for (int k = 0; k < count; k++) curve(quads + k * 2, false);
+        }
+    }
     if ((int32_t)v.size() <= capacity) std::copy(v.begin(), v.end(), out);
     return (int32_t)v.size();
 }
