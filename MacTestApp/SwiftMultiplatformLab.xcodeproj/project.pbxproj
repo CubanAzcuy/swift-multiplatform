@@ -102,6 +102,7 @@
 		5B91F1F7E7848279828DAC31 /* RendererPoolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A73F56CBD99C54F6B3CD2A6 /* RendererPoolTests.swift */; };
 		5B959B9579CAA07E07B5C3DD /* CompareMaterialLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1982E2A54DCB932C1F328E03 /* CompareMaterialLayoutTests.swift */; };
 		5C0710197EB02F77D5792FB2 /* AppKitPageProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 563845E7676978A8E90DA871 /* AppKitPageProtocol.swift */; };
+		5F2CA7A259E8FD8D3B0591BF /* CompareUiPartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 352EFAA3264A055C60188073 /* CompareUiPartsTests.swift */; };
 		61F0DA9CCAD3488D345E9B5B /* stepperValue-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = D6E0839A023F526238225AF4 /* stepperValue-dark.png */; };
 		627B2F830DDFCBBD79D80738 /* ListRowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DACF48D3CD6D33492A2E3B /* ListRowTests.swift */; };
 		6284953390E53B6707E2306F /* buttonGlass-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = BD419DF00BAA0561DACED272 /* buttonGlass-dark.png */; };
@@ -308,6 +309,7 @@
 		30A4349CD7BE04B18C6284C2 /* CupertinoInventoryParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CupertinoInventoryParityTests.swift; sourceTree = "<group>"; };
 		31CA658289BFB0084E37FEFB /* golden_card_2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = golden_card_2x.png; sourceTree = "<group>"; };
 		33139F2732A4695AACB6B05F /* NavDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavDisplayTests.swift; sourceTree = "<group>"; };
+		352EFAA3264A055C60188073 /* CompareUiPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareUiPartsTests.swift; sourceTree = "<group>"; };
 		3893BB7029B4405BD66D3A04 /* TextScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextScreen.swift; sourceTree = "<group>"; };
 		38E58381C55EDD43EBE1E77F /* golden_card_catalyst.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = golden_card_catalyst.png; sourceTree = "<group>"; };
 		39E7E2E67B52ADAD016624B8 /* golden_card.diff.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = golden_card.diff.png; sourceTree = "<group>"; };
@@ -583,6 +585,7 @@
 				445E2E9DAF496D4502643263 /* CompareRulerTests.swift */,
 				27B9E647BDC99B382B1FBCB1 /* CompareStyleTests.swift */,
 				EE36B3D8D59B56AC6FCDA8B5 /* CompareTextTests.swift */,
+				352EFAA3264A055C60188073 /* CompareUiPartsTests.swift */,
 				EB67897B78E27801CC35E2A9 /* CompareUiTests.swift */,
 				164EEB4654708B6C0F3CF191 /* CompareUiTestTests.swift */,
 				3F7B750B320EB8CD99B4A4A4 /* CompareVectorTests.swift */,
@@ -1067,6 +1070,7 @@
 				0D86C7CA3840B9F2AB929CC9 /* CompareRulerTests.swift in Sources */,
 				16AC23D434A46C337331FFAA /* CompareStyleTests.swift in Sources */,
 				52C0447D93C0C4A5D7260A6B /* CompareTextTests.swift in Sources */,
+				5F2CA7A259E8FD8D3B0591BF /* CompareUiPartsTests.swift in Sources */,
 				C212875CABEFBFCB9D2B0218 /* CompareUiTestTests.swift in Sources */,
 				5291E2A4FAB45F181340C7A0 /* CompareUiTests.swift in Sources */,
 				A65A012394571A300A4E0C51 /* CompareVectorTests.swift in Sources */,
@@ -1237,7 +1241,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_638ADA98-E9E7-411E-A12C-FA4474F55BBB" /* LabParts */;
+			productRef = "TEMP_2FC6990B-36E8-49CC-83B8-9A899018A3DB" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1624,7 +1628,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_638ADA98-E9E7-411E-A12C-FA4474F55BBB" /* LabParts */ = {
+		"TEMP_2FC6990B-36E8-49CC-83B8-9A899018A3DB" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
