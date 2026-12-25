@@ -52,9 +52,9 @@ final class AuditFindingsDrawingTests: XCTestCase {
                     Row { BasicTextField(value: "", onValueChange: { _ in }, modifier: Modifier.testTag("narrow").width(40), textStyle: style) }
                 }
             }
-            XCTAssertEqual(try t.onNodeWithTag("line").fetchSemanticsNode().size.width, ten, accuracy: 1)
-            XCTAssertEqual(try t.onNodeWithTag("lines").fetchSemanticsNode().size.width, ten, accuracy: 1)
-            XCTAssertEqual(try t.onNodeWithTag("narrow").fetchSemanticsNode().size.width, 40, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithTag("line").getUnclippedBoundsInRoot().width, ten, accuracy: 1)
+            XCTAssertEqual(try t.onNodeWithTag("lines").getUnclippedBoundsInRoot().width, ten, accuracy: 1)
+            XCTAssertEqual(try t.onNodeWithTag("narrow").getUnclippedBoundsInRoot().width, 40, accuracy: 0.5)
         }
     }
 
