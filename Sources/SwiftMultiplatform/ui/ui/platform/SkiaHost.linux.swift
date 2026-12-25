@@ -205,7 +205,8 @@ enum SkiaPlayer {
         for i in stride(from: 8, to: spans.count, by: 9) { face(spans[i]) }
         let text = Array(s.utf16)
         let id = sc_text_measure(text, Int32(text.count), size * scale, weight, italic, width, maxLines, ellipsis, code, spans, Int32(spans.count / 9),
-                                 Int32(look.minWidth), look.bits & 16 != 0 ? look.letterSpacing : look.letterSpacing * scale, look.lineHeight * scale, Int32(look.bits), scale)
+                                 Int32(look.minWidth), look.bits & 16 != 0 ? look.letterSpacing : look.letterSpacing * scale, look.lineHeight * scale, Int32(look.bits), scale,
+                                 look.extra, Int32(look.extra.count))
         var widest: Float = 0, cut = false, out = [Float](repeating: 0, count: 7 * 64)
         var n = sc_text_lines(id, &widest, &cut, &out, 64)
         if n > 64 { out = [Float](repeating: 0, count: 7 * Int(n)); n = sc_text_lines(id, &widest, &cut, &out, n) }
@@ -213,7 +214,18 @@ enum SkiaPlayer {
             let o = i * 7
             return (left: out[o], width: out[o + 1], top: out[o + 2], baseline: out[o + 3], bottom: out[o + 4], start: Int(out[o + 5]), end: Int(out[o + 6]))
         }
-        return MeasuredText(id: id, width: widest, lines: lines, exceeded: cut)
+        var measured = MeasuredText(id: id, width: widest, lines: lines, exceeded: cut)
+        if !look.extra.isEmpty {
+            var places = [Float](repeating: 0, count: 5 * 64)
+            var count = sc_text_placeholders(id, &places, 64)
+            if count > 64 { places = [Float](repeating: 0, count: 5 * Int(count)); count = sc_text_placeholders(id, &places, count) }
+            measured.placeholders = (0..<Int(count)).map { i in
+                let o = i * 5
+                return places[o] == 0 ? nil : CGRect(x: CGFloat(places[o + 1]), y: CGFloat(places[o + 2]),
+                                                     width: CGFloat(places[o + 3] - places[o + 1]), height: CGFloat(places[o + 4] - places[o + 2]))
+            }
+        }
+        return measured
     }
 }
 #endif

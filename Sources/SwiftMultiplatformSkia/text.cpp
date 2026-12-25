@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <cstdlib>
 
 #include "include/core/SkFont.h"
 #include "include/core/SkFontMetrics.h"
@@ -62,7 +63,7 @@ std::vector<SkString> families(int32_t face) {
     return v;
 }
 
-struct Line { float left, width, top, baseline, bottom; size_t start, end, visible; float skTop, skBottom; };
+struct Line { float left, width, top, baseline, bottom; size_t start, end, visible; float skTop, skBottom, skBaseline; };
 struct Text {
     std::u16string text;
     float size; int32_t weight; bool italic; int32_t face; std::vector<int32_t> spans; float letterSpacing; int32_t look; float fontScale;
@@ -71,24 +72,74 @@ struct Text {
     SkColor color = SK_ColorBLACK; SkBlendMode blend = SkBlendMode::kSrcOver;
     std::vector<Line> lines;
     bool styled = false;      // the paragraph has the paint of a brush or stroke
+    std::vector<int32_t> extra;      // Bridge.kt's Extra: a header of 11 words, then records (kind, start, end, values)
 };
 std::map<int32_t, Text> texts;
 // The fonts and paragraphs of Skia aren't safe on two threads, and the player draws texts while others are measured.
 std::mutex lock;
 int32_t next = 1;
 
-// The first strong letter decides, as FIRSTSTRONG_LTR.
-bool rightToLeft(const std::u16string &text) {
-    for (char16_t c : text) {
-        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) return true;
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590) || (c >= 0x3040 && c < 0xD800)) return false;
+// Calls `each` with the kind, start, end and values of every record. An end of -1 is the base style.
+template <class Each> void records(const std::vector<int32_t> &x, Each each) {
+    for (size_t o = 11; o + 3 <= x.size();) {
+        int32_t kind = x[o];
+        size_t n = kind == 1 || kind == 10 ? 2 : kind == 2 || kind == 6 ? 1 : kind == 3 ? 4 : kind == 7 ? 5
+                   : o + 3 < x.size() ? 1 + (size_t)std::max(x[o + 3], 0) : 0;
+        if (n == 0 || o + 3 + n > x.size()) break;
+        each(kind, x[o + 1], x[o + 2], &x[o + 3]);
+        o += 3 + n;
     }
-    return false;
+}
+
+// An inline content's place: its units of the text and its size, in pixels or ems of the text there.
+struct Spot { size_t start, end; float width, height; bool widthEm, heightEm; int32_t align; };
+std::vector<Spot> spots(const Text &t) {
+    std::vector<Spot> out;
+    records(t.extra, [&](int32_t kind, int32_t start, int32_t end, const int32_t *v) {
+        if (kind == 7 && start >= 0 && start < end && (size_t)end <= t.text.size())
+            out.push_back({(size_t)start, (size_t)end, f(v[0]), f(v[2]), v[1] != 0, v[3] != 0, v[4]});
+    });
+    return out;
+}
+
+// The first strong letter's direction: 1 right to left, 0 left to right, -1 when there is none.
+int strong(const std::u16string &text) {
+    for (char16_t c : text) {
+        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) return 1;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590) || (c >= 0x3040 && c < 0xD800)) return 0;
+    }
+    return -1;
+}
+
+// TextDirection from the header: 0 left to right, 1 right to left, 2 first strong or left to right, 3 first strong or right to left.
+bool rightToLeft(const Text &t) {
+    int how = t.extra.size() > 1 ? t.extra[1] : 2;
+    if (how < 2) return how == 1;
+    int first = strong(t.text);
+    return first < 0 ? how == 3 : first == 1;
+}
+
+// `font-feature-settings` as CSS writes it: "smcp, \"ss01\" 1".
+void addFeatures(TextStyle &out, const int32_t *v) {
+    std::string all;
+    for (int32_t i = 0; i < v[0]; i++) if (v[1 + i] > 0 && v[1 + i] < 128) all.push_back((char)v[1 + i]);
+    for (size_t at = 0; at < all.size();) {
+        size_t comma = std::min(all.find(',', at), all.size());
+        std::string one;
+        for (size_t i = at; i < comma; i++) if (all[i] != '"' && all[i] != '\'') one.push_back(all[i]);
+        at = comma + 1;
+        size_t a = one.find_first_not_of(' ');
+        if (a == std::string::npos || a + 4 > one.size()) continue;
+        std::string value = one.substr(a + 4);
+        size_t b = value.find_first_not_of(' ');
+        int n = b == std::string::npos || value.compare(b, 2, "on") == 0 ? 1 : value.compare(b, 3, "off") == 0 ? 0 : std::atoi(value.c_str() + b);
+        out.addFontFeature(SkString(one.substr(a, 4).c_str()), n);
+    }
 }
 
 std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
     int align = t.look >> 8 & 7;
-    bool rtl = rightToLeft(t.text);
+    bool rtl = rightToLeft(t);
     auto style = [&](size_t a) {
         float size = t.size; int weight = t.weight; bool italic = t.italic; int face = t.face;
         SkColor color = t.color; bool background = false; SkColor back = 0;
@@ -104,6 +155,10 @@ std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
             if (has & 16) under = true;
             if (has & 32) strike = true;
         }
+        auto covers = [&](int32_t start, int32_t end) { return end < 0 || (a >= (size_t)start && a < (size_t)end); };
+        records(t.extra, [&](int32_t kind, int32_t start, int32_t end, const int32_t *v) {
+            if (kind == 6 && covers(start, end)) size *= f(v[0]);      // em: of the size it stands in
+        });
         TextStyle out;
         out.setFontSize(size);
         out.setFontFamilies(families(face));
@@ -117,6 +172,29 @@ std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
             out.setDecoration((TextDecoration)((under ? TextDecoration::kUnderline : 0) | (strike ? TextDecoration::kLineThrough : 0)));
             out.setDecorationColor(color);
         }
+        // The base style's records come first: a span's override them, and baseline shifts add up.
+        float shift = 0, ascent = 0;
+        records(t.extra, [&](int32_t kind, int32_t start, int32_t end, const int32_t *v) {
+            if (!covers(start, end)) return;
+            if (kind == 1) out.setLetterSpacing(v[0] ? f(v[1]) * size : f(v[1]));
+            else if (kind == 2) {
+                if (ascent == 0) {
+                    auto found = fonts().collection->findTypefaces(families(face), out.getFontStyle());
+                    if (!found.empty()) { SkFontMetrics m; SkFont(found[0], size).getMetrics(&m); ascent = m.fAscent; }
+                }
+                shift += std::ceil(ascent * f(v[0]));
+            } else if (kind == 3) {
+                float r = f(v[3]);
+                out.resetShadows();
+                out.addShadow(TextShadow((SkColor)v[0], SkPoint::Make(f(v[1]), f(v[2])), r > 0 ? 0.57735f * r + 0.5f : 0));
+            } else if (kind == 4) { out.resetFontFeatures(); addFeatures(out, v); }
+            else if (kind == 5) {
+                std::string tag;
+                for (int32_t i = 0; i < v[0] && v[1 + i] != ','; i++) tag.push_back((char)v[1 + i]);
+                out.setLocale(SkString(tag.c_str()));
+            }
+        });
+        if (shift != 0) out.setBaselineShift(shift);
         return out;
     };
     ParagraphStyle p;
@@ -131,11 +209,32 @@ std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
     std::vector<size_t> cuts{0, t.text.size()};
     for (size_t o = 0; o + 9 <= t.spans.size(); o += 9)
         for (int k = 0; k < 2; k++) cuts.push_back(std::min<size_t>(std::max(t.spans[o + k], 0), t.text.size()));
+    records(t.extra, [&](int32_t, int32_t start, int32_t end, const int32_t *) {
+        if (end < 0) return;
+        cuts.push_back(std::min<size_t>(std::max(start, 0), t.text.size()));
+        cuts.push_back(std::min<size_t>(end, t.text.size()));
+    });
     std::sort(cuts.begin(), cuts.end());
+    // SkParagraph counts a placeholder as one unit. The rest of its alternate text stays as word joiners, which take no room,
+    // so that every offset stays the string's.
+    auto places = spots(t);
+    std::u16string shown = t.text;
+    for (auto &s : places) for (size_t i = s.start + 1; i < s.end; i++) shown[i] = u'\u2060';
     for (size_t k = 0; k + 1 < cuts.size(); k++) {
         if (cuts[k] == cuts[k + 1]) continue;
-        builder->pushStyle(style(cuts[k]));
-        builder->addText(t.text.substr(cuts[k], cuts[k + 1] - cuts[k]));
+        TextStyle here = style(cuts[k]);
+        builder->pushStyle(here);
+        size_t from = cuts[k];
+        for (auto &s : places) if (s.start == from) {
+            float em = here.getFontSize();
+            static const PlaceholderAlignment how[] = {PlaceholderAlignment::kAboveBaseline, PlaceholderAlignment::kTop, PlaceholderAlignment::kBottom,
+                                                       PlaceholderAlignment::kMiddle, PlaceholderAlignment::kTop, PlaceholderAlignment::kBottom, PlaceholderAlignment::kMiddle};
+            builder->addPlaceholder(PlaceholderStyle(s.widthEm ? s.width * em : s.width, s.heightEm ? s.height * em : s.height,
+                                                     how[std::min(std::max(s.align, 0), 6)], TextBaseline::kAlphabetic, 0));
+            from++;
+            break;
+        }
+        builder->addText(shown.substr(from, cuts[k + 1] - from));
         builder->pop();
     }
     return builder->Build();
@@ -183,32 +282,62 @@ void arrange(Text &t, float lineHeight) {
         std::vector<LineMetrics> m; p->getLineMetrics(m);
         if (!m.empty()) { emptyAscent = m[0].fAscent; emptyDescent = m[0].fDescent; }
     }
-    struct Raw { float ascent, descent, left, width, skTop, skBottom; size_t start, end, visible; };
+    struct Raw { float ascent, descent, left, width, skTop, skBottom; size_t start, end, visible; float skBaseline; };
     std::vector<Raw> raw;
     for (auto &m : metrics)
         raw.push_back({(float)m.fAscent, (float)m.fDescent, (float)m.fLeft, (float)m.fWidth, (float)(m.fBaseline - m.fAscent), (float)(m.fBaseline + m.fDescent),
-                       m.fStartIndex, std::min(m.fEndIncludingNewline, t.text.size()), std::min(m.fEndExcludingWhitespaces, t.text.size())});
+                       m.fStartIndex, std::min(m.fEndIncludingNewline, t.text.size()), std::min(m.fEndExcludingWhitespaces, t.text.size()), (float)m.fBaseline});
     // For a newline at the end SkParagraph has a line of its own that claims to hold that newline; Android's is empty and after it.
     size_t n = t.text.size();
     if (raw.size() >= 2 && t.text.back() == u'\n' && raw.back().start == n - 1 && raw[raw.size() - 2].end == n) raw.pop_back();
     bool wantsEmpty = raw.empty() || (t.text.back() == u'\n' && raw.back().start < t.text.size() && raw.size() < t.maxLines);
     if (wantsEmpty) {
         float top = raw.empty() ? 0 : raw.back().skBottom;
-        raw.push_back({emptyAscent, emptyDescent, 0, 0, top, top + emptyAscent + emptyDescent, t.text.size(), t.text.size(), t.text.size()});
+        raw.push_back({emptyAscent, emptyDescent, 0, 0, top, top + emptyAscent + emptyDescent, t.text.size(), t.text.size(), t.text.size(), top + emptyAscent});
     }
     // calculateTargetMetrics, from the first line's fonts.
     int target = (int)std::ceil(lineHeight), ascent = 0, descent = 0, firstAscent = 0, lastDescent = 0, topPadding = 0, bottomPadding = 0;
     bool trimFirst = t.look & 1, trimLast = t.look & 2;
-    if (lineHeight > 0) {
+    // LineHeightStyle.Mode: 0 fixed, 1 minimum, 2 tight, 3 per line.
+    int mode = t.extra.size() > 9 ? t.extra[9] : 0;
+    int given = t.look >> 12 & 0x3fff;      // LineHeightStyle's topRatio in ten thousandths and one; 0: in proportion
+    float topRatio = given == 0 ? -1 : (given - 1) / 10000.0f;
+    // A text that is surely one line takes its line height from the paragraph (AndroidParagraph.calculateLineHeight).
+    if (lineHeight > 0 && (t.look & 128) && raw.size() == 1) {
+        const Raw &r = raw[0];
+        int a = -(int)std::lround(r.ascent), d = (int)std::lround(r.descent), height = d - a;
+        float diff = lineHeight - height, ceiled = std::ceil(diff), offset = 0, resolved = height;
+        bool bottom = !t.paragraph->didExceedMaxLines() && trimLast;
+        float ratio = topRatio != -1 ? topRatio : height != 0 ? std::abs(a) / (float)height : 0.5f;
+        float descentDiff = std::ceil(ceiled * (diff <= 0 ? ratio : 1 - ratio));
+        if ((trimFirst && bottom && mode != 2) || (mode == 1 && diff <= 0) || (mode != 2 && diff < 0)) {
+        } else if (diff < 0) {      // tight
+            offset = trimFirst ? ceiled - descentDiff : 0;
+            resolved = height + offset + (!t.paragraph->didExceedMaxLines() && !trimLast ? 0 : descentDiff);
+        } else {
+            offset = trimFirst ? 0 : ceiled - descentDiff;
+            resolved = height + offset + (bottom ? 0 : descentDiff);
+        }
+        t.lines.push_back({r.left, r.width, 0, offset - a, resolved, r.start, r.end, r.visible, r.skTop, r.skBottom, r.skBaseline});
+        return;
+    }
+    if (lineHeight > 0 && mode != 3) {
         int a = -(int)std::lround(raw[0].ascent), d = (int)std::lround(raw[0].descent), height = d - a;
         if (height > 0) {
-            int given = t.look >> 12 & 0x3fff;      // LineHeightStyle's topRatio in ten thousandths and one; 0: in proportion
-            float ratio = given == 0 ? -1 : (given - 1) / 10000.0f, diff = target - height;
-            if (ratio == -1) ratio = std::abs((float)a) / height;
-            int descentDiff = diff <= 0 ? (int)std::ceil(diff * ratio) : (int)std::ceil(diff * (1 - ratio));
-            descent = d + descentDiff; ascent = descent - target;
-            firstAscent = trimFirst ? a : ascent; lastDescent = trimLast ? d : descent;
-            topPadding = std::max(0, firstAscent - a); bottomPadding = d > lastDescent ? std::max(topPadding, d - lastDescent) : 0;
+            int diff = target - height;
+            if (mode == 1 && diff <= 0) { ascent = a; descent = d; firstAscent = a; lastDescent = d; }
+            else {
+                float ratio = topRatio == -1 ? std::abs((float)a) / height : topRatio;
+                int descentDiff = diff <= 0 ? (int)std::ceil(diff * ratio) : (int)std::ceil(diff * (1 - ratio));
+                descent = d + descentDiff; ascent = descent - target;
+                if (mode == 2 && diff < 0) {
+                    firstAscent = trimFirst ? std::max(a, ascent) : std::min(a, ascent);
+                    lastDescent = trimLast ? std::min(d, descent) : std::max(d, descent);
+                } else {
+                    firstAscent = trimFirst ? a : ascent; lastDescent = trimLast ? d : descent;
+                    topPadding = std::max(0, firstAscent - a); bottomPadding = d > lastDescent ? std::max(topPadding, d - lastDescent) : 0;
+                }
+            }
         } else lineHeight = 0;
     }
     float top = 0;
@@ -216,11 +345,19 @@ void arrange(Text &t, float lineHeight) {
         auto &r = raw[i];
         bool first = i == 0, last = i + 1 == raw.size();
         int a = -(int)std::lround(r.ascent), d = (int)std::lround(r.descent);
-        if (lineHeight > 0 && !(first && last && trimFirst && trimLast)) { a = first ? firstAscent : ascent; d = last ? lastDescent : descent; }
+        if (lineHeight > 0 && mode == 3) {      // per line: each grows from its own fonts, none shrinks
+            int height = d - a, diff = target - height;
+            if (height > 0 && diff > 0 && !(first && last && trimFirst && trimLast)) {
+                float ratio = topRatio == -1 ? std::abs((float)a) / height : topRatio;
+                int grown = d + (int)std::ceil(diff * (1 - ratio)), raised = grown - target;
+                a = first && trimFirst ? a : std::min(a, raised);
+                d = last && trimLast ? d : std::max(d, grown);
+            }
+        } else if (lineHeight > 0 && !(first && last && trimFirst && trimLast && mode != 2)) { a = first ? firstAscent : ascent; d = last ? lastDescent : descent; }
         float baseline = top - a, bottom = baseline + d;
         float shownTop = first ? top : top + topPadding, shownBaseline = baseline + topPadding;
         float shownBottom = bottom + topPadding + (last ? bottomPadding : 0);
-        t.lines.push_back({r.left, r.width, shownTop, shownBaseline, shownBottom, r.start, r.end, r.visible, r.skTop, r.skBottom});
+        t.lines.push_back({r.left, r.width, shownTop, shownBaseline, shownBottom, r.start, r.end, r.visible, r.skTop, r.skBottom, r.skBaseline});
         top = bottom;
     }
 }
@@ -251,16 +388,18 @@ void sc_font_face(int32_t code, const char *spec) {
 }
 
 int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_t weight, bool italic, int32_t width, int32_t max_lines, bool ellipsis,
-                        int32_t face, const int32_t *spans, int32_t span_count, int32_t min_width, float letter_spacing, float line_height, int32_t look, float font_scale) {
+                        int32_t face, const int32_t *spans, int32_t span_count, int32_t min_width, float letter_spacing, float line_height, int32_t look, float font_scale,
+                        const int32_t *extra, int32_t extra_count) {
     std::lock_guard<std::mutex> g(lock);
     Text t{std::u16string((const char16_t *)text, length), size, weight, (bool)italic, face, std::vector<int32_t>(spans, spans + span_count * 9),
            letter_spacing, look, font_scale, max_lines < 0 || max_lines == INT32_MAX ? SIZE_MAX : (size_t)max_lines, (bool)ellipsis};
+    t.extra.assign(extra, extra + extra_count);
     t.paragraph = build(t);
     int align = look >> 8 & 7;
     int spaced = letter_spacing != 0 && length > 0 ? 1 : 0;
     float desired = 0;
     // Lines that stand at the right are laid out in the width the text will have, or they would be drawn beside it (Bridge.kt's `aligned`).
-    bool placed = align > 1 || rightToLeft(t.text);
+    bool placed = align > 1 || rightToLeft(t);
     if (width < 0 || placed) { t.paragraph->layout(1e7f); desired = std::ceil(t.paragraph->getMaxIntrinsicWidth()); }
     float w;
     if (placed) { w = std::max(desired + spaced, (float)min_width); if (width >= 0) w = std::min(w, (float)width); }
@@ -268,6 +407,20 @@ int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_
     t.layoutWidth = w;
     t.paragraph->layout(w);
     arrange(t, line_height);
+    // An ellipsis also cuts where the height does: the header's last word, -1 when it doesn't.
+    int32_t room = t.extra.size() > 10 ? t.extra[10] : -1;
+    if (room >= 0) {
+        size_t fit = 0;
+        while (fit < t.lines.size() && t.lines[fit].bottom <= room) fit++;
+        fit = std::max<size_t>(fit, 1);
+        if (fit < t.lines.size()) {
+            t.maxLines = fit;
+            t.paragraph = build(t);
+            t.paragraph->layout(w);
+            t.lines.clear();
+            arrange(t, line_height);
+        }
+    }
     // As wide as Compose makes it: text that had to wrap, or was cut, takes the width it was given.
     float widest = 0;
     for (auto &l : t.lines) {
@@ -289,6 +442,31 @@ int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_
     int32_t id = next++;
     texts.emplace(id, std::move(t));
     return id;
+}
+
+int32_t sc_text_placeholders(int32_t id, float *out, int32_t capacity) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = texts.find(id);
+    if (it == texts.end() || it->second.lines.empty()) return 0;
+    Text &t = it->second;
+    auto places = spots(t);
+    int32_t n = (int32_t)places.size();
+    for (int32_t i = 0; i < n && i < capacity; i++) {
+        const Spot &s = places[i];
+        const Line &l = t.lines[lineOf(t, s.start)];
+        auto r = s.start < l.end ? boxes(t, s.start, s.start + 1) : std::vector<TextBox>();
+        float v[5] = {0, 0, 0, 0, 0};
+        if (!r.empty()) {
+            SkRect box = r.front().rect;
+            float height = box.height();
+            // AndroidParagraph's placeholderRects: three go by the line, the others by the baseline and the fonts.
+            float top = s.align == 1 ? l.top : s.align == 2 ? l.bottom - height : s.align == 3 ? (l.top + l.bottom - height) / 2
+                        : box.top() + l.baseline - l.skBaseline;
+            v[0] = 1; v[1] = box.left(); v[2] = top; v[3] = box.right(); v[4] = top + height;
+        }
+        std::memcpy(out + i * 5, v, sizeof(v));
+    }
+    return n;
 }
 
 int32_t sc_text_lines(int32_t id, float *width, bool *cut, float *lines, int32_t capacity) {
