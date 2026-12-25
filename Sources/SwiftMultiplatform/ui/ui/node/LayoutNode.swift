@@ -588,8 +588,23 @@ public final class LayoutNode {
     /// How often the chain's closures were replaced. Their boxes keep their identity, so the modifiers compare equal while
     /// a closure may have captured new values: measure or draw again, as Compose does for a new lambda.
     private var layoutLambdas = 0, drawLambdas = 0, layerLambdas = 0
+    #if os(Android) || os(Linux)
+    private var sizeLambdas = 0
+    #endif
 
     func setModifier(_ m: Modifier) {
+        #if os(Android) || os(Linux)
+        // A new onSizeChanged (one that captured other values) is told the size, also the one the last was told (OnSizeChangedNode).
+        // Apple can't tell whether a closure that replaced another captured anything else, so there only a new size is told.
+        var sizes = 0
+        for e in m.elements { if case .onSizeChanged(let l) = e { sizes &+= l.generation } }
+        if sizes != sizeLambdas {
+            sizeLambdas = sizes
+            var told = false
+            for (k, e) in m.elements.enumerated() { if case .onSizeChanged = e, reportedRects.removeValue(forKey: k) != nil { told = true } }
+            if told { requestLayout() }
+        }
+        #endif
         var layout = 0, draw = 0, layer = 0
         if m.hasLambdas {
             for e in m.elements {
