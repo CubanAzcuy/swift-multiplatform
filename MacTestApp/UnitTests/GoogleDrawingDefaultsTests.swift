@@ -58,3 +58,13 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertTrue(p.contains(CGPoint(x: 5, y: 5)))
     }
 }
+extension GoogleDrawingDefaultsTests {
+    // Brush.kt: places are in points, and an unspecified centre is the middle.
+    func testGradientPlacesAreComposes() {
+        let colors = [Color.Red, Color.Blue]
+        XCTAssertEqual(Brush.linearGradient(colors, end: Offset(x: 100, y: 0)).intrinsicSize.width, 100)
+        XCTAssertEqual(Brush.linearGradient(colors), Brush.linearGradient(colors, start: .Zero, end: .Infinite))
+        XCTAssertEqual(Brush.radialGradient(colors, center: .Unspecified, radius: .infinity), Brush.radialGradient(colors))
+        XCTAssertEqual(Brush.sweepGradient(colors, center: .Unspecified), Brush.sweepGradient(colors))
+    }
+}
