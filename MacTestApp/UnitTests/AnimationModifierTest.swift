@@ -87,7 +87,7 @@ final class AnimationModifierTest: XCTestCase {
     func testTestAnimatedContentSizeInLookahead() throws {
         var lookaheadSizes: [CGSize] = []
         let size = mutableStateOf(CGSize(width: 400, height: 600))
-        try runComposeUiTest { t in
+        try runComposeUiTest(size: CGSize(width: 800, height: 1000)) { t in
             try t.setContent {
                 CompositionLocalProvider(LocalDensity.provides(Density(density: 1))) {
                     LookaheadScope { _ in

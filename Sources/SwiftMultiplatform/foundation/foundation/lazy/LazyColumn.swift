@@ -1026,10 +1026,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var used = laneCount
         for i in 0..<provider.count {
             let sp = provider.span(i, LazyGridItemSpanScope(maxLineSpan: laneCount, maxCurrentLineSpan: laneCount - (used % laneCount)))
-            #if os(Android) || os(Linux)
             // As Compose: no line takes such an item, its line stays empty and the grid ends before it.
             if sp > laneCount { break }
-            #endif
             if used + sp > laneCount { starts.append(i); used = 0 }
             used += sp
             lineSpans.append(sp)

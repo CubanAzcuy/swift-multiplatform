@@ -583,7 +583,7 @@ final class AuditFindingsUITests: XCTestCase {
     /// 035-21
     func testADialogStaysClearOfTheKeyboard() throws {
         for fits in [true, false] {
-            try run { t in
+            try runComposeUiTest(size: CGSize(width: 300, height: 700)) { t in
                 var height: CGFloat = 0
                 try t.setContent {
                     Box(Modifier.fillMaxSize().onSizeChanged { height = $0.height }) {

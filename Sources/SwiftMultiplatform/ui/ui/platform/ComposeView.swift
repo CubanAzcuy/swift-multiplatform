@@ -1260,6 +1260,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         recomposer.performRecompose(deferMovableContent: true)
         focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         skipDraw = !draw
+        if draw { needsDraw = true }      // the frame before may have run the drawing code without showing it
         _ = layoutAndDraw(transactional: false)
         skipDraw = false
     }
