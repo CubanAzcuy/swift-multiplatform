@@ -12,7 +12,7 @@ final class CompareTests: XCTestCase {
         recomposer = Recomposer()
         comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
     }
-    override func tearDown() { comp.dispose() }
+    override func tearDown() { comp.dispose(); recomposer.cancel() }
     private func settle() { Snapshot.sendApplyNotifications(); recomposer.performRecompose() }
 
     // MARK: DerivedState.kt

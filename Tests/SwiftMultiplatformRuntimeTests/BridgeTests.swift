@@ -35,7 +35,7 @@ final class BridgeTests: XCTestCase {
         composition = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
     }
 
-    override func tearDown() { composition.dispose() }
+    override func tearDown() { composition.dispose(); recomposer.cancel() }
 
     private func frame() {
         recomposer.performRecompose()
