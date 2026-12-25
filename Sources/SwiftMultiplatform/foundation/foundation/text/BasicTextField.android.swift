@@ -312,6 +312,13 @@ public final class AndroidTextField {
         c = Int(w) % 2 == 1 ? c.rounded(.down) + 0.5 : c.rounded()
         return CGRect(x: (c - w / 2) / px, y: r.minY, width: w / px, height: r.height)
     }
+    /// TextFieldSelectionState.getFocusRect, in the field's own coordinates; nil for the whole field.
+    func fieldFocusRect() -> CGRect? {
+        guard focused, let l = layout else { return nil }
+        let sel = state.selection, length = l.layoutInput.text.length
+        let r = sel.collapsed ? cursorRect() : l.getPathForRange(Swift.min(d(sel.min), length), Swift.min(d(sel.max), length)).getBounds()
+        return r.offsetBy(dx: textOrigin.x - outerOrigin.x, dy: textOrigin.y - outerOrigin.y)
+    }
     /// How far the text is scrolled so that the end of the selection that moved is visible.
     func follow(container: CGFloat, text: CGFloat, vertical: Bool) -> CGFloat {
         let sel = TextRange(d(state.selection.start), d(state.selection.end)), limit = Swift.max(0, text - container)
@@ -649,6 +656,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             .pointerHoverIcon(.text)
             .focusRequester(requester)
+            // TextFieldDecoratorModifier.applyFocusProperties: a focus search starts from the cursor or the selection.
+            .focusProperties { [weak c] p in if let r = c?.fieldFocusRect() { p.focusRect = r } }
             .onFocusChanged { f in
                 guard f.isFocused != c.focused else { return }
                 focused.value = f.isFocused; if !f.isFocused { c.hideTyped() }
