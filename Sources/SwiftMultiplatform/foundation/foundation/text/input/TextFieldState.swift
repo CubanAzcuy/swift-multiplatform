@@ -341,13 +341,21 @@ func adjustTextRange(_ range: TextRange, _ start: Int, _ end: Int, _ length: Int
 public final class UndoState {
     weak var owner: TextFieldState?
     var textUndoManager = TextUndoManager()
+    /// Set by the value-based BasicTextField on Android and Linux, which keeps Compose's UndoManager instead.
+    var legacy: LegacyUndoManager?
     private let version = mutableStateOf(0)
     private func changed() { version.value = version.untrackedValue &+ 1 }
 
-    public var canUndo: Bool { _ = version.value; return textUndoManager.canUndo || owner?.composition != nil }
-    public var canRedo: Bool { _ = version.value; return textUndoManager.canRedo }
+    public var canUndo: Bool { _ = version.value; return legacy?.canUndo ?? textUndoManager.canUndo || owner?.composition != nil }
+    public var canRedo: Bool { _ = version.value; return legacy?.canRedo ?? textUndoManager.canRedo }
 
     func record(pre: TextFieldCharSequence, post: TextFieldCharSequence, changes: ChangeList, behavior: TextFieldEditUndoBehavior) {
+        // UndoManager snapshots values as they are composed; a paste or a cut is one of its own.
+        if let legacy {
+            if behavior != .MergeIfPossible { legacy.forceNextSnapshot() }
+            changed()
+            return
+        }
         switch behavior {
         case .ClearHistory: textUndoManager.clearHistory()
         case .MergeIfPossible, .NeverMerge:
@@ -358,11 +366,22 @@ public final class UndoState {
 
     public func undo() {
         if owner?.cancelComposing() == true { return }
+        if let legacy, let owner {
+            legacy.makeSnapshot(TextFieldValue(text: owner.text, selection: owner.selection))
+            if let value = legacy.undo() { owner.restore(value.text, value.selection) }
+            changed()
+            return
+        }
         guard let op = textUndoManager.undo() else { return }
         owner?.apply(op.index, op.postText.utf16.count, op.preText, op.preSelection)
         changed()
     }
     public func redo() {
+        if let legacy, let owner {
+            if let value = legacy.redo() { owner.restore(value.text, value.selection) }
+            changed()
+            return
+        }
         guard let op = textUndoManager.redo() else { return }
         owner?.apply(op.index, op.preText.utf16.count, op.postText, op.postSelection)
         changed()

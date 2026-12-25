@@ -572,4 +572,20 @@ extension CompareTextLinkTests {
         XCTAssertEqual(replaced.toSourceRange(1), TextRange(0, 2))
         XCTAssertEqual(replaced.toDisplayRange(1), TextRange(0, 3))
     }
+
+    // UndoManager of the value-based field: a snapshot every five seconds, or one forced.
+    func testLegacyUndoHistory() {
+        let h = LegacyUndoManager(maxStoredCharacters: 6)
+        h.snapshotIfNeeded(TextFieldValue(text: "a"), now: 10_000)
+        h.snapshotIfNeeded(TextFieldValue(text: "ab"), now: 11_000)
+        XCTAssertFalse(h.canUndo, "within five seconds")
+        h.snapshotIfNeeded(TextFieldValue(text: "abc"), now: 15_001)
+        XCTAssertEqual(h.undo()?.text, "a")
+        XCTAssertEqual(h.redo()?.text, "abc")
+        h.forceNextSnapshot()
+        h.snapshotIfNeeded(TextFieldValue(text: "abcd"), now: 15_002)
+        // 1 + 3 + 4 characters are more than six: the oldest goes.
+        XCTAssertEqual(h.undo()?.text, "abc")
+        XCTAssertNil(h.undo())
+    }
 }
