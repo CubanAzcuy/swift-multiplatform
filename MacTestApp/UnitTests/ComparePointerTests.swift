@@ -257,4 +257,18 @@ final class ComparePointerTests: XCTestCase {
             XCTAssertEqual(effect.flings, 1)
         }
     }
+
+    // ScrollExtensions.kt and TransformableState.kt: the suspending forms beside the immediate ones.
+    func testSuspendingScrollByAndZoomByReportAndTransform() async {
+        var used: CGFloat = 0, zoom: CGFloat = 1
+        let scroll = DefaultScrollableState { d in let c = min(d, 30); used += c; return c }
+        let consumed = await scroll.scrollBy(value: 50)
+        XCTAssertEqual(consumed, 30)
+        XCTAssertEqual(used, 30)
+        scroll.scrollBy(1)          // the immediate one needs no await
+        XCTAssertEqual(used, 31)
+        let transform = TransformableState { z, _, _ in zoom *= z }
+        await transform.zoomBy(zoomFactor: 2)
+        XCTAssertEqual(zoom, 2)
+    }
 }

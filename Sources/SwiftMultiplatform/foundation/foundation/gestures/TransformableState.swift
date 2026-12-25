@@ -93,6 +93,19 @@ public final class TransformableState {
         atOnce { transformByWithCentroid(centroid: centroid, zoomChange: 1, panChange: .zero, rotationChange: degrees) }
     }
 
+    /// Compose's suspending `zoomBy`, `panBy` and `rotateBy`: they wait their turn and interrupt what transforms at a lower
+    /// priority, where the forms above act at once. Named as Kotlin's parameters.
+    @MainActor public func zoomBy(zoomFactor: CGFloat, centroid: CGPoint = CGPoint(x: CGFloat.nan, y: .nan)) async {
+        precondition(zoomFactor > 0, "zoom value should be greater than 0")
+        await transform { $0.transformByWithCentroid(centroid: centroid, zoomChange: zoomFactor, panChange: .zero, rotationChange: 0) }
+    }
+    @MainActor public func panBy(offset: CGPoint, centroid: CGPoint = CGPoint(x: CGFloat.nan, y: .nan)) async {
+        await transform { $0.transformByWithCentroid(centroid: centroid, zoomChange: 1, panChange: offset, rotationChange: 0) }
+    }
+    @MainActor public func rotateBy(degrees: CGFloat, centroid: CGPoint = CGPoint(x: CGFloat.nan, y: .nan)) async {
+        await transform { $0.transformByWithCentroid(centroid: centroid, zoomChange: 1, panChange: .zero, rotationChange: degrees) }
+    }
+
     @MainActor public func animateZoomBy(_ zoomFactor: CGFloat, animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessLow),
                                          centroid: CGPoint = CGPoint(x: CGFloat.nan, y: .nan)) async {
         precondition(zoomFactor > 0, "zoom value should be greater than 0")
