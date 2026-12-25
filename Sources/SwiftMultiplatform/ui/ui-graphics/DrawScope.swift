@@ -62,10 +62,12 @@ public enum PointMode: Equatable {
 /// Immediate-mode drawing API used by drawBehind / drawWithContent / Canvas. Commands are recorded
 /// into the owning layer and replayed on the GPU until something they read changes.
 public class DrawScope {
-    let recorder: Recorder
+    var recorder: Recorder
     /// Origin of this scope in layer points.
-    let origin: CGPoint
-    public let size: CGSize
+    var origin: CGPoint
+    public internal(set) var size: CGSize
+    /// What `drawContext` was given to say instead.
+    var ownDensity: CGFloat?, ownDirection: LayoutDirection?
     /// The saves of `drawContext.canvas`.
     var canvasState: CanvasState?
     /// The GraphicsLayer whose `record` this scope is.
@@ -85,8 +87,8 @@ public class DrawScope {
     public static let DefaultLineWidth: CGFloat = 1
     #endif
     /// Pixels per point. Drawing coordinates are points.
-    public var density: CGFloat { recorder.givenDensity ?? recorder.scale }
-    public var layoutDirection: LayoutDirection { recorder.givenDirection ?? recorder.node?.layoutDirection ?? .ltr }
+    public var density: CGFloat { ownDensity ?? recorder.givenDensity ?? recorder.scale }
+    public var layoutDirection: LayoutDirection { ownDirection ?? recorder.givenDirection ?? recorder.node?.layoutDirection ?? .ltr }
 
     /// Compose's `alpha` and `colorFilter` of a draw call, for everything `draw` records.
     func faded(_ alpha: CGFloat, _ colorFilter: ColorFilter?, _ draw: () -> Void) {

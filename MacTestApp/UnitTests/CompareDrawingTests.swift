@@ -466,3 +466,33 @@ final class CompareDrawingColorTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<Color>.stride, 20)
     }
 }
+
+extension CompareDrawingTests {
+    // DrawContext: size and density can be set, `transform.inset` changes the size; CanvasDrawScope is itself a DrawScope.
+    func testDrawContextCanBeSet() throws {
+        var sizes: [CGSize] = [], densities: [CGFloat] = []
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Canvas(Modifier.size(100, 80)) { s in
+                    sizes = [s.size]
+                    s.drawContext.transform.inset(10)
+                    sizes.append(s.size)
+                    s.drawContext.size = CGSize(width: 5, height: 6)
+                    sizes.append(s.size)
+                    s.drawContext.density = 7
+                    densities = [s.density]
+                    s.drawIntoCanvas { canvas in
+                        let other = CanvasDrawScope()
+                        other.draw(Density(density: 2), .rtl, canvas, CGSize(width: 20, height: 30)) { o in
+                            XCTAssertTrue(o === other)
+                            sizes.append(other.size); densities.append(other.density)
+                        }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(sizes, [CGSize(width: 100, height: 80), CGSize(width: 80, height: 60), CGSize(width: 5, height: 6), CGSize(width: 20, height: 30)])
+            XCTAssertEqual(densities, [7, 2])
+        }
+    }
+}
