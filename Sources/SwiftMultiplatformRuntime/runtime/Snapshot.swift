@@ -167,6 +167,10 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
         self.isEqual = isEqual
     }
 
+    deinit {
+        if let c = cache { Snapshot.untrack(self, dependencies: c.deps.map { ObjectIdentifier($0.object) }) }
+    }
+
     private func depsValid(_ c: Cache, _ snap: Snapshot) -> Bool {
         c.deps.allSatisfy { SnapshotEngine.token(of: $0.object, in: snap) == $0.token }
     }
@@ -190,7 +194,16 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
     }
 
     private func store(_ c: Cache) {
-        SnapshotEngine.withLock { cache = c; version &+= 1 }
+        let old = SnapshotEngine.withLock { () -> Cache? in
+            let old = cache
+            cache = c; version &+= 1
+            return old
+        }
+        // What it is no longer made of no longer leads to it.
+        if let old, !old.deps.elementsEqual(c.deps, by: { $0.object === $1.object }) {
+            let kept = Set(c.deps.map { ObjectIdentifier($0.object) })
+            Snapshot.untrack(self, dependencies: old.deps.map { ObjectIdentifier($0.object) }.filter { !kept.contains($0) })
+        }
         Snapshot.track(self, dependencies: Set(c.deps.map { ObjectIdentifier($0.object) }))
     }
 
