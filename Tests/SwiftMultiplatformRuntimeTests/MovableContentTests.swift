@@ -83,7 +83,7 @@ final class MovableContentTests: XCTestCase {
         comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
         Life.reset()
     }
-    override func tearDown() { comp.dispose() }
+    override func tearDown() { comp.dispose(); recomposer.cancel() }
 
     private func settle() {
         Snapshot.sendApplyNotifications()

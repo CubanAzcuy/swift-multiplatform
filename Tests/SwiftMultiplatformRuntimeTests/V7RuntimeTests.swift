@@ -44,7 +44,7 @@ final class V7RuntimeTests: XCTestCase {
         Counter.remembered = 0
         Counter.forgotten = 0
     }
-    override func tearDown() { comp.dispose() }
+    override func tearDown() { comp.dispose(); recomposer.cancel() }
 
     private func settle() {
         Snapshot.sendApplyNotifications()

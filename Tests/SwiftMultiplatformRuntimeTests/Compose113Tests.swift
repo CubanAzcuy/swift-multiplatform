@@ -19,7 +19,7 @@ final class Compose113Tests: XCTestCase {
         recomposer = Recomposer()
         comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
     }
-    override func tearDown() { comp.dispose() }
+    override func tearDown() { comp.dispose(); recomposer.cancel() }
     private func settle() { Snapshot.sendApplyNotifications(); recomposer.performRecompose() }
 
     private func tap(_ n: Int) -> () -> Int { { n } }

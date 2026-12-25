@@ -94,6 +94,7 @@ final class ComposerTests: XCTestCase {
 
     override func tearDown() {
         composition.dispose()
+        recomposer.cancel()
     }
 
     private func frame() {

@@ -1371,3 +1371,9 @@ final class CompositionTests: CompositionTestCase {
         XCTAssertFalse(held())
     }
 }
+
+// Google's file has 131 tests; 62 are here. None is left out as impossible in Swift: the other 69 are not translated yet, from
+// testRememberVarargParametersDropped and testRemember_RememberForgetOrder's relatives (RelativeOrder, keyChange,
+// Abandon_Recompose_LinkTable) on: the subcomposition, derived state, early return, movable group and default argument tests.
+// Those that test the Kotlin compiler plugin's code (non-local returns, function instances, `composableDelegates`) are to be
+// judged one by one when they are reached.
