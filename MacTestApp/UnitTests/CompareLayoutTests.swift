@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 private final class Padded: ModifierNode, LayoutModifierNode {
@@ -353,6 +357,7 @@ final class CompareRemeasuredTests: XCTestCase {
 /// placeWithLayer(GraphicsLayer).
 @MainActor
 final class CompareLayerPlacementTests: XCTestCase {
+#if canImport(UIKit)
     func testPlacedWithAGraphicsLayerItDrawsThroughIt() throws {
         var layer: GraphicsLayer?
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
@@ -374,8 +379,10 @@ final class CompareLayerPlacementTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(layer).size, CGSize(width: 50, height: 100))
         }
     }
+#endif
 }
 
+#if canImport(UIKit)
 private func layerPixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
     guard let cg = img.cgImage else { return nil }
     var data = [UInt8](repeating: 0, count: 4)
@@ -385,6 +392,7 @@ private func layerPixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFlo
     ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
     return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
 }
+#endif
 
 /// MotionDurationScale per composition and per task.
 @MainActor

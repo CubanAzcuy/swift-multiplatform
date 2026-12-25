@@ -35,6 +35,7 @@ final class CompareSmallUiTests: XCTestCase {
         }
     }
 
+    #if canImport(UIKit)     // Android stops the app, as Compose's require (AnimationSpec.kt, SpringSimulation.kt)
     func testAnInfiniteRepeatOfNoDurationIsReported() {
         var said: [String] = []
         let before = (ComposeDiagnostics.isEnabled, ComposeDiagnostics.handler)
@@ -49,6 +50,7 @@ final class CompareSmallUiTests: XCTestCase {
         _ = spring(dampingRatio: -1)
         XCTAssertEqual(said.count, 2)
     }
+    #endif
 
     func testAChildTransitionSeesWhatItsParentPrepares() throws {
         let state = DeferredTransitionState(0)
@@ -69,6 +71,7 @@ final class CompareSmallUiTests: XCTestCase {
         }
     }
 
+    #if canImport(UIKit)
     /// Android and Linux end the grid before such an item, as Compose.
     func testASpanAboveTheLineIsClampedOnApplePlatforms() throws {
         try runComposeUiTest { t in
@@ -83,4 +86,5 @@ final class CompareSmallUiTests: XCTestCase {
             try t.onNodeWithTag("cell1").assertIsDisplayed()
         }
     }
+    #endif
 }

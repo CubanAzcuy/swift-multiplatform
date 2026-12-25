@@ -25,7 +25,7 @@ final class CompareSharedElementTests: XCTestCase {
                        placeholder: PlaceHolderSize = .contentSize, scope out: @escaping (SharedTransitionScope) -> Void = { _ in }) {
         SharedTransitionLayout(Modifier.size(300, 300)) { scope in
             let _ = out(scope)
-            AnimatedContent(big.value) { av, isBig in
+            AnimatedContent(big.value, modifier: Modifier.fillMaxSize()) { av, isBig in // as large as the layout: a smaller one clips what is offset out of it
                 let state = scope.rememberSharedContentState(key: "card", config: config)
                 let shared = Modifier.sharedElement(state, animatedVisibilityScope: av, placeHolderSize: placeholder)
                 if isBig {
@@ -61,7 +61,7 @@ final class CompareSharedElementTests: XCTestCase {
             try runComposeUiTest(size: size) { t in
                 try t.setContent {
                     SharedTransitionLayout(Modifier.size(300, 300)) { scope in
-                        AnimatedContent(big.value) { av, isBig in
+                        AnimatedContent(big.value, modifier: Modifier.fillMaxSize()) { av, isBig in // as large as the layout: a smaller one clips what is offset out of it
                             let s = scope.rememberSharedContentState(key: "v")
                             state = s
                             Box(Modifier.offset(x: isBig ? 100 : 10, y: 10).sharedElement(s, animatedVisibilityScope: av).size(40, 40)
@@ -215,7 +215,7 @@ final class CompareSharedElementTests: XCTestCase {
                 scroll = s0
                 SharedTransitionLayout(Modifier.size(300, 300)) { s in
                     Column(Modifier.size(300, 300).verticalScroll(s0)) {
-                        AnimatedContent(big.value) { av, isBig in
+                        AnimatedContent(big.value, modifier: Modifier.size(300, 300)) { av, isBig in // as large as the layout: a smaller one clips what is offset out of it
                             let shared = Modifier.sharedElement(s.rememberSharedContentState(key: "s"), animatedVisibilityScope: av,
                                                                 boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 1000, easing: .linear) })
                             Box(Modifier.offset(x: 0, y: isBig ? 200 : 100).then(shared).size(40, 40).testTag(isBig ? "to" : "from"))

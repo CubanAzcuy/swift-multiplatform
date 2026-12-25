@@ -138,6 +138,7 @@ final class CompareDeferredTransitionTests: XCTestCase {
                 let transition = rememberDeferredTransition(state)
                 SharedTransitionLayout(Modifier.size(300, 300)) { scope in
                     transition.DeferredAnimatedContent(
+                        modifier: Modifier.size(300, 300),        // a smaller one clips what is offset out of it
                         contentKey: { AnyHashable($0) },
                         mutableTransformSpec: { _ in
                             MutableContentTransform { c in c.initialContentTransform { s, _ in s.offset = CGPoint(x: by.value, y: 0) } }
@@ -189,6 +190,7 @@ final class CompareDeferredTransitionTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testLookaheadVisualDebuggingDrawsOverTheLayoutOnlyWhenEnabled() throws {
         func corner(_ enabled: Bool) throws -> [UInt8] {
             let big = mutableStateOf(false)
@@ -220,6 +222,7 @@ final class CompareDeferredTransitionTests: XCTestCase {
         XCTAssertGreaterThan(Int(try corner(false)[0]), 240)          // white
         XCTAssertLessThan(Int(try corner(true)[0]), 220)              // under the green overlay
     }
+#endif
 
     func testSeekingToAnotherTargetBlendsFromTheSegmentItCutsOff() throws {
         let state = SeekableTransitionState(0), step = mutableStateOf(0)

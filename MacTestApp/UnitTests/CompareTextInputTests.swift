@@ -1,4 +1,8 @@
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import XCTest
 @testable import SwiftMultiplatform
 
@@ -6,9 +10,11 @@ import XCTest
 @MainActor
 final class CompareTextInputTests: XCTestCase {
     private func spin() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2)) }
+#if canImport(UIKit)
     private func client(_ view: ComposeView) -> PlatformTextInputClient? {
         view.subviews.compactMap { $0 as? TextInputHostView }.first?.client
     }
+#endif
 
     private final class Gate: PlatformTextInputInterceptor {
         var passes: Bool
@@ -22,6 +28,7 @@ final class CompareTextInputTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     private func checkInterceptor(passes: Bool, stateField: Bool) throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
             let gate = Gate(passes: passes)
@@ -45,12 +52,16 @@ final class CompareTextInputTests: XCTestCase {
             XCTAssertEqual(gate.ended, 1, "losing the focus cancels the session")
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testInterceptorPassesTheStateField() throws { try checkInterceptor(passes: true, stateField: true) }
     func testInterceptorBlocksTheStateField() throws { try checkInterceptor(passes: false, stateField: true) }
     func testInterceptorPassesTheValueField() throws { try checkInterceptor(passes: true, stateField: false) }
     func testInterceptorBlocksTheValueField() throws { try checkInterceptor(passes: false, stateField: false) }
+#endif
 
+#if canImport(UIKit)
     private final class KeyView: UIView, UIKeyInput {
         var typed = ""
         var hasText: Bool { !typed.isEmpty }
@@ -62,6 +73,7 @@ final class CompareTextInputTests: XCTestCase {
         let view = KeyView()
         func createInputView() -> any UIView & UIKeyInput { view }
     }
+#endif
     private final class EditorNode: ModifierNode, PlatformTextInputModifierNode {}
     private final class Holder { var node: EditorNode? }
     private struct EditorElement: ModifierNodeElement {
@@ -71,6 +83,7 @@ final class CompareTextInputTests: XCTestCase {
         func update(_ node: EditorNode) {}
     }
 
+#if canImport(UIKit)
     func testAnAppsOwnEditorGetsTheKeyboard() throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
             let holder = Holder(), request = OwnRequest()
@@ -87,6 +100,7 @@ final class CompareTextInputTests: XCTestCase {
             XCTAssertNil(request.view.superview)
         }
     }
+#endif
 
     // BasicTextField's scrollState and Compose's onTextLayout.
     func testTheFieldsScrollStateAndTextLayout() throws {

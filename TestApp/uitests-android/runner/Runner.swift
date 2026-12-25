@@ -1,0 +1,126 @@
+// Runs the tests that generate.py listed (Generated.swift), one for each call from TestActivity.java, and says in logcat
+// (tag MCTEST) how each one went. There is no discovery without an Objective-C runtime, and XCTest is our own (xctest/).
+import Android
+import XCTest
+@testable import SwiftMultiplatform
+
+struct UiTest {
+    let suite: String, name: String
+    /// Why it is not in this build.
+    var skip: String? = nil
+    var run: (() throws -> Void)? = nil
+    var id: String { "\(suite).\(name)" }
+}
+
+func test<T: XCTestCase>(_ suite: String, _ name: String, _ body: @escaping @MainActor (T) throws -> Void) -> UiTest {
+    UiTest(suite: suite, name: name, run: { try MainActor.assumeIsolated { let test = T(); try around(test) { try body(test) } } })
+}
+
+/// An async test: a task on the main queue, which is drained until the task is done.
+func asyncTest<T: XCTestCase>(_ suite: String, _ name: String, _ body: @escaping @MainActor (T) async throws -> Void) -> UiTest {
+    UiTest(suite: suite, name: name, run: {
+        let test = T()
+        try around(test) {
+            var result: Result<Void, Error>?
+            Task { @MainActor in
+                do { try await body(test); result = .success(()) } catch { result = .failure(error) }
+            }
+            let end = time(nil) + 30
+            while result == nil, time(nil) < end { drain(nil); usleep(1000) }
+            guard let result else { throw ComposeTestAssertionError("the async test did not end within 30 s") }
+            try result.get()
+        }
+    })
+}
+
+/// XCTest's order around a test.
+private func around(_ test: XCTestCase, _ body: () throws -> Void) throws {
+    defer {
+        for block in test.teardownBlocks.reversed() { do { try block() } catch { XCTFail("teardown block threw \(error)") } }
+        test.tearDown()
+        do { try test.tearDownWithError() } catch { XCTFail("tearDownWithError threw \(error)") }
+    }
+    try test.setUpWithError()
+    test.setUp()
+    try body()
+}
+
+func skipped(_ suite: String, _ name: String, _ why: String) -> UiTest { UiTest(suite: suite, name: name, skip: why) }
+
+@_silgen_name("_dispatch_main_queue_callback_4CF") private func drain(_ msg: UnsafeMutableRawPointer?)
+@_silgen_name("__android_log_write") @discardableResult private func logWrite(_ priority: Int32, _ tag: UnsafePointer<CChar>, _ text: UnsafePointer<CChar>) -> Int32
+
+private func say(_ line: String) { logWrite(4, "MCTEST", String(line.split(separator: "\n", omittingEmptySubsequences: false).joined(separator: " | ").prefix(1500))) }
+
+nonisolated(unsafe) private var queue: [UiTest] = []
+nonisolated(unsafe) private var next = 0, passed = 0, failed = 0, skips = 0
+
+@_cdecl("compose_main")
+public func composeMain() {
+    ComposeApp.setContent {}
+}
+
+private func string(_ e: JNIEnvironment, _ s: jstring) -> String {
+    let c = e.pointee!.pointee.GetStringUTFChars!(e, s, nil)!
+    defer { e.pointee!.pointee.ReleaseStringUTFChars!(e, s, c) }
+    return String(cString: c)
+}
+
+@_cdecl("Java_dev_swiftmultiplatform_uitests_android_TestActivity_plan")
+public func plan(_ e: JNIEnvironment, _ activity: jobject, _ filter: jstring, _ after: jstring) {
+    let wanted = string(e, filter).split(separator: ",").map(String.init)
+    queue = allUiTests.filter { t in wanted.isEmpty || wanted.contains(t.suite) || wanted.contains(t.id) }
+    let selected = queue.count
+    let after = string(e, after)
+    if !after.isEmpty, let i = queue.firstIndex(where: { $0.id == after }) { queue.removeFirst(i + 1) }
+    next = 0; passed = 0; failed = 0; skips = 0
+    say("MCTEST PLAN bundle=\(allUiTests.count) selected=\(selected) now=\(queue.count)")
+}
+
+@_cdecl("Java_dev_swiftmultiplatform_uitests_android_TestActivity_runNext")
+public func runNext(_ e: JNIEnvironment, _ activity: jobject, _ time: jboolean) -> jboolean {
+    guard next < queue.count else { say("MCTEST DONE passed=\(passed) failed=\(failed) skipped=\(skips)"); return 0 }
+    guard time != 0 else { say("MCTEST PAUSE"); return 0 }
+    let t = queue[next]
+    next += 1
+    if let why = t.skip {
+        skips += 1
+        say("MCTEST SKIP \(t.id) \(why)")
+        return 1
+    }
+    say("MCTEST RUN \(t.id)")
+    host(e, activity)
+    XCTestFailures = []
+    var start = timespec(), end = timespec()
+    clock_gettime(CLOCK_MONOTONIC, &start)
+    var skip: XCTSkip?
+    do { try t.run!() } catch let e as XCTSkip { skip = e } catch { XCTestFailures.append("threw \(error)") }
+    clock_gettime(CLOCK_MONOTONIC, &end)
+    let ms = (end.tv_sec - start.tv_sec) * 1000 + (end.tv_nsec - start.tv_nsec) / 1_000_000
+    ComposeUiTest.makeHost = nil
+    if !XCTestFailures.isEmpty {
+        failed += 1
+        for m in XCTestFailures.prefix(8) { say("MCTEST WHY \(t.id) \(m)") }
+        say("MCTEST FAIL \(t.id) \(ms)ms")
+    } else if let skip {
+        skips += 1
+        say("MCTEST SKIP \(t.id) XCTSkip \(skip.message)")
+    } else {
+        passed += 1
+        say("MCTEST PASS \(t.id) \(ms)ms")
+    }
+    return 1
+}
+
+/// ui-test's host is a real ComposeView in the activity, made by Kotlin for the size and content of each test.
+private func host(_ e: JNIEnvironment, _ activity: jobject) {
+    let jni = e.pointee!.pointee
+    let cls = jni.GetObjectClass!(e, activity)!
+    let method = jni.GetStaticMethodID!(e, cls, "makeHost", "(FF)I")!
+    ComposeUiTest.makeHost = { size, page in
+        ComposeApp.setContent("uitest", page)
+        let jni = e.pointee!.pointee
+        let number = jni.CallStaticIntMethodA!(e, cls, method, [jvalue(f: Float(size.width)), jvalue(f: Float(size.height))])
+        return ComposeView.all[number]!
+    }
+}

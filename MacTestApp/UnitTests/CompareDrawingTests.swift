@@ -10,6 +10,7 @@ final class CompareDrawingTests: XCTestCase {
             try check(t)
         }
     }
+#if canImport(UIKit)
     /// Red, green and blue of the node's picture, in points.
     private func pixels(_ t: ComposeUiTest, _ tag: String = "all") throws -> (CGFloat, CGFloat) -> [Int] {
         let image = try XCTUnwrap(t.onNodeWithTag(tag).captureToImage().cgImage), w = image.width, h = image.height
@@ -19,12 +20,14 @@ final class CompareDrawingTests: XCTestCase {
         let scale = CGFloat(w) / 200
         return { x, y in let i = (Int(y * scale) * w + Int(x * scale)) * 4; return (0..<3).map { Int(data[i + $0]) } }
     }
+#endif
     private func close(_ a: [Int], _ b: [Int], _ by: Int = 6, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(zip(a, b).allSatisfy { abs($0 - $1) <= by }, "\(a) is not \(b) \(message)", file: file, line: line)
     }
     private let red = Color(1, 0, 0), green = Color(0, 1, 0), blue = Color(0, 0, 1), black = Color(0, 0, 0)
 
     // GraphicsLayerTest: the layer's paint.
+#if canImport(UIKit)
     func testALayersBlendModeAndColourFilter() throws {
         try run({
             Box(Modifier.size(200, 100).background(self.red)) {
@@ -38,8 +41,10 @@ final class CompareDrawingTests: XCTestCase {
             close(p(80, 40), [255, 0, 0])
         }
     }
+#endif
 
     // GraphicsLayerTest: outsets make room round an offscreen layer.
+#if canImport(UIKit)
     func testOutsetsOfAnOffscreenLayer() throws {
         func box(_ x: CGFloat, _ outsets: LayerOutsets) {
             Box(Modifier.offset(x: x, y: 50).size(40, 40).graphicsLayer(compositingStrategy: .offscreen, outsets: outsets)
@@ -51,6 +56,7 @@ final class CompareDrawingTests: XCTestCase {
             close(p(115, 70), [255, 0, 0]); close(p(165, 45), [255, 0, 0]); close(p(140, 70), [255, 0, 0])
         }
     }
+#endif
 
     func testALayerScaledToNothing() throws {
         var bounds: CGRect?
@@ -66,6 +72,7 @@ final class CompareDrawingTests: XCTestCase {
     }
 
     // ProgressiveBlurTest: sharp where the radius is 0, blurred where it is large.
+#if canImport(UIKit)
     func testProgressiveBlur() throws {
         try run({
             Box(Modifier.size(200, 200).blur(.verticalGradient(startRadius: 0, endRadius: 24)).drawBehind { s in
@@ -78,8 +85,10 @@ final class CompareDrawingTests: XCTestCase {
             XCTAssertLessThan(abs(dark - light), 40, "stripes run together at the bottom: \(dark) \(light)")
         }
     }
+#endif
 
     // DropShadowPainterTest.
+#if canImport(UIKit)
     func testDropShadowPainterHasASoftEdge() throws {
         try run({
             Box(Modifier.offset(x: 50, y: 50).size(80, 80).drawBehind { s in
@@ -107,8 +116,10 @@ final class CompareDrawingTests: XCTestCase {
             close(p(45, 90), [255, 255, 255], 2, "never outside")
         }
     }
+#endif
 
     // CanvasTest: drawVertices.
+#if canImport(UIKit)
     func testVertices() throws {
         let vertices = Vertices(vertexMode: .Triangles,
                                 positions: [CGPoint(x: 20, y: 20), CGPoint(x: 180, y: 20), CGPoint(x: 20, y: 180)],
@@ -120,8 +131,10 @@ final class CompareDrawingTests: XCTestCase {
             close(p(40, 40), [255, 0, 0]); close(p(150, 150), [255, 255, 255])
         }
     }
+#endif
 
     // MeshGradientTest: the corners keep their colours, the middle is between them.
+#if canImport(UIKit)
     func testMeshGradient() throws {
         let painter = MeshGradientPainter(rows: 1, columns: 1) { m in
             m.setVertex(row: 0, column: 0, position: CGPoint(x: 0, y: 0), color: Color(1, 0, 0))
@@ -137,8 +150,10 @@ final class CompareDrawingTests: XCTestCase {
             close(p(3, 100), p(196, 100), 3)
         }
     }
+#endif
 
     // ShaderTest, BrushTest.
+#if canImport(UIKit)
     func testShadersAndTheLerpOfBrushes() throws {
         let shader = LinearGradientShader(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 200, y: 0), colors: [red, blue])
         try run({ Box(Modifier.size(200, 200).drawBehind { s in
@@ -152,8 +167,10 @@ final class CompareDrawingTests: XCTestCase {
         XCTAssertEqual(Interpolation.lerp(a, b, 0.5) as? Brush, Brush.verticalGradient([lerp(red, blue, 0.5), lerp(red, blue, 0.5)]))
         XCTAssertEqual(Interpolation.lerp(SolidColor(red), SolidColor(blue), 0.5) as? Brush, SolidColor(lerp(red, blue, 0.5)))
     }
+#endif
 
     // CanvasTest: saveLayer with the paint's blend mode.
+#if canImport(UIKit)
     func testSaveLayerBlends() throws {
         try run({ Box(Modifier.size(200, 200).drawBehind { s in
             s.drawRect(Color(1, 0, 0))
@@ -169,6 +186,7 @@ final class CompareDrawingTests: XCTestCase {
             close(p(100, 100), [0, 0, 0], 8); close(p(20, 20), [255, 0, 0])
         }
     }
+#endif
 
     func testDirectionsOfAPath() {
         let r = CGRect(x: 10, y: 10, width: 40, height: 20)
@@ -184,6 +202,7 @@ final class CompareDrawingTests: XCTestCase {
     }
 
     // Painter: an alpha the painter doesn't apply itself fades its drawing as one picture.
+#if canImport(UIKit)
     func testAPaintersAlphaFadesItAsOnePicture() throws {
         final class Two: Painter {
             override func onDraw(_ s: DrawScope) {
@@ -197,8 +216,10 @@ final class CompareDrawingTests: XCTestCase {
             XCTAssertTrue(p(45, 45)[0] > 100 && p(45, 45)[0] < 160, "half: \(p(45, 45))")
         }
     }
+#endif
 
     // PainterModifier: the painter's own size is scaled also where it doesn't size the node.
+#if canImport(UIKit)
     func testPaintWithoutSizeToIntrinsics() throws {
         final class Small: Painter {
             override var intrinsicSize: CGSize { CGSize(width: 20, height: 20) }
@@ -209,6 +230,7 @@ final class CompareDrawingTests: XCTestCase {
             close(p(50, 50), [0, 0, 0]); close(p(10, 10), [255, 255, 255])
         }
     }
+#endif
 
     // PathTest, PathMeasureTest, PathIteratorTest.
     func testPathsAsCompose() {
@@ -265,6 +287,7 @@ final class CompareDrawingTests: XCTestCase {
             .Rounded(RoundRect(left: by, top: by, right: size.width - by, bottom: size.height - by, radiusX: 4, radiusY: 4))
         }
     }
+#if canImport(UIKit)
     func testAnAppsOwnShape() throws {
         XCTAssertEqual(Inset(by: 2).shape, Shape(Inset(by: 2)))
         XCTAssertNotEqual(Inset(by: 2).shape, Inset(by: 3).shape)
@@ -281,6 +304,7 @@ final class CompareDrawingTests: XCTestCase {
             close(p(90, 90), [255, 0, 0]); close(p(60, 90), [255, 255, 255], 6, "clipped by it")
         }
     }
+#endif
 
     func testCopyAndLerpOfCornerShapes() throws {
         let size = CGSize(width: 100, height: 40)
@@ -294,6 +318,7 @@ final class CompareDrawingTests: XCTestCase {
         XCTAssertEqual(half, 4, accuracy: 0.01)
     }
 
+#if canImport(UIKit)
     func testDrawContextPairsItsSaves() throws {
         try run({ Box(Modifier.size(200, 200).drawBehind { s in
             s.drawContext.canvas.save()
@@ -306,6 +331,7 @@ final class CompareDrawingTests: XCTestCase {
             close(p(125, 25), [255, 0, 0]); close(p(25, 25), [255, 255, 255]); close(p(25, 125), [0, 0, 255])
         }
     }
+#endif
 
     func testReadPixelsIntoAPartOfABuffer() throws {
         let image = try XCTUnwrap(ImageBitmap(width: 4, height: 4, config: .argb8888, colorSpace: ColorSpaces.DisplayP3))
@@ -322,6 +348,7 @@ final class CompareDrawingTests: XCTestCase {
                                  colorStops: [0, 0.5, 0.5, 1])
         }
     }
+#if canImport(UIKit)
     func testAnAppsOwnBrushAndATransformedOne() throws {
         var turned = Brush(Halves())
         var m = Matrix(); m.scale(x: 0.5, y: 1); turned.transform = m
@@ -341,6 +368,8 @@ final class CompareDrawingTests: XCTestCase {
             close(p(100, 100), [255, 0, 255]); close(p(55, 55), [255, 255, 255], 6, "outside the circle")
         }
     }
+#endif
+#if canImport(UIKit)
     func testAPictureAsABrush() throws {
         var buffer = [UInt8](repeating: 0, count: 2 * 1 * 4)
         let context = try XCTUnwrap(CGContext(data: &buffer, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8,
@@ -358,6 +387,7 @@ final class CompareDrawingTests: XCTestCase {
             close(p(112, 112), p(12, 12), 8, "drawImage of the same picture"); close(p(137, 112), p(37, 12), 8, "and its blue")
         }
     }
+#endif
 
     /// Corners 60 wide and 20 high, on every side.
     private struct OvalCorners: CustomShape {
@@ -365,6 +395,7 @@ final class CompareDrawingTests: XCTestCase {
             .Rounded(RoundRect(rect: CGRect(origin: .zero, size: size), cornerRadius: CornerRadius(60, 20)))
         }
     }
+#if canImport(UIKit)
     func testOvalCornersStayInTheOutlineAndTheBorder() throws {
         let outline = OvalCorners().shape.createOutline(size: CGSize(width: 200, height: 100))
         XCTAssertEqual(outline.roundRect?.topLeftCornerRadius, CornerRadius(60, 20))
@@ -394,12 +425,14 @@ final class CompareDrawingTests: XCTestCase {
             XCTAssertTrue(edge > 40 && edge < 220, "half on the edge: \(edge)")
         }
     }
+#endif
     func testAPillStarHasTwiceAsManyCornersAsPoints() {
         let star = RoundedPolygon.pillStar(width: 4, height: 2, numVerticesPerRadius: 8, innerRadiusRatio: 0.5)
         XCTAssertEqual(star.features.count, 32, "a corner and an edge for each of the 16")
         let shape = PolygonShape.pillStar(numPoints: 8).shape.createOutline(size: CGSize(width: 200, height: 100))
         XCTAssertLessThanOrEqual(shape.bounds.width, 200.5); XCTAssertGreaterThan(shape.bounds.width, 100)
     }
+#if canImport(UIKit)
     func testACompositeBrushInAShadow() throws {
         let brush = Brush.composite(SolidColor(Color(1, 0, 0)), SolidColor(Color(0, 0, 1)), .plus)
         try run({
@@ -409,6 +442,8 @@ final class CompareDrawingTests: XCTestCase {
             close(p(100, 100), [255, 0, 255]); close(p(10, 10), [255, 255, 255])
         }
     }
+#endif
+#if canImport(UIKit)
     func testAScreenTintOfAPicture() throws {
         var buffer = [UInt8](repeating: 0, count: 4)
         let context = try XCTUnwrap(CGContext(data: &buffer, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
@@ -420,6 +455,8 @@ final class CompareDrawingTests: XCTestCase {
             close(p(50, 50), [255, 255, 0]); close(p(150, 150), [255, 255, 255])
         }
     }
+#endif
+#if canImport(UIKit)
     func testSkewTakesShearFactors() throws {
         try run({ Box(Modifier.size(200, 200).drawBehind { s in
             s.drawIntoCanvas { c in
@@ -434,6 +471,7 @@ final class CompareDrawingTests: XCTestCase {
     func testAnAppsCacheDrawModifierNode() throws {
         try run({ Box(Modifier.size(100, 100).then(CachedRed())) {} }) { t in close(try pixels(t)(50, 50), [255, 0, 0]) }
     }
+#endif
 }
 private struct CachedRed: ModifierNodeElement {
     func create() -> CacheDrawModifierNode {

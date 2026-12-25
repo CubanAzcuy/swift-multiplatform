@@ -11,6 +11,7 @@ private let dynamicLocal = compositionLocalOf { "none" }
     private func step(_ views: ComposeView...) {
         for v in views { frame += 16_000_000; v.runTestFrame(nanos: frame) }
     }
+#if canImport(UIKit)
     private func view(_ content: @escaping () -> Void) throws -> ComposeView {
         try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 100, height: 100), content: content))
     }
@@ -46,6 +47,7 @@ private let dynamicLocal = compositionLocalOf { "none" }
         step(child)
         XCTAssertEqual(seen.last, "none none")
     }
+#endif
 
     private final class Host: RecomposerHost {
         var frames = 0

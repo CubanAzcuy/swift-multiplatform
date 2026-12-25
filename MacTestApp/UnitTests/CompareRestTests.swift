@@ -62,6 +62,7 @@ import SwiftMultiplatformRuntime
         XCTAssertEqual(kinds(text.mapAnnotations { $0 }), ["a", "span", "b"])
     }
 
+#if canImport(UIKit)
     /// A picture as the mask of a progressive blur: its alpha is the share of the radius, tiled as the shader says.
     func testAPictureMasksAProgressiveBlur() throws {
         // Clear above, opaque below.
@@ -89,6 +90,7 @@ import SwiftMultiplatformRuntime
             XCTAssertLessThan(abs(red(102, 160) - red(107, 160)), 40, "blurred where it is opaque")
         }
     }
+#endif
 
     /// What a value-based field does with the app's value while the keyboard is composing.
     func testTheAppsTextEndsAComposition() {

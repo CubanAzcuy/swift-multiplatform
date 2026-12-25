@@ -1,0 +1,12 @@
+.build/
+# written by generate.py
+runner/tests/
+runner/Generated.swift
+platform/android/.gradle/
+platform/android/build/
+platform/android/app/build/
+platform/android/.kotlin/
+platform/android/local.properties
+platform/android/app/src/main/jniLibs/
+Package.resolved
+__pycache__/

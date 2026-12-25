@@ -645,7 +645,8 @@ final class TransitionAnimationRegistration: RememberObserver {
 public final class TransitionDeferredAnimation<S: Equatable, T> {
     let typeConverter: TwoWayConverter<T>
     let label: String
-    private unowned let transition: Transition<S>
+    // Strong, as Kotlin's inner class holds it: a modifier node can forget it after the transition has nobody else.
+    private let transition: Transition<S>
     private(set) var data: TransitionAnimationState<T>?
     private var spec: ((TransitionSegment<S>) -> AnimationSpec)?
     private var targetValueByState: ((S) -> T)?

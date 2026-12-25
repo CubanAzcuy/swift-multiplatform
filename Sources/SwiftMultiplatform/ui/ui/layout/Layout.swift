@@ -776,9 +776,9 @@ public func LookaheadScope(file: StaticString = #fileID, line: UInt = #line, col
 
 /// The node of a LookaheadScope / SharedTransitionLayout: a pass-through box that runs the lookahead pass.
 func emitLookaheadRoot(_ key: Int, _ scope: LookaheadScopeRef, _ modifier: Modifier, isolate: Bool = false,
-                       content: () -> Void) {
+                       propagateMin: Bool = true, content: () -> Void) {
     let modifier = modifier.materialized(key)
-    emitNode(key, .box(.topStart, propagateMin: true), update: { n in
+    emitNode(key, .box(.topStart, propagateMin: propagateMin), update: { n in
         n.isLookaheadRoot = true
         if isolate { n.isolate() }
         n.setModifier(modifier)

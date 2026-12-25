@@ -702,6 +702,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         // With the window's clock, it asks for the next frame itself: one view's animation doesn't draw the others.
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork, sharing?.usesClock != true { requestFrame() }
+        guard let words = record() else { return nil }
+        recordMs = (CACurrentMediaTime() - t2) * 1000
+        return words
+    }
+    /// The draw lambdas that are out of date run, and what they drew goes into words for Kotlin; nil when nothing changed.
+    private func record() -> [Int32]? {
         let overlays = overlayNodes, windows = windowMotions.step(overlays, frameMillis)
         if windows.moving { needsDraw = true; requestFrame() }
         guard needsDraw, let root = rootNode.isolationLayer else { return nil }
@@ -719,7 +725,6 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             for v in [r.minX, r.minY, r.width, r.height] { writer.out.append(Int32(bitPattern: Float((v * scale).rounded()).bitPattern)) }
         }
         sentRects = viewRects
-        recordMs = (CACurrentMediaTime() - t2) * 1000
         return writer.out
     }
     /// A dialog, sheet or menu is a window of its own on Android: the keyboard of a field behind it goes when it opens.
@@ -960,7 +965,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 // MARK: Test frames (ui-test)
 
 extension ComposeView {
-    /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose and layout. No picture is recorded.
+    /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose, layout and draw, as a frame of
+    /// Compose's test does. The words for Kotlin are dropped: no one sees this view.
     func runTestFrame(nanos: Int64, sendClock: Bool = true) {
         ComposeView.select(number) {
             frameMillis = Double(nanos) / 1e6
@@ -975,6 +981,7 @@ extension ComposeView {
             focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
             if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
             runLayout()
+            _ = record()
         }
     }
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }

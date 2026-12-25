@@ -30,7 +30,10 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     public var awaiterCount: Int { awaiters.count }
     /// Test clocks (ui-test's mainClock): `delay` inside this clock's effects waits for virtual frame
     /// time instead of wall time, as under Compose's test dispatcher.
-    public var isVirtual = false
+    public var isVirtual = false {
+        // A test's time starts anew: the last frame may be one Android sent this window's clock, hours after the test clock's.
+        didSet { if isVirtual { lastFrameNanos = 0 } }
+    }
     /// This composition's own MotionDurationScale (0 = animations jump to their end, 2 = half speed); nil: the process's.
     public var motionDurationScale: Float?
     /// The virtual time, where it can be ahead of the last frame sent.
