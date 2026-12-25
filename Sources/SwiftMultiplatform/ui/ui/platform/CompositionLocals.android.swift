@@ -76,6 +76,17 @@ public struct AccessibilitySettings: Equatable {
     public var prefersCrossFadeTransitions: Bool
     public var shouldDifferentiateWithoutColor: Bool
 
+    /// An app's own manager (`providing`); it answers in place of the system.
+    var manager = AccessibilityManagerBox()
+
+    /// These settings with `manager` answering `calculateRecommendedTimeoutMillis`: what an app that brings its own
+    /// AccessibilityManager provides as `LocalAccessibilityManager`.
+    public func providing(_ manager: AccessibilityManager) -> AccessibilitySettings {
+        var settings = self
+        settings.manager.value = manager
+        return settings
+    }
+
     static func current() -> AccessibilitySettings {
         AccessibilitySettings(isVoiceOverRunning: false, isSwitchControlRunning: false, isReduceMotionEnabled: false,
                               isReduceTransparencyEnabled: false, isBoldTextEnabled: false, isInvertColorsEnabled: false,
@@ -85,6 +96,7 @@ public struct AccessibilitySettings: Equatable {
     /// Compose's `calculateRecommendedTimeoutMillis`: Android knows what the user chose.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
                                                   containsText: Bool = false, containsControls: Bool = false) -> Int64 {
+        if let own = manager.value { return own.calculateRecommendedTimeoutMillis(original, containsIcons: containsIcons, containsText: containsText, containsControls: containsControls) }
         recommendedTimeout(original, icons: containsIcons, text: containsText, controls: containsControls)
     }
 }

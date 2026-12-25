@@ -46,6 +46,12 @@ public struct TextLinkStyles: Hashable {
 }
 
 /// Compose's AnnotatedString. Ranges are UTF-16 offsets (as Kotlin's String / NSString).
+/// Compose's `VerbatimTtsAnnotation` (its only TtsAnnotation): a screen reader says `verbatim` sign by sign. Android reads it.
+public struct VerbatimTtsAnnotation: Hashable {
+    public let verbatim: String
+    public init(_ verbatim: String) { self.verbatim = verbatim }
+}
+
 public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
     public struct Range<T: Hashable>: Hashable {
         public let item: T
@@ -63,6 +69,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public let linkAnnotations: [Range<LinkAnnotation>]
     /// Inline content placeholders (set by BasicText from `inlineContent`; Compose passes them to layout).
     public internal(set) var placeholders: [Range<Placeholder>] = []
+    public internal(set) var ttsAnnotations: [Range<VerbatimTtsAnnotation>] = []
 
     public init(_ text: String, spanStyles: [Range<SpanStyle>] = [], paragraphStyles: [Range<ParagraphStyle>] = [],
                 stringAnnotations: [Range<String>] = [], linkAnnotations: [Range<LinkAnnotation>] = []) {
@@ -74,7 +81,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     /// The text is compared as written: an accent typed as its own character moves every offset after it.
     public static func == (a: AnnotatedString, b: AnnotatedString) -> Bool {
         a.text.sameCharacters(b.text) && a.spanStyles == b.spanStyles && a.paragraphStyles == b.paragraphStyles
-            && a.stringAnnotations == b.stringAnnotations && a.linkAnnotations == b.linkAnnotations && a.placeholders == b.placeholders
+            && a.stringAnnotations == b.stringAnnotations && a.linkAnnotations == b.linkAnnotations && a.placeholders == b.placeholders && a.ttsAnnotations == b.ttsAnnotations
     }
     public var description: String { text }
     public var length: Int { text.utf16.count }
@@ -109,6 +116,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
                                   paragraphStyles: clip(paragraphStyles), stringAnnotations: clip(stringAnnotations),
                                   linkAnnotations: clip(linkAnnotations))
         out.placeholders = clip(placeholders)
+        out.ttsAnnotations = clip(ttsAnnotations)
         return out
     }
 
@@ -124,8 +132,9 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         private var paragraphs: [Range<ParagraphStyle>] = []
         private var annotations: [Range<String>] = []
         private var links: [Range<LinkAnnotation>] = []
+        private var speech: [Range<VerbatimTtsAnnotation>] = []
         /// Which list an open range is in, and where: it takes its place when it is pushed, so that what is inside comes after it.
-        private enum Open { case span(Int), paragraph(Int), annotation(Int), link(Int) }
+        private enum Open { case span(Int), paragraph(Int), annotation(Int), link(Int), tts(Int) }
         private var stack: [Open] = []
 
         public init() {}
@@ -141,6 +150,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             paragraphs += a.paragraphStyles.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             annotations += a.stringAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             links += a.linkAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+            speech += a.ttsAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
         }
         public func addStyle(_ style: SpanStyle, start: Int, end: Int) { spans.append(Range(style, start: start, end: end)) }
         public func addStyle(_ style: ParagraphStyle, start: Int, end: Int) { paragraphs.append(Range(style, start: start, end: end)) }
@@ -148,6 +158,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             annotations.append(Range(annotation, start: start, end: end, tag: tag))
         }
         public func addLink(_ link: LinkAnnotation, start: Int, end: Int) { links.append(Range(link, start: start, end: end)) }
+        public func addTtsAnnotation(_ tts: VerbatimTtsAnnotation, start: Int, end: Int) { speech.append(Range(tts, start: start, end: end)) }
+        @discardableResult public func pushTtsAnnotation(_ tts: VerbatimTtsAnnotation) -> Int {
+            speech.append(Range(tts, start: length, end: Self.open)); stack.append(.tts(speech.count - 1)); return stack.count - 1
+        }
 
         /// Compose's `appendInlineContent(id, alternateText)`: a range replaced by the composable registered
         /// under `id` in `BasicText(inlineContent:)`; `alternateText` is what accessibility reads.
@@ -175,6 +189,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             case .paragraph(let i): paragraphs[i] = closed(paragraphs[i])
             case .annotation(let i): annotations[i] = closed(annotations[i])
             case .link(let i): links[i] = closed(links[i])
+            case .tts(let i): speech[i] = closed(speech[i])
             }
         }
         public func pop(_ index: Int) { while stack.count > index { pop() } }
@@ -188,8 +203,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
 
         public func toAnnotatedString() -> AnnotatedString {
             // What is still open ends with the text; the builder can go on.
-            AnnotatedString(text, spanStyles: spans.map(closed), paragraphStyles: paragraphs.map(closed), stringAnnotations: annotations.map(closed),
-                            linkAnnotations: links.map(closed))
+            var out = AnnotatedString(text, spanStyles: spans.map(closed), paragraphStyles: paragraphs.map(closed), stringAnnotations: annotations.map(closed),
+                                      linkAnnotations: links.map(closed))
+            out.ttsAnnotations = speech.map(closed)
+            return out
         }
     }
 }
@@ -215,8 +232,10 @@ public extension AnnotatedString {
             }
             if let url { links.append(Range(.url(url, styles: styles), start: m.range.location, end: NSMaxRange(m.range))) }
         }
-        return AnnotatedString(text, spanStyles: spanStyles, paragraphStyles: paragraphStyles,
-                               stringAnnotations: stringAnnotations, linkAnnotations: links)
+        var out = AnnotatedString(text, spanStyles: spanStyles, paragraphStyles: paragraphStyles,
+                                  stringAnnotations: stringAnnotations, linkAnnotations: links)
+        out.placeholders = placeholders; out.ttsAnnotations = ttsAnnotations
+        return out
     }
 }
 

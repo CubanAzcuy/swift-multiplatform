@@ -37,6 +37,19 @@ public final class SemanticsNode {
     private var windowOffset: CGPoint { layoutNode?.rootOwner?.rootOffsetInWindow ?? .zero }
     public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: windowOffset.x, dy: windowOffset.y) }
     public var positionInWindow: CGPoint { CGPoint(x: positionInRoot.x + windowOffset.x, y: positionInRoot.y + windowOffset.y) }
+    public var positionOnScreen: CGPoint {
+        let o = layoutNode?.rootOwner?.windowOffsetOnScreen ?? .zero, p = positionInWindow
+        return CGPoint(x: p.x + o.x, y: p.y + o.y)
+    }
+    /// The view the node is in (Compose's RootForTest).
+    public var root: ComposeView? { layoutNode?.rootOwner as? ComposeView }
+    /// The node's LayoutInfo, while it is there.
+    public var layoutInfo: LayoutInfo? { layoutNode.map { LayoutInfo(node: $0) } }
+    /// Where the line is inside the node, or nil when nothing there provides it.
+    public func getAlignmentLinePosition(_ line: AlignmentLine) -> CGFloat? {
+        guard let n = layoutNode else { return nil }
+        return n.chainAlignmentLine(from: config.boundsElementIndex ?? 0, line)
+    }
     /// Where a finger finds it: with an onClick, grown to the minimum touch target.
     public var touchBoundsInRoot: CGRect {
         guard let n = layoutNode else { return placed }
@@ -105,9 +118,9 @@ extension LayoutNode {
             case .node:
                 for m in (slots[k]?.custom?.flattened ?? []).reversed() {
                     if let s = m as? SemanticsModifierNode {
-                        outermost = k
+                        if s.isImportantForBounds { outermost = k }
                         if s.shouldClearDescendantSemantics { c = SemanticsConfiguration(); isTapOnly = false; c.isClearingSemantics = true; merging = nil }
-                        if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true; merging = k }
+                        if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true; if s.isImportantForBounds { merging = k } }
                         s.applySemantics(c)
                         any = true
                     }

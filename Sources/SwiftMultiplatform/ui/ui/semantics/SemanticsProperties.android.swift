@@ -32,4 +32,23 @@ public extension SemanticsConfiguration {
         set { update(SemanticsProperties.FillableData, newValue) }
     }
 }
+
+#if os(Android)   // Android only
+/// What autofill asks Android's Credential Manager with: an `android.credentials.GetCredentialRequest` and the
+/// `android.os.OutcomeReceiver` that hears the answer, both made by the app. Android 15 and later read it.
+public struct CredentialRequestData {
+    public let request: JavaObject
+    public let callback: JavaObject
+    public init(request: JavaObject, callback: JavaObject) { self.request = request; self.callback = callback }
+}
+public extension SemanticsProperties {
+    static let CredentialRequest = SemanticsPropertyKey<CredentialRequestData>(name: "CredentialRequest")
+}
+public extension SemanticsPropertyReceiver {
+    var credentialRequest: CredentialRequestData? {
+        get { getOrNull(SemanticsProperties.CredentialRequest) }
+        set { if let newValue { set(SemanticsProperties.CredentialRequest, newValue) } }
+    }
+}
+#endif
 #endif

@@ -36,6 +36,9 @@ public extension Modifier {
     func any(_ predicate: (_ element: Modifier) throws -> Bool) rethrows -> Bool { try parts.contains(where: predicate) }
     func all(_ predicate: (_ element: Modifier) throws -> Bool) rethrows -> Bool { try parts.allSatisfy(predicate) }
 
+    /// This element as Compose's `SemanticsModifier`, when it declares semantics: `element as? SemanticsModifier` in Kotlin.
+    var semanticsModifier: SemanticsModifier? { nodeElement(as: SemanticsElement.self) }
+
     /// This element as the `ModifierNodeElement` it was made from, when it is one of that type: `(it as? MyElement)` in Kotlin.
     func nodeElement<E: ModifierNodeElement>(as type: E.Type = E.self) -> E? {
         guard elements.count == 1, case .node(let e) = elements[0] else { return nil }

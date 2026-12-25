@@ -55,4 +55,68 @@ final class CompareSemanticsTests: XCTestCase {
             XCTAssertEqual(sorted.flatMap(\.config.text), ["a", "b", "c", "d"])
         }
     }
+
+    // RelativeLayoutBounds: the window and the screen, and what is drawn over the element
+    func testLayoutRectKnowsTheScreenAndWhatCoversIt() throws {
+        var bounds: RelativeLayoutBounds?
+        try run({
+            Box(Modifier.empty.size(100, 100)) {
+                Box(Modifier.empty.onLayoutRectChanged(debounceMillis: 0) { bounds = $0 }.size(50, 50)) {}
+                Box(Modifier.empty.padding(start: 25, top: 25).size(50, 50)) {}
+                Box(Modifier.empty.padding(start: 60, top: 60).size(10, 10)) {}
+            }
+        }) { t in
+            try t.waitForIdle()
+            let b = try XCTUnwrap(bounds)
+            XCTAssertEqual(b.boundsInScreen.size, CGSize(width: 50, height: 50))
+            // The padded boxes start where their padding does: at the root's corner, the whole of their size with it.
+            XCTAssertEqual(b.calculateOcclusions().count, 2)
+            XCTAssertEqual(b.fractionVisibleInWindowWithInsets(topLeftInset: .zero, bottomRightInset: .zero), 1, accuracy: 0.001)
+        }
+    }
+
+    // AnnotatedString: VerbatimTtsAnnotation goes with its characters
+    func testASpeechAnnotationStaysWithItsText() {
+        let builder = AnnotatedString.Builder("Code ")
+        builder.pushTtsAnnotation(VerbatimTtsAnnotation("AB12")); builder.append("AB12"); builder.pop()
+        let text = builder.toAnnotatedString()
+        XCTAssertEqual(text.ttsAnnotations, [AnnotatedString.Range(VerbatimTtsAnnotation("AB12"), start: 5, end: 9)])
+        XCTAssertEqual(text.subSequence(5, 9).ttsAnnotations.first?.end, 4)
+        XCTAssertNotEqual(text, AnnotatedString("Code AB12"))
+        XCTAssertEqual((AnnotatedString("x") + text).ttsAnnotations.first?.start, 6)
+    }
+
+    // InputTransformation.applySemantics: maxLength tells services, also from inside a chain
+    func testMaxLengthIsSaidToServices() {
+        let c = SemanticsConfiguration()
+        InputTransformations.allCaps().maxLength(7).applySemantics(c)
+        XCTAssertEqual(c.maxTextLength, 7)
+    }
+
+    // AccessibilityManager: an app's own answers
+    func testAnAppsOwnAccessibilityManagerAnswers() throws {
+        final class Never: AccessibilityManager {
+            func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool, containsText: Bool, containsControls: Bool) -> Int64 { original * 10 }
+        }
+        var seen: Int64 = 0
+        try run({
+            CompositionLocalProvider(LocalAccessibilityManager.provides(LocalAccessibilityManager.current.providing(Never()))) {
+                seen = LocalAccessibilityManager.current.calculateRecommendedTimeoutMillis(100)
+            }
+        }) { try $0.waitForIdle() }
+        XCTAssertEqual(seen, 1000)
+    }
+
+    // SemanticsModifier, SemanticsNode.root / layoutInfo / positionOnScreen
+    func testAModifierTellsItsSemanticsAndANodeItsViewAndPlace() throws {
+        let modifier = Modifier.empty.semantics(mergeDescendants: true) { $0.testTag = "m" }
+        let found = modifier.foldIn([SemanticsConfiguration]()) { list, e in list + (e.semanticsModifier.map { [$0.semanticsConfiguration] } ?? []) }
+        XCTAssertEqual(found.first?.testTag, "m"); XCTAssertEqual(found.first?.isMergingSemanticsOfDescendants, true)
+        try run({ Text("here", modifier: Modifier.empty.testTag("t")) }) { t in
+            let node = try t.onNodeWithTag("t").fetchSemanticsNode().node
+            XCTAssertNotNil(node.root); XCTAssertEqual(node.layoutInfo?.isPlaced, true)
+            XCTAssertNotNil(node.getAlignmentLinePosition(FirstBaseline))
+            XCTAssertEqual(node.positionOnScreen.x - node.positionInWindow.x, node.root?.windowOffsetOnScreen.x ?? -1, accuracy: 0.01)
+        }
+    }
 }

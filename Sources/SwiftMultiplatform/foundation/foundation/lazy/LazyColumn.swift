@@ -578,6 +578,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     weak var recomposer: Recomposer?
     private(set) var state: LazyListState?
     private var provider = LazyItemProvider([])
+    var stickyHeadersEnabled = true
     private var generation = 0
     private var pass = 0
     private weak var visibleProvider: LazyItemProvider?
@@ -1275,7 +1276,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         // Sticky headers: the last header at or above the first visible item stays pinned at the
         // start, pushed off by the next header.
         stickingSize = 0
-        if !provider.stickyIndices.isEmpty, let first = placed.first {
+        if stickyHeadersEnabled, !provider.stickyIndices.isEmpty, let first = placed.first {
             let headers = provider.stickyIndices
             if let h = headers.last(where: { $0 <= first.index }) {
                 var hp: Placed
@@ -2195,12 +2196,15 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     content(scope)
     let provider = LazyItemProvider(scope.intervals)
     let locals = c.currentLocals, localsUnchanged = c.localsUnchanged
+    let capturing = LocalScrollCaptureInProgress.current
     let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
         host.configure(vertical: config.vertical, reverse: config.reverse, cells: config.cells,
                        crossSpacing: config.crossSpacing, fixedMain: config.fixedMain, crossAlign: config.crossAlign,
                        staggered: config.staggered, arrangement: config.arrangement, crossArrangement: config.crossArrangement)
+        // A long screenshot has no use for pinned headers (LazyList.kt).
+        if host.stickyHeadersEnabled == capturing { host.stickyHeadersEnabled = !capturing; node.requestLayout() }
         host.update(provider: provider, locals: locals, localsUnchanged: localsUnchanged, spacing: config.spacing, padding: contentPadding,
                     horizontalAlignment: .start, userScrollEnabled: userScrollEnabled,
                     state: listState, cacheWindow: config.cacheWindow, node: node)

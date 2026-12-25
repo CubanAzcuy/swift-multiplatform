@@ -82,6 +82,17 @@ public struct AccessibilitySettings: Equatable {
     public var isButtonShapesEnabled: Bool
     public var isOnOffSwitchLabelsEnabled: Bool
 
+    /// An app's own manager (`providing`); it answers in place of the system.
+    var manager = AccessibilityManagerBox()
+
+    /// These settings with `manager` answering `calculateRecommendedTimeoutMillis`: what an app that brings its own
+    /// AccessibilityManager provides as `LocalAccessibilityManager`.
+    public func providing(_ manager: AccessibilityManager) -> AccessibilitySettings {
+        var settings = self
+        settings.manager.value = manager
+        return settings
+    }
+
     static func current() -> AccessibilitySettings {
         #if os(tvOS)
         let shapes = false
@@ -103,6 +114,7 @@ public struct AccessibilitySettings: Equatable {
     /// Compose's `calculateRecommendedTimeoutMillis`: longer for assistive tech.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
                                                   containsText: Bool = false, containsControls: Bool = false) -> Int64 {
+        if let own = manager.value { return own.calculateRecommendedTimeoutMillis(original, containsIcons: containsIcons, containsText: containsText, containsControls: containsControls) }
         if containsControls && (isVoiceOverRunning || isSwitchControlRunning) { return .max }
         // (An endless timeout stays endless.)
         return isVoiceOverRunning ? (original > .max / 2 ? .max : original * 2) : original

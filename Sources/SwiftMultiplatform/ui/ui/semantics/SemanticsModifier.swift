@@ -16,11 +16,17 @@ public protocol SemanticsModifierNode: ModifierNode {
     var shouldMergeDescendantSemantics: Bool { get }
     var shouldClearDescendantSemantics: Bool { get }
     func applySemantics(_ receiver: SemanticsPropertyReceiver)
+    /// False for a node that only decorates (a clip, a border): the element's bounds are another's.
+    var isImportantForBounds: Bool { get }
 }
 public extension SemanticsModifierNode {
     var shouldMergeDescendantSemantics: Bool { false }
     var shouldClearDescendantSemantics: Bool { false }
+    var isImportantForBounds: Bool { true }
 }
+
+/// Compose's SemanticsModifier: what an element of the chain declares, read without composing it.
+public protocol SemanticsModifier { var semanticsConfiguration: SemanticsConfiguration { get } }
 
 final class CoreSemanticsNode: ModifierNode, SemanticsModifierNode {
     var merge: Bool
@@ -34,7 +40,7 @@ final class CoreSemanticsNode: ModifierNode, SemanticsModifierNode {
     func applySemantics(_ receiver: SemanticsPropertyReceiver) { block(receiver) }
 }
 
-struct SemanticsElement: ModifierNodeElement {
+struct SemanticsElement: ModifierNodeElement, SemanticsModifier {
     let merge: Bool
     let clear: Bool
     let block: Lambda<(SemanticsPropertyReceiver) -> Void>
@@ -44,6 +50,12 @@ struct SemanticsElement: ModifierNodeElement {
     let generation: Int
     init(merge: Bool, clear: Bool, block: Lambda<(SemanticsPropertyReceiver) -> Void>) {
         self.merge = merge; self.clear = clear; self.block = block; generation = block.generation
+    }
+    var semanticsConfiguration: SemanticsConfiguration {
+        let c = SemanticsConfiguration()
+        c.isMergingSemanticsOfDescendants = merge; c.isClearingSemantics = clear
+        block.fn(c)
+        return c
     }
     func create() -> CoreSemanticsNode { CoreSemanticsNode(merge: merge, clear: clear, block: { [block] in block.fn($0) }) }
     func update(_ node: CoreSemanticsNode) {

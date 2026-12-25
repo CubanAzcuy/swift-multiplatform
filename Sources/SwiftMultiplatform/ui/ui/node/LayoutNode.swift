@@ -130,6 +130,18 @@ public final class LayoutNode {
     private(set) var text: TextPayload?
     /// Lines from the last measure (word wrap + maxLines).
     private(set) var textLayout: TextLayoutResult?
+#if os(Android) || os(Linux)
+    /// TextAnnotatedStringNode's TextSubstitutionValue: what translation put in the place of `original`, and whether it shows.
+    var textSubstitution: (original: AnnotatedString, substitution: AnnotatedString, showing: Bool)? { didSet { requestLayout(); invalidateAllDrawing(); invalidateSemantics() } }
+    private func textInput(_ t: TextPayload, _ c: Constraints) -> TextLayoutInput {
+        var input = t.input(c, layoutDirection)
+        // A new text of the app's own takes the substitution's place.
+        if let s = textSubstitution, s.showing, s.original == t.text { input.text = s.substitution }
+        return input
+    }
+#else
+    private func textInput(_ t: TextPayload, _ c: Constraints) -> TextLayoutInput { t.input(c, layoutDirection) }
+#endif
     var lazyHost: LazyListHost?
     /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
     var prefetchState: LazyLayoutPrefetchState?
@@ -1226,8 +1238,8 @@ public final class LayoutNode {
         switch kind {
         case .text:
             guard let t = text else { return .zero }
-            let layout = t.autoSize.map { TextLayouter.shared.layout(t.input(c, layoutDirection), autoSize: $0) }
-                ?? TextLayouter.shared.layout(t.input(c, layoutDirection))
+            let layout = t.autoSize.map { TextLayouter.shared.layout(textInput(t, c), autoSize: $0) }
+                ?? TextLayouter.shared.layout(textInput(t, c))
             if ctx.lookahead, approachInSubtree { return layout.size }
             if layout !== textLayout {
                 textLayout = layout

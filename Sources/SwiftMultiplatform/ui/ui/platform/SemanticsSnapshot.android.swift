@@ -14,6 +14,7 @@ import SwiftMultiplatformRuntime
 enum SemanticsBit {
     static let merging = 1, clearing = 2, hasShape = 4, heading = 8, disabled = 16, password = 32, hidden = 64, selectableGroup = 128, important = 256, testTagAsResourceId = 512
     static let editable = 1024, textEntry = 2048, passwordShown = 4096, sensitive = 8192, rtl = 16384, notSensitive = 32768
+    static let outlined = 65536, credential = 131072
     static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192, pageUp = 16384, pageDown = 32768, pageLeft = 65536, pageRight = 131072, fillData = 262144
 }
 
@@ -29,6 +30,23 @@ struct AndroidSemantics {
 }
 
 extension LayoutNode {
+    /// TextAnnotatedStringNode's semantics for translation.
+    private func textSubstitutionSemantics(_ c: SemanticsConfiguration, _ original: AnnotatedString) {
+        if let s = textSubstitution, s.original == original { c.textSubstitution = s.substitution; c.isShowingTextSubstitution = s.showing }
+        c.setTextSubstitution { [weak self] new in
+            guard let self else { return false }
+            let showing = self.textSubstitution.map { $0.original == original && $0.showing } ?? false
+            self.textSubstitution = (original, new, showing); return true
+        }
+        c.showTextSubstitution { [weak self] on in
+            guard let self, let s = self.textSubstitution, s.original == original else { return false }
+            self.textSubstitution = (s.original, s.substitution, on); return true
+        }
+        c.clearTextSubstitution { [weak self] in
+            guard let self, self.textSubstitution != nil else { return false }
+            self.textSubstitution = nil; return true
+        }
+    }
     /// Like `ownSemantics()`, with what Compose declares on Android: no role is assumed for `clickable`, backgrounds
     /// and clips declare a shape, scroll containers a range.
     func androidSemantics() -> AndroidSemantics? {
@@ -40,7 +58,7 @@ extension LayoutNode {
             if merges { mergingIndex = k }
             any = true
         }
-        if case .text = kind, let t = text { bounds(modifier.elements.count); c.set(SemanticsProperties.Text, [t.text]); out.links = t.text.linkAnnotations.filter { $0.start != $0.end } }
+        if case .text = kind, let t = text { bounds(modifier.elements.count); c.set(SemanticsProperties.Text, [t.text]); out.links = t.text.linkAnnotations.filter { $0.start != $0.end }; textSubstitutionSemantics(c, t.text) }
         if case .lazyColumn = kind, let host = lazyHost, let s = host.state {
             bounds(modifier.elements.count); c.isTraversalGroup = true
             c.collectionInfo = host.collectionInfo
@@ -58,6 +76,7 @@ extension LayoutNode {
                 s.scrollToItem(i); return true
             }
             c.indexForKey = { [weak host] in host?.indexForKey($0) ?? -1 }
+            if vertical, host.userScrollEnabled { c.scrollByOffset { o in CGPoint(x: 0, y: s.dispatchRawDelta(o.y)) } }
             if host.userScrollEnabled { c.scrollBy { dx, dy in Task { @MainActor in await s.animateScrollBy(vertical ? dy : dx) }; return true } }
         }
         for (k, e) in modifier.elements.enumerated().reversed() {
@@ -79,11 +98,12 @@ extension LayoutNode {
                 if vertical { c.verticalScrollAxisRange = r } else { c.horizontalScrollAxisRange = r }
                 out.viewport = vertical ? s.height : s.width
                 c.scrollBy { dx, dy in Task { @MainActor in await state.animateScrollBy(vertical ? dy : dx) }; return true }     // semanticsScrollBy animates
+                if vertical { c.scrollByOffset { o in CGPoint(x: 0, y: state.dispatchRawDelta(o.y)) } }
             case .node:
                 for m in (slots[k]?.custom?.flattened ?? []).reversed() {
                     if let s = m as? SemanticsModifierNode {
                         if s.shouldClearDescendantSemantics { c = SemanticsConfiguration(); c.isClearingSemantics = true; out = AndroidSemantics(config: c); mergingIndex = nil }
-                        bounds(k, merges: s.shouldMergeDescendantSemantics)
+                        if s.isImportantForBounds { bounds(k, merges: s.shouldMergeDescendantSemantics) } else { any = true }
                         s.applySemantics(c)
 #if os(Android)   // Android only
                         if let v = m as? AndroidViewNode { out.nativeView = v.id }
@@ -168,6 +188,49 @@ final class SemanticsSnapshot {
             put(s.localeList?.tags.first)
             put(s.fontFamily.flatMap { f in f == .Monospace ? "monospace" : f == .Serif ? "serif" : f == .SansSerif ? "sans-serif" : f == .Cursive ? "cursive" : nil })
         }
+        let speech = c.editableText == nil && !c.isInsideField ? text?.ttsAnnotations ?? [] : []
+        words.append(Int32(speech.count))
+        for r in speech { words.append(Int32(r.start)); words.append(Int32(r.end)); put(r.item.verbatim) }
+    }
+
+    /// The outline of the node's `shape` semantics for a service's extra data, in the host's pixels: the kind (0 rectangle,
+    /// 1 rounded, 2 any path), the element's box, then the eight corner radii, or the path's steps (0 move, 1 line, 2 quad,
+    /// 3 cubic, 4 close, each with its points). Empty without a shape.
+    func outline(_ id: Int32, scale: CGFloat) -> [Float] {
+        guard let n = nodes[id]?.value else { return [] }
+        // The element of the chain that declared the shape: its box is the one the shape is of.
+        var found: (k: Int, shape: Shape)?
+        for (k, e) in n.modifier.elements.enumerated() {
+            guard case .node = e else { continue }
+            for m in n.slots[k]?.custom?.flattened ?? [] {
+                guard found == nil, let s = m as? SemanticsModifierNode else { continue }
+                let c = SemanticsConfiguration()
+                s.applySemantics(c)
+                if let shape = c.shape { found = (k, shape) }
+            }
+        }
+        guard let found = found ?? n.androidSemantics()?.config.shape.map({ (n.modifier.elements.count, $0) }) else { return [] }
+        let rect = n.shownRect(n.elementRect(found.k), upTo: found.k), s = Float(scale)
+        let box = [Float(rect.minX) * s, Float(rect.minY) * s, Float(rect.maxX) * s, Float(rect.maxY) * s]
+        switch found.shape.createOutline(size: rect.size, layoutDirection: n.layoutDirection) {
+        case .rectangle: return [0] + box
+        case let .rounded(_, tl, tr, br, bl): return [1] + box + [tl, tl, tr, tr, br, br, bl, bl].map { Float($0) * s }
+        case .generic(let path):
+            var out: [Float] = [2] + box
+            path.cgPath.applyWithBlock { e in
+                let p = e.pointee.points
+                func add(_ op: Float, _ count: Int) { out.append(op); for i in 0..<count { out.append(box[0] + Float(p[i].x) * s); out.append(box[1] + Float(p[i].y) * s) } }
+                switch e.pointee.type {
+                case .moveToPoint: add(0, 1)
+                case .addLineToPoint: add(1, 1)
+                case .addQuadCurveToPoint: add(2, 2)
+                case .addCurveToPoint: add(3, 3)
+                case .closeSubpath: add(4, 0)
+                @unknown default: break
+                }
+            }
+            return out
+        }
     }
 
     private func write(_ n: LayoutNode, _ s: AndroidSemantics, parent: Int32, clips: [SemanticsStep], overlays: [LayoutNode] = [], tagsAreIds inherited: Bool = false) {
@@ -186,6 +249,10 @@ final class SemanticsSnapshot {
         if c.isPassword && !c.isPasswordObfuscated { f |= B.passwordShown }; if c.isSensitiveData { f |= B.sensitive }
         if n.layoutDirection == .rtl { f |= B.rtl }
         if c.getOrNull(SemanticsProperties.IsSensitiveData) == false { f |= B.notSensitive }
+        if c.contains(SemanticsProperties.Shape) { f |= B.outlined }
+#if os(Android)   // Android only
+        if c.contains(SemanticsProperties.CredentialRequest) { f |= B.credential }
+#endif
         words.append(Int32(f))
         put(touchBounds(rect, outer, grow: s.boundsIndex == nil || c.onClick != nil))
         put(c.onClick != nil ? touchBounds(rect, outer, grow: true) : rect)
@@ -199,6 +266,11 @@ final class SemanticsSnapshot {
         if let p = c.progressBarRangeInfo { words.append(1); put(p.current); put(p.range.lowerBound); put(p.range.upperBound); words.append(Int32(p.steps)) } else { words += [0, 0, 0, 0, 0] }
         if let i = c.collectionInfo { words += [1, Int32(clamping: i.rowCount), Int32(clamping: i.columnCount)] } else { words += [0, 0, 0] }
         if let i = c.collectionItemInfo { words += [1, Int32(i.rowIndex), Int32(i.rowSpan), Int32(i.columnIndex), Int32(i.columnSpan)] } else { words += [0, 0, 0, 0, 0] }
+        words.append(Int32(clamping: n.placeOrder))      // CollectionInfo numbers a selectableGroup's items by it
+        // AccessibilityEvent.textChangeTypes: still composing, a conversion picked, committed by the input method.
+        let suggestion = c.inputTextSuggestionState
+        words.append((c.textCompositionRange != nil ? 1 : 0) | (suggestion?.isTransliterationSuggestionSelected == true ? 2 : 0) | (suggestion?.isCommittedByInputMethodEditor == true ? 4 : 0))
+        words.append(c.isShowingTextSubstitution.map { $0 ? 1 : 0 } ?? -1)
         for a in [c.horizontalScrollAxisRange, c.verticalScrollAxisRange] {
             if let a { words.append(1); put(a.value() * Float(scale)); put(a.maxValue() * Float(scale)); words.append(a.reverseScrolling ? 1 : 0) } else { words += [0, 0, 0, 0] }
         }
@@ -251,6 +323,12 @@ final class SemanticsSnapshot {
             let i = Int(action) - 2000
             guard i < s.links.count, case .clickable(_, _, let handler) = s.links[i].item else { return false }
             handler?.action(s.links[i].item); return handler != nil
+        }
+        switch action {      // translation (AndroidContentCaptureManager)
+        case -1: return c.setTextSubstitution?.action?(AnnotatedString(text ?? "")) ?? false
+        case -2: return c.showTextSubstitution?.action?(x != 0) ?? false
+        case -3: return c.clearTextSubstitution?.action?() ?? false
+        default: break
         }
         if action >= 1000 { let i = Int(action) - 1000; return i < c.customActions.count && c.customActions[i].action() }
         switch Int(action) {

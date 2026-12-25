@@ -24,18 +24,53 @@ import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-/// Where an element is, in the root and in the window, and how much of it shows. From `onLayoutRectChanged`.
+/// Where the root is, for `RelativeLayoutBounds` (Compose's RectManager.updateOffsets).
+struct RectWindow: Equatable {
+    var inWindow = CGPoint.zero, onScreen = CGPoint.zero
+    /// nil: the root's size stands for it.
+    var size: CGSize?
+}
+
+/// Where an element is, in the root, the window and on the screen, and how much of it shows. From `onLayoutRectChanged`.
 public struct RelativeLayoutBounds: Equatable {
     public let boundsInRoot: CGRect
     /// Of the root: what counts as the window for the fractions below.
     public let rootSize: CGSize
-    let rootOffsetInWindow: CGPoint
+    var window: RectWindow
+    /// For `calculateOcclusions`: the element's node.
+    weak var node: LayoutNode?
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.boundsInRoot == b.boundsInRoot && a.rootSize == b.rootSize && a.window == b.window && a.node === b.node
+    }
 
     public var positionInRoot: CGPoint { boundsInRoot.origin }
     public var width: CGFloat { boundsInRoot.width }
     public var height: CGFloat { boundsInRoot.height }
-    public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y) }
+    public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: window.inWindow.x, dy: window.inWindow.y) }
     public var positionInWindow: CGPoint { boundsInWindow.origin }
+    public var boundsInScreen: CGRect { boundsInRoot.offsetBy(dx: window.onScreen.x, dy: window.onScreen.y) }
+    public var positionInScreen: CGPoint { boundsInScreen.origin }
+
+    /// The elements drawn over this one, as their bounds in the root: what comes after it, or after one of its parents, and crosses it.
+    /// Popups and dialogs are windows of their own and don't count.
+    public func calculateOcclusions() -> [CGRect] {
+        guard var n = node else { return [] }
+        var found: [CGRect] = []
+        let mine = boundsInRoot
+        func add(_ m: LayoutNode) {
+            guard !m.isOverlay else { return }
+            let r = m.shownRect(m.frame)
+            if r.minX < mine.maxX, r.maxX > mine.minX, r.minY < mine.maxY, r.maxY > mine.minY { found.append(r) }
+            for c in m.drawOrder { add(c) }
+        }
+        while let p = n.parent, !n.isOverlay {
+            let order = p.drawOrder
+            if let i = order.firstIndex(where: { $0 === n }) { for later in order[(i + 1)...] { add(later) } }
+            n = p
+        }
+        return found
+    }
 
     /// How much of the element is inside `viewport`, 0…1. Of an element larger than the viewport: how much of the viewport it fills.
     public func fractionVisibleIn(_ viewport: RelativeLayoutBounds) -> Float { fractionVisibleInRect(viewport.boundsInRoot) }
@@ -47,7 +82,14 @@ public struct RelativeLayoutBounds: Equatable {
         let clipped = max((right - left) * (bottom - top), 0), most = min(r.width * r.height, b.width * b.height)
         return most > 0 ? Float(clipped / most) : 0
     }
-    public func fractionVisibleInWindow() -> Float { fractionVisibleInRect(CGRect(origin: .zero, size: rootSize)) }
+    /// As Compose's: the window's size, laid over the root's coordinates.
+    public func fractionVisibleInWindow() -> Float { fractionVisibleInRect(CGRect(origin: .zero, size: window.size ?? rootSize)) }
+    /// The window without the insets at its top left and bottom right.
+    public func fractionVisibleInWindowWithInsets(topLeftInset: CGPoint, bottomRightInset: CGPoint) -> Float {
+        let origin = CGPoint(x: window.onScreen.x - window.inWindow.x, y: window.onScreen.y - window.inWindow.y), size = window.size ?? rootSize
+        return fractionVisibleInRect(CGRect(x: origin.x + topLeftInset.x, y: origin.y + topLeftInset.y,
+                                            width: size.width - topLeftInset.x - bottomRightInset.x, height: size.height - topLeftInset.y - bottomRightInset.y))
+    }
 }
 
 /// Unregisters a callback of `registerOnLayoutRectChanged`.
@@ -90,7 +132,7 @@ final class RectWatch {
     }
 
     /// `shown`: where a rectangle of the layout shows, layers counted in.
-    func dispatch(_ root: LayoutNode, offset: CGPoint, now: Double = CACurrentMediaTime() * 1000, shown: (CGRect, LayoutNode, Int) -> CGRect) {
+    func dispatch(_ root: LayoutNode, window: RectWindow, now: Double = CACurrentMediaTime() * 1000, shown: (CGRect, LayoutNode, Int) -> CGRect) {
         for e in entries {
             guard let m = e.node, let n = m.owner, n.isInPlace(below: root) else {
                 if e.isPlaced { e.isPlaced = false; e.last = nil; e.waiting = nil; if e.placementOnly { (e.node as? UnplacedAwareModifierNode)?.onUnplaced() } }
@@ -99,11 +141,13 @@ final class RectWatch {
             e.isPlaced = true
             if e.placementOnly { continue }
             let k = n.chainIndex(of: m)
-            let bounds = RelativeLayoutBounds(boundsInRoot: shown(n.elementRect(k), n, k), rootSize: root.frame.size, rootOffsetInWindow: offset)
+            let bounds = RelativeLayoutBounds(boundsInRoot: shown(n.elementRect(k), n, k), rootSize: root.frame.size, window: window, node: n)
             guard e.everyLayout || bounds != e.last else { continue }
+            // Only the window or the screen moved under it (ThrottledCallbacks.fire): at once only without a debounce.
+            let windowOnly = !e.everyLayout && e.last.map { $0.boundsInRoot == bounds.boundsInRoot } == true
             e.last = bounds
             let rested = e.lastCall.map { now - $0 >= e.throttle } ?? true
-            if rested, e.debounce == 0 || e.throttle != 0 {
+            if rested, e.debounce == 0 || (e.throttle != 0 && !windowOnly) {
                 e.waiting = nil; e.lastCall = now
                 e.callback(bounds)
             } else if e.debounce > 0 { e.waiting = now }

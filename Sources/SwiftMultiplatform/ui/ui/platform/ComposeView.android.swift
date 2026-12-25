@@ -187,7 +187,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
                 LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
                 LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
-                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore)
+                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
+                LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value)
             ) {
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
@@ -307,6 +308,20 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
     }
     private lazy var semantics = SemanticsSnapshot()
+    let scrollCapture = ScrollCapture()
+    /// ScrollCapture.onScrollCaptureSearch. Behind a dialog nothing is captured.
+    public func scrollCaptureTarget() -> [Int32] {
+        let modal = overlayNodes.lastIndex { $0.overlay?.focusable == true }
+        return scrollCapture.search(modal.map { Array(overlayNodes[$0...]) } ?? [rootNode] + overlayNodes, viewport: bounds, scale: scale)
+    }
+    public func scrollCaptureSession(_ active: Bool) { scrollCapture.inProgress.value = active; requestFrame() }
+    public func scrollCaptureBy(_ delta: Float) { scrollCapture.scrollBy(delta, scale: scale); requestFrame() }
+    public func scrollCaptureConsumed() -> Float { scrollCapture.takeConsumed() }
+#if os(Android)   // Android only
+    func credentialRequest(_ id: Int32) -> CredentialRequestData? { semantics.node(id)?.config.getOrNull(SemanticsProperties.CredentialRequest) }
+#endif
+    /// SemanticsSnapshot.outline of the node `id`.
+    public func semanticsOutline(_ id: Int32) -> [Float] { semantics.outline(id, scale: scale) }
     /// The semantics tree as words, laid out as in SemanticsSnapshot.write.
     public func semanticsWords() -> [Int32] { semantics.build(rootNode, overlays: overlayNodes, scale: scale); return semantics.words }
     public func performSemantics(_ id: Int32, _ action: Int32, _ x: Float, _ y: Float, _ text: String?) -> Bool {
@@ -333,6 +348,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return true
     }
     var rootOffsetInWindow: CGPoint { .zero }
+    /// Where Android has the view, for RelativeLayoutBounds (RectManager.updateOffsets).
+    private var rectWindow = RectWindow()
+    /// The view moved in its window or on the screen, or the window changed size (pixels): no layout of ours, but
+    /// onLayoutRectChanged and onVisibilityChanged hear of it.
+    public func positionChanged(windowX: Int32, windowY: Int32, screenX: Int32, screenY: Int32, windowWidth: Int32, windowHeight: Int32) {
+        let new = RectWindow(inWindow: CGPoint(x: CGFloat(windowX) / scale, y: CGFloat(windowY) / scale),
+                             onScreen: CGPoint(x: CGFloat(screenX) / scale, y: CGFloat(screenY) / scale),
+                             size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale))
+        guard new != rectWindow else { return }
+        rectWindow = new
+        // Before the first layout there is nothing to tell of.
+        if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
+    }
     /// Where the ComposeView is on the screen: the window isn't told apart from it here.
     var windowOffsetOnScreen: CGPoint { let p = locationOnScreen(); return CGPoint(x: CGFloat(p.0) / scale, y: CGFloat(p.1) / scale) }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
@@ -387,7 +415,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             positionWatch.report(self, postLayout)
             postLayout.flush(rootOffsetInWindow: .zero)
         }
-        if laidOut || moved { positionWatch.dispatchRects(rootNode, offset: .zero) }
+        if laidOut || moved { positionWatch.dispatchRects(rootNode, window: rectWindow) }
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0

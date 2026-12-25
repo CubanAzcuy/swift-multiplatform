@@ -399,10 +399,13 @@ extension TextFieldState: RestorableValue {
 /// Compose's InputTransformation: filters or changes user edits before they reach the state.
 public protocol InputTransformation {
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer)
+    /// What the transformation tells accessibility services about the field, such as its maximum length.
+    func applySemantics(_ semantics: SemanticsPropertyReceiver)
     var keyboardOptions: KeyboardOptions? { get }
 }
 public extension InputTransformation {
     var keyboardOptions: KeyboardOptions? { nil }
+    func applySemantics(_ semantics: SemanticsPropertyReceiver) {}
     func then(_ next: InputTransformation) -> InputTransformation { ChainedInputTransformation(first: self, second: next) }
     func maxLength(_ n: Int) -> InputTransformation { then(MaxLengthTransformation(maxLength: n)) }
     func allCaps() -> InputTransformation { then(AllCapsTransformation()) }
@@ -414,12 +417,14 @@ struct ChainedInputTransformation: InputTransformation {
         second.transformInput(original: original, buffer: buffer)
     }
     var keyboardOptions: KeyboardOptions? { second.keyboardOptions ?? first.keyboardOptions }
+    func applySemantics(_ semantics: SemanticsPropertyReceiver) { first.applySemantics(semantics); second.applySemantics(semantics) }
 }
 struct MaxLengthTransformation: InputTransformation {
     let maxLength: Int
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         if buffer.length > maxLength { buffer.revertAllChanges() }
     }
+    func applySemantics(_ semantics: SemanticsPropertyReceiver) { semantics.maxTextLength = maxLength }
 }
 struct AllCapsTransformation: InputTransformation {
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
