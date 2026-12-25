@@ -56,7 +56,9 @@ final class LazyAccessibilityTests: XCTestCase {
                     }
                 }
             }
-            XCTAssertFalse(items(try XCTUnwrap(t.view)).contains { $0.accessibilityLabel == "Item 10" })
+            let shown = items(try XCTUnwrap(t.view))
+            XCTAssertTrue(shown.contains { $0.accessibilityLabel == "Item 0" }, "the items on screen are there")
+            XCTAssertFalse(shown.contains { $0.accessibilityLabel == "Item 10" })
         }
     }
 }

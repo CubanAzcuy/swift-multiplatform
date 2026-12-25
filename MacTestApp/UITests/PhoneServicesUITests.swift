@@ -115,9 +115,12 @@ final class PhoneServicesUITests: XCTestCase {
     func test6ShareSheetOpensAndCloses() {
         let app = launch()
         tap(app, "Share")
-        sleep(3)
+        let sheet = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "no share sheet:\n\(app.debugDescription)")
         shot("share sheet")
         XCTAssertEqual(app.state, .runningForeground)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: sheet)
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 5), .completed, "the share sheet stayed")
     }
 }

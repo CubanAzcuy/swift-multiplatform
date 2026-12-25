@@ -66,6 +66,7 @@ final class ResourcePoolTests: XCTestCase {
             let view = try XCTUnwrap(t.view)
             TextureCache.shared.setPurgeable(true)
             view.atlas.setIdlePurgeable(true)
+            XCTAssertTrue(TextureCache.shared.isVolatile); XCTAssertTrue(view.atlas.isVolatile)
             offset.value = 10                 // transform only: cached layers are re-encoded, not re-recorded
             view.runTestFrame(nanos: 1_000_000_000, sendClock: false, draw: true)
             XCTAssertFalse(TextureCache.shared.isVolatile, "image textures encoded while purgeable")

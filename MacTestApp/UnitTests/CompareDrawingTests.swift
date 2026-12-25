@@ -311,10 +311,10 @@ final class CompareDrawingTests: XCTestCase {
         let squared = CutCornerShape(10).copy(topEnd: .Zero, bottomEnd: .Zero)
         XCTAssertEqual(squared, CutCornerShape(topStart: CornerSize(size: 10), topEnd: .Zero, bottomEnd: .Zero, bottomStart: CornerSize(size: 10)))
         let between = try XCTUnwrap(Interpolation.lerp(RoundedCornerShape(4), RoundedCornerShape(percent: 50), 0.5) as? Shape)
-        guard case let .rounded(_, tl, _, _, _) = between.createOutline(size: size) else { return XCTFail("rounded") }
+        guard case let .rounded(_, tl, _, _, _, _) = between.createOutline(size: size) else { return XCTFail("rounded") }
         XCTAssertEqual(tl, 12, accuracy: 0.01)
         let out = try XCTUnwrap(Interpolation.lerp(Shape.rectangle, RoundedCornerShape(8), 0.5) as? Shape)
-        guard case let .rounded(_, half, _, _, _) = out.createOutline(size: size) else { return XCTFail("rounded") }
+        guard case let .rounded(_, half, _, _, _, _) = out.createOutline(size: size) else { return XCTFail("rounded") }
         XCTAssertEqual(half, 4, accuracy: 0.01)
     }
 
@@ -399,9 +399,9 @@ final class CompareDrawingTests: XCTestCase {
     func testOvalCornersStayInTheOutlineAndTheBorder() throws {
         let outline = OvalCorners().shape.createOutline(size: CGSize(width: 200, height: 100))
         XCTAssertEqual(outline.roundRect?.topLeftCornerRadius, CornerRadius(60, 20))
-        guard case .generic(let path) = outline else { return XCTFail("an oval corner is a path") }
-        path.lineTo(0, 0)
-        XCTAssertNil(outline.roundRect, "a changed path is no round rect any more")
+        guard case .rounded = outline else { return XCTFail("an oval corner keeps the outline rounded") }
+        XCTAssertEqual(outline.roundRect?.topLeftCornerRadius.y, 20)
+        XCTAssertEqual(outline.bounds, CGRect(x: 0, y: 0, width: 200, height: 100))
         try run({ Box(Modifier.size(200, 100).border(10, self.red, shape: OvalCorners().shape)) {} }) { t in
             let p = try pixels(t)
             close(p(100, 5), [255, 0, 0]); close(p(5, 50), [255, 0, 0]); close(p(100, 50), [255, 255, 255])

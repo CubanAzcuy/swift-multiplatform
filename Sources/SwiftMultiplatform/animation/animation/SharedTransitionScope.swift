@@ -473,7 +473,8 @@ public struct OverlayClip {
             let p = Path()
             switch clipShape.createOutline(size: bounds.size, layoutDirection: direction) {
             case .rectangle(let r): p.addRect(r)
-            case let .rounded(r, tl, tr, br, bl): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+            case .rounded(_, _, _, _, _, let oval?): p.addPath(oval.path)
+            case let .rounded(r, tl, tr, br, bl, _): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
             case .generic(let g): p.addPath(g)
             }
             p.translate(bounds.origin)

@@ -46,11 +46,12 @@ final class FocusSystemBridgeTests: XCTestCase {
             XCTAssertTrue(view.preferredFocusEnvironments.first === items[0])
 
             // With a live focus engine (Catalyst / iPad keyboard), the real system follows Compose focus.
-            if let fs = UIFocusSystem.focusSystem(for: view) {
-                XCTAssertTrue(view.focusOwner.moveFocus(.next))
-                try t.waitForIdle()
-                if fs.focusedItem != nil { XCTAssertTrue(fs.focusedItem === items[1]) }
-            }
+            // Skipped where there is none, so it is seen: everything above has run.
+            guard let fs = UIFocusSystem.focusSystem(for: view) else { throw XCTSkip("no focus system here: what follows Compose is not checked") }
+            XCTAssertTrue(view.focusOwner.moveFocus(.next))
+            try t.waitForIdle()
+            try XCTSkipIf(fs.focusedItem == nil, "the focus system focuses nothing here")
+            XCTAssertTrue(fs.focusedItem === items[1])
         }
     }
 }

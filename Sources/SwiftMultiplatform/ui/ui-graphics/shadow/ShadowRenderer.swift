@@ -36,7 +36,7 @@ final class ShadowRenderer {
         let p = Path(); p.addOutline(outline)
         switch outline {
         case .rectangle(let r): return (p, r, 0)
-        case let .rounded(r, tl, tr, br, bl): return (p, r, tl == tr && tr == br && br == bl ? tl : nil)
+        case let .rounded(r, tl, tr, br, bl, oval): return (p, r, oval == nil && tl == tr && tr == br && br == bl ? tl : nil)
         case .generic(let g): return (p, g.getBounds(), nil)
         }
     }

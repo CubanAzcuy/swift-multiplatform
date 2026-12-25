@@ -18,7 +18,7 @@ final class GlassScrollTests: XCTestCase {
 
     /// Random drags over the whole Liquid Glass screen, some after resting on the glass: each one moves the page.
     func testGlassScreenKeepsScrolling() throws {
-        var rng = SystemRandomNumberGenerator()
+        var rng = TreeTestRandom(7)      // seeded, so a stuck spot can be run again
         try runComposeUiTest(size: CGSize(width: 402, height: 874)) { t in
             let content = LabScreen.glass.content
             try t.setContent { content() }

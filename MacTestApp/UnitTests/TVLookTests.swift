@@ -122,7 +122,7 @@ final class TVLookTests: XCTestCase {
 /// Compose's `Modifier.Node.onAttach` / `onDetach`: once each when content enters and leaves the tree.
 @MainActor
 final class ModifierNodeLifecycleTests: XCTestCase {
-    private final class Log { var attached = 0, detached = 0, ownerSeen = true }
+    private final class Log { var made = 0, attached = 0, detached = 0, ownerSeen = true }
     private final class Probe: ModifierNode {
         let log: Log
         init(_ l: Log) { log = l }
@@ -132,7 +132,7 @@ final class ModifierNodeLifecycleTests: XCTestCase {
     private struct Element: ModifierNodeElement {
         let log: Log
         static func == (a: Self, b: Self) -> Bool { a.log === b.log }
-        func create() -> Probe { Probe(log) }
+        func create() -> Probe { log.made += 1; return Probe(log) }
         func update(_ node: Probe) {}
     }
 
@@ -153,10 +153,11 @@ final class ModifierNodeLifecycleTests: XCTestCase {
         try runComposeUiTest { t in
             try t.setContent {
                 let part = remember { movableContentOf { Box(Modifier.size(10, 10).then(Element(log: log))) {} } }
-                Row { Box { if left.value { part() } }; Box { if !left.value { part() } } }
+                Row { Box(Modifier.size(20, 20)) { if left.value { part() } }; Box(Modifier.size(20, 20).testTag("second")) { if !left.value { part() } } }
             }
             left.value = false; try t.waitForIdle()
             XCTAssertEqual(log.attached - log.detached, 1)
+            XCTAssertEqual(log.made, 1, "moved, not composed anew")
         }
     }
 

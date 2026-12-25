@@ -209,6 +209,23 @@ final class CompareHtmlCasesTests: XCTestCase {
         }
     }
 
+    // The table says only that a style of a kind is there: here are its values (Html.android.kt, AnnotatedString.fromHtml).
+    func testStyleValuesLinksAlignmentAndLists() {
+        func span(_ html: String) -> SpanStyle { AnnotatedString.fromHtml(html).spanStyles.first?.item ?? SpanStyle() }
+        XCTAssertEqual(span("<big>a</big>").fontSize, .em(1.25))
+        XCTAssertEqual(span("<small>a</small>").fontSize, .em(0.8))
+        XCTAssertEqual(span("<h1>a</h1>").fontSize, .em(1.5))
+        XCTAssertEqual(span("<sub>a</sub>").baselineShift, .Subscript)
+        XCTAssertEqual(span("<sup>a</sup>").baselineShift, .Superscript)
+        XCTAssertEqual(span("<font color=\"#ff0000\">a</font>").color, Color(1, 0, 0))
+        XCTAssertEqual(span("<font color=\"blue\">a</font>").color, Color(0, 0, 1))
+        guard case .url(let url, _)? = AnnotatedString.fromHtml("<a href=\"https://a.example/x\">a</a>").linkAnnotations.first?.item
+        else { return XCTFail("no link") }
+        XCTAssertEqual(url, "https://a.example/x")
+        XCTAssertEqual(AnnotatedString.fromHtml("<p style=\"text-align:center\">1</p>2").paragraphStyles.first?.item.textAlign, .center)
+        XCTAssertEqual(AnnotatedString.fromHtml("<ul><li>one</li><li>two</li></ul>").bulletAnnotations.map(\.start), [0, 4])
+    }
+
     private func marks(_ t: AnnotatedString) -> String {
         var mask = [Int](repeating: 0, count: t.text.utf16.count)
         for r in t.spanStyles {

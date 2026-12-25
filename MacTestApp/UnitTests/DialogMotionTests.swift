@@ -50,8 +50,9 @@ final class DialogMotionTests: XCTestCase {
 
     func testACoverLeavesInHalfASecond() throws {
         let cover: (MutableState<Bool>) -> Void = { open in FullScreenCover(isPresented: open) { Box(Modifier.size(10, 10).testTag("in")) {} } }
-        XCTAssertFalse(try gone(cover, after: 200))
-        XCTAssertTrue(try gone(cover, after: 900))
+        // A critically damped spring of stiffness 333 to a threshold of 0.001 ends near 505 ms.
+        XCTAssertFalse(try gone(cover, after: 400))
+        XCTAssertTrue(try gone(cover, after: 650))
     }
 
     /// The rightmost dark pixel (points) of the tab bar's band: the last tab's icon and title, which a tap elsewhere doesn't change.

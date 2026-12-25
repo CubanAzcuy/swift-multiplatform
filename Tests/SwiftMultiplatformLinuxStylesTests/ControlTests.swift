@@ -15,19 +15,25 @@ import XCTest
 final class ControlTests: XCTestCase {
     func testSwitchAndCheckboxInEveryLook() {
         for look in LinuxStyle.allCases {
-            var on = false, checked = false
+            let on = mutableStateOf(false), checked = mutableStateOf(false)
             let host = HeadlessHost {
                 LinuxTheme(style: look) {
                     Column {
-                        LinuxSwitch(on, modifier: Modifier.empty.padding(10)) { on = $0 }
-                        LinuxCheckbox(checked, "Box") { checked = $0 }
+                        LinuxSwitch(on.value, modifier: Modifier.empty.padding(10)) { on.value = $0 }
+                        LinuxCheckbox(checked.value, "Box") { checked.value = $0 }
                     }
                 }
             }
             host.tap(22, 20)
             host.tap(8, look == .breeze || look == .mintY ? 60 : 63)
-            XCTAssertTrue(on, "\(look) switch")
-            XCTAssertTrue(checked, "\(look) check box")
+            XCTAssertTrue(on.value, "\(look) switch")
+            XCTAssertTrue(checked.value, "\(look) check box")
+            // And off again, with the controls composed anew.
+            host.advance(100)
+            host.tap(22, 20)
+            host.tap(8, look == .breeze || look == .mintY ? 60 : 63)
+            XCTAssertFalse(on.value, "\(look) switch off")
+            XCTAssertFalse(checked.value, "\(look) check box off")
             host.close()
         }
     }

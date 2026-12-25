@@ -4,7 +4,7 @@ import XCTest
 final class TabCustomizationTests: XCTestCase {
     /// Random declarations and orders: every tab appears once, the user's order holds, what can't be moved keeps its place.
     func testOrder() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = TreeTestRandom(5)
         for _ in 0..<2000 {
             let n = Int.random(in: 0...8, using: &rng)
             let declared: [String?] = (0..<n).map { Int.random(in: 0..<5, using: &rng) == 0 ? nil : "t\($0)" }

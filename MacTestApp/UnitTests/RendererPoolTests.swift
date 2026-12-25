@@ -104,7 +104,8 @@ final class RendererPoolTests: XCTestCase {
         let late = try XCTUnwrap(pool.make(333, 222))
         pool.recycle(late); commit()
         let purged = pool.purged, again = try XCTUnwrap(pool.make(333, 222))
-        if pool.purged == purged { XCTAssertTrue(again === late, "the newest texture is kept, old ones make room") }
+        // A purge of this size also means it was kept: the simulator empties volatile textures at once.
+        XCTAssertTrue(again === late || pool.purged > purged, "the newest texture is kept, old ones make room")
         pool.trim()
     }
 

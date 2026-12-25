@@ -192,6 +192,28 @@ final class ScrollbarTests: XCTestCase {
         }
     }
 
+    /// A horizontal thumb follows the finger, towards the left when right to left.
+    func testHorizontalDrag() throws {
+        for direction in [LayoutDirection.ltr, .rtl] {
+            try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+                try t.setContent {
+                    self.state = rememberScrollState()
+                    CompositionLocalProvider(LocalLayoutDirection.provides(direction)) {
+                        Column(Modifier.width(200)) {
+                            Row(Modifier.width(200).horizontalScroll(self.state)) { Spacer(Modifier.width(1000).height(20)) }
+                            HorizontalScrollbar(rememberScrollbarAdapter(self.state), Modifier.width(200).testTag("bar"))
+                        }
+                    }
+                }
+                try t.waitForIdle()
+                let at = try thumb(t), sign: CGFloat = direction == .rtl ? -1 : 1
+                try drag(t, from: CGPoint(x: at.midX, y: at.midY), Array(repeating: CGPoint(x: 4 * sign, y: 0), count: 10))
+                XCTAssertEqual(state.value, 200, accuracy: 0.5, "\(direction)")
+                XCTAssertEqual(try thumb(t).minX - at.minX, 40 * sign, accuracy: 0.1, "\(direction)")
+            }
+        }
+    }
+
     /// Right to left a horizontal bar starts at the right.
     func testHorizontalRightToLeft() throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in

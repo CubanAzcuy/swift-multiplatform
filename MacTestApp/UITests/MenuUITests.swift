@@ -28,7 +28,8 @@ final class MenuUITests: XCTestCase {
                     let from = point(p[0], p[1]), to = point(p[2], p[3])
                     let done = expectation(description: "held")
                     DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) {
-                        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url.appendingPathComponent(name + "-held.png"))
+                        do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: url.appendingPathComponent(name + "-held.png")) }
+                        catch { XCTFail("\(name)-held.png: \(error)") }
                         done.fulfill()
                     }
                     from.press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 3)

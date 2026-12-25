@@ -389,14 +389,12 @@ final class ComposeUiTestTests: XCTestCase {
                     }
                 }
             }
-            // First run records the golden; later runs compare.
             #if targetEnvironment(macCatalyst)
             let golden = "golden_card_catalyst"     // Mac renders at 2×; goldens are per platform and scale
             #else
             let golden = UIScreen.main.scale == 3 ? "golden_card" : "golden_card_2x"     // iPhone, iPad
             #endif
-            do { try t.onNodeWithTag("card").assertAgainstGolden(golden) }
-            catch let e as ComposeTestAssertionError where e.description.hasPrefix("Recorded") { print(e) }
+            // A missing golden is recorded and fails: comparing with what was just written proves nothing.
             try t.onNodeWithTag("card").assertAgainstGolden(golden)
         }
     }
@@ -437,20 +435,20 @@ final class BenchmarkTests: XCTestCase {
     func testFirstCompositionOf500Rows() throws {
         let opts = XCTMeasureOptions(); opts.iterationCount = 5
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric()], options: opts) {
-            try? runComposeUiTest(size: CGSize(width: 390, height: 844)) { t in
+            do { try runComposeUiTest(size: CGSize(width: 390, height: 844)) { t in
                 try t.setContent {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         for i in 0..<500 { Text("Row \(i)", modifier: Modifier.fillMaxWidth().height(40)) }
                     }
                 }
-            }
+            } } catch { XCTFail("\(error)") }
         }
     }
 
     func testLazyScrollFrames() throws {
         let opts = XCTMeasureOptions(); opts.iterationCount = 5
         measure(metrics: [XCTClockMetric()], options: opts) {
-            try? runComposeUiTest(size: CGSize(width: 390, height: 844)) { t in
+            do { try runComposeUiTest(size: CGSize(width: 390, height: 844)) { t in
                 try t.setContent {
                     LazyColumn(Modifier.fillMaxSize().testTag("list")) { scope in
                         scope.items(Array(0..<2_000), key: { $0 }) { i in
@@ -459,7 +457,8 @@ final class BenchmarkTests: XCTestCase {
                     }
                 }
                 for _ in 0..<10 { try t.onNodeWithTag("list").performTouchInput { $0.swipeUp(durationMillis: 100) } }
-            }
+                try t.onNodeWithText("Item 0").assertDoesNotExist()
+            } } catch { XCTFail("\(error)") }
         }
     }
 #endif
@@ -475,6 +474,8 @@ final class BenchmarkTests: XCTestCase {
             try t.waitForIdle()
             let total = counter.counts.values.reduce(0, +)
             XCTAssertLessThanOrEqual(total, 6, "one click should recompose only the counter scope: \(counter.counts)")
+            XCTAssertGreaterThan(total, 0, "nothing was counted")
+            try t.onNodeWithText("Count: 1").assertExists()
         }
     }
 }

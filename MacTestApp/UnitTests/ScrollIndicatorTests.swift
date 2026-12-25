@@ -34,6 +34,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
     }
     func testNativeBars() {
         let host = window.rootViewController!.view!
+        var found = 0
         func show(_ name: String, content: CGSize, insets: UIEdgeInsets = .zero, at offsets: [CGFloat]) {
             let v = UIScrollView(frame: CGRect(origin: .zero, size: Self.size))
             v.contentInsetAdjustmentBehavior = .never
@@ -41,6 +42,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
             host.addSubview(v)
             for y in offsets {
                 v.flashScrollIndicators(); v.contentOffset.y = y; v.layoutIfNeeded(); pump()
+                if let bar = nativeBar(v), bar.width > 0, bar.height > 0 { found += 1 }
                 print("NATIVE_BAR \(name) offset \(y) bar \(nativeBar(v).map { "\($0)" } ?? "none")")
             }
             v.removeFromSuperview()
@@ -50,6 +52,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         show("700", content: CGSize(width: 360, height: 700), at: [0, 70, 140])
         show("inset 100/50", content: CGSize(width: 360, height: 2000), insets: UIEdgeInsets(top: 100, left: 0, bottom: 50, right: 0), at: [-100, 0, 700, 1490, -160, 1550])
         show("both axes", content: CGSize(width: 900, height: 2000), at: [0, 1440])
+        XCTAssertGreaterThan(found, 0, "UIKit shows no indicator to measure")
         let t = UITableView(frame: CGRect(origin: .zero, size: Self.size))
         t.contentInsetAdjustmentBehavior = .never
         t.dataSource = self; t.delegate = self; t.separatorStyle = .none
@@ -301,7 +304,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
 
     /// The tree against plain sums.
     func testLineLengths() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = TreeTestRandom(11)      // seeded, so a failing case can be run again
         for _ in 0..<200 {
             var l = LineLengths(), n = Int.random(in: 1...60, using: &rng), ids = Array(0..<n), next = n
             var truth: [Int: Double] = [:]

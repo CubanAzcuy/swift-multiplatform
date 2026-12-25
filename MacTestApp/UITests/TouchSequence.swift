@@ -25,14 +25,16 @@ struct TouchSequence {
         typealias Lift = @convention(c) (AnyObject, Selector, Double) -> Void
         typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<AnyObject>
         typealias Play = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSError?>?) -> Bool
+        // An error, not a skip: a skip would read like "not asked for".
+        func missing(_ name: String) -> NSError { NSError(domain: "TouchSequence", code: 2, userInfo: [NSLocalizedDescriptionKey: "XCTest has no \(name)"]) }
         func call<T>(_ o: AnyObject, _ name: String, _: T.Type) throws -> (T, Selector) {
             let s = NSSelectorFromString(name)
-            guard o.responds(to: s), let m = class_getMethodImplementation(object_getClass(o), s) else { throw XCTSkip("XCTest has no \(name)") }
+            guard o.responds(to: s), let m = class_getMethodImplementation(object_getClass(o), s) else { throw missing(name) }
             return (unsafeBitCast(m, to: T.self), s)
         }
         func alloc(_ name: String) throws -> AnyObject {
             guard let c = NSClassFromString(name) as? NSObject.Type,
-                  let o = (c as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() else { throw XCTSkip("XCTest has no \(name)") }
+                  let o = (c as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() else { throw missing(name) }
             return o
         }
         let empty = try alloc("XCSynthesizedEventRecord")
@@ -46,7 +48,9 @@ struct TouchSequence {
             for p in f.dropFirst() { move(path, moveS, p.to, p.at) }
             let (lift, liftS) = try call(path, "liftUpAtOffset:", Lift.self)
             lift(path, liftS, f.last!.at)
-            _ = record.perform(NSSelectorFromString("addPointerEventPath:"), with: path)
+            let add = NSSelectorFromString("addPointerEventPath:")
+            guard record.responds(to: add) else { throw missing("addPointerEventPath:") }
+            _ = record.perform(add, with: path)
         }
         let (go, goS) = try call(record, "synthesizeWithError:", Play.self)
         var error: NSError?

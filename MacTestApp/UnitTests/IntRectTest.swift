@@ -168,6 +168,9 @@ final class IntRectTest: XCTestCase {
 
         let offset2 = IntOffset(200, 301)
         XCTAssertFalse(rect.contains(offset2))
+        // The right and bottom edges are outside.
+        XCTAssertFalse(rect.contains(IntOffset(200, 150)))
+        XCTAssertFalse(rect.contains(IntOffset(150, 300)))
     }
 
     func testRectFromIntOffsetAndSize() {

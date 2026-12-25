@@ -84,11 +84,21 @@ extension CompareListsTests {
                     return scope.layout(c.maxW, c.maxH) { p in for (i, x) in placeables.enumerated() { x.place(x: 0, y: CGFloat(i) * 10) } }
                 }
             }
-            for next in [20, 40, 1] {
-                first.value = next; try t.waitForIdle()
-                try t.onNodeWithTag("i\(next)").assertExists()
-                try t.onNodeWithTag("i\(next + 19)").assertExists()
+            // The layout node of each item seen, kept so none is mistaken for a new one at its address.
+            var held: [LayoutNode] = [], type: [ObjectIdentifier: Int] = [:], reused = [0, 0]
+            func note(_ at: Int) throws {
+                for i in at..<at + 20 {
+                    let node = try XCTUnwrap(try t.onNodeWithTag("i\(i)").fetchSemanticsNode().node.layoutNode)
+                    if let was = type[ObjectIdentifier(node)] { XCTAssertEqual(was, i % 2, "item \(i) has a slot of the other type"); reused[i % 2] += 1 }
+                    held.append(node); type[ObjectIdentifier(node)] = i % 2
+                }
             }
+            try note(0)
+            for next in [20, 40, 61] {
+                first.value = next; try t.waitForIdle()
+                try note(next)
+            }
+            XCTAssertGreaterThan(reused[0], 0); XCTAssertGreaterThan(reused[1], 0)
         }
     }
 }

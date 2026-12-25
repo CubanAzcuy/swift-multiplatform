@@ -267,21 +267,26 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             try t.onNodeWithTag("sel").performCustomAccessibilityActionWithLabel("Select All")
             try t.waitForIdle()
             let m = try XCTUnwrap(manager)
-            XCTAssertGreaterThan(m.selectedText().count, 0)
-            let rect = try XCTUnwrap(m.selectionBounds())
-            // Drag the end handle (bottom-left of the selection) along the last line; every drag frame
+            let all = m.selectedText().count
+            XCTAssertGreaterThan(all, 0)
+            // Drag the end handle's ball, below the end of the last line, up to the first; every drag frame
             // must re-record only the two rect-only overlay layers, never the six text layers.
             var perFrame: [Int] = []
+            let first = try t.onNodeWithTag("a").fetchSemanticsNode().boundsInRoot
+            let last = try t.onNodeWithTag("f").fetchSemanticsNode().boundsInRoot
+            let ball = CGPoint(x: last.maxX, y: last.maxY + 4), below = ball.y - last.midY
             try t.onNodeWithTag("sel").performTouchInput { s in
-                s.down(CGPoint(x: rect.maxX - 10, y: rect.maxY - 4))
-                for i in 0...10 {
-                    s.moveTo(CGPoint(x: rect.maxX - 10 + CGFloat(i) * 3, y: rect.maxY - 4), delayMillis: 16)
+                s.down(ball)
+                for i in 1...10 {
+                    let part = CGFloat(i) / 10
+                    s.moveTo(CGPoint(x: ball.x + (first.minX + 40 - ball.x) * part, y: ball.y + (first.midY + below - ball.y) * part), delayMillis: 16)
                     perFrame.append(view.lastFrameRecordedLayers)
                 }
                 s.up()
             }
             try t.waitForIdle()
-            XCTAssertGreaterThan(m.selectedText().count, 1, "the drag moved the end handle")
+            XCTAssertLessThan(m.selectedText().count, all, "the drag moved the end handle")
+            XCTAssertTrue(perFrame.contains { $0 > 0 }, "some frame recorded")
             for (i, n) in perFrame.enumerated() where n > 0 {
                 XCTAssertLessThanOrEqual(n, 3, "drag frame \(i) re-recorded \(n) layers (expected only the overlays)")
             }

@@ -210,9 +210,10 @@ final class CompareMetricsTests: XCTestCase {
         }
     }
 
+    /// Writes pictures to look at, and checks nothing: only on request.
     func testCaptureBoardVisualEvidence() throws {
-        let dir = "/tmp/mc_board_shots"
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        guard let dir = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("pictures only on request (MC_SHOTS)") }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let count = mutableStateOf(3)
         let page = mutableStateOf(2)
         let txtDark = mutableStateOf("Hello iOS 26")

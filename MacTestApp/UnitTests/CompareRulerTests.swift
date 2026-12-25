@@ -59,7 +59,7 @@ final class CompareRulerTests: XCTestCase {
                     Box(Modifier.empty.layout { m, c in let p = m.measure(c); return layout(p.width, p.height) { s in got = [most, least, twice, nobody].map { s.current($0, 7) }; p.place(x: 0, y: 0) } }.size(5, 5)) {}
                 }
             }
-            XCTAssertEqual(got, [30, 10, 20, 7])
+            XCTAssertEqual(got, [30, 7, 20, 7], "the lowest of them takes a missing one, as Compose's does")
         }
     }
 

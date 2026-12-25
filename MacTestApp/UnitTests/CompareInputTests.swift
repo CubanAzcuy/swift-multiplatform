@@ -147,7 +147,11 @@ final class CompareInputTests: XCTestCase {
     // Modifier.foldIn / foldOut / any / all, Node.shouldAutoInvalidate, Node.sideEffect
     func testElementsAndQuietNodes() throws {
         let node = Told(), m = Modifier.size(10, 10).alpha(0.5).then(ToldElement(node: node, value: 3))
-        XCTAssertEqual(m.foldIn(0) { n, _ in n + 1 }, m.foldOut(0) { _, n in n + 1 })
+        XCTAssertEqual(m.foldIn(0) { n, _ in n + 1 }, 3)
+        XCTAssertEqual(m.foldOut(0) { _, n in n + 1 }, 3)
+        // In order one way, and in the other the other way round.
+        XCTAssertEqual(m.foldIn([Bool]()) { $0 + [$1.nodeElement(as: ToldElement.self) != nil] }, [false, false, true])
+        XCTAssertEqual(m.foldOut([Bool]()) { $1 + [$0.nodeElement(as: ToldElement.self) != nil] }, [true, false, false])
         XCTAssertTrue(m.any { $0.nodeElement(as: ToldElement.self)?.value == 3 })
         XCTAssertFalse(m.all { $0.nodeElement(as: ToldElement.self) != nil })
         XCTAssertEqual(m.foldIn(Modifier.empty) { $0.then($1) }, m)

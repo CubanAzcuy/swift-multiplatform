@@ -39,7 +39,7 @@ final class CupertinoUITests: XCTestCase {
     }
 
     /// Real touches: push by tapping a row, back by button, swipe from mid-page, cover with swipe down, `BackHandler`, and
-    /// the swipe at the root back to the app's own list.
+    /// the Back button at the root back to the app's own list.
     func testNavigationWithRealTouches() {
         let app = XCUIApplication()
         app.launchEnvironment = ["MC_SCREEN": "cupertino", "MC_NOPANEL": "1", "MC_GESTURE_DEBUG": "1"]
@@ -66,6 +66,7 @@ final class CupertinoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Cover"].firstMatch.exists)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        XCTAssertTrue(gone(app.staticTexts["Cover"].firstMatch), "the swipe down dismisses the cover")
         sleep(1); shot("after-cover")
         app.buttons["Unsaved changes"].firstMatch.tap(); sleep(1)
         mid.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.75)))

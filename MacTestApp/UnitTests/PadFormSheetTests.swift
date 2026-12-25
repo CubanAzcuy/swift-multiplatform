@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class PadFormSheetTests: XCTestCase {
     func testAFormSheetIsCompactAndAPageSheetRegular() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the sheets of an iPad")
         for (sizing, expected) in [(PresentationSizing.automatic, UIUserInterfaceSizeClass.compact), (.fitted, .compact), (.page, .regular)] {
             let inside = Ref(UIUserInterfaceSizeClass.unspecified), nested = Ref(UIUserInterfaceSizeClass.unspecified), roomy = Ref(false), outside = Ref(UIUserInterfaceSizeClass.unspecified)
             try runComposeUiTest(size: CGSize(width: 1180, height: 820)) { t in
@@ -30,7 +30,7 @@ final class PadFormSheetTests: XCTestCase {
     }
 
     func testPopoverPaddingIsNotPartOfTheAnchor() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the sheets of an iPad")
         try runComposeUiTest(size: CGSize(width: 1180, height: 820)) { t in
             try t.setContent {
                 Box(Modifier.fillMaxSize()) {

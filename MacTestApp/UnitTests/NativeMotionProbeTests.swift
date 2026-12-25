@@ -3,7 +3,7 @@ import UIKit
 
 /// Reads the real Core Animation objects UIKit uses for its controls and transitions (iOS simulator: Catalyst
 /// uses the Mac idiom), so the Cupertino components can use the exact springs and curves. Prints
-/// `NATIVE_MOTION <name> <keyPath> <description>` lines; the measured constants live in CupertinoMotion.swift.
+/// `NATIVE_MOTION <name> <keyPath> <description>` lines; the measured constants live in cupertino/Motion.swift.
 @MainActor
 final class NativeMotionProbeTests: XCTestCase {
     private var window: UIWindow!

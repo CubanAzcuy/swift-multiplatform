@@ -440,13 +440,13 @@ final class CupertinoTests: XCTestCase {
         var margin: CGFloat = 0
         try runComposeUiTest(size: CGSize(width: 402, height: 874)) { t in
             try t.setContent {
-                margin = CupertinoMetrics.listMargin
+                margin = CupertinoMetrics.isGlass && !Pad.isRoomy ? 16 : 20
                 List { Section("Header") {
                     ListRow(title: "Row", modifier: Modifier.testTag("row"), onClick: {})
                 } }
             }
             let r = try t.onNodeWithTag("row").getBoundsInRoot()
-            XCTAssertEqual(r.height, CupertinoMetrics.listRowHeight, accuracy: 0.5, "UITableView inset grouped row height")
+            XCTAssertEqual(r.height, CupertinoMetrics.isGlass ? 52 : 44, accuracy: 0.5, "SwiftUI's inset grouped row height")
             XCTAssertEqual(r.minX, margin, accuracy: 0.5, "section margin")
             XCTAssertEqual(r.width, 402 - 2 * margin, accuracy: 0.5)
         }
@@ -611,7 +611,7 @@ final class CupertinoTests: XCTestCase {
             // The search field sits below the large title.
             let titles = try t.onAllNodesWithText("Mail").fetchSemanticsNodes().map(\.boundsInRoot.maxY)
             let field = try t.onNodeWithText("Search mail", substring: true).getBoundsInRoot()
-            XCTAssertGreaterThan(field.minY, (titles.max() ?? 0) - 1, "search field sits below the large title")
+            XCTAssertGreaterThan(field.minY, try XCTUnwrap(titles.max(), "no title") - 1, "search field sits below the large title")
         }
     }
 

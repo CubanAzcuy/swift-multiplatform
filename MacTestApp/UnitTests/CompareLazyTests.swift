@@ -207,10 +207,11 @@ final class CompareLazyTests: XCTestCase {
         let state = PagerState(listState: LazyListState(), pageCount: { 10 })
         try run({ HorizontalPager(state: state, Modifier.fillMaxSize().testTag("pager"), pageSize: .fixed(100)) { i in self.box("p\(i)", 100, 50) } }) { t in
             try t.onNodeWithTag("pager").performTouchInput { p in
-                p.swipeWithVelocity(start: CGPoint(x: 290, y: 200), end: CGPoint(x: 20, y: 200), endVelocity: 900, durationMillis: 600)
+                // A little over two pages: with no throw it would come to rest on page 2.
+                p.swipeWithVelocity(start: CGPoint(x: 290, y: 200), end: CGPoint(x: 60, y: 200), endVelocity: 900, durationMillis: 600)
             }
             try t.waitForIdle()
-            XCTAssertGreaterThanOrEqual(state.currentPage, 2)
+            XCTAssertEqual(state.currentPage, 3)
         }
     }
 

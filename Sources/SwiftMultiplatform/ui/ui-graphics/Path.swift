@@ -231,7 +231,8 @@ public final class Path {
     public func addOutline(_ outline: Outline) {
         switch outline {
         case .rectangle(let r): addRect(r)
-        case let .rounded(r, tl, tr, br, bl): addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+        case .rounded(_, _, _, _, _, let oval?): addPath(oval.path)
+        case let .rounded(r, tl, tr, br, bl, _): addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
         case .generic(let g): addPath(g)
         }
     }

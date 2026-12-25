@@ -641,6 +641,7 @@ final class MacLookTests: XCTestCase {
                 try mouse(f.maxX - 18, false, 300)
                 let after = try look("after")
                 for (a, b) in zip(rest, after) { XCTAssertEqual(a, b, accuracy: 0.012, "back as before, \(design)") }
+                XCTAssertGreaterThan(zip(rest, held).map { abs($0 - $1) }.max() ?? 0, 0.01, "a press shows, \(design), dark \(dark)")
                 guard design == .macOS27 else {
                     XCTAssertEqual(held[1], rest[1], accuracy: 0.004); XCTAssertEqual(held[2], rest[2], accuracy: 0.004)
                     return
@@ -757,7 +758,8 @@ final class MacLookTests: XCTestCase {
 
     /// Pictures of menus like the ones of Tools/MacNative/LiveMenu.swift, with the pointer on the second item: MC_SHOTS=folder.
     func testMenuPictures() throws {
-        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        // The pictures are written with MC_SHOTS=folder; where the menu opens is checked in any run.
+        let folder = ProcessInfo.processInfo.environment["MC_SHOTS"]
         let none: () -> Void = {}
         let menus: [(String, [MenuItem])] = [
             ("plain", [MenuItem("Apple", action: none), MenuItem("Pear", action: none), MenuItem("Plum", isDisabled: true, action: none), .divider, MenuItem("Remove", action: none)]),
@@ -778,6 +780,7 @@ final class MacLookTests: XCTestCase {
                     try t.waitForIdle()
                     XCTAssertEqual(try t.onAllNodesWithText(items[0].title)[0].getBoundsInRoot().minX, 10, accuracy: 0.5, "where it was asked to open")
                     try XCTUnwrap(t.view).pointerDispatcher.hover(at: CGPoint(x: 40, y: 48), uptime: 10); try t.waitForIdle()
+                    guard let folder else { return }
                     try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/menu-\(name)-\(dark ? "dark" : "light").png"))
                 }
             }

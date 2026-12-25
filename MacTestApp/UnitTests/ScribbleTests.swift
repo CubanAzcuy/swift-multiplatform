@@ -40,7 +40,8 @@ final class ScribbleTests: XCTestCase {
             try t.waitForIdle()
             XCTAssertEqual(b?.text, "hi"); XCTAssertEqual(a?.text, "")
 
-            if #available(iOS 18.0, macCatalyst 18.0, *), let host = input as? TextInputHostView {
+            if #available(iOS 18.0, macCatalyst 18.0, *) {
+                let host = try XCTUnwrap(input as? TextInputHostView)
                 XCTAssertEqual(host.writingToolsBehavior, .default)
                 XCTAssertEqual(host.allowedWritingToolsResultOptions, [.plainText])
             }

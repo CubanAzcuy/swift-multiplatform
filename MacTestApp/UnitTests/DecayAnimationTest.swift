@@ -81,6 +81,8 @@ final class DecayAnimationTest: XCTestCase {
         let finishValue2 = createAnimation(anim2, finishValue1, finishVelocity1).getValueFromNanos(Int64(Int32.max))
 
         XCTAssertEqual(finishValue, finishValue2, accuracy: 2)
+        #else
+        XCTAssertEqual(finishVelocity1, 0, accuracy: epsilon)
         #endif
     }
 }

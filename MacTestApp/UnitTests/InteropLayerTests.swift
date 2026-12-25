@@ -77,8 +77,9 @@ final class InteropLayerTests: XCTestCase {
 
     /// Writes frames of a push to the scratch folder (MC_CAPTURE_DIR) for visual review.
     func testCaptureNavigationPushFrames() throws {
-        guard let dir = ProcessInfo.processInfo.environment["MC_CAPTURE_DIR"] ?? Optional("/tmp/mc-nav-frames") else { return }
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        // Writes pictures to look at, and checks nothing: only on request.
+        guard let dir = ProcessInfo.processInfo.environment["MC_CAPTURE_DIR"] else { throw XCTSkip("pictures only on request (MC_CAPTURE_DIR)") }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let nav = NavigationController()
         try runComposeUiTest(size: CGSize(width: 402, height: 500)) { t in
             try t.setContent {
@@ -94,9 +95,10 @@ final class InteropLayerTests: XCTestCase {
             for f in 0..<12 {
                 t.mainClock.advanceTimeByFrame(); t.mainClock.advanceTimeByFrame()
                 view.runTestFrame(nanos: Int64(2_000_000_000 + f * 33_333_333), sendClock: false, draw: true)
-                if let img = view.captureImage() {
+                let img = try XCTUnwrap(view.captureImage())
+                do {
                     let url = URL(fileURLWithPath: "\(dir)/push_\(String(format: "%02d", f))_p\(Int(nav.progress.value * 100)).png")
-                    if let d = UIImage(cgImage: img).pngData() { try? d.write(to: url) }
+                    try XCTUnwrap(UIImage(cgImage: img).pngData()).write(to: url)
                 }
             }
         }
@@ -133,8 +135,12 @@ final class InteropLayerTests: XCTestCase {
             let nv = try XCTUnwrap(video.subviews.first)
             XCTAssertTrue(view.hitTest(CGPoint(x: 75, y: 75), with: nil)?.isDescendant(of: nv) == true)
             XCTAssertTrue(view.hitTest(CGPoint(x: 125, y: 125), with: nil) === view)
-            try t.onNodeWithTag("unused-tag-not-present").assertDoesNotExist()
-            _ = badgeTaps; _ = parentTaps
+            try t.onRoot().performTouchInput { $0.click(CGPoint(x: 125, y: 125)) }
+            try t.waitForIdle()
+            XCTAssertEqual([badgeTaps, parentTaps], [1, 0], "the control over the native view gets the click")
+            try t.onRoot().performTouchInput { $0.click(CGPoint(x: 20, y: 20)) }
+            try t.waitForIdle()
+            XCTAssertEqual([badgeTaps, parentTaps], [1, 1])
         }
     }
 

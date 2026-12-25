@@ -37,10 +37,11 @@ final class BlackAreaTests: XCTestCase {
                     log.append("swipe \(Int(p.x)),\(Int(p.y)) > \(Int(end.y))")
                     try t.onRoot().performTouchInput { $0.swipe(start: p, end: end, durationMillis: 120) }
                 }
-                let shot = try t.onRoot().captureToImage()
-                guard let img = shot.cgImage else { return XCTFail("no pixels") }
+                // As the next frame on screen would draw it: a full redraw would hide a stale layer.
+                try t.waitForIdle()
+                guard let img = t.view?.captureImage(redrawAll: false) else { return XCTFail("no pixels") }
                 if let band = blackBand(img) {
-                    add(XCTAttachment(image: shot))
+                    add(XCTAttachment(image: UIImage(cgImage: img)))
                     XCTFail("\(screen) step \(step): black from \(band) (seed \(seed)): \(log.suffix(6))")
                     return
                 }

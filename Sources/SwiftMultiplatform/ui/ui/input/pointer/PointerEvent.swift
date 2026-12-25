@@ -690,7 +690,8 @@ extension RenderNode {
         switch props.shape.createOutline(size: bounds.size, layoutDirection: node?.layoutDirection ?? .ltr) {
         case .rectangle: return true
         case .generic(let path): return path.cgPath.contains(at)
-        case let .rounded(r, tl, tr, br, bl):
+        case .rounded(_, _, _, _, _, let oval?): return oval.path.cgPath.contains(at)
+        case let .rounded(r, tl, tr, br, bl, _):
             // Only the corner it is in can cut it off.
             let left = at.x < r.midX, top = at.y < r.midY, c = min(top ? (left ? tl : tr) : (left ? bl : br), min(r.width, r.height) / 2)
             let dx = c - (left ? at.x : r.width - at.x), dy = c - (top ? at.y : r.height - at.y)

@@ -106,9 +106,11 @@ final class GroupComponent: VNode {
         invalidate()
     }
     func move(_ from: Int, _ to: Int, _ count: Int) {
-        let nodes = children[from..<from + count]
-        children.removeSubrange(from..<from + count)
-        children.insert(contentsOf: nodes, at: from > to ? to : to - count)
+        // Google's loop as it is: `from` stays the same each time round, so several nodes don't move as one block.
+        for i in 0..<count {
+            let node = children.remove(at: from)
+            children.insert(node, at: from > to ? to + i : to - 1)
+        }
         invalidate()
     }
     func remove(_ index: Int, _ count: Int) {

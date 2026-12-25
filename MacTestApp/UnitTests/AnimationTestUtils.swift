@@ -75,11 +75,18 @@ func runWithFrames(_ source: TestFrames, _ block: @MainActor () async throws -> 
     // The frames are sent from a task that has the clock too: a task started in an animation's block takes it from there.
     try await FrameClock.$current.withValue(clock) {
         let frames = Task { @MainActor in
+            var starved = 0      // milliseconds an animation has waited with no frame left
             while !Task.isCancelled {
                 if clock.hasAwaiters, let millis = source.next() {
+                    starved = 0
                     clock.sendFrame(Int64(millis) * 1_000_000)
                     await Task.yield()
                 } else {
+                    starved = clock.hasAwaiters ? starved + 1 : 0
+                    if starved == 5000 {      // fail and finish it, rather than hang the run
+                        XCTFail("an animation asks for more frames than the test has")
+                        clock.sendFrame(Int64.max / 4)
+                    }
                     try? await Task.sleep(nanoseconds: 1_000_000)
                 }
             }

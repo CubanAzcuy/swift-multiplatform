@@ -33,10 +33,13 @@ final class DurationScaleTest: XCTestCase {
 
         await MotionDurationScale.$override.withValue(0) {
             await runWithFrames([0, 0]) {
+                var calls = 0
                 await animate(initialValue: 0, targetValue: 500, animationSpec: tween(durationMillis: 100, easing: LinearEasing)) { value, _ in
                     // This should finish right away
                     XCTAssertEqual(500, value)
+                    calls += 1
                 }
+                XCTAssertGreaterThan(calls, 0)
                 var frames = 0
                 await animate(initialValue: 0, targetValue: 100, animationSpec: .infiniteRepeatable(tween(durationMillis: 100))) { value, _ in
                     // This should finish right away

@@ -98,13 +98,15 @@ final class TextFieldGestureTests: XCTestCase {
         v.text = "Hello brave world"; v.isEditable = false; f.text = v.text
         w.addSubview(v); w.addSubview(f); w.isHidden = false
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        var durations: [TimeInterval] = []
         func dump(_ x: UIView, _ name: String) {
             for g in x.gestureRecognizers ?? [] {
-                if let l = g as? UILongPressGestureRecognizer { print("PRESS \(name) \(type(of: x)) \(type(of: g)) \(g.name ?? "-") \(l.minimumPressDuration) \(l.allowableMovement)") }
+                if let l = g as? UILongPressGestureRecognizer { durations.append(l.minimumPressDuration); print("PRESS \(name) \(type(of: x)) \(type(of: g)) \(g.name ?? "-") \(l.minimumPressDuration) \(l.allowableMovement)") }
             }
             x.subviews.forEach { dump($0, name) }
         }
         dump(v, "view"); dump(f, "field")
+        XCTAssertTrue(!durations.isEmpty && durations.allSatisfy { $0 >= 0 && $0 < 2 }, "\(durations)")
     }
 #endif
 }

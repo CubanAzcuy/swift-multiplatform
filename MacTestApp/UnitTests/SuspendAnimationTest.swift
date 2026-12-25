@@ -41,6 +41,7 @@ final class SuspendAnimationTest: XCTestCase {
                 XCTAssertEqual(anim.getVelocityFromMillis(playTimeMillis), velocity, accuracy: 0.001)
                 playTimeMillis += Int64(interval)
             }
+            XCTAssertGreaterThan(playTimeMillis, Int64(interval) * 2, "the frames came")
         }
     }
 
@@ -59,6 +60,7 @@ final class SuspendAnimationTest: XCTestCase {
                 XCTAssertEqual(expectedValue.y, value.y, accuracy: 0.001)
                 playTimeMillis += Int64(interval)
             }
+            XCTAssertGreaterThan(playTimeMillis, Int64(interval) * 2, "the frames came")
         }
     }
 
@@ -77,6 +79,7 @@ final class SuspendAnimationTest: XCTestCase {
                 XCTAssertEqual(anim.getVelocityFromMillis(playTimeMillis), velocity, accuracy: 0.001)
                 playTimeMillis += Int64(interval)
             }
+            XCTAssertGreaterThan(playTimeMillis, Int64(interval) * 2, "the frames came")
         }
     }
 
@@ -137,6 +140,7 @@ final class SuspendAnimationTest: XCTestCase {
                 XCTAssertEqual(scope.value, state.value, accuracy: 0.0001)
                 XCTAssertEqual(scope.velocity, state.velocity, accuracy: 0.0001)
             }
+            XCTAssertGreaterThan(playTimeMillis, Int64(interval) * 2, "the frames came")
         }
     }
 }

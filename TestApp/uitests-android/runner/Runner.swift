@@ -22,12 +22,13 @@ func asyncTest<T: XCTestCase>(_ suite: String, _ name: String, _ body: @escaping
         let test = T()
         try around(test) {
             var result: Result<Void, Error>?
-            Task { @MainActor in
+            let task = Task { @MainActor in
                 do { try await body(test); result = .success(()) } catch { result = .failure(error) }
             }
             let end = time(nil) + 30
             while result == nil, time(nil) < end { drain(nil); usleep(1000) }
-            guard let result else { throw ComposeTestAssertionError("the async test did not end within 30 s") }
+            // Cancelled, so that it doesn't run on into the next test.
+            guard let result else { task.cancel(); throw ComposeTestAssertionError("the async test did not end within 30 s") }
             try result.get()
         }
     })

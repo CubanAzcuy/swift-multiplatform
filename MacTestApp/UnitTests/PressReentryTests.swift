@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class PressReentryTests: XCTestCase {
     private func check(_ button: @escaping (MutableInteractionSource, @escaping () -> Void) -> Void, type: PointerType = .mouse) throws {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // Clickable.kt, handleNonUpEventIfNeeded: `isOutOfBounds` cancels the input, and nothing brings it back.
         let comesBack = false
         #else

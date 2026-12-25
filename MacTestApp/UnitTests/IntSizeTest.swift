@@ -41,6 +41,8 @@ final class IntSizeTest: XCTestCase {
 
         let negativeSize = IntSize(width: -10, height: -20)
         XCTAssertEqual(negativeSize.center, IntOffset(-5, -10))
+        // Compose halves with a shift, which rounds down.
+        XCTAssertEqual(IntSize(-5, -5).center, IntOffset(-3, -3))
     }
 
     func testComponents() {

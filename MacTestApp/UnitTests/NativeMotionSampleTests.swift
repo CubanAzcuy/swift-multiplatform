@@ -48,6 +48,7 @@ final class NativeMotionSampleTests: XCTestCase {
 
     /// Normalizes the series to 0→1, finds the motion start, and grid-searches (ζ, k) (with a start offset).
     func fit(_ name: String, _ s: [(Double, Double)]) {
+        XCTAssertTrue(s.count > 1 && s.allSatisfy { $0.1.isFinite }, "\(name): nothing sampled")
         guard let first = s.first?.1, let last = s.last?.1, abs(last - first) > 0.5 else {
             print("NATIVE_FIT \(name) no-motion first=\(s.first?.1 ?? 0) last=\(s.last?.1 ?? 0)"); return
         }
@@ -89,13 +90,13 @@ final class NativeMotionSampleTests: XCTestCase {
         for s in v.subviews { tree(s, depth + 1) }
     }
 
-    func testSwitchThumb() {
+    func testSwitchThumb() throws {
         let s = UISwitch(); s.frame.origin = CGPoint(x: 50, y: 200)
         window.rootViewController!.view.addSubview(s)
         window.layoutIfNeeded()
         tree(s)
         func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }
-        guard let lens = all(s).first(where: { String(describing: type(of: $0)).contains("LiquidLens") }) else { return }
+        guard let lens = all(s).first(where: { String(describing: type(of: $0)).contains("LiquidLens") }) else { throw XCTSkip("no private lens view on this system") }
         func midX() -> CGFloat { let l = lens.layer.presentation() ?? lens.layer; return l.convert(l.bounds, to: s.layer).midX }
         func width() -> CGFloat { (lens.layer.presentation() ?? lens.layer).bounds.width }
         print("NATIVE_INFO switch lens off midX=\(midX()) w=\(width())")
@@ -147,13 +148,13 @@ final class NativeMotionSampleTests: XCTestCase {
         print("NATIVE_INFO nav.push.outgoing final minX=\(par.last?.1 ?? 0)")
     }
 
-    func testSegmentedSelection() {
+    func testSegmentedSelection() throws {
         let s = UISegmentedControl(items: ["One", "Two", "Three"]); s.selectedSegmentIndex = 0
         s.frame = CGRect(x: 20, y: 200, width: 300, height: 32)
         window.rootViewController!.view.addSubview(s)
         window.layoutIfNeeded()
         func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }
-        guard let lens = all(s).first(where: { String(describing: type(of: $0)).contains("LiquidLens") }) else { return }
+        guard let lens = all(s).first(where: { String(describing: type(of: $0)).contains("LiquidLens") }) else { throw XCTSkip("no private lens view on this system") }
         let series = sample(0.8, start: { s.selectedSegmentIndex = 2 }) {
             let l = lens.layer.presentation() ?? lens.layer; return l.convert(l.bounds, to: s.layer).midX
         }
