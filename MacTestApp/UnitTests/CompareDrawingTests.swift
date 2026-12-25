@@ -400,6 +400,26 @@ final class CompareDrawingTests: XCTestCase {
         let shape = PolygonShape.pillStar(numPoints: 8).shape.createOutline(size: CGSize(width: 200, height: 100))
         XCTAssertLessThanOrEqual(shape.bounds.width, 200.5); XCTAssertGreaterThan(shape.bounds.width, 100)
     }
+    func testACompositeBrushInAShadow() throws {
+        let brush = Brush.composite(SolidColor(Color(1, 0, 0)), SolidColor(Color(0, 0, 1)), .plus)
+        try run({
+            Box(Modifier.padding(50).size(100, 100).appearance { scope in scope.dropShadow = Shadows(GraphicsShadow(radius: 4, brush: brush)) }) {}
+        }) { t in
+            let p = try pixels(t)
+            close(p(100, 100), [255, 0, 255]); close(p(10, 10), [255, 255, 255])
+        }
+    }
+    func testAScreenTintOfAPicture() throws {
+        var buffer = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &buffer, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let image = ImageBitmap(cgImage: try XCTUnwrap(context.makeImage()), density: 0.01)      // a pixel is 100 points
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in s.drawImage(image, colorFilter: ColorFilter.tint(Color(0, 1, 0), blendMode: .screen)) }) {} }) { t in
+            let p = try pixels(t)
+            close(p(50, 50), [255, 255, 0]); close(p(150, 150), [255, 255, 255])
+        }
+    }
 }
 
 /// Color's colour spaces.

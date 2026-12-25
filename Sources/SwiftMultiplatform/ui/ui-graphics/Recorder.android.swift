@@ -189,6 +189,13 @@ final class Recorder {
     }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
         let brush = brush.placed(in: r)
+        if brush.needsLayer {
+            let out = max(0, softEdge) * 2
+            drawLayered(brush, bounds: r.insetBy(dx: -out, dy: -out)) {
+                addRect(r, brush: $0, radii: radii, stroke: stroke, softEdge: softEdge, cornerStyle: cornerStyle)
+            }
+            return
+        }
         if radii.min() < 0 || radii.min() != radii.max() {        // corners that differ or are cut
             if radii.min() >= 0 {
                 with { dx, dy in
@@ -283,6 +290,17 @@ final class Recorder {
         words[at] = Int32(words.count - at - 1)
     }
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
+        if brush.needsLayer {       // the brush's places count from `origin`
+            let out = (stroke ?? 0) * 2, was = alphaMultiplier, saved = transform, bounds = p.boundingBox
+            alphaMultiplier *= alpha
+            transform = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(saved)
+            drawLayered(brush.placed(in: bounds), bounds: bounds.insetBy(dx: -out, dy: -out)) {
+                addPath(p, origin: .zero, evenOdd: evenOdd, brush: $0, alpha: 1, stroke: stroke, cap: cap)
+            }
+            transform = saved
+            alphaMultiplier = was
+            return
+        }
         with { dx, dy in
             if brush.kind != .solid { putGradient(brush, p.boundingBox, 0, 0) }
             putWide(brush, alpha); put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
@@ -378,6 +396,20 @@ final class Recorder {
             return
         }
         DrawScope.drawBullets(l, self, origin: origin, color: color, alpha: alpha)
+        #if os(Android)
+        // A composite brush is no one android.graphics.Shader: it is painted into a layer that the letters then cut.
+        if let brush = paint.brush, case let placed = brush.placed(in: area.offsetBy(dx: origin.x, dy: origin.y)), placed.needsLayer {
+            var plain = paint
+            plain.brush = nil
+            let was = alphaMultiplier
+            alphaMultiplier *= Float(paint.alpha ?? 1) * alpha
+            drawLayered(placed, bounds: area.offsetBy(dx: origin.x, dy: origin.y)) {
+                addTextLayout(l, origin: origin, color: $0.start, alpha: 1, paint: plain, area: area)
+            }
+            alphaMultiplier = was
+            return
+        }
+        #endif
         with { dx, dy in
             var fill = argb(l.spans.first?.color ?? color, alpha)
 #if os(Android)

@@ -203,6 +203,14 @@ public enum FilterQuality: Equatable {
 private typealias RGBA = Color
 
 extension BlendMode {
+    /// A tint in this mode is a colour matrix, which the picture's own shader applies.
+    var isMatrixTint: Bool {
+        switch self {
+        case .src, .dst, .srcIn, .dstIn, .srcAtop, .modulate, .multiply: return true
+        default: return false
+        }
+    }
+
     /// `src` over `dst` in this mode, for the modes that are no colour matrix; nil for the others.
     fileprivate func mix(_ src: RGBA, _ dst: RGBA) -> RGBA? {
         let sa = src.a, da = dst.a
