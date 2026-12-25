@@ -52,6 +52,14 @@ public struct CustomAccessibilityAction {
     public init(label: String, action: @escaping () -> Bool) { self.label = label; self.action = action }
 }
 
+/// Compose's `ScrollAxisRange`: the scroll position, its end, and whether 0 is at the bottom or the right.
+public struct ScrollAxisRange {
+    public let value: () -> Float, maxValue: () -> Float, reverseScrolling: Bool
+    public init(value: @escaping () -> Float, maxValue: @escaping () -> Float, reverseScrolling: Bool = false) {
+        self.value = value; self.maxValue = maxValue; self.reverseScrolling = reverseScrolling
+    }
+}
+
 /// Properties and actions of one semantics node (Compose's SemanticsConfiguration, used as the
 /// SemanticsPropertyReceiver in `Modifier.semantics { }`).
 public final class SemanticsPropertyReceiver {
@@ -79,6 +87,11 @@ public final class SemanticsPropertyReceiver {
     public var collectionInfo: CollectionInfo?
     public var collectionItemInfo: CollectionItemInfo?
     public var error: String?
+    /// The most characters a field takes. The Android and Linux bridges do not report it yet.
+    public var maxTextLength: Int?
+    /// Where a container that scrolls sideways or up and down is, for accessibility services. Not reported by the bridges yet.
+    public var horizontalScrollAxisRange: ScrollAxisRange?
+    public var verticalScrollAxisRange: ScrollAxisRange?
     /// UIAccessibility's hint, read after a pause (`Modifier.help`).
     var hint: String?
     public var isPassword = false
@@ -190,7 +203,7 @@ public final class SemanticsPropertyReceiver {
         func take<T>(_ k: ReferenceWritableKeyPath<SemanticsPropertyReceiver, T?>) { if self[keyPath: k] == nil { self[keyPath: k] = c[keyPath: k] } }
         func take(_ k: ReferenceWritableKeyPath<SemanticsPropertyReceiver, Bool>) { if c[keyPath: k] { self[keyPath: k] = true } }
         take(\.stateDescription); take(\.toggleableState); take(\.selected); take(\.progressBarRangeInfo); take(\.editableText); take(\.textSelectionRange)
-        take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
+        take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.maxTextLength); take(\.horizontalScrollAxisRange); take(\.verticalScrollAxisRange); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
         take(\.isHeading); take(\.isDisabled); take(\.isPassword); take(\.isTraversalGroup); take(\.isSelectableGroup); take(\.isSearchField); take(\.isMultilineText)
         take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollMirrored); take(\.scrollToIndex); take(\.indexForKey); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
         take(\.setText); take(\.insertTextAtCursor); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)

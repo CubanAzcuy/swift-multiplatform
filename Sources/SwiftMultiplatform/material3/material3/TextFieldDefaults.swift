@@ -379,6 +379,15 @@ public struct TextFieldColors: Equatable {
     func suffix(_ enabled: Bool, _ isError: Bool, _ focused: Bool) -> Color { !enabled ? disabledSuffixColor : isError ? errorSuffixColor : focused ? focusedSuffixColor : unfocusedSuffixColor }
 }
 
+/// What a text field's label can ask about itself. Kotlin hands it to the label as a receiver; here it is read inside the label,
+/// `LocalTextFieldLabelScope.current`, so that a label stays a plain closure.
+public protocol TextFieldLabelScope: AnyObject {
+    /// 0 while the label stands in the field, 1 once it is small.
+    var labelMinimizedProgress: Float { get }
+}
+/// nil outside a text field's label.
+public let LocalTextFieldLabelScope: CompositionLocal<TextFieldLabelScope?> = compositionLocalOf { nil as TextFieldLabelScope? }
+
 /// Where a text field's label stands: inside, on the outline, or above the field.
 public enum TextFieldLabelPosition: Equatable {
     case inside(isAlwaysMinimized: Bool = false, minimizedAlignment: HAlign = .start, expandedAlignment: HAlign = .start)
