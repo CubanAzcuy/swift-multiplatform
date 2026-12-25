@@ -160,6 +160,7 @@ enum FontFaces {
     /// The weight and slant Android is asked to draw with: a family's own face keeps its, unless they are to be made up
     /// (FontSynthesis); the system's families have what is asked for.
     static func drawn(_ family: FontFamily?, weight: FontWeight, italic: Bool, _ synthesis: FontSynthesis?) -> (weight: FontWeight, italic: Bool) {
+        if case .loaded(let t)? = family?.kind, let asIs = t.asIs { return asIs }
         let asked = resolvedFontWeight(weight)
         guard case .faces(let list)? = family?.kind, !list.isEmpty else { return (asked, italic) }
         let style: FontStyle = italic ? .italic : .normal
