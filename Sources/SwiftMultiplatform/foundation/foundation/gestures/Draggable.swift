@@ -45,17 +45,23 @@ public protocol DraggableState: AnyObject {
     func dispatchRawDelta(_ delta: CGFloat)
 }
 
-public final class DefaultDraggableState: DraggableState {
+/// Who drags takes turns, by priority.
+protocol DragTurns: AnyObject { var dragMutex: MutatorMutex { get } }
+
+public final class DefaultDraggableState: DraggableState, DragTurns {
+    let dragMutex = MutatorMutex()
     let onDelta: LambdaBox<(CGFloat) -> Void>
     let dragging = mutableStateOf(false)
     public init(onDelta: @escaping (CGFloat) -> Void) { self.onDelta = LambdaBox(onDelta) }
     init(box: LambdaBox<(CGFloat) -> Void>) { onDelta = box }
     public func dispatchRawDelta(_ delta: CGFloat) { onDelta.fn(delta) }
-    /// Compose's `drag { dragBy(…) }`.
-    @MainActor public func drag(_ block: @MainActor ((CGFloat) -> Void) async -> Void) async {
-        dragging.value = true
-        defer { dragging.value = false }
-        await block { [weak self] d in self?.dispatchRawDelta(d) }
+    /// Compose's `drag(dragPriority) { dragBy(…) }`: not run while a finger drags, and stopped by one.
+    @MainActor public func drag(_ dragPriority: MutatePriority = .default, _ block: @escaping @MainActor ((CGFloat) -> Void) async -> Void) async {
+        _ = await dragMutex.mutate(dragPriority) { [self] in
+            dragging.value = true
+            defer { dragging.value = false }
+            await block { [weak self] d in if !Task.isCancelled { self?.dispatchRawDelta(d) } }
+        }
     }
     public var isDragging: Bool { dragging.value }
 }
@@ -71,11 +77,18 @@ public func rememberDraggableState(file: StaticString = #fileID, line: UInt = #l
 public protocol Draggable2DState: AnyObject {
     func dispatchRawDelta(_ delta: CGPoint)
 }
-public final class DefaultDraggable2DState: Draggable2DState {
+public final class DefaultDraggable2DState: Draggable2DState, DragTurns {
+    let dragMutex = MutatorMutex()
     let onDelta: LambdaBox<(CGPoint) -> Void>
     init(box: LambdaBox<(CGPoint) -> Void>) { onDelta = box }
     public init(onDelta: @escaping (CGPoint) -> Void) { self.onDelta = LambdaBox(onDelta) }
     public func dispatchRawDelta(_ delta: CGPoint) { onDelta.fn(delta) }
+    /// Compose's `drag(dragPriority) { dragBy(…) }`.
+    @MainActor public func drag(_ dragPriority: MutatePriority = .default, _ block: @escaping @MainActor ((CGPoint) -> Void) async -> Void) async {
+        _ = await dragMutex.mutate(dragPriority) { [self] in
+            await block { [weak self] d in if !Task.isCancelled { self?.dispatchRawDelta(d) } }
+        }
+    }
 }
 public func rememberDraggable2DState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                      _ onDelta: @escaping (CGPoint) -> Void) -> DefaultDraggable2DState {
@@ -137,10 +150,19 @@ public extension Modifier {
                 state.dispatchRawDelta(d * sign)
             }
             var active = false
-            let start: (CGPoint) -> Void = { p in active = true; way = 0; session.begin(interactionSource); started.fn(p) }
+            let turns = state as? DragTurns
+            var turn: MutatorMutex.Turn?
+            let start: (CGPoint) -> Void = { p in
+                active = true; way = 0; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p)
+            }
             let finish: (Bool) -> Void = { cancelled in
                 active = false
-                let v = session.velocity(scope.node.currentEvent)
+                turns?.dragMutex.end(turn)
+                var v = session.velocity(scope.node.currentEvent)
+                #if os(Android) || os(Linux)
+                let most = scope.viewConfiguration.maximumFlingVelocity
+                v = Velocity(x: min(max(v.x, -most), most), y: min(max(v.y, -most), most))
+                #endif
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
             }
@@ -153,25 +175,28 @@ public extension Modifier {
     func draggable2D(_ state: Draggable2DState, enabled: Bool = true, interactionSource: MutableInteractionSource? = nil,
                      onDragStarted: @escaping (CGPoint) -> Void = { _ in },
                      onDragStopped: @escaping (Velocity) -> Void = { _ in },
-                     reverseDirection: Bool = false,
+                     reverseDirection: Bool = false, startDragImmediately: Bool = false,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled else { return self }
         let started = memoLambda(file, line, column, onDragStarted)
         let stopped = memoLambda(file, line, column, onDragStopped)
         let sign: CGFloat = reverseDirection ? -1 : 1
+        let given = memoLambda(file, line, column, { startDragImmediately })
         return pointerInput(ObjectIdentifier(state), reverseDirection, interactionSource.map { ObjectIdentifier($0) }) { scope in
             let session = DragSession()
             var way = CGPoint.zero, active = false
+            let turns = state as? DragTurns
+            var turn: MutatorMutex.Turn?
             let finish: (Bool) -> Void = { cancelled in
                 active = false
+                turns?.dragMutex.end(turn)
                 let v = session.velocity(scope.node.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? .Zero : v * sign)
             }
             defer { if active { finish(true) } }
-            try await scope.detectDragGestures(
-                onDragStart: { p in active = true; way = .zero; session.begin(interactionSource); started.fn(p) },
-                onDragEnd: { finish(false) }, onDragCancel: { finish(true) }) { change, d in
+            try await scope.detectDrag(nil, { p in active = true; way = .zero; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p) },
+                                       { finish(false) }, { finish(true) }, immediately: { given.fn() }) { change, d in
                     way.x += d.x; way.y += d.y
                     session.track(change.uptimeMillis, way)
                     state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign))
@@ -291,6 +316,17 @@ public struct DraggableAnchors<T: Hashable>: Equatable {
 }
 
 
+public enum AnchoredDraggableDefaults {
+    /// How it settles: Compose's tween on Android and Linux, a spring elsewhere.
+    public static var SnapAnimationSpec: AnimationSpec {
+        #if os(Android) || os(Linux)
+        tween()
+        #else
+        .spring()
+        #endif
+    }
+}
+
 /// Compose's AnchoredDraggableState: an offset between anchors that settles to one of them.
 public final class AnchoredDraggableState<T: Hashable> {
     #if os(Android) || os(Linux)
@@ -317,7 +353,7 @@ public final class AnchoredDraggableState<T: Hashable> {
     public init(initialValue: T, anchors: DraggableAnchors<T> = DraggableAnchors(),
                 positionalThreshold: @escaping (CGFloat) -> CGFloat = { $0 * 0.5 },
                 velocityThreshold: @escaping () -> CGFloat = { 125 },
-                snapAnimationSpec: AnimationSpec = .spring(),
+                snapAnimationSpec: AnimationSpec = AnchoredDraggableDefaults.SnapAnimationSpec,
                 decayAnimationSpec: DecayAnimationSpec = exponentialDecay(),
                 confirmValueChange: @escaping (T) -> Bool = { _ in true }) {
         #if os(Android) || os(Linux)
@@ -387,8 +423,13 @@ public final class AnchoredDraggableState<T: Hashable> {
     public func updateAnchors(_ newAnchors: DraggableAnchors<T>, newTarget: T? = nil) {
         guard newAnchors != anchors else { return }
         anchors = newAnchors
+        #if os(Android) || os(Linux)
+        // The anchor nearest to where it is.
+        let target = newTarget ?? (offsetState.untrackedValue.isNaN ? targetValue : newAnchors.closestAnchor(offsetState.untrackedValue) ?? targetValue)
+        #else
         let target = newTarget ?? (newAnchors.hasAnchorFor(currentValueState.untrackedValue) ? currentValueState.untrackedValue
                                     : newAnchors.closestAnchor(offsetState.untrackedValue.isNaN ? 0 : offsetState.untrackedValue))
+        #endif
         #if os(Android) || os(Linux)
         if held { return }
         if animating.untrackedValue { if let newTarget { dragTarget = newTarget }; return }
@@ -562,11 +603,13 @@ public final class AnchoredDraggableState<T: Hashable> {
 public extension Modifier {
     /// Compose's `anchoredDraggable(state, orientation, enabled, reverseDirection, interactionSource,
     /// startDragImmediately)`: drags between anchors and settles with `state.settle(velocity)`.
+    /// `reverseDirection` nil: a horizontal one is reversed in right-to-left.
     func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
-                                        reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
+                                        reverseDirection: Bool? = nil, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        anchoredDraggable(state, orientation: orientation, enabled: enabled, reverseDirection: reverseDirection, interactionSource: interactionSource,
+        let reverse = reverseDirection ?? (orientation == .horizontal && Composer.current != nil && LocalLayoutDirection.current == .rtl)
+        return anchoredDraggable(state, orientation: orientation, enabled: enabled, reverseDirection: reverse, interactionSource: interactionSource,
                           startDragImmediately: startDragImmediately, settle: { await state.settle($0) }, file: file, line: line, column: column)
     }
 }

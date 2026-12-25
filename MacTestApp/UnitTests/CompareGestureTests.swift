@@ -134,3 +134,47 @@ final class CompareGestureTests: XCTestCase {
         }
     }
 }
+extension CompareGestureTests {
+    // awaitEachGesture: a CancellationException of the block (awaitRelease) ends that gesture, not the handler.
+    func testAwaitEachGestureGoesOnAfterACancelledGesture() throws {
+        var gestures = 0
+        try run({
+            Box(Modifier.size(300, 300).pointerInput(0) { scope in
+                try await scope.awaitEachGesture { s in
+                    _ = try await s.awaitFirstDown()
+                    gestures += 1
+                    throw GestureCancellationException()
+                }
+            }.testTag("b")) {}
+        }) { t in
+            for _ in 0..<2 { try t.onNodeWithTag("b").performTouchInput { p in p.click(CGPoint(x: 10, y: 10)) }; try t.waitForIdle() }
+            XCTAssertEqual(gestures, 2)
+        }
+    }
+
+    // anchoredDraggable: horizontal follows the layout direction when not told.
+    func testAHorizontalAnchoredDraggableIsReversedInRightToLeft() throws {
+        let state = AnchoredDraggableState(initialValue: 0, anchors: DraggableAnchors { $0.at(0, 0); $0.at(1, 200) })
+        try run({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Box(Modifier.size(300, 300).anchoredDraggable(state, orientation: .horizontal).testTag("b")) {}
+            }
+        }) { t in
+            try t.onNodeWithTag("b").performTouchInput { p in p.swipe(start: CGPoint(x: 250, y: 50), end: CGPoint(x: 40, y: 50)) }
+            try t.waitForIdle()
+            XCTAssertEqual(state.currentValue, 1)
+        }
+    }
+
+    // DraggableState: one drags at a time.
+    @MainActor func testDraggableStateTakesTurns() async {
+        var at: CGFloat = 0, ran = false
+        let state = DefaultDraggableState { at += $0 }
+        let turn = state.dragMutex.take(.userInput)
+        await state.drag { dragBy in ran = true; dragBy(5) }
+        XCTAssertFalse(ran)
+        state.dragMutex.end(turn)
+        await state.drag { dragBy in ran = true; dragBy(5) }
+        XCTAssertTrue(ran); XCTAssertEqual(at, 5)
+    }
+}
