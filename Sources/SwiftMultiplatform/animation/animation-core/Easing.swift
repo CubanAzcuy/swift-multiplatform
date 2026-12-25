@@ -76,8 +76,9 @@ public struct Easing: Hashable {
         var t = fraction
         for _ in 0..<8 {
             let err = Easing.bezier(x1, x2, t) - fraction
-            if abs(err) < 1e-5 { return y(t) }
             let d = Easing.slope(x1, x2, t)
+            // Close enough: one step more brings t to what a Float holds, as exact as Compose's solution of the cubic.
+            if abs(err) < 1e-5 { return y(abs(d) < 1e-6 ? t : t - err / d) }
             if abs(d) < 1e-6 { break }
             t -= err / d
         }
