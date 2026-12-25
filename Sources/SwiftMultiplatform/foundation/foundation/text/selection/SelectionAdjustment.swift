@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Character breaks are the text field's (no EmojiCompat).
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Turns the raw offsets under the handles into the selection that is made.
 struct SelectionAdjustment {

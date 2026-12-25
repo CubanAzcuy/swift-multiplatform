@@ -454,13 +454,15 @@ public final class SubcomposeMeasureScope: MeasureScopeDensity {
     public let layoutDirection: LayoutDirection
     public let density: CGFloat
     let ctx: MeasureContext
+    /// Which run of the policy this is, for the check that measures a Measurable once in it (debug builds).
+    var run: UInt = 0
     init(host: SubcomposeHost, layoutDirection: LayoutDirection, density: CGFloat, ctx: MeasureContext) {
         self.host = host; self.layoutDirection = layoutDirection; self.density = density; self.ctx = ctx
     }
     /// Composes `content` for `slotId` (reusing the slot's composition) and returns its root measurables.
     public func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] {
         host.checkUnused(slotId)
-        return host.subcompose(slotId, content, ctx)
+        return host.subcompose(slotId, content, ctx, run)
     }
     /// For layouts here that ask for a slot again while trying what fits.
     func subcomposeAgain(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] { host.subcompose(slotId, content, ctx) }
@@ -557,7 +559,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         #endif
     }
 
-    func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext) -> [Measurable] {
+    func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext, _ run: UInt = 0) -> [Measurable] {
         let slot: Slot
         if let s = slots[slotId] {
             slot = s
@@ -577,7 +579,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         }
         slot.precomposed = false
         if !usedOrder.contains(slotId) { usedOrder.append(slotId) }
-        return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }
+        return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) }
     }
 
     private func compose(_ slot: Slot, _ content: @escaping () -> Void) {
@@ -660,6 +662,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         usedOrder.removeAll()
         let scope = SubcomposeMeasureScope(host: self, layoutDirection: node.layoutDirection, density: ctx.scale, ctx: ctx)
         measuring = true
+        LayoutNode.policyRuns &+= 1
+        scope.run = LayoutNode.policyRuns
         let r = policy?(scope, c) ?? MeasureResult(width: 0, height: 0)
         measuring = false
         lastResult = r

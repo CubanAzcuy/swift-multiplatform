@@ -5,29 +5,17 @@
  */
 #if canImport(UIKit)
 import UIKit
+import SwiftMultiplatformRuntime
 
 // androidx.compose.foundation.text.selection: SelectionContainer / DisableSelection.
 //
-// Texts inside a SelectionContainer register with its SelectionManager (LocalSelectionRegistrar). A long
-// press selects the word under the finger (dragging extends it, across texts), the iOS lollipop handles
-// adjust either end, a tap clears, and the native edit menu (UIEditMenuInteraction) offers Copy / Select All.
-// Texts are ordered by position (top-to-bottom, then leading edge), so a selection can span several texts.
+// What is selected is Compose's SelectionManager (SelectionManager.swift and the files around it, shared with Android). Here is what
+// makes it feel as Apple's: a long press selects the word under the finger (dragging extends it, across texts), the iOS lollipop
+// handles adjust either end, a tap clears, the loupe, the native edit menu (UIEditMenuInteraction) and a Mac's mouse.
 
 /// How long a finger rests on text before it selects: a little sooner than the 500 ms other long presses take.
 let TextLongPressMillis: Int64 = 400
 
-/// One selectable text (a BasicText inside a SelectionContainer).
-final class Selectable {
-    /// Compose's selectable id: the same through a restore for a text that had a selection.
-    let id: Int64
-    init(_ id: Int64) { self.id = id }
-    var text: AnnotatedString = AnnotatedString("")
-    var layout: TextLayoutResult?
-    /// Bounds in root coordinates (from the text's latest placement).
-    var bounds: CGRect = .zero
-}
-
-/// A selection end: a text and a UTF-16 offset in it.
 /// The selection drawn by iOS 26.5, measured from a UITextView at 3x: a 16.7 pt ball whose centre sits 5 pt
 /// outside the highlight, a 2 pt bar, and a highlight 0.8 pt taller than the line on each side.
 enum SelectionMetrics {
@@ -87,243 +75,112 @@ struct ClickCounter {
     }
 }
 
-struct SelectionAnchor: Equatable {
-    let selectable: Int64
-    let offset: Int
-}
-
-/// Compose's `Selection` (start/end anchors; `handlesCrossed` when end precedes start).
-struct TextSelection: Equatable {
-    var start: SelectionAnchor
-    var end: SelectionAnchor
-}
-
-/// The registrar's next selectable id. It is saved, so that ids stay the same through a restore.
-final class SelectionIds {
-    private var increment: Int64 = 1
-    func next() -> Int64 {
-        defer { increment += 1 }
-        return increment
-    }
-    static var saver: SwiftMultiplatformRuntime.Saver<SelectionIds, Any> {
-        SwiftMultiplatformRuntime.Saver(save: { Int($0.increment) as Any? }, restore: { saved in
-            let ids = SelectionIds()
-            ids.increment = Int64(saved as? Int ?? 1)
-            return ids
-        })
-    }
-}
-
-public final class SelectionManager: SelectionStateHost {
-    var ids = SelectionIds()
-    /// A restored selection, waiting for the texts at its two ends (SelectionState.Saver's list).
-    var restoring: [Int]?
-    var savedSelection: [Int]? {
-        guard let s = selection.untrackedValue else { return restoring }
-        return [s.start.offset, Int(s.start.selectable), 0, s.end.offset, Int(s.end.selectable), 0, 0]
-    }
-    /// Whether the text `id` has a part of the selection, or had one in what is being restored.
-    func hasSelection(_ id: Int64) -> Bool {
-        guard let s = selection.untrackedValue else { return restoring.map { Int64($0[1]) == id || Int64($0[4]) == id } ?? false }
-        if s.start.selectable == id || s.end.selectable == id { return true }
-        return selectables.first { $0.id == id }.map { range(for: $0) != nil } ?? false
-    }
-    func restoreSelection() {
-        guard let w = restoring else { return }
-        if selection.untrackedValue != nil { restoring = nil; return }
-        let start = SelectionAnchor(selectable: Int64(w[1]), offset: w[0]), end = SelectionAnchor(selectable: Int64(w[4]), offset: w[3])
-        guard [start, end].allSatisfy({ a in selectables.contains { $0.id == a.selectable && $0.layout != nil } }) else { return }
-        restoring = nil
-        selection.value = TextSelection(start: start, end: end)
-    }
-
-    private(set) var selectables: [Selectable] = []
-    let selection = mutableStateOf(nil as TextSelection?)
-    /// Container origin in root coordinates, as laid out. Everything here is in that space; what meets the screen goes
-    /// through `containerCoordinates`, which knows the graphicsLayers around the container.
-    var containerOrigin: CGPoint = .zero
-    var containerCoordinates: LayoutCoordinates?
-    private func shown(_ r: CGRect) -> CGRect { containerCoordinates?.shown(r) ?? r }
+extension SelectionManager {
+    /// The container's origin in the root, as laid out. What meets the screen goes through the coordinates, which know the
+    /// graphicsLayers around the container.
+    var containerOrigin: CGPoint { containerLayoutCoordinates?.layoutRect.origin ?? .zero }
+    private func shown(_ r: CGRect) -> CGRect { containerLayoutCoordinates?.shown(r) ?? r }
     /// A point of the screen's root, in the laid-out space.
-    func unshown(_ p: CGPoint) -> CGPoint { containerCoordinates?.unshown(p) ?? p }
-    weak var view: UIView?
-    var haptics: HapticFeedback?
-    var clipboard: ClipboardManager?
-    private var menu: SelectionMenu?
-    /// The app's own menu, where it provides one.
-    private let appMenu = ToolbarRequester()
-    let loupe = TextLoupe()
-    /// A finger is down on a selection handle: it owns the touch, the container's long press stays out of it.
-    var handleTouched = false
+    func unshown(_ p: CGPoint) -> CGPoint { containerLayoutCoordinates?.unshown(p) ?? p }
+    /// A point of the laid-out root, in the container.
+    private func local(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - containerOrigin.x, y: p.y - containerOrigin.y) }
 
-    /// Shows / moves the loupe over the end being dragged (root point).
-    func trackLoupe(_ root: CGPoint) {
-        guard let view, let sel = selection.value, let r = caretRect(sel.end) else { return }
-        let at = containerCoordinates?.shown(root) ?? root, caret = shown(r)
-        if loupe.isActive { loupe.move(to: at, caret: caret) } else { loupe.begin(at: at, caret: caret, in: view) }
-    }
-
-    func register(_ s: Selectable) {
-        if !selectables.contains(where: { $0 === s }) { selectables.append(s) }
-        orderedDirty = true
-    }
-    func unregister(_ s: Selectable) {
-        selectables.removeAll { $0 === s }
-        orderedDirty = true
-        if let sel = selection.value, sel.start.selectable == s.id || sel.end.selectable == s.id {
-            selection.value = nil
+    /// Each selected text with its layout, the selected offsets and where the container has it.
+    private func selectedParts() -> [(layout: TextLayoutResult, from: Int, to: Int, origin: CGPoint)] {
+        guard let container = containerLayoutCoordinates else { return [] }
+        return selectables().compactMap { s in
+            guard let sub = selectionRegistrar.subselections[s.selectableId], sub.start.offset != sub.end.offset,
+                  let l = s.textLayoutResult(), let c = s.getLayoutCoordinates() else { return nil }
+            let length = l.layoutInput.text.length
+            return (l, min(sub.start.offset, sub.end.offset, length), min(max(sub.start.offset, sub.end.offset), length),
+                    container.localPositionOf(c, .zero))
         }
     }
-    /// Invalidates the cached reading order (called when a text's placement changes).
-    func invalidateOrdered() { orderedDirty = true }
-    private var orderedCache: [Selectable] = []
-    private var orderedDirty = true
-
-    /// Texts in reading order (cached: only re-sorted when the set or a text's bounds change).
-    var ordered: [Selectable] {
-        if orderedDirty {
-            orderedCache = selectables.filter { $0.layout != nil }.sorted {
-                abs($0.bounds.minY - $1.bounds.minY) > 0.5 ? $0.bounds.minY < $1.bounds.minY : $0.bounds.minX < $1.bounds.minX
-            }
-            orderedDirty = false
-        }
-        return orderedCache
+    /// The highlight's line rects, in the container.
+    func highlightRects() -> [CGRect] {
+        selectedParts().flatMap { p in p.layout.getSelectionRects(p.from, p.to).map { $0.offsetBy(dx: p.origin.x, dy: p.origin.y) } }
     }
-
-    /// The text under (or nearest to) a root point and the offset there.
-    func anchor(at p: CGPoint) -> SelectionAnchor? {
-        let list = ordered
-        guard !list.isEmpty else { return nil }
-        let hit = list.first { $0.bounds.contains(p) }
-            ?? list.min { dist($0.bounds, p) < dist($1.bounds, p) }
-        guard let s = hit, let l = s.layout else { return nil }
-        let local = CGPoint(x: p.x - s.bounds.minX, y: p.y - s.bounds.minY)
-        return SelectionAnchor(selectable: s.id, offset: l.getOffsetForPosition(local))
+    /// Union of every selected line rect (root coordinates): the edit menu's targetRect.
+    public func selectionBounds() -> CGRect? {
+        let rects = highlightRects()
+        guard let first = rects.first else { return nil }
+        return rects.dropFirst().reduce(first) { $0.union($1) }.offsetBy(dx: containerOrigin.x, dy: containerOrigin.y)
     }
-    private func dist(_ r: CGRect, _ p: CGPoint) -> CGFloat {
-        let dx = max(r.minX - p.x, 0, p.x - r.maxX), dy = max(r.minY - p.y, 0, p.y - r.maxY)
-        return dy * 10_000 + dx   // prefer the same line
+    /// Top-center of the selection: where the native edit menu is anchored (centered above the whole selection, not pinned to one caret).
+    public func selectionMenuPoint() -> CGPoint? { selectionBounds().map { CGPoint(x: $0.midX, y: $0.minY) } }
+    /// Whether a root point is on the highlight.
+    func isSelected(at p: CGPoint) -> Bool { let q = local(p); return highlightRects().contains { $0.contains(q) } }
+
+    /// The first (1) or the last (2) end of the selection in reading order.
+    private func anchor(ofEnd end: Int) -> Selection.AnchorInfo? {
+        selection.map { (end == 1) != $0.handlesCrossed ? $0.start : $0.end }
     }
-
-    private func index(_ id: Int64, in list: [Selectable]) -> Int? { list.firstIndex { $0.id == id } }
-
-    /// Normalized (first, last) anchors in reading order.
-    func normalized(_ sel: TextSelection, _ list: [Selectable]) -> (SelectionAnchor, SelectionAnchor)? {
-        guard let a = index(sel.start.selectable, in: list), let b = index(sel.end.selectable, in: list) else { return nil }
-        if a < b || (a == b && sel.start.offset <= sel.end.offset) { return (sel.start, sel.end) }
-        return (sel.end, sel.start)
+    /// Caret rect (root coordinates) of an end.
+    func caretRect(ofEnd end: Int) -> CGRect? {
+        guard let a = anchor(ofEnd: end), let container = containerLayoutCoordinates, let s = getAnchorSelectable(a),
+              let l = s.textLayoutResult(), let c = s.getLayoutCoordinates() else { return nil }
+        let origin = container.localPositionOf(c, .zero)
+        return l.getCursorRect(min(a.offset, l.layoutInput.text.length)).offsetBy(dx: origin.x + containerOrigin.x, dy: origin.y + containerOrigin.y)
     }
-
-    /// Selected range inside `s`, if any (draw phase reads the selection state).
-    func range(for s: Selectable) -> Range<Int>? {
-        guard let sel = selection.value else { return nil }
-        let list = ordered
-        guard let (first, last) = normalized(sel, list), let i = index(s.id, in: list),
-              let fi = index(first.selectable, in: list), let li = index(last.selectable, in: list),
-              i >= fi, i <= li else { return nil }
-        let len = s.text.length
-        // The text may have become shorter since.
-        let a = i == fi ? min(first.offset, len) : 0
-        let b = i == li ? min(last.offset, len) : len
-        return a < b ? a..<b : nil
-    }
-
-    /// Compose's `getSelectedText()`: selected text of every text in range, joined by newlines.
-    public func selectedText() -> String {
-        ordered.compactMap { s -> String? in
-            guard let r = range(for: s) else { return nil }
-            return (s.text.text as NSString).substring(with: NSRange(location: r.lowerBound, length: r.count))
-        }.joined(separator: "\n")
-    }
-
-    func selectWord(at p: CGPoint) {
-        guard let a = anchor(at: p), let s = selectables.first(where: { $0.id == a.selectable }),
-              let l = s.layout else { return }
-        let w = l.getWordBoundary(a.offset)
-        let end = w.length > 0 ? w.max : min(s.text.length, w.min + 1)
-        selection.value = TextSelection(start: SelectionAnchor(selectable: a.selectable, offset: w.min),
-                                        end: SelectionAnchor(selectable: a.selectable, offset: end))
-        haptics?.performHapticFeedback(.longPress)
-    }
-
-    /// Triple tap: the paragraph (up to the line breaks) under the finger.
-    func selectParagraph(at p: CGPoint) {
-        guard let a = anchor(at: p), let s = selectables.first(where: { $0.id == a.selectable }) else { return }
-        let text = s.text.text as NSString
-        guard text.length > 0 else { return }
-        var start = 0, end = 0
-        text.getParagraphStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: min(a.offset, text.length - 1), length: 0))
-        guard end > start else { return }
-        selection.value = TextSelection(start: SelectionAnchor(selectable: a.selectable, offset: start),
-                                        end: SelectionAnchor(selectable: a.selectable, offset: end))
-    }
-
     /// Whether a root point grabs handle `end` (1: start, 2: end): within a fingertip of its ball, or right on its bar.
     func isOnHandle(_ p: CGPoint, _ end: Int) -> Bool {
-        guard let sel = selection.value, let (first, last) = normalized(sel, ordered),
-              let r = caretRect(end == 1 ? first : last) else { return false }
+        guard isNonEmptySelection(), let r = caretRect(ofEnd: end) else { return false }
         let ballY = end == 1 ? r.minY - SelectionMetrics.knobOffset : r.maxY + SelectionMetrics.knobOffset
         return hypot(p.x - r.minX, p.y - ballY) <= 20 || (abs(p.x - r.minX) <= 8 && p.y >= r.minY && p.y <= r.maxY)
     }
 
-    /// Whether a root point is on the highlight.
-    func isSelected(at p: CGPoint) -> Bool {
-        ordered.contains { s in
-            guard let r = range(for: s), let l = s.layout else { return false }
-            return l.getSelectionRects(r.lowerBound, r.upperBound)
-                .contains { $0.offsetBy(dx: s.bounds.minX, dy: s.bounds.minY).contains(p) }
+    /// Where a press at `p` (root) counts: in the text under it, else in the nearest one, one on the same line first. (Compose
+    /// selects nothing by touch between the texts; UIKit's text views take the nearest.)
+    private func onText(_ p: CGPoint) -> CGPoint? {
+        guard let container = containerLayoutCoordinates else { return nil }
+        let q = local(p)
+        let boxes = selectables().compactMap { s -> CGRect? in
+            guard s.textLayoutResult() != nil, let c = s.getLayoutCoordinates() else { return nil }
+            return CGRect(origin: container.localPositionOf(c, .zero), size: c.size)
         }
+        func distance(_ r: CGRect) -> CGFloat { max(r.minY - q.y, 0, q.y - r.maxY) * 10_000 + max(r.minX - q.x, 0, q.x - r.maxX) }
+        guard let r = boxes.first(where: { $0.contains(q) }) ?? boxes.min(by: { distance($0) < distance($1) }) else { return nil }
+        return CGPoint(x: min(max(q.x, r.minX), max(r.minX, r.maxX - 0.5)), y: min(max(q.y, r.minY + 0.5), max(r.minY + 0.5, r.maxY - 0.5)))
     }
 
-    public func selectAll() {
-        let list = ordered
-        guard let f = list.first, let l = list.last else { return }
-        selection.value = TextSelection(start: SelectionAnchor(selectable: f.id, offset: 0),
-                                        end: SelectionAnchor(selectable: l.id, offset: l.text.length))
+    /// A new selection at a root point: by character, word or paragraph.
+    func press(at p: CGPoint, _ adjustment: SelectionAdjustment, touch: Bool) {
+        guard let q = onText(p) else { return }
+        isInTouchMode = touch
+        let haptics = hapticFeedBack
+        hapticFeedBack = nil            // UIKit taps on the long press, not on the word it takes
+        startSelection(q, isStartHandle: false, adjustment: adjustment)
+        hapticFeedBack = haptics
+        endUpdate()
+        requestFocus()
+    }
+    /// Moves the end that follows the finger or mouse to root point `p`; `kept` (what was pressed first) stays selected, whichever
+    /// way it goes. Returns the point to come from next time.
+    func extend(to p: CGPoint, from previous: CGPoint, keeping kept: Selection) -> CGPoint {
+        var order: [Int64: Int] = [:]
+        for (i, s) in selectables().enumerated() { order[s.selectableId] = i }
+        func place(_ a: Selection.AnchorInfo) -> (Int, Int) { (order[a.selectableId] ?? 0, a.offset) }
+        let keptFirst = kept.handlesCrossed ? kept.end : kept.start, keptLast = kept.handlesCrossed ? kept.start : kept.end
+        let adjustment = SelectionAdjustment { layout in
+            let dragged = SelectionAdjustment.None.adjust(layout).end
+            if place(dragged) < place(keptFirst) { return Selection(start: keptLast, end: dragged, handlesCrossed: keptFirst != keptLast || dragged != keptFirst) }
+            return Selection(start: keptFirst, end: place(dragged) < place(keptLast) ? keptLast : dragged, handlesCrossed: false)
+        }
+        let to = local(p)
+        return updateSelection(to, previousHandlePosition: previous, isStartHandle: false, adjustment: adjustment) ? to : previous
+    }
+    func localPoint(_ p: CGPoint) -> CGPoint { local(p) }
+    /// The finger or mouse let go.
+    func endUpdate() {
+        draggingHandle = nil
+        previousSelectionLayout = nil
     }
 
-    public func clearSelection() { restoring = nil; selection.value = nil; hideMenu() }
-
-    /// Compose's `getSelectedTexts()`.
-    public var selectedTexts: [AnnotatedString] {
-        ordered.compactMap { s in range(for: s).map { s.text.subSequence($0.lowerBound, $0.upperBound) } }
-    }
-    public func getSelectableTexts() -> [AnnotatedString] { ordered.map(\.text) }
-
-    public func setSelection(_ range: TextRange) {
-        let list = ordered
-        let lengths = list.map { $0.text.length }
-        func anchor(_ offset: Int) -> SelectionAnchor? {
-            SelectionState.anchor(forGlobalOffset: offset, lengths: lengths)
-                .map { SelectionAnchor(selectable: list[$0.index].id, offset: $0.offset) }
-        }
-        guard let start = anchor(range.start), let end = anchor(range.end) else { return }
-        selection.value = TextSelection(start: start, end: end)
-    }
-
-    public func extendSelectionByWord() {
-        let list = ordered
-        guard let current = selection.value else {
-            guard let first = list.first(where: { $0.text.length > 0 }), let l = first.layout else { return }
-            let id = first.id
-            selection.value = TextSelection(start: SelectionAnchor(selectable: id, offset: 0),
-                                            end: SelectionAnchor(selectable: id, offset: l.getWordBoundary(0).max))
-            return
-        }
-        guard var i = index(current.end.selectable, in: list), let startIndex = index(current.start.selectable, in: list) else { return }
-        let crossed = startIndex > i || (startIndex == i && current.start.offset > current.end.offset)
-        var offset = current.end.offset
-        if crossed {
-            while offset <= 0 { if i <= 0 { return }; i -= 1; offset = list[i].text.length }
-            guard let l = list[i].layout else { return }
-            offset = min(l.getWordBoundary(offset - 1).min, offset - 1)
-        } else {
-            while offset >= list[i].text.length { if i >= list.count - 1 { return }; i += 1; offset = 0 }
-            guard let l = list[i].layout else { return }
-            offset = max(l.getWordBoundary(offset).max, offset + 1)
-        }
-        selection.value = TextSelection(start: current.start,
-                                        end: SelectionAnchor(selectable: list[i].id, offset: offset))
+    /// Shows / moves the loupe over the end being dragged (root point).
+    func trackLoupe(_ root: CGPoint) {
+        guard let view, let selection, let r = caretRect(ofEnd: selection.handlesCrossed ? 1 : 2) else { return }
+        let at = containerLayoutCoordinates?.shown(root) ?? root, caret = shown(r)
+        if loupe.isActive { loupe.move(to: at, caret: caret) } else { loupe.begin(at: at, caret: caret, in: view) }
     }
 
     /// Makes the hardware keyboard's copy reach this selection, unless a text field is being typed in.
@@ -332,18 +189,8 @@ public final class SelectionManager: SelectionStateHost {
         view.copySource = self
         if !view.isFirstResponder, !view.textInputService.isTyping { _ = view.becomeFirstResponder() }
     }
-
-    public func copy() {
-        let t = selectedText()
-        guard !t.isEmpty else { return }
-        clipboard?.setText(t)
-    }
-
-    /// Caret rect (root coordinates) of an anchor.
-    func caretRect(_ a: SelectionAnchor) -> CGRect? {
-        guard let s = selectables.first(where: { $0.id == a.selectable }), let l = s.layout else { return nil }
-        return l.getCursorRect(min(a.offset, s.text.length)).offsetBy(dx: s.bounds.minX, dy: s.bounds.minY)
-    }
+    /// Whether there is something to copy.
+    var hasText: Bool { _ = selectionState.value; return isNonEmptySelection() }
 
     private func systemItems() -> [TextContextMenuItem] {
         [textContextMenuSystemItem(.copy) { [weak self] in self?.copy(); self?.clearSelection() },
@@ -351,39 +198,17 @@ public final class SelectionManager: SelectionStateHost {
     }
     /// A right click with the app's own dropdown menu; false without one.
     func showDropdownMenu(at rootPoint: CGPoint) -> Bool {
-        containerCoordinates?.node?.showTextContextMenuOnSecondaryClick(containerCoordinates?.shown(rootPoint) ?? rootPoint) { [weak self] in self?.systemItems() ?? [] } ?? false
+        containerLayoutCoordinates?.node?.showTextContextMenuOnSecondaryClick(containerLayoutCoordinates?.shown(rootPoint) ?? rootPoint) { [weak self] in self?.systemItems() ?? [] } ?? false
     }
-
     func showMenu(at rootPoint: CGPoint, targetRect: CGRect? = nil) {
-        let r = targetRect.map(shown) ?? CGRect(origin: containerCoordinates?.shown(rootPoint) ?? rootPoint, size: .zero)
+        let r = targetRect.map(shown) ?? CGRect(origin: containerLayoutCoordinates?.shown(rootPoint) ?? rootPoint, size: .zero)
         appMenu.rootContentBounds = { r }
         appMenu.systemItems = { [weak self] in self?.systemItems() ?? [] }
-        if appMenu.show(containerCoordinates?.node) { return }
+        if appMenu.show(containerLayoutCoordinates?.node) { return }
         guard let view else { return }
         if menu == nil { menu = SelectionMenu(view: view, manager: self) }
-        menu?.present(at: containerCoordinates?.shown(rootPoint) ?? rootPoint, targetRect: targetRect.map(shown))
+        menu?.present(at: containerLayoutCoordinates?.shown(rootPoint) ?? rootPoint, targetRect: targetRect.map(shown))
     }
-
-    /// Union of every selected line rect (root coordinates) — the edit menu's targetRect.
-    public func selectionBounds() -> CGRect? {
-        var u: CGRect?
-        for s in ordered {
-            guard let r = range(for: s), let l = s.layout else { continue }
-            for rect in l.getSelectionRects(r.lowerBound, r.upperBound) {
-                let g = rect.offsetBy(dx: s.bounds.minX, dy: s.bounds.minY)
-                u = u?.union(g) ?? g
-            }
-        }
-        return u
-    }
-
-    /// Top-center of the selection: where the native edit menu is anchored (centered above the whole
-    /// selection, not pinned to one caret).
-    public func selectionMenuPoint() -> CGPoint? {
-        guard let u = selectionBounds() else { return nil }
-        return CGPoint(x: u.midX, y: u.minY)
-    }
-
     /// Shows the edit menu centered above the whole selection.
     func showMenuForSelection() {
         guard let u = selectionBounds() else { return }
@@ -450,7 +275,7 @@ final class SelectionMenu: NSObject, UIEditMenuInteractionDelegate {
             vc.popoverPresentationController?.sourceRect = CGRect(origin: configuration.sourcePoint, size: CGSize(width: 1, height: 1))
             present(vc)
         }))
-        return UIMenu(children: m.containerCoordinates?.node?.editMenu(items) { [weak self] in self?.dismiss() } ?? items.map(\.item))
+        return UIMenu(children: m.containerLayoutCoordinates?.node?.editMenu(items) { [weak self] in self?.dismiss() } ?? items.map(\.item))
     }
 }
 #else
@@ -479,24 +304,36 @@ public func SelectionContainer(state: SelectionState, modifier: Modifier = .empt
 
 private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, file: StaticString, line: UInt,
                                 column: UInt, content: @escaping () -> Void) {
-    let ids = rememberSaveable(saver: SelectionIds.saver, file: file, line: line, column: column &+ 6) { SelectionIds() }
-    let manager = remember(ObjectIdentifier(ids), file: file, line: line, column: column) { SelectionManager() }
-    manager.ids = ids
+    // As Compose: the next selectable id is saved, so that ids stay the same through a restore.
+    let registrar = rememberSaveable(saver: SelectionRegistrarImpl.Saver, file: file, line: line, column: column &+ 6) { SelectionRegistrarImpl() }
+    let manager = remember(ObjectIdentifier(registrar), file: file, line: line, column: column) { SelectionManager(registrar) }
     let kept = rememberSelectionState(file: file, line: line, column: column &+ 7)
     let state = state ?? kept
     state.manager = manager
-    if let restored = state.restored { manager.restoring = restored; state.restored = nil }
+    manager.keep(in: state)
     manager.view = LocalView.current
-    manager.haptics = LocalHapticFeedback.current
+    manager.hapticFeedBack = LocalHapticFeedback.current
     manager.clipboard = LocalClipboardManager.current
+    DisposableEffect(ObjectIdentifier(manager), file: file, line: line, column: column &+ 9) {
+        manager.containerRef.onMoved = { [weak manager] in manager?.restoreSelection() }
+        return { manager.hideMenu(); manager.hasFocus = false }
+    }
     let tint = LocalColorScheme.current.tint
     let selectionColors = LocalTextSelectionColors.current
     let handleColor = selectionColors.handleColor.takeOrElse { tint }, highlight = selectionColors.backgroundColor
     let mac = MacSelection.current, isMac = mac != nil
-    let hasSelection = remember(file: file, line: line, column: column) { derivedStateOf { manager.selection.value != nil } }
+    let hasSelection = remember(ObjectIdentifier(manager), file: file, line: line, column: column) { derivedStateOf { manager.hasText } }
 
     let mod = modifier
-        .onGloballyPositioned(file: file, line: line, column: column) { manager.containerCoordinates = $0; manager.containerOrigin = $0.layoutRect.origin }
+        .then(SelectionNodeElement(ref: manager.containerRef))
+        .focusRequester(manager.focusRequester)
+        .onFocusChanged(file: file, line: line, column: column) { [weak manager] focus in
+            guard let manager else { return }
+            if !focus.hasFocus && manager.hasFocus { manager.onRelease() }
+            manager.hasFocus = focus.hasFocus
+        }
+        .focusTarget()
+        .onKeyEvent(file: file, line: line, column: column) { [weak manager] e in manager?.onKey(e) ?? false }
         .pointerInput(ObjectIdentifier(manager)) { scope in
             if isMac { try await scope.selectWithMouse(manager); return }
             // One loop for taps and long presses. Nothing here claims gestures until a long press engages, so
@@ -510,6 +347,7 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
                 // Do NOT consume `down` up front: consuming `down` sets `isConsumed = true` in the
                 // event's .final pass, which makes `awaitPressOutcome` think an outer scroller consumed it!
                 let down = try await s.awaitFirstDown(requireUnconsumed: false)
+                func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + manager.containerOrigin.x, y: p.y + manager.containerOrigin.y) }
                 switch try await s.awaitPressOutcome(down.id, longPressTimeoutMillis: TextLongPressMillis) {
                 case .moved:
                     tapCount = 0
@@ -523,17 +361,17 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
                     tapCount = follows ? tapCount + 1 : 1
                     lastTapUptime = up.uptimeMillis
                     lastTapPos = up.position
-                    let p = CGPoint(x: up.position.x + manager.containerOrigin.x,
-                                    y: up.position.y + manager.containerOrigin.y)
+                    let p = root(up.position)
                     switch tapCount {
                     case 1:
-                        guard manager.selection.value != nil else { break }
+                        guard manager.selection != nil else { break }
                         if manager.isSelected(at: p) { manager.showMenuForSelection() } else { manager.clearSelection() }
                     case 2:
-                        manager.selectWord(at: p)
+                        manager.press(at: p, .Word, touch: true)
+                        manager.hapticFeedBack?.performHapticFeedback(.longPress)
                         manager.showMenuForSelection()
                     default:
-                        manager.selectParagraph(at: p)
+                        manager.press(at: p, .Paragraph, touch: true)
                         manager.showMenuForSelection()
                         tapCount = 0
                     }
@@ -544,36 +382,20 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
                     // instead of letting ComposeView's pan recognizer cancel it! Clear on gesture exit.
                     scope.claimGestures(.drag)
                     defer { scope.node.clearClaims() }
-                    let root = CGPoint(x: down.position.x + manager.containerOrigin.x,
-                                       y: down.position.y + manager.containerOrigin.y)
                     manager.hideMenu()
-                    manager.selectWord(at: root)
-                    guard let initial = manager.selection.value else { return }
-                    let wordStart = initial.start, wordEnd = initial.end
-                    manager.trackLoupe(root)
+                    manager.press(at: root(down.position), .Word, touch: true)
+                    guard let word = manager.selection else { return }
+                    manager.hapticFeedBack?.performHapticFeedback(.longPress)
+                    manager.trackLoupe(root(down.position))
+                    var previous = manager.localPoint(root(down.position))
                     let ended = try await s.drag(down.id) { change in
                         change.consume()
-                        let p = CGPoint(x: change.position.x + manager.containerOrigin.x,
-                                        y: change.position.y + manager.containerOrigin.y)
-                        guard let a = manager.anchor(at: p) else { return }
-                        // Keep the initially long-pressed word anchored: extending backward anchors at wordEnd;
-                        // extending forward anchors at wordStart!
-                        let list = manager.ordered
-                        let newSel: TextSelection
-                        if let norm = manager.normalized(TextSelection(start: wordStart, end: a), list),
-                           norm.0 == a && a != wordStart {
-                            newSel = TextSelection(start: wordEnd, end: a)
-                        } else {
-                            newSel = TextSelection(start: wordStart, end: (a.selectable == wordStart.selectable && a.offset < wordEnd.offset) ? wordEnd : a)
-                        }
-                        if newSel != manager.selection.value {
-                            manager.selection.value = newSel
-                            manager.haptics?.performHapticFeedback(.textHandleMove)
-                        }
-                        manager.trackLoupe(p)
+                        previous = manager.extend(to: root(change.position), from: previous, keeping: word)
+                        manager.trackLoupe(root(change.position))
                     }
+                    manager.endUpdate()
                     manager.loupe.end()
-                    if ended, manager.selection.value != nil { manager.showMenuForSelection() }
+                    if ended, manager.selection != nil { manager.showMenuForSelection() }
                 }
             }
         }
@@ -592,21 +414,18 @@ private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, 
         // Selection highlight behind the glyphs: one rect-only RenderNode (isolated by graphicsLayer), so
         // selection changes and handle drags never re-record the text glyphs.
         Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
-            let o = manager.containerOrigin
-            var rects: [CGRect] = []
-            for sel in manager.ordered {
-                guard let r = manager.range(for: sel), let l = sel.layout else { continue }
-                rects += l.getSelectionRects(r.lowerBound, r.upperBound)
-                    .map { $0.offsetBy(dx: sel.bounds.minX, dy: sel.bounds.minY) }   // root coordinates
-            }
-            if let mac, !highlight.isSpecified { mac.draw(s, rects, offset: CGPoint(x: -o.x, y: -o.y)) }
-            else { s.drawSelectionHighlight(highlight.takeOrElse { tint }, rects, offset: CGPoint(x: -o.x, y: -o.y), exact: highlight.isSpecified) }
+            _ = manager.selectionState.value
+            _ = manager.moved.value
+            let rects = manager.highlightRects()
+            if let mac, !highlight.isSpecified { mac.draw(s, rects, offset: .zero) }
+            else { s.drawSelectionHighlight(highlight.takeOrElse { tint }, rects, offset: .zero, exact: highlight.isSpecified) }
         })
         CompositionLocalProvider(LocalSelectionRegistrar.provides(manager)) { content() }
         // Handles above the glyphs.
         Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
-            guard !isMac, let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
-                  let a = manager.caretRect(first), let b = manager.caretRect(last) else { return }
+            _ = manager.selectionState.value
+            _ = manager.moved.value
+            guard !isMac, manager.isNonEmptySelection(), let a = manager.caretRect(ofEnd: 1), let b = manager.caretRect(ofEnd: 2) else { return }
             let o = manager.containerOrigin
             s.drawSelectionHandle(handleColor, caret: a.offsetBy(dx: -o.x, dy: -o.y), isStart: true)
             s.drawSelectionHandle(handleColor, caret: b.offsetBy(dx: -o.x, dy: -o.y), isStart: false)
@@ -633,28 +452,33 @@ private extension PointerInputScope {
             let down = try await s.awaitFirstDown(requireUnconsumed: false)
             func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + manager.containerOrigin.x, y: p.y + manager.containerOrigin.y) }
             if s.currentEvent.buttons.isSecondaryPressed {
-                if !manager.isSelected(at: root(down.position)) { manager.selectWord(at: root(down.position)) }
+                if !manager.isSelected(at: root(down.position)) { manager.press(at: root(down.position), .Word, touch: false) }
                 if !manager.showDropdownMenu(at: root(down.position)) { manager.showMenuForSelection() }
                 return
             }
             self.claimGestures(.drag)
             defer { self.node.clearClaims() }
-            switch clicks.click(down, within: s.viewConfiguration.doubleTapTimeoutMillis) {
-            case 1: manager.clearSelection()
-            case 2: manager.selectWord(at: root(down.position))
-            default: manager.selectParagraph(at: root(down.position))
+            var previous = manager.localPoint(root(down.position))
+            var from: Selection?
+            if s.currentEvent.keyboardModifiers.isShiftPressed, let selection = manager.selection {
+                // Compose's `onExtend`: a shift click moves the far end there.
+                from = Selection(start: selection.start, end: selection.start)
+                previous = manager.extend(to: root(down.position), from: previous, keeping: from!)
+            } else {
+                // A click leaves an empty selection where it was made, from which a drag or a shift click selects.
+                switch clicks.click(down, within: s.viewConfiguration.doubleTapTimeoutMillis) {
+                case 1: manager.press(at: root(down.position), .None, touch: false)
+                case 2: manager.press(at: root(down.position), .Word, touch: false)
+                default: manager.press(at: root(down.position), .Paragraph, touch: false)
+                }
+                from = manager.selection
             }
-            guard let from = manager.selection.value.map({ ($0.start, $0.end) }) ?? manager.anchor(at: root(down.position)).map({ ($0, $0) }) else { return }
+            guard let kept = from else { return }
             _ = try await s.drag(down.id) { change in
                 change.consume()
-                guard let a = manager.anchor(at: root(change.position)) else { return }
-                // What was clicked first stays selected, whichever way the mouse goes.
-                let back = manager.normalized(TextSelection(start: from.0, end: a), manager.ordered).map { $0.0 == a && a != from.0 } ?? false
-                let inside = a.selectable == from.0.selectable && a.offset >= from.0.offset && a.offset <= from.1.offset
-                let new = TextSelection(start: back ? from.1 : from.0, end: inside ? from.1 : a)
-                let empty = new.start == new.end
-                if manager.selection.value != (empty ? nil : new) { manager.selection.value = empty ? nil : new }
+                previous = manager.extend(to: root(change.position), from: previous, keeping: kept)
             }
+            manager.endUpdate()
         }
     }
 }
@@ -680,33 +504,29 @@ private func handleHitTarget(_ manager: SelectionManager, end: Int) {
                 // The finger holds the ball, above or below the text. The selection follows the caret, so the
                 // distance between the two is kept for the whole drag, as UIKit does; without it the end jumps a
                 // line as soon as the finger moves.
-                var grab = CGPoint.zero
-                var active = false
+                var grab = CGPoint.zero, previous = CGPoint.zero
+                var active = false, isStart = false
                 let ended = try await s.drag(down.id) { change in
                     change.consume()
                     let finger = manager.unshown(change.rootPosition)   // not this box's coordinates: the box moves with the handle
                     if !active {
-                        guard let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
-                              let caret = manager.caretRect(end == 1 ? first : last) else { return }
+                        guard let selection = manager.selection, let caret = manager.caretRect(ofEnd: end) else { return }
                         active = true
                         let pressed = manager.unshown(down.rootPosition)
                         grab = CGPoint(x: pressed.x - caret.minX, y: pressed.y - caret.midY)
-                        // The moving end is always `end` of the stored selection.
-                        manager.selection.value = end == 1 ? TextSelection(start: last, end: first) : TextSelection(start: first, end: last)
+                        isStart = (end == 1) != selection.handlesCrossed       // which of the selection's two this finger has
+                        previous = manager.localPoint(CGPoint(x: caret.minX, y: caret.midY))
+                        manager.isInTouchMode = true
                         manager.hideMenu()
                     }
-                    let p = CGPoint(x: finger.x - grab.x, y: finger.y - grab.y)
-                    guard var sel = manager.selection.value, let a = manager.anchor(at: p) else { return }
-                    if a != sel.end && a != sel.start {
-                        sel.end = a
-                        manager.selection.value = sel
-                        manager.haptics?.performHapticFeedback(.textHandleMove)
-                    }
+                    let p = CGPoint(x: finger.x - grab.x, y: finger.y - grab.y), to = manager.localPoint(p)
+                    if manager.updateSelection(to, previousHandlePosition: previous, isStartHandle: isStart, adjustment: .Character) { previous = to }
                     manager.trackLoupe(p)
                 }
                 if active {
+                    manager.endUpdate()
                     manager.loupe.end()
-                    if ended, manager.selection.value != nil { manager.showMenuForSelection() }
+                    if ended, manager.selection != nil { manager.showMenuForSelection() }
                 }
             }
         }
@@ -715,8 +535,9 @@ private func handleHitTarget(_ manager: SelectionManager, end: Int) {
 
 /// Top-left of a handle's 44x44 hit target, in the container's coordinates.
 private func handleHitOffset(_ manager: SelectionManager, _ end: Int) -> CGPoint {
-    guard let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
-          let r = manager.caretRect(end == 1 ? first : last) else { return CGPoint(x: -1000, y: -1000) }
+    _ = manager.selectionState.value
+    _ = manager.moved.value
+    guard let r = manager.caretRect(ofEnd: end) else { return CGPoint(x: -1000, y: -1000) }
     let o = manager.containerOrigin
     let knobY = end == 1 ? (r.minY - SelectionMetrics.knobOffset) : (r.maxY + SelectionMetrics.knobOffset)
     return CGPoint(x: r.minX - o.x - 22, y: knobY - o.y - 22)
@@ -728,28 +549,4 @@ public func DisableSelection(file: StaticString = #fileID, line: UInt = #line, c
     CompositionLocalProvider(LocalSelectionRegistrar.provides(nil), file: file, line: line, column: column) { content() }
 }
 
-/// BasicText's part: registers the text, records its layout and position, draws its highlight.
-func selectableTextModifier(_ manager: SelectionManager, _ text: AnnotatedString, _ modifier: Modifier,
-                            file: StaticString, line: UInt, column: UInt) -> (Modifier, (TextLayoutResult) -> Void) {
-    let ids = manager.ids
-    // Compose's selectionIdSaver: the id is kept only for a text that has a selection.
-    let saver = SwiftMultiplatformRuntime.Saver<Int64, Any>(save: { [weak manager] id in manager?.hasSelection(id) == true ? Int(id) as Any : nil },
-                                                            restore: { ($0 as? Int).map { Int64($0) } })
-    let id = rememberSaveable(ObjectIdentifier(ids), saver: saver, file: file, line: line, column: column &+ 5) { ids.next() }
-    let selectable = remember(ObjectIdentifier(ids), id, file: file, line: line, column: column &+ 2) { Selectable(id) }
-    selectable.text = text
-    DisposableEffect(ObjectIdentifier(selectable), file: file, line: line, column: column &+ 3) {
-        manager.register(selectable)
-        return { manager.unregister(selectable) }
-    }
-    // The selection highlight is drawn by the SelectionContainer's own overlay layer, not here: a text
-    // node that never redraws for selection changes never re-records its glyphs.
-    let mod = modifier
-        .onGloballyPositioned(file: file, line: line, column: column &+ 4) {
-            if selectable.bounds != $0.layoutRect { manager.invalidateOrdered() }
-            selectable.bounds = $0.layoutRect
-            manager.restoreSelection()
-        }
-    return (mod, { selectable.layout = $0 })
-}
 #endif

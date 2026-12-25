@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. 
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 extension TextLayoutResult {
     /// getBidiRunDirection, except on an empty line, which always says LTR: then the paragraph's direction.

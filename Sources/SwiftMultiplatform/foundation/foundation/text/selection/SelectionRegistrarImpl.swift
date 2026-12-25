@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. incrementId is saved, on Android and Linux. Setting subselections tells the texts whose highlight changes.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 final class SelectionRegistrarImpl: SelectionRegistrar {
     private var sorted = false
@@ -54,7 +59,6 @@ final class SelectionRegistrarImpl: SelectionRegistrar {
         selectableMap[selectable.selectableId] = nil
         afterSelectableUnsubscribe?(selectable.selectableId)
     }
-#if os(Android) || os(Linux)
     static var Saver: SwiftMultiplatformRuntime.Saver<SelectionRegistrarImpl, Any> {
         SwiftMultiplatformRuntime.Saver(save: { Int($0.incrementId) as Any? }, restore: { saved in
             let registrar = SelectionRegistrarImpl()
@@ -62,7 +66,6 @@ final class SelectionRegistrarImpl: SelectionRegistrar {
             return registrar
         })
     }
-#endif
     func nextSelectableId() -> Int64 {
         defer { incrementId += 1 }
         return incrementId

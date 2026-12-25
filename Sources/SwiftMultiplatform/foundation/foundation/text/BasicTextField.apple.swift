@@ -307,7 +307,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                             mask: secure.flatMap { $0.0 == .visible ? nil : $0.1 }, onValueChange: onValueChange,
                             interactionSource: interactionSource, file: file, line: line, column: column)
     }
-    let textStyle = textStyle.atTextSize(LocalDensity.current.fontScale)
+    let textStyle = locallyAdjustedWeights(AnnotatedString(""), textStyle.atTextSize(LocalDensity.current.fontScale)).1
     let c = remember(file: file, line: line, column: column) { TextFieldController(state) }
     let service = LocalTextInputService.current
     let focusManager = LocalFocusManager.current

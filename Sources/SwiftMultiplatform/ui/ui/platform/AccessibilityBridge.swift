@@ -205,6 +205,8 @@ final class AccessibilityBridge {
     init(view: ComposeView) { self.view = view }
 
     private var covered: Set<Int32> = []
+    /// What was covered when VoiceOver was last told to look again.
+    private var announced: Set<Int32>?
     private var coveredAt: (frame: Int, layout: Int)?
 
     /// Compose leaves out what something drawn over it hides completely. It is asked here for each element rather than when the list
@@ -217,6 +219,18 @@ final class AccessibilityBridge {
             covered = coveredNodes()
         }
         return covered.contains(id)
+    }
+
+    /// Called after a frame that moved something without changing the semantics: true when that covered or uncovered an element,
+    /// and VoiceOver was told.
+    @discardableResult
+    func coverMayHaveChanged() -> Bool {
+        let now = coveredNodes()
+        defer { announced = now }
+        guard let announced, announced != now else { return false }
+        coveredAt = nil
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        return true
     }
 
     /// Compose's `getAllUncoveredSemanticsNodesToIntObjectMap`, topmost first, with what is left of the screen.
@@ -344,6 +358,7 @@ final class AccessibilityBridge {
         dirty = true
         if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning {
             rebuild()
+            announced = coveredNodes()
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }

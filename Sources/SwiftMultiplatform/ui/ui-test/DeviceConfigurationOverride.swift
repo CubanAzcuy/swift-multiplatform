@@ -125,25 +125,12 @@ public struct DeviceConfigurationOverride {
         }
     }
 
-    /// What `LocalConfiguration` reports (200 and up: bold text). On Apple platforms the text of the whole view it is in turns
-    /// bold with it, not only the content: Apple takes Bold Text from a view's traits. On Android the content's text does.
+    /// What `LocalConfiguration` reports (200 and up: bold text), and the content's text turns bold with it.
     public static func FontWeightAdjustment(_ fontWeightAdjustment: Int) -> DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in
-            #if canImport(UIKit)
-            if let view = LocalView.current {
-                DisposableEffect(AnyHashable(fontWeightAdjustment)) {
-                    view.traitOverrides.legibilityWeight = fontWeightAdjustment >= 200 ? .bold : .regular
-                    return { view.traitOverrides.remove(UITraitLegibilityWeight.self) }
-                }
-            }
-            #endif
-            #if os(Android) || os(Linux)
             CompositionLocalProvider(LocalFontWeightAdjustment.provides(fontWeightAdjustment)) {
                 configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content)
             }
-            #else
-            configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content)
-            #endif
         }
     }
 
