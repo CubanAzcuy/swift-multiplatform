@@ -235,3 +235,31 @@ extension GoogleDrawingDefaultsTests {
     }
 #endif
 }
+extension GoogleDrawingDefaultsTests {
+    // drawVertices with a RuntimeShader blends with the paint's advanced modes.
+#if canImport(UIKit)
+    func testVerticesWithARuntimeShaderMultiply() throws {
+        let shader = RuntimeShader("struct Uniforms { float a; }; float4 effect(float2 p, Content c, constant Uniforms& u) { return float4(0.5, 1.0, 1.0, 1.0); }")
+        let white = Color(1, 1, 1)
+        let vertices = Vertices(vertexMode: .Triangles, positions: [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), CGPoint(x: 0, y: 100)],
+                                textureCoordinates: [.zero, .zero, .zero], colors: [white, white, white], indices: [0, 1, 2])
+        let paint = Paint(); paint.shader = ShaderBrush(shader); paint.blendMode = .multiply
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Box(Modifier.empty.fillMaxSize().background(Color(0.5, 0.5, 0.5)).testTag("all").drawWithContent { s in
+                    s.drawContent()
+                    s.drawIntoCanvas { $0.drawVertices(vertices, .dst, paint) }
+                }) {}
+            }
+            let image = try XCTUnwrap(t.onNodeWithTag("all").captureToImage().cgImage), w = image.width, h = image.height
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            let c = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let at = (h / 4 * w + w / 4) * 4
+            XCTAssertEqual(Double(data[at]), 64, accuracy: 3)
+            XCTAssertEqual(Double(data[at + 1]), 128, accuracy: 3)
+        }
+    }
+#endif
+}
