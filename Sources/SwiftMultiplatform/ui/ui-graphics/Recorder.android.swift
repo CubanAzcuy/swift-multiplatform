@@ -437,7 +437,39 @@ final class Recorder {
         transform = .identity; clip = Recorder.noClip; open += 1
         return { [self] in put(Op.restore); open -= 1; (transform, clip) = was; drain() }
     }
-    func setZ(_ on: Bool) { put(Op.z); put(on ? 1 : Int32(0)); drain() }
+    func setZ(_ on: Bool) {
+        #if os(Linux)
+        // Skia's player keeps no order of its own, so it is made here (ViewGroup's between enableZ and disableZ).
+        if on { if raised == nil { raised = [] } } else { endZ() }
+        #endif
+        put(Op.z); put(on ? 1 : Int32(0)); drain()
+    }
+    #if os(Linux)
+    /// Between `enableZ` and `disableZ`: the layers with an elevation, held back until the rest of the section is drawn.
+    private var raised: [(CGFloat, [Int32])]?
+    /// The held layers, the lowest first and then as they were drawn, so each casts its shadow on those below.
+    func endZ() {
+        guard let held = raised else { return }
+        raised = nil
+        for layer in held.enumerated().sorted(by: { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }) { words += layer.element.1 }
+        drain()
+    }
+    #endif
+    private func putLayer(_ l: RenderNode) {
+        #if os(Linux)
+        // Read here, so that a changed elevation records this layer, and its order, again.
+        if raised != nil, case let elevation = l.resolvedProps().shadowElevation, elevation > 0 {
+            let start = words.count
+            open += 1       // nothing goes to a bitmap's sink from in between
+            with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+            open -= 1
+            raised?.append((elevation, Array(words[start...])))
+            words.removeSubrange(start...)
+            return
+        }
+        #endif
+        with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+    }
     func beginClipPath(_ p: CGPath, origin: CGPoint, difference: Bool) -> () -> Void {
         put(Op.clipPath); put(difference ? 1 : Int32(0))
         var t = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(transform)
@@ -460,7 +492,7 @@ final class Recorder {
     /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
     func addLayer(_ l: RenderNode) {
         let was = transform; transform = base.inverted().concatenating(was); defer { transform = was }
-        children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+        children.append(l); putLayer(l)
     }
 
     /// How drawing coordinates map to the layer being recorded, apart from the transforms of the drawing itself.
@@ -482,7 +514,7 @@ final class Recorder {
     }
     func addRecorded(_ l: RenderNode, at o: CGPoint) {
         let was = transform; transform = CGAffineTransform(translationX: o.x, y: o.y).concatenating(was); defer { transform = was }
-        children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+        children.append(l); putLayer(l)
     }
     /// `paint`: the whole style's brush and draw style. `area`: what its gradient spans, when `l` is one paragraph of a longer text.
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil,
@@ -685,7 +717,12 @@ final class FrameWriter {
         if l.isDirty, let node = l.node {
             let r = Recorder(atlas: atlas, scale: s)
             r.node = node; r.layer = l; r.layerOrigin = b.origin
-            observer.draw(l) { node.recordLayer(l, into: r, RecordContext(observer: observer, layer: l)) }
+            observer.draw(l) {
+                node.recordLayer(l, into: r, RecordContext(observer: observer, layer: l))
+                #if os(Linux)
+                r.endZ()        // a section left open ends with the recording
+                #endif
+            }
             l.isDirty = false; l.children = r.children; l.words = []; recorded += 1
             out.append(Op.record); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
         }
