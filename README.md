@@ -1,5 +1,10 @@
 # Swift Multiplatform
 
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+![Follows Compose 1.13.1](https://img.shields.io/badge/follows-Compose_1.13.1-4285F4)
+![Platforms: iOS, iPadOS, macOS, tvOS, Android, Linux](https://img.shields.io/badge/platforms-iOS_|_iPadOS_|_macOS_|_tvOS_|_Android_|_Linux-lightgrey)
+![State: experimental](https://img.shields.io/badge/state-experimental-orange)
+
 Build apps for iPhone, iPad, Mac, Apple TV, Android and Linux from one Swift code base, with Jetpack Compose's way of writing UI.
 
 > [!WARNING]
@@ -128,7 +133,11 @@ swift test -j 3
 This runs the runtime and macro tests, and the UI tests that need no screen, on a Mac. Tests that draw run in the iPhone
 simulator (`MacTestApp`) and on Linux (`TestApp`).
 
+## Contributing
+
+[How to help](CONTRIBUTING.md) • [Code of conduct](CODE_OF_CONDUCT.md) • [Reporting a security problem](SECURITY.md) • [Changelog](CHANGELOG.md)
+
 ## License
 
-Large parts are translated from the Android Open Source Project's Jetpack Compose, under the Apache License 2.0. [NOTICE](NOTICE) says which parts, and names
+[Apache License 2.0](LICENSE). Large parts are translated from the Android Open Source Project's Jetpack Compose, under the Apache License 2.0. [NOTICE](NOTICE) says which parts, and names
 the other projects this one uses. The license texts are in [LICENSES](LICENSES).
