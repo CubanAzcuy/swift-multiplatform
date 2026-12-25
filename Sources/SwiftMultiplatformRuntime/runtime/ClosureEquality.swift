@@ -36,6 +36,16 @@ public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
     #endif
 }
 
+/// Which code the closure at `p` (a function value) runs, as a key: one that captured nothing but another closure (a wrapper, or the
+/// compiler's own) counts with that one's code. What else it captured doesn't count.
+func closureCode(_ p: UnsafeRawPointer) -> UInt {
+    #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+    return ClosureLayout.code(p, depth: 0)
+    #else
+    return p.load(as: UInt.self)
+    #endif
+}
+
 /// The same for closures kept as `Any`: taking them out by their type would wrap each in a new one.
 func closuresEqual(boxed a: Any, _ b: Any) -> Bool {
     func open<F>(_ x: F) -> Bool { type(of: b) == F.self && closuresEqual(x, b as! F) }
@@ -163,6 +173,15 @@ private struct ClosureLayout {
         default: break
         }
         return type is any Equatable.Type ? .equatable : .bits
+    }
+
+    static func code(_ a: UnsafeRawPointer, depth: Int) -> UInt {
+        let code = a.load(as: UInt.self), x = a.load(fromByteOffset: 8, as: UInt.self)
+        guard depth < 8, x & 7 == 0, let p = UnsafeRawPointer(bitPattern: x) else { return code }
+        let meta = p.load(as: UnsafeRawPointer.self)
+        guard UInt(bitPattern: meta) & 7 == 0, let layout = layout(meta), layout.captures.count == 1, layout.captures[0].kind == .function
+        else { return code }
+        return code &* 31 &+ Self.code(p + layout.captures[0].offset, depth: depth + 1)
     }
 
     /// A function value: the code's address, then what it captured.

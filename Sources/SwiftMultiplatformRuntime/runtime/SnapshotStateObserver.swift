@@ -18,7 +18,9 @@ import Foundation
 /// observer.start()
 /// observer.observeReads(node, onValueChangedForScope: { $0.requestLayout() }) { node.measure() }
 /// ```
-/// Observing a scope again replaces its previous reads. Only the innermost `observeReads` sees a
+/// Observing a scope again with the same callback replaces its previous reads; a scope observed with another callback keeps both, as in
+/// Compose. "The same callback" is one written in the same place (Compose goes by instance, which a Swift closure has none of: two made
+/// at one place with other captured values are one here, and the newest is called). Only the innermost `observeReads` sees a
 /// read. Callbacks go through `onChangedExecutor`, once per scope per apply.
 public final class SnapshotStateObserver {
     private struct ScopeEntry {
@@ -27,10 +29,18 @@ public final class SnapshotStateObserver {
         var reads: Set<ObjectIdentifier>
     }
 
+    /// A scope and its callback's code (Compose's ObservedScopeMap is per callback).
+    private struct Key: Hashable {
+        let scope: ObjectIdentifier
+        let code: UInt
+    }
+
     private let onChangedExecutor: (@escaping () -> Void) -> Void
     private let lock = NSLock()
-    private var scopes: [ObjectIdentifier: ScopeEntry] = [:]
-    private var scopesByState: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
+    private var scopes: [Key: ScopeEntry] = [:]
+    private var scopesByState: [ObjectIdentifier: Set<Key>] = [:]
+    /// The callbacks seen so far: an owner has a few.
+    private var codes: [UInt] = []
     private var handle: ApplyObserverHandle?
     private var paused = 0
 
@@ -55,7 +65,8 @@ public final class SnapshotStateObserver {
     /// Runs `block`, recording its state reads for `scope` (replacing the previous ones).
     public func observeReads<T: AnyObject>(_ scope: T, onValueChangedForScope: @escaping (T) -> Void,
                                            _ block: () -> Void) {
-        let sid = ObjectIdentifier(scope)
+        let code = withUnsafeBytes(of: onValueChangedForScope) { closureCode($0.baseAddress!) }
+        let key = Key(scope: ObjectIdentifier(scope), code: code)
         var reads = Set<ObjectIdentifier>()
         let before = paused
         paused = 0                      // inside withNoObservations this scope's own reads count again
@@ -66,9 +77,10 @@ public final class SnapshotStateObserver {
         }, block)
         let erased: (AnyObject) -> Void = { onValueChangedForScope($0 as! T) }
         lock.lock()
-        if let old = scopes[sid] { unlink(sid, old.reads) }
-        scopes[sid] = ScopeEntry(scope: scope, onChanged: erased, reads: reads)
-        for r in reads { scopesByState[r, default: []].insert(sid) }
+        if !codes.contains(code) { codes.append(code) }
+        if let old = scopes[key] { unlink(key, old.reads) }
+        scopes[key] = ScopeEntry(scope: scope, onChanged: erased, reads: reads)
+        for r in reads { scopesByState[r, default: []].insert(key) }
         lock.unlock()
     }
 
@@ -83,15 +95,18 @@ public final class SnapshotStateObserver {
     public func clear(_ scope: AnyObject) {
         let sid = ObjectIdentifier(scope)
         lock.lock(); defer { lock.unlock() }
-        if let old = scopes.removeValue(forKey: sid) { unlink(sid, old.reads) }
+        for code in codes {
+            let key = Key(scope: sid, code: code)
+            if let old = scopes.removeValue(forKey: key) { unlink(key, old.reads) }
+        }
     }
 
     /// Forgets the reads of every scope matching `predicate` (and of scopes that were deallocated).
     public func clearIf(_ predicate: (AnyObject) -> Bool) {
         lock.lock(); defer { lock.unlock() }
-        for (sid, e) in scopes where e.scope.map(predicate) ?? true {
-            scopes[sid] = nil
-            unlink(sid, e.reads)
+        for (key, e) in scopes where e.scope.map(predicate) ?? true {
+            scopes[key] = nil
+            unlink(key, e.reads)
         }
     }
 
@@ -102,19 +117,19 @@ public final class SnapshotStateObserver {
         scopesByState.removeAll()
     }
 
-    private func unlink(_ sid: ObjectIdentifier, _ reads: Set<ObjectIdentifier>) {
+    private func unlink(_ key: Key, _ reads: Set<ObjectIdentifier>) {
         for r in reads {
-            scopesByState[r]?.remove(sid)
+            scopesByState[r]?.remove(key)
             if scopesByState[r]?.isEmpty == true { scopesByState[r] = nil }
         }
     }
 
     private func onApplied(_ changed: Set<ObjectIdentifier>) {
         lock.lock()
-        var hit = Set<ObjectIdentifier>()
+        var hit = Set<Key>()
         for id in changed { if let s = scopesByState[id] { hit.formUnion(s) } }
-        let targets: [(AnyObject, (AnyObject) -> Void)] = hit.compactMap { sid in
-            guard let e = scopes[sid], let scope = e.scope else { return nil }
+        let targets: [(AnyObject, (AnyObject) -> Void)] = hit.compactMap { key in
+            guard let e = scopes[key], let scope = e.scope else { return nil }
             return (scope, e.onChanged)
         }
         lock.unlock()

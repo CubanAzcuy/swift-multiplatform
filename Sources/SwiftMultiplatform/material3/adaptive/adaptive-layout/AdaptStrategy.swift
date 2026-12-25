@@ -20,6 +20,7 @@ import UIKit
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #endif
+import SwiftMultiplatformRuntime
 
 /// What a pane does when there is no room beside the others.
 public enum AdaptStrategy: Equatable {
@@ -41,7 +42,7 @@ public enum AdaptStrategy: Equatable {
         switch (a, b) {
         case (.hide, .hide): return true
         case let (.reflow(x), .reflow(y)): return x == y
-        case let (.levitate(x, s, d), .levitate(y, t, e)): return x == y && (s == nil) == (t == nil) && d === e
+        case let (.levitate(x, s, d), .levitate(y, t, e)): return x == y && closuresEqual(in: s, t) && d === e
         default: return false
         }
     }
