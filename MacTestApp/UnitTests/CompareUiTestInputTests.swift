@@ -1,0 +1,134 @@
+import XCTest
+import UIKit
+@testable import SwiftMultiplatform
+
+/// Compose 1.13.1's ui-test input: the injection scopes beside touch.
+@MainActor
+final class CompareUiTestInputTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { content() }
+            try check(t)
+        }
+    }
+
+    // InputDispatcher: what is not down cannot move or lift.
+    func testAPointerThatIsNotDownFails() throws {
+        try run({ Box(Modifier.size(50, 50).testTag("b")) {} }) { t in
+            let b = t.onNodeWithTag("b")
+            XCTAssertThrowsError(try b.performTouchInput { $0.up() })
+            XCTAssertThrowsError(try b.performTouchInput { $0.moveTo(.zero) })
+            XCTAssertThrowsError(try b.performTouchInput { $0.cancel() })
+            XCTAssertThrowsError(try b.performMouseInput { $0.release() })
+            XCTAssertThrowsError(try b.performKeyInput { $0.keyUp(.A) })
+            try b.performTouchInput { $0.down(.zero) }
+            XCTAssertThrowsError(try b.performTouchInput { $0.down(.zero) })
+            let before = t.mainClock.currentTime
+            try b.performTouchInput { $0.cancel(delayMillis: 40) }
+            XCTAssertEqual(t.mainClock.currentTime - before, 40)
+        }
+    }
+
+    func testAMouseClicksHoversAndScrolls() throws {
+        var clicks = 0, types: [PointerEventType] = [], secondary = false
+        let state = LazyListState()
+        try run({
+            Column {
+                Box(Modifier.size(100, 50).testTag("b").clickable { clicks += 1 }.pointerInput(1) { s in
+                    try await s.awaitPointerEventScope { a in
+                        while true {
+                            let e = try await a.awaitPointerEvent()
+                            types.append(e.type)
+                            if e.buttons.isSecondaryPressed { secondary = true }
+                        }
+                    }
+                }) {}
+                LazyColumn(Modifier.size(100, 200).testTag("list"), state: state) { s in s.items(count: 50) { i in Text("Item \(i)", modifier: Modifier.height(40)) } }
+            }
+        }) { t in
+            let b = t.onNodeWithTag("b")
+            try b.performMouseInput { $0.moveTo($0.center) }
+            XCTAssertEqual(types, [.enter])
+            try b.performMouseInput { $0.click() }
+            try t.waitForIdle()
+            XCTAssertEqual(clicks, 1)
+            try b.performMouseInput { $0.rightClick() }
+            try t.waitForIdle()
+            XCTAssertTrue(secondary)
+            XCTAssertEqual(clicks, 1, "a right click is not a click")
+            types = []
+            try b.performMouseInput { $0.exit() }
+            XCTAssertEqual(types, [.exit])
+            try t.onNodeWithTag("list").performMouseInput { $0.moveTo($0.center); $0.scroll(120) }
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 3)
+            try t.onNodeWithTag("list").performMouseInput { $0.scroll(-120) }
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 0)
+        }
+    }
+
+    func testATrackpadClicks() throws {
+        var clicks = 0
+        try run({ Box(Modifier.size(100, 50).testTag("b").clickable { clicks += 1 }) {} }) { t in
+            try t.onNodeWithTag("b").performTrackpadInput { $0.click() }
+            try t.waitForIdle()
+            XCTAssertEqual(clicks, 1)
+        }
+    }
+
+    func testKeysReachTheFocusAndTheTextField() throws {
+        let state = TextFieldState(initialText: "")
+        var keys: [Key] = [], shortcut = 0
+        try run({
+            Column {
+                BasicTextField(state: state, modifier: Modifier.testTag("f").onPreviewKeyEvent { e in
+                    if e.type == .keyDown { keys.append(e.key) }
+                    return false
+                })
+                Box(Modifier.size(10, 10).keyboardShortcut("s") { shortcut += 1 }) {}
+            }
+        }) { t in
+            let f = t.onNodeWithTag("f")
+            try f.requestFocus()
+            try f.performKeyInput { k in
+                k.pressKey(.H)
+                k.withKeyDown(.ShiftLeft) { XCTAssertTrue(k.isShiftDown); k.pressKey(.I) }
+                k.pressKey(.X)
+                k.pressKey(.Backspace)
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(state.text, "hI")
+            XCTAssertEqual(keys, [.H, .ShiftLeft, .I, .X, .Backspace])
+            try f.performKeyInput { k in k.withKeyDown(.MetaLeft) { k.pressKey(.S) } }
+            XCTAssertEqual(shortcut, 1)
+            XCTAssertEqual(state.text, "hI")
+            XCTAssertTrue(try f.performKeyPress(KeyEvent(key: .A, type: .keyDown, characters: "a")))
+            try t.waitForIdle()
+            XCTAssertEqual(state.text, "hIa")
+        }
+    }
+
+    func testRotaryAndMultiModal() throws {
+        var turned: Float = 0, clicks = 0
+        let focus = FocusRequester()
+        try run({
+            Box(Modifier.size(100, 100).testTag("r").onRotaryScrollEvent { e in turned += e.verticalScrollPixels; return true }
+                .focusRequester(focus).focusable()) {
+                Box(Modifier.size(40, 40).clickable { clicks += 1 }) {}
+            }
+        }) { t in
+            try t.runOnIdle { _ = focus.requestFocus() }
+            try t.onNodeWithTag("r").performRotaryScrollInput { $0.rotateToScrollVertically(25) }
+            XCTAssertEqual(turned, 25)
+            try t.onNodeWithTag("r").performMultiModalInput { m in
+                m.rotary { $0.rotateToScrollVertically(5) }
+                m.touch { $0.click(CGPoint(x: 10, y: 10)) }
+                m.mouse { $0.click(CGPoint(x: 10, y: 10)) }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(turned, 30)
+            XCTAssertEqual(clicks, 2)
+        }
+    }
+}

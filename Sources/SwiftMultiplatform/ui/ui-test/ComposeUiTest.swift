@@ -92,7 +92,7 @@ public final class ComposeUiTest {
     public let mainClock = MainTestClock()
     /// Pressed pointers and drag state persist across `performTouchInput` blocks, as in Compose's
     /// MultiModalInjectionScope; released by `releaseAllTouches()` at teardown.
-    let touchState = PersistentTouchState()
+    let input = InputDispatcher()
     private var idlingResources: [any IdlingResource] = []
     public func registerIdlingResource(_ resource: any IdlingResource) {
         if !idlingResources.contains(where: { $0 === resource }) { idlingResources.append(resource) }
@@ -235,11 +235,15 @@ public final class ComposeUiTest {
     /// Lifts (cancels) any pointers still held across `performTouchInput` blocks, as Compose's test rule
     /// does between tests. Call before `disposeComposition()`.
     public func releaseAllTouches() {
-        guard let v = view else { touchState.reset(); return }
-        if !touchState.pointers.isEmpty || touchState.chain != nil {
-            TouchInjectionScope(test: self, view: v, bounds: CGRect(origin: .zero, size: size)).cancel()
-        }
-        touchState.reset()
+        guard let v = view else { input.touch.reset(); return }
+        let context = InjectionContext(test: self, view: v, bounds: CGRect(origin: .zero, size: size), viewConfiguration: ViewConfiguration())
+        context.cancelTouch()
+        context.endCursorForTouch()
+        input.cursor = CursorInputState()
+        if !input.keys.downKeys.isEmpty || input.keys.modifiers.packedValue != 0 { PointerKeyboardModifiers.hold(PointerKeyboardModifiers()) }
+        input.keys = KeyInputState()
+        input.touch.reset()
+        try? input.throwFailure()
         pump()
     }
 
@@ -738,14 +742,6 @@ public final class SemanticsNodeInteraction {
         let n = try fetchSemanticsNode()
         guard let a = get(n.config) else { throw ComposeTestAssertionError("Failed to perform \(name): not defined on\n" + describe(n)) }
         _ = a.action?()
-        return self
-    }
-    /// Compose's performTouchInput: gestures in the node's local coordinates (points), on virtual time.
-    @discardableResult public func performTouchInput(_ block: (TouchInjectionScope) throws -> Void) throws -> Self {
-        let n = try fetchSemanticsNode("Failed to inject touch input")
-        guard let v = test.view else { return self }
-        let scope = TouchInjectionScope(test: test, view: v, bounds: n.boundsInRoot)
-        try block(scope)
         return self
     }
     /// Scrolls the nearest scrollable around the node until it is inside the viewport (Compose's performScrollTo).
