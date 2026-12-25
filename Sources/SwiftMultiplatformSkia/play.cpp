@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: ComposeView.android.kt's replay() and play() with Skia. A layer is Skiko's RenderNode (node/), as in
 // Compose Multiplatform. A player reads only the list, its own nodes and the thread-safe texts and images, so it can live on
-// a thread of its own. Ripples and haze aren't drawn yet.
+// a thread of its own. Ripples aren't drawn yet; haze is in haze.cpp.
 #include "skia_common.h"
 
 #include "include/core/SkColorSpace.h"
