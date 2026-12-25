@@ -212,6 +212,8 @@ public final class TransformableState {
     let onTransformation: LambdaBox<(CGFloat, CGPoint, CGFloat) -> Void>
     let inProgress = mutableStateOf(false)
     private var token = 0
+    /// Fingers have it: what code asks for waits its turn (Compose's MutatePriority.UserInput).
+    private var fingers = false
     weak var clock: FrameClock?
     init(box: LambdaBox<(CGFloat, CGPoint, CGFloat) -> Void>) { onTransformation = box }
     public init(onTransformation: @escaping (_ zoomChange: CGFloat, _ panChange: CGPoint, _ rotationChange: CGFloat) -> Void) {
@@ -222,11 +224,16 @@ public final class TransformableState {
     public func transformBy(zoomChange: CGFloat = 1, panChange: CGPoint = .zero, rotationChange: CGFloat = 0) {
         onTransformation.fn(zoomChange, panChange, rotationChange)
     }
-    @MainActor public func zoomBy(_ zoomFactor: CGFloat) { token += 1; transformBy(zoomChange: zoomFactor) }
-    @MainActor public func panBy(_ offset: CGPoint) { token += 1; transformBy(panChange: offset) }
-    @MainActor public func rotateBy(_ degrees: CGFloat) { token += 1; transformBy(rotationChange: degrees) }
+    @MainActor public func zoomBy(_ zoomFactor: CGFloat) {
+        precondition(zoomFactor > 0, "zoom value should be greater than 0")
+        guard !fingers else { return }
+        token += 1; transformBy(zoomChange: zoomFactor)
+    }
+    @MainActor public func panBy(_ offset: CGPoint) { guard !fingers else { return }; token += 1; transformBy(panChange: offset) }
+    @MainActor public func rotateBy(_ degrees: CGFloat) { guard !fingers else { return }; token += 1; transformBy(rotationChange: degrees) }
 
     @MainActor public func animateZoomBy(_ zoomFactor: CGFloat, animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessLow)) async {
+        precondition(zoomFactor > 0, "zoom value should be greater than 0")
         var last: CGFloat = 1
         await run(to: zoomFactor, from: 1, spec: animationSpec) { z in transformBy(zoomChange: z / last); last = z }
     }
@@ -245,10 +252,11 @@ public final class TransformableState {
     }
     @MainActor public func stopTransformation() { token += 1; inProgress.value = false }
     /// Fingers take over from an animation.
-    @MainActor func begin() { token += 1; inProgress.value = true }
-    @MainActor func end() { if inProgress.untrackedValue { inProgress.value = false } }
+    @MainActor func begin() { token += 1; fingers = true; inProgress.value = true }
+    @MainActor func end() { fingers = false; if inProgress.untrackedValue { inProgress.value = false } }
 
     @MainActor private func run(to end: CGFloat, from start: CGFloat, spec: AnimationSpec, _ apply: (CGFloat) -> Void) async {
+        guard !fingers else { return }
         token += 1
         let my = token
         inProgress.value = true

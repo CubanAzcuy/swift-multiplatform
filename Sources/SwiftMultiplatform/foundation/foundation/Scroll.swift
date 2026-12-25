@@ -74,6 +74,26 @@ public extension Scrollable {
     }
 }
 
+public extension Scrollable {
+    /// Compose's `animateScrollBy(value, animationSpec)`: returns how much was scrolled.
+    @MainActor @discardableResult
+    func animateScrollBy(_ value: CGFloat, animationSpec: AnimationSpec) async -> CGFloat {
+        var consumed: CGFloat = 0
+        let clock = (self as? DefaultScrollableState)?.clock ?? (self as? LazyListState)?.clock ?? (self as? ScrollState)?.clock
+        await scroll { scope in
+            var previous: CGFloat = 0
+            _ = await animateScalar(from: 0, to: value, velocity: 0, spec: animationSpec, clock: clock, isCurrent: { !Task.isCancelled }) { v in
+                consumed += scope.scrollBy(v - previous); previous = v
+            }
+        }
+        return consumed
+    }
+    /// Compose's `stopScroll(scrollPriority)`: ends the scroll that runs, unless it goes first.
+    @MainActor func stopScroll(_ scrollPriority: MutatePriority = .default) async {
+        await scroll(scrollPriority) { [self] _ in stopFling() }
+    }
+}
+
 /// Shared "is a drag, fling or animated scroll running" flag (Compose's `isScrollInProgress`).
 final class ScrollProgress {
     let state = mutableStateOf(false)

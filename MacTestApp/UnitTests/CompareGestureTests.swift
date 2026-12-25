@@ -178,3 +178,29 @@ extension CompareGestureTests {
         XCTAssertTrue(ran); XCTAssertEqual(at, 5)
     }
 }
+extension CompareGestureTests {
+    // Modifier.scrollable: the scrollBy action services use, toward the end with a positive amount.
+    func testAScrollableScrollsForServices() throws {
+        var moved: CGFloat = 0
+        let state = DefaultScrollableState { moved += $0; return $0 }
+        try run({ Box(Modifier.size(300, 300).scrollable(state, orientation: .vertical).testTag("s")) {} }) { t in
+            let scroll = try XCTUnwrap(t.onNodeWithTag("s").fetchSemanticsNode().config.scrollBy)
+            XCTAssertTrue(scroll.action(0, 50))
+            XCTAssertEqual(moved, -50)       // reverseDirection false: the state counts the finger's way
+        }
+    }
+
+    // Compose's animateScrollBy(value, spec) returns what was consumed.
+    @MainActor func testAnimateScrollByTellsWhatWasScrolled() async {
+        let clock = FrameClock()
+        var at: CGFloat = 0
+        let state = DefaultScrollableState { d in let n = min(max(at + d, 0), 30), used = n - at; at = n; return used }
+        state.clock = clock
+        var consumed: CGFloat?
+        let run = Task { @MainActor in consumed = await state.animateScrollBy(100, animationSpec: .spring()) }
+        var time: Int64 = 0
+        for _ in 0..<2000 where consumed == nil { await Task.yield(); time += 16_666_667; clock.sendFrame(time) }
+        await run.value
+        XCTAssertEqual(consumed, 30)
+    }
+}
