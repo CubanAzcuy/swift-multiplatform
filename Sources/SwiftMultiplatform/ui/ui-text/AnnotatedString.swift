@@ -26,6 +26,19 @@ public enum LinkAnnotation: Hashable {
                                  linkInteractionListener: ((LinkAnnotation) -> Void)? = nil) -> LinkAnnotation {
         .clickable(tag: tag, styles: styles, onClick: linkInteractionListener.map(LinkHandler.init))
     }
+    /// Compose's `copy` of a Url or a Clickable: what is not given stays (`url` and `tag` name the case's string).
+    public func copy(url: String? = nil, tag: String? = nil, styles: TextLinkStyles?? = nil,
+                     linkInteractionListener: ((LinkAnnotation) -> Void)?? = nil) -> LinkAnnotation {
+        var new = styles ?? self.styles
+        new?.listener = nil
+        let listener: LinkHandler? = linkInteractionListener.map { $0.map(LinkHandler.init) } ?? self.linkInteractionListener
+        switch self {
+        case .url(let old, _):
+            if let listener { var own = new ?? TextLinkStyles(); own.listener = listener; new = own }
+            return .url(url ?? old, styles: new)
+        case .clickable(let old, _, _): return .clickable(tag: tag ?? old, styles: new, onClick: listener)
+        }
+    }
     public var styles: TextLinkStyles? {
         switch self { case .url(_, let s), .clickable(_, let s, _): return s }
     }

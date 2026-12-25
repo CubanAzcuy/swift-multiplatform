@@ -26,8 +26,9 @@ import SwiftMultiplatformRuntime
 public extension AnnotatedString {
     /// The text of a piece of HTML with its styles and links: b, i, u, s, big, small, sub, sup, tt, font, span style,
     /// h1-h6, p, div, br, ul/li, a, img (a placeholder character) and Compose's `<annotation key="value">`.
-    static func fromHtml(_ htmlString: String, linkStyles: TextLinkStyles? = nil) -> AnnotatedString {
-        var reader = HtmlReader(linkStyles: linkStyles)
+    static func fromHtml(_ htmlString: String, linkStyles: TextLinkStyles? = nil,
+                         linkInteractionListener: ((LinkAnnotation) -> Void)? = nil) -> AnnotatedString {
+        var reader = HtmlReader(linkStyles: linkStyles, linkInteractionListener: linkInteractionListener)
         reader.read(htmlString)
         return reader.finish()
     }
@@ -35,6 +36,7 @@ public extension AnnotatedString {
 
 private struct HtmlReader {
     let linkStyles: TextLinkStyles?
+    let linkInteractionListener: ((LinkAnnotation) -> Void)?
     private let builder = AnnotatedString.Builder()
     private var units = 0
     private var last: Character = "\n"
@@ -42,7 +44,9 @@ private struct HtmlReader {
     private var open: [(tag: String, start: Int, end: (inout HtmlReader, Int) -> Void)] = []
     private var bulletIndentation = 0
     private var bulletStart: (level: Int, start: Int)?
-    init(linkStyles: TextLinkStyles?) { self.linkStyles = linkStyles }
+    init(linkStyles: TextLinkStyles?, linkInteractionListener: ((LinkAnnotation) -> Void)?) {
+        self.linkStyles = linkStyles; self.linkInteractionListener = linkInteractionListener
+    }
 
     private mutating func put(_ s: String) {
         builder.append(s); units += s.utf16.count
@@ -180,9 +184,9 @@ private struct HtmlReader {
                                  background: (css["background-color"] ?? css["background"]).flatMap(htmlColor),
                                  textDecoration: decoration))
         case "a":
-            let url = attribute("href"), styles = linkStyles
+            let url = attribute("href"), styles = linkStyles, listener = linkInteractionListener
             push(name) { r, start in
-                if let url, start < r.units { r.builder.addLink(.url(url, styles: styles), start: start, end: r.units) }
+                if let url, start < r.units { r.builder.addLink(.Url(url, styles: styles, linkInteractionListener: listener), start: start, end: r.units) }
             }
         case "img": put("\u{FFFC}")
         case "annotation":

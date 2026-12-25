@@ -539,3 +539,14 @@ extension CompareTextLinkTests {
         XCTAssertEqual(m.measure("a", defaultLocaleList: LocaleList("ja")).layoutInput.style.localeList, LocaleList("ja"))
     }
 }
+
+extension CompareTextLinkTests {
+    // LinkAnnotation.kt copy, and Html.android.kt's linkInteractionListener.
+    func testLinkCopyAndHtmlListener() {
+        let listened = LinkAnnotation.Url("a", linkInteractionListener: { _ in })
+        XCTAssertEqual(listened.copy(), listened)
+        XCTAssertNil(listened.copy(linkInteractionListener: .some(nil)).linkInteractionListener)
+        XCTAssertEqual(listened.copy(url: "b").linkInteractionListener, listened.linkInteractionListener)
+        XCTAssertNotNil(AnnotatedString.fromHtml("<a href=\"x\">y</a>", linkInteractionListener: { _ in }).linkAnnotations.first?.item.linkInteractionListener)
+    }
+}
