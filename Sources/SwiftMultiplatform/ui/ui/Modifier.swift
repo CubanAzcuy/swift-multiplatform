@@ -306,11 +306,13 @@ public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [Alignme
     return MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
 }
 
-/// MeasureScope's check, on Android and Linux as in Compose: no side is negative (half a point of rounding aside). Apple's
-/// systems take such a size, as apps have been doing.
+/// MeasureScope's check, on Android and Linux as in Compose: no side is negative (half a point of rounding aside), infinite or
+/// longer than 2^24 - 1 pixels. Apple's systems take such a size, as apps have been doing.
 @inline(__always) private func checkMeasuredSize(_ width: CGFloat, _ height: CGFloat) {
     #if os(Android) || os(Linux)
-    precondition(!(width < -0.5) && !(height < -0.5), "Size(\(width) x \(height)) is out of range. Each dimension must be 0 or more.")
+    let limit = 16_777_216 / PixelGrid.scale
+    precondition(width >= -0.5 && height >= -0.5 && width < limit && height < limit,
+                 "Size(\(width) x \(height)) is out of range. Each dimension must be between 0 and 16777215 pixels.")
     #endif
 }
 
