@@ -219,6 +219,12 @@ public final class LayoutNode {
     var unplacedAt: Int? { unplacedMask == 0 ? nil : unplacedMask.trailingZeroBitCount }
     /// Set by a real (non-cached) measure; cleared by `place`.
     var needsPlacement = true
+    // Rulers (RulerSource.swift): what the layout and its modifiers provide; `windowRulers`: the root's.
+    var rulerSources: [Int: RulerSource]?, windowRulers: RulerSource?
+    /// A placement block here asks where it is: it runs whenever that changes.
+    var placesByPosition = false
+    /// Blocks of modifiers that run again when this is placed.
+    private var placeLater: [Int: MeasureResult]?
     private var canShift = true, hasSlots = false
     /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
     var hasAlignByChild: Bool { layoutChildren.contains { $0.modifier.alignByLine != nil } }
@@ -909,18 +915,35 @@ public final class LayoutNode {
 
     /// Runs a chain element's placement block (Compose style `layout(w, h) { p.place(x, y) }`) to get the
     /// offset of the wrapped content.
-    private func chainOffset(_ r: MeasureResult, _ k: Int) -> CGPoint {
+    private func chainOffset(_ r: MeasureResult, _ k: Int, placing ctx: MeasureContext? = nil) -> CGPoint {
         guard let block = r.placement else { return r.contentOffset }
-        let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: nil,
-                                   dryRun: true, parent: self)
+        let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: ctx,
+                                   dryRun: true, parent: self, level: k, isMeasuring: ctx == nil)
         scope.run(block)
+        if ctx == nil {
+            if scope.askedForPosition { placeLater = placeLater ?? [:]; placeLater![k] = r } else if placeLater != nil { placeLater![k] = nil }
+        } else if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
         setPlacementLayer(scope.chainLayer, at: k)
         return scope.chainOffset ?? r.contentOffset
     }
 
     /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
+    /// Bounds of the chain at `k` as coordinates (`k` == count: the content).
+    func levelCoordinates(_ k: Int) -> LayoutCoordinates {
+        LayoutCoordinates(node: self, element: k, rect: elementRect(k), parentOrigin: parent?.frame.origin ?? .zero, rootOffsetInWindow: rootOwner?.rootOffsetInWindow ?? .zero)
+    }
+    private func keepRulers(_ k: Int, _ r: MeasureResult) {
+        if r.rulers == nil, r.rulerProvider == nil {
+            if let s = rulerSources?.removeValue(forKey: k) { s.gone(); if rulerSources!.isEmpty { rulerSources = nil } }
+            return
+        }
+        let s = rulerSources?[k] ?? RulerSource(self, k)
+        s.update(r)
+        rulerSources = rulerSources ?? [:]; rulerSources![k] = s
+    }
     @inline(__always) private func keepLines(_ k: Int, _ r: MeasureResult) {
+        if rulerSources != nil || r.rulers != nil || r.rulerProvider != nil { keepRulers(k, r) }
         if !r.alignmentLines.isEmpty { chainLines = chainLines ?? [:]; chainLines![k] = r.alignmentLines } else if chainLines != nil { chainLines![k] = nil }
     }
     @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) { centreOversize(k, CGSize(width: r.width, height: r.height), size) }
@@ -1180,6 +1203,7 @@ public final class LayoutNode {
                 r = MeasureResult(width: 0, height: 0)
             }
             layoutResult = r
+            if rulerSources != nil || r.rulers != nil || r.rulerProvider != nil { keepRulers(modifier.elements.count, r) }
             return CGSize(width: r.width, height: r.height)
         case .layoutGroup:
             return .zero
@@ -1271,7 +1295,7 @@ public final class LayoutNode {
         if !needsPlacement, frame.size == measured {
             if frame.origin == origin { return }
             // Only the position changed (a scrolled row): everything inside moves with this node's own layer.
-            if isolationLayer != nil, canShift, !ctx.lookahead, lookaheadScopeNode == nil {
+            if isolationLayer != nil, canShift, !placesByPosition, rulerSources == nil, !ctx.lookahead, lookaheadScopeNode == nil {
                 shift(origin.x - frame.minX, origin.y - frame.minY, ctx)
                 return
             }
@@ -1287,6 +1311,11 @@ public final class LayoutNode {
         var o = CGPoint.zero
         for k in 0..<n {
             chainOffsets[k] = o
+            if rulerSources != nil { rulerSources?[k]?.placed(ctx) }
+            if placeLater != nil, let r = placeLater?[k] {
+                childOffsets[k] = ctx.observer.layout(self) { chainOffset(r, k, placing: ctx) }
+                centreOversize(k, r, chainSizes[k])
+            }
             o.x += childOffsets[k].x
             o.y += childOffsets[k].y
             switch elems[k] {
@@ -1328,6 +1357,8 @@ public final class LayoutNode {
             }
         }
         chainOffsets[n] = o
+        if rulerSources != nil { rulerSources?[n]?.placed(ctx) }
+        windowRulers?.placed(ctx)
 
         // Lookahead placement is only a measurement: positions are absolute, so any node may move in the
         // approach pass, which re-places the whole scope (recordLookahead marks it) for real.
@@ -1376,7 +1407,7 @@ public final class LayoutNode {
             }
         }
         for c in children where !c.isOverlay {
-            if !c.needsPlacement, c.canShift, c.frame.size == c.measured { c.shift(dx, dy, ctx) }
+            if !c.needsPlacement, c.canShift, !c.placesByPosition, c.rulerSources == nil, c.frame.size == c.measured { c.shift(dx, dy, ctx) }
             else { c.place(at: CGPoint(x: c.frame.minX + dx, y: c.frame.minY + dy), ctx) }
         }
     }

@@ -83,6 +83,8 @@ public extension Modifier {
     static func weight(_ w: CGFloat, fill: Bool = true) -> Modifier { empty.weight(w, fill: fill) }
     static func align(_ a: Alignment) -> Modifier { empty.align(a) }
     static func matchParentSize() -> Modifier { empty.matchParentSize() }
+    static func fitInside(_ rulers: RectRulers) -> Modifier { empty.fitInside(rulers) }
+    static func fitOutside(_ rulers: RectRulers) -> Modifier { empty.fitOutside(rulers) }
     static func visible(_ visible: Bool) -> Modifier { empty.visible(visible) }
     static func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { empty.windowInsetsPadding(insets) }
     static func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { empty.consumeWindowInsets(insets) }

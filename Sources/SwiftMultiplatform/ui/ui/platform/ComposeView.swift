@@ -290,7 +290,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         isMultipleTouchEnabled = true
         #endif
 
-        rootNode.owner = self
+        rootNode.owner = self; rootNode.windowRulers = RulerSource(rootNode, 0); rootNode.windowRulers?.update(WindowInsetsRulersProvider.result(windowInsets))
         rootNode.isolate()
         recomposer.onFrameRequested = { [weak self] in self?.wake() }   // weak: the recomposer must not own the view
         updateTheme()

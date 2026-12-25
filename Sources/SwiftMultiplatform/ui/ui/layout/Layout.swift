@@ -76,6 +76,10 @@ public struct MeasureScope {
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
         SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, placementBlock)
     }
+    public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:], rulers: @escaping (RulerScope) -> Void,
+                       _ placementBlock: @escaping (PlacementScope) -> Void) -> MeasureResult {
+        SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, rulers: rulers, placementBlock)
+    }
 }
 
 /// Receiver of a placement block (Compose's Placeable.PlacementScope). `Placeable.place` calls go to the
@@ -94,17 +98,24 @@ public final class PlacementScope {
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     weak var parent: LayoutNode?
+    /// The modifier whose block this is, by its place in the chain; the count for the layout itself.
+    let level: Int
+    /// The size is known, the place not yet: a block that asks for it runs again when it is placed.
+    let isMeasuring: Bool
+    private(set) var askedForPosition = false
+    func usesPosition() { askedForPosition = true; parent?.placesByPosition = true }
     /// How many children this block has placed: the later one is in front.
     private var placedCount = 0
 
     init(origin: CGPoint, parentWidth: CGFloat, layoutDirection: LayoutDirection, ctx: MeasureContext?,
-         dryRun: Bool, parent: LayoutNode?) {
+         dryRun: Bool, parent: LayoutNode?, level: Int? = nil, isMeasuring: Bool = false) {
+        self.level = level ?? parent?.modifier.elements.count ?? 0; self.isMeasuring = isMeasuring
         self.origin = origin; self.parentWidth = parentWidth; self.layoutDirection = layoutDirection
         self.ctx = ctx; self.dryRun = dryRun; self.parent = parent
     }
 
     /// Coordinates of the layout being placed (Compose's `PlacementScope.coordinates`).
-    public var coordinates: LayoutCoordinates? { parent?.coordinates }     // all of the layout's own layers count
+    public var coordinates: LayoutCoordinates? { usesPosition(); return isMeasuring ? nil : parent?.levelCoordinates(level) }
 
     func run(_ block: (PlacementScope) -> Void) {
         let saved = PlacementScope.current

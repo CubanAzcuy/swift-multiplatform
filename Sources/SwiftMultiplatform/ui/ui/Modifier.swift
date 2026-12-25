@@ -205,6 +205,8 @@ public struct MeasureResult {
     public var contentOffset: CGPoint
     public var alignmentLines: [AlignmentLine: CGFloat]
     var placement: ((PlacementScope) -> Void)?
+    // See Ruler.swift.
+    var rulers: ((RulerScope) -> Void)?, isRulerProvided: ((Ruler) -> Bool)?, rulerProvider: ((RulerScope, Ruler) -> Void)?
     public init(width: CGFloat, height: CGFloat, contentOffset: CGPoint = .zero) {
         self.width = width; self.height = height; self.contentOffset = contentOffset
         alignmentLines = [:]; placement = nil
@@ -220,6 +222,21 @@ public struct MeasureResult {
 public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                    _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
     MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
+}
+
+/// The same with rulers for what is inside (see Ruler). `rulers` runs each time this is placed.
+public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:], rulers: @escaping (RulerScope) -> Void,
+                   _ placementBlock: @escaping (PlacementScope) -> Void) -> MeasureResult {
+    var r = MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
+    r.rulers = rulers
+    return r
+}
+/// The same for many rulers: only those that are read are asked for.
+public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:], isRulerProvided: @escaping (Ruler) -> Bool,
+                   rulerProvider: @escaping (RulerScope, Ruler) -> Void, _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
+    var r = MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
+    r.isRulerProvided = isRulerProvided; r.rulerProvider = rulerProvider
+    return r
 }
 
 public protocol LayoutModifierNode: ModifierNode {
