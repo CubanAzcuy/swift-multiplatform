@@ -24,9 +24,16 @@ import Foundation
 /// read. Callbacks go through `onChangedExecutor`, once per scope per apply.
 public final class SnapshotStateObserver {
     private struct ScopeEntry {
+        // Android and Linux hold a scope until it is cleared, as Compose does. Apple's systems let it go with its last owner.
+        #if os(Android) || os(Linux)
+        var scope: AnyObject?
+        #else
         weak var scope: AnyObject?
+        #endif
         var onChanged: (AnyObject) -> Void
         var reads: Set<ObjectIdentifier>
+        /// The derived and computed states among them: a change reaches the observer through them, so they live as long as the reads.
+        let derived: [StateObject]
     }
 
     /// A scope and its callback's code (Compose's ObservedScopeMap is per callback).
@@ -67,19 +74,19 @@ public final class SnapshotStateObserver {
                                            _ block: () -> Void) {
         let code = withUnsafeBytes(of: onValueChangedForScope) { closureCode($0.baseAddress!) }
         let key = Key(scope: ObjectIdentifier(scope), code: code)
-        var reads = Set<ObjectIdentifier>()
+        var reads = Set<ObjectIdentifier>(), derived: [StateObject] = []
         let before = paused
         paused = 0                      // inside withNoObservations this scope's own reads count again
         defer { paused = before }
         Snapshot.observeReads({ [weak self] state in
             guard let self, self.paused == 0 else { return }
-            reads.insert(ObjectIdentifier(state))
+            if reads.insert(ObjectIdentifier(state)).inserted, state is AnyDerivedState { derived.append(state) }
         }, block)
         let erased: (AnyObject) -> Void = { onValueChangedForScope($0 as! T) }
         lock.lock()
         if !codes.contains(code) { codes.append(code) }
         if let old = scopes[key] { unlink(key, old.reads) }
-        scopes[key] = ScopeEntry(scope: scope, onChanged: erased, reads: reads)
+        scopes[key] = ScopeEntry(scope: scope, onChanged: erased, reads: reads, derived: derived)
         for r in reads { scopesByState[r, default: []].insert(key) }
         lock.unlock()
     }
