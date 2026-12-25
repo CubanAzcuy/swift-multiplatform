@@ -69,6 +69,9 @@ private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float)
             })
         }
     }
+    let ring = isInsetFocusRingTheme, focused = source.collectIsFocusedAsState().value
+    state.isFocused = focused
+    let pad: CGFloat = ring && focused ? InsetFocusRingPadding : 0
     let drag = rememberDraggableState { state.dispatchRawDelta($0, changed.value) }
     input = input.draggable(drag, orientation: state.orientation, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.isDragging = true },
                             onDragStopped: { _ in state.isDragging = false; finished.value?() }, reverseDirection: reversed)
@@ -77,29 +80,32 @@ private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float)
             .slideOnKeyEvents(enabled, state.steps, state.trackRange, reversed, vertical, { state.value }, { changed.value($0) }, { finished.value?() }, file, line, column).then(input),
            file: file, line: line, column: column &+ 1, content: {
         let place = Modifier.empty.layoutId("thumb")
-        Box((vertical ? place.wrapContentHeight() : place.wrapContentWidth()).onSizeChanged {
-            if state.thumbWidth != $0.width { state.thumbWidth = $0.width }
-            if state.thumbHeight != $0.height { state.thumbHeight = $0.height }
+        Box((vertical ? place.wrapContentHeight() : place.wrapContentWidth()).then(sliderFocusRing(ring, source, focused, file, line, column)).onSizeChanged {
+            let width = $0.width - pad * 2, height = $0.height - pad * 2
+            if state.thumbWidth != width { state.thumbWidth = width }
+            if state.thumbHeight != height { state.thumbHeight = height }
         }) {
             if let thumb { thumb(state) } else { SliderDefaults.Thumb(interactionSource: source, isVertical: vertical, colors: c, enabled: enabled) }
         }
         Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, trackCornerSize: vertical ? .some(nil) : .none, colors: c, enabled: enabled) } }
     }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
         let thumb = parts.first { $0.layoutId == AnyHashable("thumb") }!.measure(k), bar = parts.first { $0.layoutId == AnyHashable("track") }!, f = CGFloat(state.coercedValueAsFraction), half = PixelGrid.halved
-        let track = bar.measure(vertical ? Constraints(minW: 0, maxW: k.maxW, minH: max(0, k.minH - thumb.height), maxH: max(0, k.maxH - thumb.height))
-                                         : Constraints(minW: max(0, k.minW - thumb.width), maxW: max(0, k.maxW - thumb.width), minH: 0, maxH: k.maxH))
+        // The thumb without the focus ring's room.
+        let coreW = thumb.width - pad * 2, coreH = thumb.height - pad * 2
+        let track = bar.measure(vertical ? Constraints(minW: 0, maxW: k.maxW, minH: max(0, k.minH - coreH), maxH: max(0, k.maxH - coreH))
+                                         : Constraints(minW: max(0, k.minW - coreW), maxW: max(0, k.maxW - coreW), minH: 0, maxH: k.maxH))
         // On a step the thumb stands where the dot is, which is a corner's radius in from the end.
         let corner = state.steps > 0 && !state.isAtAnEnd ? track[CornerSizeAlignmentLine] ?? 0 : 0, length = vertical ? track.height : track.width
         let along = PixelGrid.round((length - corner * 2) * f) + corner
-        let width = vertical ? max(track.width, thumb.width) : thumb.width + track.width, height = vertical ? thumb.height + track.height : max(track.height, thumb.height)
+        let width = vertical ? max(track.width, coreW) : coreW + track.width, height = vertical ? coreH + track.height : max(track.height, coreH)
         state.totalWidth = width; state.totalHeight = height
         return scope.layout(width, height) { _ in
             if vertical {
-                track.placeRelative(x: half(width - track.width), y: half(thumb.height))
-                thumb.placeRelative(x: half(width - thumb.width), y: upward ? track.height - along : along)
+                track.placeRelative(x: half(width - track.width), y: half(coreH))
+                thumb.placeRelative(x: half(width - thumb.width), y: (upward ? track.height - along : along) - pad)
             } else {
-                track.placeRelative(x: half(thumb.width), y: half(height - track.height))
-                thumb.placeRelative(x: along, y: half(height - thumb.height))
+                track.placeRelative(x: half(coreW), y: half(height - track.height))
+                thumb.placeRelative(x: along - pad, y: half(height - thumb.height))
             }
         }
     }
@@ -128,13 +134,18 @@ public func RangeSlider(state: RangeSliderState, onValueChange: @escaping (Close
         state.isRtl = LocalLayoutDirection.current == .rtl
         var input = Modifier.empty
         if enabled { input = input.pointerInput(ObjectIdentifier(first), ObjectIdentifier(last), ObjectIdentifier(state)) { try await $0.rangeSliderPressDrag(state, first, last, change, finish) } }
+        let ring = isInsetFocusRingTheme, startFocused = first.collectIsFocusedAsState().value
+        let endFocused = last.collectIsFocusedAsState().value
+        state.isStartFocused = startFocused; state.isEndFocused = endFocused
+        let startPad: CGFloat = ring && startFocused ? InsetFocusRingPadding : 0, endPad: CGFloat = ring && endFocused ? InsetFocusRingPadding : 0
         Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: SliderTokens.handleWidth, minHeight: SliderTokens.inactiveTrackHeight).then(input),
                file: file, line: line, column: column &+ 1, content: {
             for isStart in [true, false] {
                 key(isStart) {
                     let source = isStart ? first : last, content = isStart ? startThumb : endThumb
-                    Box(Modifier.empty.layoutId(isStart ? "start" : "end").wrapContentWidth().onSizeChanged {
-                        if isStart { if state.startThumbWidth != $0.width { state.startThumbWidth = $0.width } } else if state.endThumbWidth != $0.width { state.endThumbWidth = $0.width }
+                    Box(Modifier.empty.layoutId(isStart ? "start" : "end").wrapContentWidth().then(sliderFocusRing(ring, source, isStart ? startFocused : endFocused, file, line, column)).onSizeChanged {
+                        let wide = $0.width - (isStart ? startPad : endPad) * 2
+                        if isStart { if state.startThumbWidth != wide { state.startThumbWidth = wide } } else if state.endThumbWidth != wide { state.endThumbWidth = wide }
                     }.rangeSliderThumbSemantics(state, isStart, enabled, change, finish)
                         .semantics(mergeDescendants: true) { $0.contentDescription = isStart ? composeString("range_start", "Range start") : composeString("range_end", "Range end") }
                         .slideOnKeyEvents(enabled, state.steps, isStart ? state.trackRange.lowerBound...state.endValue : state.startValue...state.trackRange.upperBound, state.isRtl, false,
@@ -148,19 +159,20 @@ public func RangeSlider(state: RangeSliderState, onValueChange: @escaping (Close
             Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, colors: c, enabled: enabled) } }
         }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
             func part(_ id: String) -> Measurable { parts.first { $0.layoutId == AnyHashable(id) }! }
-            let start = part("start").measure(k), end = part("end").measure(k), half = PixelGrid.halved, thumbs = half(start.width + end.width)
+            let start = part("start").measure(k), end = part("end").measure(k), half = PixelGrid.halved
+            let startCore = start.width - startPad * 2, endCore = end.width - endPad * 2, thumbs = half(startCore + endCore)
             let track = part("track").measure(Constraints(minW: max(0, k.minW - thumbs), maxW: max(0, k.maxW - thumbs), minH: 0, maxH: k.maxH))
-            let width = track.width + thumbs, height = max(track.height, start.height, end.height), corner = track[CornerSizeAlignmentLine] ?? 0
+            let width = track.width + thumbs, height = max(track.height, start.height - startPad * 2, end.height - endPad * 2), corner = track[CornerSizeAlignmentLine] ?? 0
             state.totalWidth = width; state.updateMinMax()
             func along(_ f: Float, _ more: CGFloat) -> CGFloat {
                 let inner = state.steps > 0 && f != state.tickFractions.first && f != state.tickFractions.last ? corner : 0
                 return PixelGrid.round((track.width - inner * 2) * CGFloat(f) + more) + inner
             }
-            let x = along(state.coercedStartValueAsFraction, 0), y = along(state.coercedEndValueAsFraction, half(start.width - end.width))
+            let x = along(state.coercedStartValueAsFraction, 0), y = along(state.coercedEndValueAsFraction, half(startCore - endCore))
             return scope.layout(width, height) { _ in
-                track.placeRelative(x: half(start.width), y: half(height - track.height))
-                start.placeRelative(x: x, y: half(height - start.height))
-                end.placeRelative(x: y, y: half(height - end.height))
+                track.placeRelative(x: half(start.width) - startPad, y: half(height - track.height))
+                start.placeRelative(x: x - startPad, y: half(height - start.height))
+                end.placeRelative(x: y - endPad, y: half(height - end.height))
             }
         }
     }
@@ -233,7 +245,9 @@ public final class RangeSliderState {
     public let steps: Int, trackRange: ClosedRange<Float>
     let tickFractions: [Float]
     private let start: MutableState<Float>, end: MutableState<Float>
-    private let widths = (mutableStateOf(CGFloat(0)), mutableStateOf(CGFloat(0))), dragging = mutableStateOf(false)
+    private let widths = (mutableStateOf(CGFloat(0)), mutableStateOf(CGFloat(0))), dragging = mutableStateOf(false), focus = (mutableStateOf(false), mutableStateOf(false))
+    var isStartFocused: Bool { get { focus.0.value } set { if focus.0.untrackedValue != newValue { focus.0.value = newValue } } }
+    var isEndFocused: Bool { get { focus.1.value } set { if focus.1.untrackedValue != newValue { focus.1.value = newValue } } }
     var isRtl = false, totalWidth: CGFloat = 0, rawOffsetStart: CGFloat = 0, rawOffsetEnd: CGFloat = 0
     private var most: CGFloat = 0, least: CGFloat = 0
 
@@ -318,7 +332,9 @@ public final class SliderState: DraggableState {
     /// Whether a value goes to the nearest step.
     public var shouldAutoSnap = true
     private let valueState: MutableState<Float>
-    private let dragging = mutableStateOf(false), thumb = mutableStateOf(CGFloat(0)), tall = mutableStateOf(CGFloat(0))
+    private let dragging = mutableStateOf(false), thumb = mutableStateOf(CGFloat(0)), tall = mutableStateOf(CGFloat(0)), focus = mutableStateOf(false)
+    /// The thumb has the focus: with the inset focus ring it is larger by the ring's room.
+    var isFocused: Bool { get { focus.value } set { if focus.untrackedValue != newValue { focus.value = newValue } } }
     let tickFractions: [Float]
     var isRtl = false, totalWidth: CGFloat = 0, totalHeight: CGFloat = 0, orientation = Orientation.horizontal, reverseVerticalDirection = false
     private var rawOffset: CGFloat = 0, pressOffset: CGFloat = 0
@@ -420,9 +436,10 @@ public enum SliderDefaults {
         restartable(siteKey(file, line, column), [rangeSliderState, modifier, trackCornerSize as Any, colors as Any, enabled, drawStopIndicator.map { SameFunction($0) } as Any, SameFunction(drawTick), thumbTrackGapSize, trackInsideCornerSize]) {
             let c = colors ?? SliderDefaults.colors(), state = rangeSliderState, rtl = LocalLayoutDirection.current == .rtl, end = c.track(enabled, active: true)
             let stop = drawStopIndicator ?? { SliderDefaults.drawStopIndicator($0, offset: $1, size: TrackStopIndicatorSize, color: end) }
+            let pads: (CGFloat, CGFloat) = isInsetFocusRingTheme ? (rangeSliderState.isStartFocused ? InsetFocusRingPadding : 0, rangeSliderState.isEndFocused ? InsetFocusRingPadding : 0) : (0, 0)
             Canvas(modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight).cornerLine(nil, vertical: false, file, line, column), file: file, line: line, column: column) { s in
                 s.drawTrack(state.tickFractions, state.coercedStartValueAsFraction, state.coercedEndValueAsFraction, c, enabled, startThumb: state.startThumbWidth, endThumb: state.endThumbWidth,
-                            startSpace: thumbTrackGapSize, endSpace: thumbTrackGapSize, inside: trackInsideCornerSize, corner: trackCornerSize ?? s.size.height / 2, stop, drawTick, isRange: true, shrinks: false, vertical: false, centered: false, rtl: rtl)
+                            startSpace: thumbTrackGapSize + pads.0, endSpace: thumbTrackGapSize + pads.1, inside: trackInsideCornerSize, corner: trackCornerSize ?? s.size.height / 2, stop, drawTick, isRange: true, shrinks: false, vertical: false, centered: false, rtl: rtl)
             }
         }
     }
@@ -433,12 +450,23 @@ public enum SliderDefaults {
         let stop = drawStopIndicator ?? { SliderDefaults.drawStopIndicator($0, offset: $1, size: TrackStopIndicatorSize, color: end) }
         var m = vertical ? modifier.width(SliderTokens.inactiveTrackHeight).fillMaxHeight() : modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight)
         if vertical, state.reverseVerticalDirection { m = m.scale(1, -1) }
+        let pad: CGFloat = isInsetFocusRingTheme && state.isFocused ? InsetFocusRingPadding : 0
         Canvas(m.cornerLine(trackCornerSize, vertical: vertical, file, line, column), file: file, line: line, column: column) { s in
             let f = state.coercedValueAsFraction, thumb = vertical ? state.thumbHeight : state.thumbWidth
-            s.drawTrack(state.tickFractions, 0, f, c, enabled, startThumb: centered && f <= 0.5 ? thumb : 0, endThumb: centered && f < 0.5 ? 0 : thumb, startSpace: centered ? space : 0, endSpace: space, inside: inside,
+            s.drawTrack(state.tickFractions, 0, f, c, enabled, startThumb: centered && f <= 0.5 ? thumb : 0, endThumb: centered && f < 0.5 ? 0 : thumb, startSpace: centered ? space + pad : 0, endSpace: space + pad, inside: inside,
                         corner: trackCornerSize ?? (vertical ? s.size.width : s.size.height) / 2, stop, drawTick, isRange: false, shrinks: shrinks, vertical: vertical, centered: centered, rtl: rtl)
         }
     }
+}
+
+private let InsetFocusRingPadding: CGFloat = 4
+
+/// Where the theme shows the focus as an inset ring: the ring round the thumb, with room for it.
+private func sliderFocusRing(_ ring: Bool, _ source: InteractionSource, _ focused: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
+    guard ring else { return .empty }
+    return Modifier.empty.indication(source, ripple(focusRingShape: SliderTokens.handleShape(LocalMaterialShapes.current), enablePressIndication: false, enableFocusIndication: true,
+                                                    enableHoverIndication: false, enableDragIndication: false))
+        .padding(focused ? InsetFocusRingPadding : 0)
 }
 
 private extension DrawScope {

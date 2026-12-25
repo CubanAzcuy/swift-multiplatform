@@ -203,7 +203,7 @@ private func menuItem(_ selected: Bool, _ onClick: @escaping () -> Void, _ text:
     }
     interactiveSurface(outer, shape, color, contentColor, 0, 0, nil, {
         $0.childSemantics(file: file, line: line, column: column)
-            .selectable(selected: selected, interactionSource: source, indication: ripple(color: contentColor), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
+            .selectable(selected: selected, interactionSource: source, indication: ripple(color: contentColor, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column) {
         ProvideTextStyle(type.labelLarge) {
             let m = Modifier.empty.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: SegmentedMenuTokens.item, maxWidth: DropdownMenuItemDefaultMaxWidth).paddingRelative(padding)

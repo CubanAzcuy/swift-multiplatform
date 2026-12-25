@@ -155,10 +155,17 @@ public func ToggleFloatingActionButton(checked: Bool, onCheckedChange: @escaping
         let color = containerColor ?? ToggleFloatingActionButtonDefaults.containerColor(), initial = containerSize(0)
         let scope = remember(ObjectIdentifier(progress), file: file, line: line, column: column) { ToggleFloatingActionButtonScope { progress.value } }
         Box(Modifier.empty.size(initial, initial), contentAlignment: contentAlignment, file: file, line: line, column: column) {
+            // The focus ring's outline follows the corners as they change.
+            let corner = rememberUpdatedState(containerCornerRadius), ringShape = remember(ObjectIdentifier(progress), file: file, line: line, column: column) {
+                GenericShape { path, size, _ in
+                    let r = corner.value(progress.value)
+                    path.addRoundRect(CGRect(origin: .zero, size: size), cornerRadius: r)
+                }
+            }
             Box(modifier.graphicsLayer {
                 $0.shadowElevation = FabPrimaryContainerTokens.containerElevation; $0.shape = .rounded(containerCornerRadius(progress.value)); $0.clip = true
             }.drawBehind { d in d.drawRoundRect(color(progress.value), cornerRadius: containerCornerRadius(progress.value)) }
-                .toggleable(value: checked, interactionSource: nil, indication: ripple(radius: (initial * initial / 2).squareRoot()), file: file, line: line, column: column, onValueChange: onCheckedChange)
+                .toggleable(value: checked, interactionSource: nil, indication: ripple(radius: (initial * initial / 2).squareRoot(), focusRingShape: ringShape), file: file, line: line, column: column, onValueChange: onCheckedChange)
                 .layout { measurable, c in
                     let p = measurable.measure(c), side = PixelGrid.round(containerSize(progress.value))
                     return SwiftMultiplatform.layout(side, side) { _ in p.place(x: PixelGrid.halved(side - p.width), y: PixelGrid.halved(side - p.height)) }

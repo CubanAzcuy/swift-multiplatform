@@ -73,7 +73,6 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
     if gesturesEnabled { m = m.nestedScroll(nested) }
     m = m.draggableAnchors(anchored, orientation: .vertical, anchors: { size, k in
         let full = k.maxH
-        state.height = size.height
         let new = DraggableAnchors<SheetValue> { a in
             a.at(.hidden, full)
             if !state.skipPartiallyExpanded, state.isPartiallyExpandedDeterministic || size.height > full / 2 {

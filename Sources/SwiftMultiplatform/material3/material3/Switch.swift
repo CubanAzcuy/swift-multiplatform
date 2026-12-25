@@ -38,7 +38,8 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                 .toggleable(value: checked, interactionSource: source, indication: nil, enabled: enabled, role: .switch, file: file, line: line, column: column, onValueChange: onCheckedChange)
         }
         Box(m.wrapContentSize(.center).requiredSize(SwitchTokens.trackWidth, SwitchTokens.trackHeight)
-            .border(SwitchTokens.trackOutlineWidth, c.border(enabled, checked), shape: shape).background(c.track(enabled, checked), shape: shape), file: file, line: line, column: column) {
+            .border(SwitchTokens.trackOutlineWidth, c.border(enabled, checked), shape: shape).background(c.track(enabled, checked), shape: shape)
+            .then(isInsetFocusRingTheme ? Modifier.empty.indication(source, ripple(focusRingShape: shape, enablePressIndication: false, enableFocusIndication: true, enableHoverIndication: false, enableDragIndication: false)) : .empty), file: file, line: line, column: column) {
             Box(Modifier.empty.align(.centerStart)
                 .layout { measurable, _ in
                     let s = CGFloat(sizeNow.value).rounded(.down) / px

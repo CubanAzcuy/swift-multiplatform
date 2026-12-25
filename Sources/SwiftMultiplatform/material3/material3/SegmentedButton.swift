@@ -76,7 +76,7 @@ private func segmentedButton(_ active: Bool, _ shape: Shape, _ modifier: Modifie
         .defaultMinSize(minWidth: ButtonDefaults.MinWidth, minHeight: ButtonDefaults.MinHeight)
         .minimumInteractiveComponentSize(file: file, line: line, column: column)
     interactiveSurface(m, shape, containerColor, contentColor, 0, 0, border, {
-        input($0.childSemantics(file: file, line: line, column: column), source, ripple(color: contentColor))
+        input($0.childSemantics(file: file, line: line, column: column), source, ripple(color: contentColor, focusRingShape: shape))
     }, file, line, column) {
         segmentedButtonContent(icon ?? { SegmentedButtonDefaults.Icon(active: active) }, label, contentPadding)
     }

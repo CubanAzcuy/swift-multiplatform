@@ -75,7 +75,8 @@ public final class NavigationSuiteScaffoldState {
 
     public var isAnimating: Bool { internalState.isRunning }
     public var targetValue: NavigationSuiteScaffoldValue { internalState.targetValue == 1 ? .Visible : .Hidden }
-    public var currentValue: NavigationSuiteScaffoldValue { internalState.value == 1 ? .Visible : .Hidden }
+    public var currentValue: NavigationSuiteScaffoldValue { shown.value }
+    private lazy var shown = derivedStateOf { [unowned self] () -> NavigationSuiteScaffoldValue in internalState.value == 1 ? .Visible : .Hidden }
 
     @MainActor public func hide() async { _ = await internalState.animateTo(0, animationSpec: suiteSpring) }
     @MainActor public func show() async { _ = await internalState.animateTo(1, animationSpec: suiteSpring) }
@@ -174,23 +175,25 @@ public func NavigationSuiteScaffoldLayout(
         let action = part("primaryActionContent").measure(loose)
         let isBar = navigationSuiteType.isNavigationBar
         let height = constraints.maxHeight, width = constraints.maxWidth
-        let contentHeight = max(0, height - (navigation.height * animationProgress).rounded(.down))
-        let contentWidth = max(0, width - (navigation.width * animationProgress).rounded(.down))
+        // Whole pixels, cut off towards zero as `toInt()` does.
+        func cut(_ v: CGFloat) -> CGFloat { (v * scope.density).rounded(.towardZero) / scope.density }
+        let shownHeight = cut(navigation.height * animationProgress), shownWidth = cut(navigation.width * animationProgress)
+        let contentHeight = max(0, height - shownHeight), contentWidth = max(0, width - shownWidth)
         let body = part("content").measure(isBar
             ? Constraints(minW: constraints.minWidth, maxW: constraints.maxWidth, minH: contentHeight, maxH: contentHeight)
             : Constraints(minW: contentWidth, maxW: contentWidth, minH: constraints.minHeight, maxH: constraints.maxHeight))
         return scope.layout(width, height) { p in
             if isBar {
                 body.placeRelative(x: 0, y: 0)
-                navigation.placeRelative(x: 0, y: height - (navigation.height * animationProgress).rounded(.down))
-                let padding: CGFloat = 16
+                navigation.placeRelative(x: 0, y: height - shownHeight)
+                let padding = PixelGrid.round(16)
                 let x = primaryActionContentHorizontalAlignment == .start ? padding
-                    : primaryActionContentHorizontalAlignment == .center ? ((width - action.width) / 2).rounded(.down)
+                    : primaryActionContentHorizontalAlignment == .center ? PixelGrid.halved(width - action.width)
                     : width - action.width - padding
-                action.placeRelative(x: x, y: height - action.height - padding - (navigation.height * animationProgress).rounded(.down))
+                action.placeRelative(x: x, y: height - action.height - padding - shownHeight)
             } else {
-                navigation.placeRelative(x: -(navigation.width * (1 - animationProgress)).rounded(.towardZero), y: 0)
-                body.placeRelative(x: (navigation.width * animationProgress).rounded(.down), y: 0)
+                navigation.placeRelative(x: cut(-navigation.width * (1 - animationProgress)), y: 0)
+                body.placeRelative(x: shownWidth, y: 0)
             }
         }
     }

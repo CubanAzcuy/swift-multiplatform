@@ -80,7 +80,7 @@ func NavigationItem(selected: Bool, onClick: @escaping () -> Void, icon: @escapi
         // The ripple is the size of the indicator, so the press moves into it.
         var ripples: MutableInteractionSource = source
         if isTop { ripples = rememberMappedInteractionSource(source) { CGPoint(x: (width.value - indicatorWidth) / 2, y: IndicatorVerticalOffset) } }
-        let ripplesSource = ripples, ink = ripple(), indicatorProgress: () -> CGFloat = { max(CGFloat(progress.value), 0) }
+        let ripplesSource = ripples, ink = ripple(focusRingShape: indicatorShape), indicatorProgress: () -> CGFloat = { max(CGFloat(progress.value), 0) }
         let policy: MeasurePolicy = label == nil || isTop
             ? TopIconOrIconOnlyMeasurePolicy(bounds: bounds, hasLabel: label != nil, indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: indicatorHorizontalPadding,
                                              indicatorVerticalPadding: indicatorVerticalPadding, indicatorToLabelVerticalPadding: indicatorToLabelVerticalPadding,
@@ -117,7 +117,7 @@ func AnimatedNavigationItem(selected: Bool, onClick: @escaping () -> Void, icon:
         let usesTopStyle = remember { derivedStateOf { firstTop.value && position.value < 0.5 } }
         var ripples: MutableInteractionSource = source
         if isTop { ripples = rememberMappedInteractionSource(source) { CGPoint(x: (width.value - topIconIndicatorWidth) / 2, y: IndicatorVerticalOffset) } }
-        let ripplesSource = ripples, ink = ripple(), indicatorProgress: () -> CGFloat = { max(CGFloat(progress.value), 0) }
+        let ripplesSource = ripples, ink = ripple(focusRingShape: indicatorShape), indicatorProgress: () -> CGFloat = { max(CGFloat(progress.value), 0) }
         let positionProgress: () -> CGFloat = { max(CGFloat(position.value), 0) }
         let policy: MeasurePolicy = label != nil
             ? AnimatedMeasurePolicy(bounds: bounds, iconPosition: iconPosition, iconPositionProgress: positionProgress, indicatorAnimationProgress: indicatorProgress, indicatorPadding: indicatorPadding,

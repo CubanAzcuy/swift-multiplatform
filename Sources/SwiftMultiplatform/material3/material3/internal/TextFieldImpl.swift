@@ -238,7 +238,11 @@ private func LabelStyle(_ progress: TransitionAnimationState<Float>, _ ink: Tran
 }
 
 /// Half the height of the label's line when it is small.
-func minimizedLabelHalfHeight() -> CGFloat { let h = LocalMaterialTypography.current.bodySmall.lineHeight; return (h.isSp ? h.value : 16) / 2 }
+func minimizedLabelHalfHeight() -> CGFloat {
+    let h = LocalMaterialTypography.current.bodySmall.lineHeight
+    // In dp at the user's text size, as `TextUnit.toDp()`.
+    return LocalDensity.current.toDp(h.isSp ? h : 16.sp) / 2
+}
 
 extension Constraints {
     /// As the original's `Constraints.offset`.

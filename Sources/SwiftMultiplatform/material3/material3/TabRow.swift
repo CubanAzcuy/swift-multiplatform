@@ -64,7 +64,6 @@ public struct TabPosition: Equatable {
 public final class TabIndicatorScope {
     let positions = mutableStateOf([TabPosition]())
     var spec: AnimationSpec = .spring(), scope: TaskScope?
-    private var width: Animatable<CGFloat>?, offset: Animatable<CGFloat>?
 
     /// Measures an indicator with the tabs' places.
     public func tabIndicatorLayout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ measure: @escaping (Measurable, Constraints, [TabPosition]) -> MeasureResult) -> Modifier {
@@ -72,10 +71,12 @@ public final class TabIndicatorScope {
     }
     /// Puts an indicator under the chosen tab and moves it, in place and width, when another is chosen.
     public func tabIndicatorOffset(_ selectedTabIndex: Int, matchContentSize: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        Modifier.empty.layout(file: file, line: line, column: column) { [self] m, c in
+        // Each indicator has its own animations (Compose's node).
+        let own = remember(file: file, line: line, column: column) { TabIndicatorAnimations() }
+        return Modifier.empty.layout(file: file, line: line, column: column) { [self] m, c in
             let all = positions.value
             guard all.indices.contains(selectedTabIndex) else { return SwiftMultiplatform.layout(0, 0) { _ in } }
-            let to = all[selectedTabIndex], w = follow(&width, matchContentSize ? to.contentWidth : to.width), x = follow(&offset, to.left)
+            let to = all[selectedTabIndex], w = follow(&own.width, matchContentSize ? to.contentWidth : to.width), x = follow(&own.offset, to.left)
             let wide = max(PixelGrid.round(w), 0), p = m.measure(Constraints(minW: wide, maxW: wide, minH: c.minH, maxH: c.maxH))
             return SwiftMultiplatform.layout(p.width, p.height) { _ in p.placeRelative(x: PixelGrid.round(x), y: 0) }
         }
@@ -87,6 +88,8 @@ public final class TabIndicatorScope {
         return a.value
     }
 }
+
+private final class TabIndicatorAnimations { var width: Animatable<CGFloat>?, offset: Animatable<CGFloat>? }
 
 private func rememberTabIndicatorScope() -> TabIndicatorScope {
     let s = remember { TabIndicatorScope() }
@@ -187,6 +190,15 @@ public enum TabRowDefaults {
     public static var secondaryContainerColor: Color { SecondaryNavigationTabTokens.containerColor(LocalMaterialColorScheme.current) }
     public static var primaryContentColor: Color { PrimaryNavigationTabTokens.activeLabelTextColor(LocalMaterialColorScheme.current) }
     public static var secondaryContentColor: Color { SecondaryNavigationTabTokens.activeLabelTextColor(LocalMaterialColorScheme.current) }
+
+    @available(*, deprecated, renamed: "primaryContainerColor")
+    public static var containerColor: Color { primaryContainerColor }
+    @available(*, deprecated, renamed: "primaryContentColor")
+    public static var contentColor: Color { primaryContentColor }
+    @available(*, deprecated, message: "Use SecondaryIndicator instead.")
+    public static func Indicator(_ modifier: Modifier = .empty, height: CGFloat = 3, color: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        SecondaryIndicator(modifier, height: height, color: color, file: file, line: line, column: column)
+    }
 
     /// The rounded line of a primary row; `width` nil is as wide as it is measured.
     public static func PrimaryIndicator(_ modifier: Modifier = .empty, width: CGFloat? = 24, height: CGFloat = 3, color: Color? = nil, shape: Shape = .rounded(3), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {

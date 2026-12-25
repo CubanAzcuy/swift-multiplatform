@@ -297,7 +297,11 @@ final class IndicationModifierNode: DelegatingNode {
 public extension Modifier {
     /// Compose's `Modifier.indication(interactionSource, indication)`.
     func indication(_ interactionSource: InteractionSource, _ indication: (any Indication)?) -> Modifier {
-        guard let indication else { return self }
+        guard var indication else { return self }
+        #if os(Android) || os(Linux)
+        // A ripple takes the theme's and the place's colours, which drawing can't look up.
+        if let ripple = indication as? RippleIndication, currentRecomposeScope != nil { indication = ripple.resolved() }
+        #endif
         return then(IndicationElement(source: interactionSource, indication: indication))
     }
 }

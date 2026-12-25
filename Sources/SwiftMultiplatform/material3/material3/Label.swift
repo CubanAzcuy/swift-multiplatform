@@ -28,13 +28,15 @@ public func Label(label: @escaping (TooltipScope) -> Void, modifier: Modifier = 
         let source = interactionSource ?? own
         let positionProvider = TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column)
         let state = remember(isPersistent, file: file, line: line, column: column) {
-            let s = TooltipState(initialIsVisible: isPersistent, isPersistent: true)
-            s.hasOwnMutex = true
-            return s
+            // Its own mutex: it neither dismisses the tooltip that is up nor is dismissed by one.
+            TooltipState(initialIsVisible: isPersistent, isPersistent: true, mutatorMutex: MutatorMutex())
         }
-        let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope(positionProvider) }
-        BasicTooltipBox(positionProvider: scope, tooltip: { label(scope) }, state: state, modifier: modifier, onDismissRequest: isPersistent ? {} : nil,
-                        focusable: false, enableUserInput: false, hasAction: false, file: file, line: line, column: column, content: content)
+        let anchor = remember(file: file, line: line, column: column) { mutableStateOf(LayoutCoordinates?.none) }
+        let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope({ anchor.value }, positionProvider) }
+        BasicTooltipBox(positionProvider: positionProvider, tooltip: { label(scope) }, state: state, modifier: modifier, onDismissRequest: isPersistent ? {} : nil,
+                        focusable: false, enableUserInput: false, hasAction: false, file: file, line: line, column: column) {
+            Box(Modifier.empty.onGloballyPositioned { anchor.value = $0 }) { content() }
+        }
         if !isPersistent {
             LaunchedEffect(ObjectIdentifier(source), file: file, line: line, column: column) { _ in
                 var active: [AnyObject] = []
