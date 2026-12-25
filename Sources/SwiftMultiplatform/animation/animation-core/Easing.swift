@@ -17,7 +17,7 @@
 
 /// Compose's Easing: how far an animation is at each fraction of its time. A cubic Bézier curve, or a function of your own:
 /// `Easing { fraction in fraction * fraction }`.
-public struct Easing: Equatable {
+public struct Easing: Hashable {
     let x1, y1, x2, y2: Float
     let isLinear: Bool
     /// Its own function; two are equal when they are the same one.
@@ -40,6 +40,11 @@ public struct Easing: Equatable {
 
     public static func == (a: Easing, b: Easing) -> Bool {
         a.function === b.function && a.isLinear == b.isLinear && a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(function.map(ObjectIdentifier.init)); hasher.combine(isLinear)
+        hasher.combine(x1); hasher.combine(y1); hasher.combine(x2); hasher.combine(y2)
     }
 
     private static func bezier(_ a: Float, _ b: Float, _ t: Float) -> Float {
