@@ -348,3 +348,23 @@ final class CompareSharedElementTests: XCTestCase {
         }
     }
 }
+
+/// Transition's lists for tools.
+@MainActor
+final class CompareTransitionListsTests: XCTestCase {
+    func testATransitionListsItsAnimationsAndChildren() throws {
+        var transition: Transition<Bool>?
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                let tr = updateTransition(false, label: "t")
+                transition = tr
+                let _ = tr.animateFloat(label: "a") { $0 ? 1 : 0 }
+                let _ = tr.animateFloat(label: "b") { $0 ? 1 : 0 }
+                let _ = tr.createChildTransition(label: "child") { !$0 }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(transition?.animations.map(\.label), ["a", "b"])
+            XCTAssertEqual(transition?.transitions.count, 1)
+        }
+    }
+}
