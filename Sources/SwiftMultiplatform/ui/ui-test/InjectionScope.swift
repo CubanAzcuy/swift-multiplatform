@@ -69,7 +69,7 @@ struct InjectionContext {
     func toRoot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + bounds.minX, y: p.y + bounds.minY) }
     func toLocal(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - bounds.minX, y: p.y - bounds.minY) }
     func advanceEventTime(_ millis: Int64) {
-        precondition(millis >= 0, "duration of a delay can only be positive, not \(millis)")
+        guard input.check(millis >= 0, "duration of a delay can only be positive, not \(millis)") else { return }
         test.mainClock.advanceTimeBy(millis, ignoreFrameDuration: true)
         PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
         test.pump()

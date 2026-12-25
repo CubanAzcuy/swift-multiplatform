@@ -136,10 +136,17 @@ public struct FinishComposingTextCommand: EditCommand, Hashable {
     public func applyTo(_ buffer: EditingBuffer) { buffer.commitComposition() }
 }
 
-/// The offsets where the graphemes of `text` begin and end.
-private func graphemeBreaks(_ text: String) -> [Int] {
-    var breaks = [0]
-    for c in text { breaks.append(breaks[breaks.count - 1] + c.utf16.count) }
+/// The offsets where graphemes begin and end around `at`, at least one on each side where the text has one. Only the piece
+/// between two sure breaks is walked (between two ASCII units other than CR LF there always is one), so a key in a long text is cheap.
+private func graphemeBreaks(_ buffer: EditingBuffer, around at: Int) -> [Int] {
+    func sure(_ i: Int) -> Bool { i <= 0 || i >= buffer.length || buffer[i - 1] < 128 && buffer[i] < 128 && !(buffer[i - 1] == 13 && buffer[i] == 10) }
+    var from = max(0, at - 1), to = min(buffer.length, at + 1)
+    while !sure(from) { from -= 1 }
+    while !sure(to) { to += 1 }
+    var units: [UInt16] = []
+    for i in from..<to { units.append(buffer[i]) }
+    var breaks = [from]
+    for c in String(decoding: units, as: UTF16.self) { breaks.append(breaks[breaks.count - 1] + c.utf16.count) }
     return breaks
 }
 
@@ -154,7 +161,7 @@ public struct BackspaceCommand: EditCommand, Hashable {
             return
         }
         if buffer.cursor == 0 { return }
-        let previous = graphemeBreaks(buffer.description).last { $0 < buffer.cursor } ?? 0
+        let previous = graphemeBreaks(buffer, around: buffer.cursor).last { $0 < buffer.cursor } ?? 0
         buffer.delete(previous, buffer.cursor)
     }
 }
@@ -165,8 +172,8 @@ public struct MoveCursorCommand: EditCommand, Hashable {
     public func applyTo(_ buffer: EditingBuffer) {
         if buffer.cursor == -1 { buffer.cursor = buffer.selectionStart }
         var cursor = buffer.selectionStart
-        let breaks = graphemeBreaks(buffer.description)
-        for _ in 0..<min(abs(amount), breaks.count) {
+        for _ in 0..<min(abs(amount), buffer.length + 1) {
+            let breaks = graphemeBreaks(buffer, around: cursor)
             guard let next = amount > 0 ? breaks.first(where: { $0 > cursor }) : breaks.last(where: { $0 < cursor }) else { break }
             cursor = next
         }

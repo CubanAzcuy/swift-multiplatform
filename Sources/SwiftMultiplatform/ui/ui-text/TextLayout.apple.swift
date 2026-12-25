@@ -168,6 +168,7 @@ final class FontResolver {
         let key = Key(size: size, weight: weight.weight, italic: italic, family: family, features: features, bold: bold,
                       language: language, slants: slants)
         if let f = cache[key] { return f }
+        if cache.count > 500 { cache.removeAll(keepingCapacity: true) }      // an animated or auto-sized text asks for ever new sizes
         let w: FontWeight
         if case .system(let design) = family.kind { w = BoldText.weight(weight, design) } else { w = BoldText.weight(weight, nil) }
         var ui: UIFont
@@ -322,7 +323,7 @@ public final class TextLayouter {
     private let limit = 1500
     private struct IntrinsicKey: Hashable { let text: AnnotatedString; let size: CGFloat; let role: FontRole
         let family: FontFamily?; let spacing: TextUnit; let features: String?; let paragraph: ParagraphStyle
-        let transform: TextGeometricTransform? }
+        let transform: TextGeometricTransform?; let locale: LocaleList?; let synthesis: FontSynthesis? }
     private var minIntrinsics: [IntrinsicKey: CGFloat] = [:]
 
     public func clear() {
@@ -378,22 +379,28 @@ public final class TextLayouter {
         if FontLoads.used { FontLoads.observe(style.fontFamily, text.spanStyles) }
         let key = IntrinsicKey(text: text, size: style.size, role: style.role, family: style.fontFamily,
                                spacing: style.letterSpacing, features: style.fontFeatureSettings, paragraph: style.paragraph,
-                               transform: style.textGeometricTransform)
+                               transform: style.textGeometricTransform, locale: style.localeList, synthesis: style.fontSynthesis)
         if let v = minIntrinsics[key] { return v }
         let (attr, _) = Self.attributed(text, style: style)
         let ns = text.text as NSString
         var widest: CGFloat = 0
         // As Compose: the pieces between line break opportunities (so also inside Chinese, after hyphens and in URLs).
         let breaks = CFStringTokenizerCreate(nil, ns as CFString, CFRange(location: 0, length: ns.length), kCFStringTokenizerUnitLineBreak, nil)
+        var pieces: [NSRange] = []
         while !CFStringTokenizerAdvanceToNextToken(breaks).isEmpty {
             let token = CFStringTokenizerGetCurrentTokenRange(breaks)
             var end = token.location + token.length
             while end > token.location, [32, 10, 9, 13, 0x2028, 0x2029].contains(ns.character(at: end - 1)) { end -= 1 }
-            guard end > token.location else { continue }
-            let line = CTLineCreateWithAttributedString(attr.attributedSubstring(from: NSRange(location: token.location, length: end - token.location)))
+            if end > token.location { pieces.append(NSRange(location: token.location, length: end - token.location)) }
+        }
+        // As Compose's LayoutIntrinsics, only the ten longest are measured: a line each for a long text's every word costs too much.
+        for piece in pieces.sorted(by: { $0.length > $1.length }).prefix(10) {
+            let line = CTLineCreateWithAttributedString(attr.attributedSubstring(from: piece))
             widest = max(widest, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
         }
-        let indent = style.paragraph.textIndent.map { max($0.firstLine.toPoints(fontSize: style.size) ?? 0, $0.restLine.toPoints(fontSize: style.size) ?? 0) } ?? 0
+        let first = style.paragraph.textIndent?.firstLine.toPoints(fontSize: style.size) ?? 0
+        let rest = style.paragraph.textIndent?.restLine.toPoints(fontSize: style.size) ?? 0
+        let indent = max(first, rest) + bulletExtraIndent(text, 0, max(ns.length, 1), indent: first, fontSize: style.size)
         let v = PixelGrid.ceil(widest + indent)
         if minIntrinsics.count > 2000 { minIntrinsics.removeAll() }
         minIntrinsics[key] = v
@@ -471,11 +478,26 @@ public final class TextLayouter {
             var cuts = Set([0, ns.length])
             for r in all { cuts.insert(max(0, min(ns.length, r.start))); cuts.insert(max(0, min(ns.length, r.end))) }
             let sorted = cuts.sorted()
+            // The spans open at each stretch, in their own order: testing every span for every stretch is quadratic.
+            let byStart = all.indices.sorted { all[$0].start < all[$1].start }
+            var next = 0, open: [Int] = []
             for i in 0..<(sorted.count - 1) {
                 let a = sorted[i], b = sorted[i + 1]
                 guard b > a else { continue }
+                while next < byStart.count, all[byStart[next]].start <= a {
+                    let j = byStart[next]; next += 1
+                    open.insert(j, at: open.firstIndex { $0 > j } ?? open.count)
+                }
+                open.removeAll { all[$0].end < b }
                 var s = base
-                for r in all where r.start <= a && r.end >= b { s = s.merge(r.item) }
+                for j in open {
+                    var item = all[j].item
+                    // An em size is relative to what is around it, and lines of both spans are drawn.
+                    if item.fontSize.isEm { item.fontSize = .sp(item.fontSize.value * (s.fontSize.toPoints(fontSize: style.size) ?? style.size)) }
+                    let lines = s.textDecoration
+                    s = s.merge(item)
+                    if let lines, let added = item.textDecoration { s.textDecoration = lines.union(added) }
+                }
                 apply(s, NSRange(location: a, length: b - a))
             }
         }

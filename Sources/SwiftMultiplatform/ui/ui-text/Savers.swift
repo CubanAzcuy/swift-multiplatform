@@ -65,11 +65,11 @@ func saveAnnotatedString(_ a: AnnotatedString) -> Any {
         all.append([marker, item, l.start, l.end, l.tag] as [Any])
     }
     all += ranges(a.stringAnnotations, 6) { $0 }
-    return [a.text, all] as [Any]
+    return [a.text, all, a.annotationOrder.filter { $0 != 4 }.map { Int($0) }] as [Any]      // bullets (4) are not saved
 }
 
 func restoreAnnotatedString(_ saved: Any) -> AnnotatedString? {
-    guard let list = saved as? [Any], list.count == 2, let text = list[0] as? String, let ranges = list[1] as? [Any] else { return nil }
+    guard let list = saved as? [Any], list.count == 3, let order = list[2] as? [Int], let text = list[0] as? String, let ranges = list[1] as? [Any] else { return nil }
     var spans: [AnnotatedString.Range<SpanStyle>] = [], paragraphs: [AnnotatedString.Range<ParagraphStyle>] = []
     var tts: [AnnotatedString.Range<TtsAnnotation>] = [], links: [AnnotatedString.Range<LinkAnnotation>] = []
     var strings: [AnnotatedString.Range<String>] = []
@@ -89,7 +89,10 @@ func restoreAnnotatedString(_ saved: Any) -> AnnotatedString? {
         default: break
         }
     }
-    return AnnotatedString(text, spanStyles: spans, paragraphStyles: paragraphs, stringAnnotations: strings, linkAnnotations: links, ttsAnnotations: tts)
+    var out = AnnotatedString(text, spanStyles: spans, paragraphStyles: paragraphs, stringAnnotations: strings, linkAnnotations: links, ttsAnnotations: tts)
+    // The order names every range: kept only if all of them came back.
+    if order.count == spans.count + paragraphs.count + strings.count + links.count + tts.count { out.annotationOrder = order.map { UInt8($0) } }
+    return out
 }
 
 private func saveColor(_ c: Color) -> Any { [c.r, c.g, c.b, c.a] }

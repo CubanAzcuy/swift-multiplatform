@@ -81,7 +81,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         public let start: Int
         public let end: Int
         public let tag: String
-        public init(_ item: T, start: Int, end: Int, tag: String = "") { self.item = item; self.start = start; self.end = end; self.tag = tag }
+        public init(_ item: T, start: Int, end: Int, tag: String = "") {
+            precondition(start <= end, "Reversed range is not supported")
+            self.item = item; self.start = start; self.end = end; self.tag = tag
+        }
         public var range: Swift.Range<Int> { start..<end }
     }
 
@@ -89,7 +92,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public internal(set) var spanStyles: [Range<SpanStyle>]
     public internal(set) var paragraphStyles: [Range<ParagraphStyle>]
     public let stringAnnotations: [Range<String>]
-    public let linkAnnotations: [Range<LinkAnnotation>]
+    public internal(set) var linkAnnotations: [Range<LinkAnnotation>]
     public internal(set) var bulletAnnotations: [Range<Bullet>] = []
     public internal(set) var ttsAnnotations: [Range<TtsAnnotation>] = []
     /// Inline content placeholders (set by BasicText from `inlineContent`; Compose passes them to layout).
@@ -104,6 +107,14 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         self.text = text; self.spanStyles = spanStyles; self.paragraphStyles = paragraphStyles
         self.stringAnnotations = stringAnnotations; self.linkAnnotations = linkAnnotations
         self.bulletAnnotations = bulletAnnotations; self.ttsAnnotations = ttsAnnotations
+        if self.paragraphStyles.count > 1 {      // as Compose: paragraphs may stand in one another, not across one another
+            var ends: [Int] = []
+            for p in self.paragraphStyles.sorted(by: { $0.start < $1.start }) {
+                while let last = ends.last, p.start >= last { ends.removeLast() }
+                if let last = ends.last { precondition(p.end <= last, "Paragraph overlap not allowed, end \(p.end) should be less than or equal to \(last)") }
+                ends.append(p.end)
+            }
+        }
     }
     public init(stringLiteral value: String) { self.init(value) }
 
@@ -193,6 +204,9 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
 
         public func append(_ s: String) { text += s; length += s.utf16.count }
         public func append(_ c: Character) { append(String(c)) }
+        /// Compose's `append(text, start, end)`: a part of another text, in UTF-16 offsets.
+        public func append(_ a: AnnotatedString, _ start: Int, _ end: Int) { append(a.subSequence(start, end)) }
+        public func append(_ s: String, _ start: Int, _ end: Int) { append(NSString(string: s).substring(with: NSRange(location: start, length: end - start))) }
         public func append(_ a: AnnotatedString) {
             let o = length
             text += a.text; length += a.length
@@ -470,13 +484,24 @@ extension AnnotatedString {
     /// The sp of its ranges and placeholders multiplied by the text size setting (`TextStyle.atTextSize`).
     /// `size`: the text's own, in sp: a paragraph's line height keeps its proportion to it.
     func atTextSize(_ scale: CGFloat, size: CGFloat) -> AnnotatedString {
-        if scale == 1 || spanStyles.isEmpty && paragraphStyles.isEmpty && placeholders.isEmpty { return self }
+        if scale == 1 || spanStyles.isEmpty && paragraphStyles.isEmpty && placeholders.isEmpty && bulletAnnotations.isEmpty && linkAnnotations.isEmpty { return self }
         var t = self
-        t.spanStyles = spanStyles.map { r in
-            var s = r.item
+        func scaled(_ style: SpanStyle) -> SpanStyle {
+            var s = style
             s.fontSize = s.fontSize.scaledSp(scale)
             s.letterSpacing = s.letterSpacing.scaledSp(scale)
-            return Range(s, start: r.start, end: r.end, tag: r.tag)
+            return s
+        }
+        t.spanStyles = spanStyles.map { r in Range(scaled(r.item), start: r.start, end: r.end, tag: r.tag) }
+        t.bulletAnnotations = bulletAnnotations.map { r in
+            Range(r.item.copy(width: r.item.width.scaledSp(scale), height: r.item.height.scaledSp(scale), padding: r.item.padding.scaledSp(scale)),
+                  start: r.start, end: r.end, tag: r.tag)
+        }
+        t.linkAnnotations = linkAnnotations.map { r in
+            guard var styles = r.item.styles else { return r }
+            styles.style = styles.style.map(scaled); styles.focusedStyle = styles.focusedStyle.map(scaled)
+            styles.hoveredStyle = styles.hoveredStyle.map(scaled); styles.pressedStyle = styles.pressedStyle.map(scaled)
+            return Range(r.item.copy(styles: styles), start: r.start, end: r.end, tag: r.tag)
         }
         t.paragraphStyles = paragraphStyles.map { r in
             var p = r.item

@@ -31,6 +31,8 @@ final class InputDispatcher {
     /// A touch pad's fingers that are down, and what its last event said of them.
     var indirectPointers: [Int: CGPoint] = [:]
     var indirectConverter = IndirectPointerConverter()
+    /// A finger was moved and no event has said so yet.
+    var indirectMoved = false
     private var failure: ComposeTestAssertionError?
 
     func check(_ condition: Bool, _ message: @autoclosure () -> String) -> Bool {
@@ -131,7 +133,9 @@ extension InjectionContext {
         guard !c.swallowed else { return }
         var buttons = c.buttons
         // A click with Control held is a right click.
+        #if !os(Android)      // Apple's Control-click; Android sends the primary button with Control held
         if buttons.isPrimaryPressed, input.keys.isCtrlDown { buttons = PointerButtons(packedValue: 2) }
+        #endif
         PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
         view.pointerDispatcher.process([.init(id: PointerId(value: -1000 - c.pressCount), position: c.lastPosition, pressed: pressed,
                                               pressure: pressed ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],

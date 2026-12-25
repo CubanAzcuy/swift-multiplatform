@@ -100,6 +100,7 @@ public final class TouchInjectionScope: InjectionScope {
     public func down(_ pointerId: Int = 0, _ position: CGPoint) {
         guard context.input.check(state.pointers[pointerId] == nil, "Cannot send DOWN event, a gesture is already in progress for pointer \(pointerId)") else { return }
         context.endCursorForTouch()
+        if !state.pointers.isEmpty, state.pointers != state.sent { move(delayMillis: 0) }      // as Compose: moves first
         let p = toRoot(position)
         if state.pointers.isEmpty { state.tracker = VelocityTracker(); state.chain = nil; state.panRejected = false }
         state.pointers[pointerId] = p
@@ -268,21 +269,30 @@ public final class TouchInjectionScope: InjectionScope {
         for i in curves.indices { up(i) }
     }
     public func swipeUp(startY: CGFloat? = nil, endY: CGFloat? = nil, durationMillis: Int64 = 200) {
-        swipe(start: CGPoint(x: centerX, y: startY ?? bottom), end: CGPoint(x: centerX, y: endY ?? top), durationMillis: durationMillis)
+        let from = startY ?? bottom, to = endY ?? top
+        guard context.input.check(from >= to, "startY=\(from) needs to be greater than or equal to endY=\(to)") else { return }
+        swipe(start: CGPoint(x: centerX, y: from), end: CGPoint(x: centerX, y: to), durationMillis: durationMillis)
     }
     public func swipeDown(startY: CGFloat? = nil, endY: CGFloat? = nil, durationMillis: Int64 = 200) {
-        swipe(start: CGPoint(x: centerX, y: startY ?? top), end: CGPoint(x: centerX, y: endY ?? bottom), durationMillis: durationMillis)
+        let from = startY ?? top, to = endY ?? bottom
+        guard context.input.check(from <= to, "startY=\(from) needs to be less than or equal to endY=\(to)") else { return }
+        swipe(start: CGPoint(x: centerX, y: from), end: CGPoint(x: centerX, y: to), durationMillis: durationMillis)
     }
     public func swipeLeft(startX: CGFloat? = nil, endX: CGFloat? = nil, durationMillis: Int64 = 200) {
-        swipe(start: CGPoint(x: startX ?? right, y: centerY), end: CGPoint(x: endX ?? left, y: centerY), durationMillis: durationMillis)
+        let from = startX ?? right, to = endX ?? left
+        guard context.input.check(from >= to, "startX=\(from) needs to be greater than or equal to endX=\(to)") else { return }
+        swipe(start: CGPoint(x: from, y: centerY), end: CGPoint(x: to, y: centerY), durationMillis: durationMillis)
     }
     public func swipeRight(startX: CGFloat? = nil, endX: CGFloat? = nil, durationMillis: Int64 = 200) {
-        swipe(start: CGPoint(x: startX ?? left, y: centerY), end: CGPoint(x: endX ?? right, y: centerY), durationMillis: durationMillis)
+        let from = startX ?? left, to = endX ?? right
+        guard context.input.check(from <= to, "startX=\(from) needs to be less than or equal to endX=\(to)") else { return }
+        swipe(start: CGPoint(x: from, y: centerY), end: CGPoint(x: to, y: centerY), durationMillis: durationMillis)
     }
     /// A swipe that ends with `endVelocity` (points/s), as Compose's swipeWithVelocity. Without a duration, as long as that takes.
     public func swipeWithVelocity(start: CGPoint, end: CGPoint, endVelocity: CGFloat, durationMillis: Int64? = nil) {
         let duration = durationMillis ?? VelocityPathFinder.calculateDefaultDuration(start, end, endVelocity)
-        precondition(duration >= 40, "At least 40 ms: a velocity needs 3 events")
+        guard context.input.check(endVelocity >= 0, "Velocity cannot be \(endVelocity), it must be positive"),
+              context.input.check(duration >= 40, "At least 40 ms: a velocity needs 3 events") else { return }
         let path = VelocityPathFinder(startPosition: start, endPosition: end, endVelocity: endVelocity, durationMillis: duration)
         swipe(durationMillis: duration) { path.calculateOffsetForTime($0) }
     }
