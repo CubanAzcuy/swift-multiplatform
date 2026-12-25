@@ -741,64 +741,6 @@ struct OrderedElements<Element: Hashable>: Sequence {
 
 // MARK: - snapshotFlow
 
-final class SnapshotFlowBox<T> {
-    private let block: () -> T
-    private let continuation: AsyncStream<T>.Continuation
-    private var deps = Set<ObjectIdentifier>()
-    private var handle: ApplyObserverHandle?
-    /// Where changes are heard of when a manager serves several flows.
-    private let manager: SnapshotFlowManager?
-    private var subscription = 0
-    private var last: T?
-    /// Changes that arrive while the first value is worked out.
-    private let lock = NSLock()
-    private var early: Set<ObjectIdentifier>? = []
-
-    init(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation, _ manager: SnapshotFlowManager? = nil) {
-        self.block = block
-        self.continuation = continuation
-        self.manager = manager
-        let heard = { [weak self] (changed: Set<ObjectIdentifier>) in
-            guard let self else { return }
-            lock.lock()
-            let waits = early != nil
-            early?.formUnion(changed)
-            lock.unlock()
-            if !waits, !deps.isDisjoint(with: changed) { emit() }
-        }
-        if let manager { subscription = manager.subscribe(heard) } else { handle = Snapshot.registerApplyObserver(heard) }
-        while true {
-            emit()
-            lock.lock()
-            let again = !deps.isDisjoint(with: early!)
-            early = again ? [] : nil
-            lock.unlock()
-            if !again { break }
-        }
-    }
-
-    private func emit() {
-        var reads = Set<ObjectIdentifier>()
-        let v = Snapshot.observeReads({ reads.insert(ObjectIdentifier($0)) }, block)
-        deps = reads
-        manager?.watch(subscription, reads)
-        if let l = last, areEqual(l, v) { return }
-        last = v
-        continuation.yield(v)
-    }
-
-    func cancel() {
-        handle = nil
-        manager?.unsubscribe(subscription)
-    }
-
-    /// Runs `block` for `continuation` until it is finished or cancelled.
-    static func collect(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation, _ manager: SnapshotFlowManager? = nil) {
-        nonisolated(unsafe) let box = SnapshotFlowBox(block, continuation, manager)   // only touched on main after this
-        continuation.onTermination = { _ in DispatchQueue.main.async { box.cancel() } }
-    }
-}
-
 /// Compose's `snapshotFlow`: the block's result, then each new one when a state it read changes (distinct values only). Cold: the block
 /// runs on the main thread when the collector comes for a value, so changes made while it is busy are one value; each collector runs it
 /// on its own, until it ends its loop or is cancelled.
@@ -898,6 +840,12 @@ public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
     }
 }
 
+/// The iterator behind the `AsyncStream` form, which has one collector.
+private final class SnapshotFlowUnfold<T>: @unchecked Sendable {
+    var iterator: SnapshotFlow<T>.AsyncIterator
+    init(_ iterator: SnapshotFlow<T>.AsyncIterator) { self.iterator = iterator }
+}
+
 /// Compose's SnapshotFlowManager: the flows made with it share one apply observer, which finds by each changed state the flows that
 /// read it, instead of every flow looking at every change. For many flows; main thread. `dispose` it when they are done.
 public final class SnapshotFlowManager {
@@ -950,8 +898,9 @@ public final class SnapshotFlowManager {
 /// `snapshotFlow` through a manager that several flows share. It is collected on the main thread.
 public func snapshotFlow<T>(_ manager: SnapshotFlowManager, _ block: @escaping () -> T) -> SnapshotFlow<T> { SnapshotFlow(block, manager) }
 
-/// For where an `AsyncStream` is asked for by its type: it follows the states from the moment it is made, for one collector.
+/// For where an `AsyncStream` is asked for by its type. As the other form, the block runs when the collector asks; one collector.
 @_disfavoredOverload
 public func snapshotFlow<T>(_ block: @escaping () -> T) -> AsyncStream<T> {
-    AsyncStream(bufferingPolicy: .bufferingNewest(1)) { SnapshotFlowBox.collect(block, $0) }
+    let box = SnapshotFlowUnfold(SnapshotFlow(block).makeAsyncIterator())
+    return AsyncStream(unfolding: { await box.iterator.next() })
 }
