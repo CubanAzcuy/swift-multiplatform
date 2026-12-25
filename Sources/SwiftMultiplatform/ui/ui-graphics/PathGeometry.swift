@@ -18,6 +18,27 @@ public extension Path {
         public static let Clockwise = Direction.clockwise, CounterClockwise = Direction.counterClockwise
     }
 
+    /// One contour that only ever turns one way, and once round (Skia's `isConvex`). Worked out on each call.
+    var isConvex: Bool {
+        let contours = flatten(cgPath).filter { c in c.points.contains(where: { $0 != c.points.first }) }
+        if contours.count != 1 { return contours.isEmpty }
+        var points = [CGPoint]()
+        for p in contours[0].points where points.isEmpty || abs(p.x - points[points.count - 1].x) + abs(p.y - points[points.count - 1].y) > 1e-4 { points.append(p) }
+        if points.count > 1, abs(points[0].x - points[points.count - 1].x) + abs(points[0].y - points[points.count - 1].y) <= 1e-4 { points.removeLast() }
+        let n = points.count
+        guard n > 2 else { return true }
+        var sign: CGFloat = 0, turned: CGFloat = 0
+        for i in 0..<n {
+            let a = points[i], b = points[(i + 1) % n], c = points[(i + 2) % n]
+            let x = b.x - a.x, y = b.y - a.y, u = c.x - b.x, v = c.y - b.y
+            let cross = x * v - y * u, dot = x * u + y * v
+            turned += abs(atan2(cross, dot))
+            guard abs(cross) > 1e-6 * hypot(x, y) * hypot(u, v) else { continue }
+            if sign == 0 { sign = cross } else if (cross > 0) != (sign > 0) { return false }
+        }
+        return turned < 2 * .pi + 0.1
+    }
+
     /// Which way the first contour goes round.
     func computeDirection() -> Direction {
         var first = true, area: Float = 0, startX: Float = 0, startY: Float = 0, endX: Float = 0, endY: Float = 0

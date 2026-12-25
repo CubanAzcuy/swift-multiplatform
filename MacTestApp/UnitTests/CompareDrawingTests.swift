@@ -209,4 +209,40 @@ final class CompareDrawingTests: XCTestCase {
             close(p(50, 50), [0, 0, 0]); close(p(10, 10), [255, 255, 255])
         }
     }
+
+    // PathTest, PathMeasureTest, PathIteratorTest.
+    func testPathsAsCompose() {
+        let oval = Path(); oval.addOval(CGRect(x: 0, y: 0, width: 40, height: 20))
+        XCTAssertTrue(oval.isConvex)
+        let bent = Path(); bent.moveTo(0, 0); bent.lineTo(10, 0); bent.lineTo(2, 2); bent.lineTo(0, 10); bent.close()
+        XCTAssertFalse(bent.isConvex)
+        for d in [Path.Direction.clockwise, .counterClockwise] {
+            let p = Path()
+            p.addRoundRect(RoundRect(left: 0, top: 0, right: 100, bottom: 40, radiusX: 30, radiusY: 10), d)
+            XCTAssertEqual(p.computeDirection(), d)
+            XCTAssertEqual(p.getBounds().width, 100, accuracy: 0.1); XCTAssertEqual(p.getBounds().height, 40, accuracy: 0.1)
+            XCTAssertFalse(p.contains(CGPoint(x: 2, y: 2)), "an oval corner"); XCTAssertTrue(p.contains(CGPoint(x: 30, y: 2)))
+            XCTAssertTrue(p.contains(CGPoint(x: 2, y: 20)), "10 high, so the side is straight from 10 to 30")
+        }
+        // A piece of a curve is a curve again.
+        let curve = Path(); curve.moveTo(0, 0); curve.cubicTo(0, 50, 100, 50, 100, 0)
+        let measure = PathMeasure(); measure.setPath(curve, forceClosed: false)
+        let piece = Path()
+        XCTAssertTrue(measure.getSegment(10, 60, piece))
+        var kinds: [PathSegment.Kind] = [], points = [Float](repeating: 0, count: 8), it = piece.iterator()
+        while it.hasNext() { kinds.append(it.next(&points)) }
+        XCTAssertEqual(kinds, [.move, .cubic])
+        XCTAssertEqual(PathSegment(type: .line, points: [0, 0, 1, 1]).type, .line)
+    }
+
+    // PathEffect: a morphed stamp is bent with the path, a rotated one stays straight.
+    func testAMorphedStampBends() {
+        let circle = Path(); circle.addOval(CGRect(x: -20, y: -20, width: 40, height: 40))
+        let bar = Path(); bar.addRect(CGRect(x: 0, y: -1, width: 30, height: 2))
+        func stamped(_ style: StampedPathEffectStyle) -> CGRect {
+            PathEffect.stampedPathEffect(shape: bar, advance: 1000, phase: 0, style: style).apply(circle.cgPath).boundingBoxOfPath
+        }
+        XCTAssertEqual(stamped(.rotate).width + stamped(.rotate).height, 32, accuracy: 1)
+        XCTAssertGreaterThan(min(stamped(.morph).width, stamped(.morph).height), 10, "round the circle")
+    }
 }

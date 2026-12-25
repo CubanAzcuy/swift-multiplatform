@@ -21,6 +21,15 @@ public struct PathSegment: Hashable, CustomStringConvertible {
     /// Only a conic has one.
     public let weight: Float
 
+    /// Compose's constructor: `points` must be as many as the type has, and only a conic has a weight.
+    public init(type: Kind, points: [Float], weight: Float = 0) {
+        let count: Int
+        switch type { case .move: count = 1; case .line: count = 2; case .quadratic, .conic: count = 3; case .cubic: count = 4; case .close, .done: count = 0 }
+        precondition(points.count == count * 2, "The number of points for \(type) must be \(count * 2) (got \(points.count))")
+        precondition(type == .conic || weight == 0, "The weight for \(type) must be 0 (got \(weight))")
+        self.init(type, points, weight)
+    }
+
     init(_ type: Kind, _ points: [Float] = [], _ weight: Float = 0) {
         self.type = type; self.points = points; self.weight = weight
     }

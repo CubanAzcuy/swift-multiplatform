@@ -42,7 +42,6 @@ public final class Path {
     private func changed() { generationID &+= 1 }
 
     public var isEmpty: Bool { cgPath.isEmpty }
-    public var isConvex: Bool { false }
     /// Bounds of the control points' hull (Compose's `getBounds()`).
     public func getBounds() -> CGRect { cgPath.isEmpty ? .zero : cgPath.boundingBoxOfPath }
 
@@ -103,35 +102,82 @@ public final class Path {
     public func rewind() { reset() }
 
     // Shapes
-    // Unlike Compose, what is added without a `Direction` winds clockwise.
-    public func addRect(_ rect: CGRect) { cgPath.addRect(rect); last = rect.origin; changed() }
+    // Without a `Direction`: counterclockwise on Android and Linux, as Compose; clockwise on Apple, as before.
+    public func addRect(_ rect: CGRect) {
+        #if os(Android) || os(Linux)
+        addRect(rect, .counterClockwise)
+        #else
+        addRect(rect, .clockwise)
+        #endif
+    }
     public func addRect(_ rect: CGRect, _ direction: Direction) {
-        if direction == .clockwise { addRect(rect); return }
-        cgPath.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        cgPath.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        cgPath.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        cgPath.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        cgPath.closeSubpath()
+        if direction == .clockwise { cgPath.addRect(rect) } else {
+            cgPath.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            cgPath.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            cgPath.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            cgPath.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            cgPath.closeSubpath()
+        }
         last = rect.origin; changed()
     }
-    public func addOval(_ oval: CGRect) { cgPath.addEllipse(in: oval); last = cgPath.currentPoint; changed() }
+    public func addOval(_ oval: CGRect) {
+        #if os(Android) || os(Linux)
+        addOval(oval, .counterClockwise)
+        #else
+        addOval(oval, .clockwise)
+        #endif
+    }
+    /// Either way round it starts at 3 o'clock.
     public func addOval(_ oval: CGRect, _ direction: Direction) {
-        if direction == .clockwise { addOval(oval); return }
-        addMirrored(oval) { $0.addOval(oval) }
+        if direction == .clockwise { cgPath.addEllipse(in: oval) } else {
+            let turned = CGMutablePath()
+            turned.addEllipse(in: oval)
+            cgPath.addPath(turned, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: oval.minY + oval.maxY))
+        }
+        last = cgPath.currentPoint; changed()
     }
     public func addRoundRect(_ roundRect: RoundRect, _ direction: Direction) {
-        if direction == .clockwise { addRoundRect(roundRect); return }
-        let r = roundRect.boundingRect       // mirrored: what is left goes right
-        addMirrored(r) {
-            $0.addRoundRect(r, topLeft: roundRect.topRightCornerRadius.x, topRight: roundRect.topLeftCornerRadius.x,
-                            bottomRight: roundRect.bottomLeftCornerRadius.x, bottomLeft: roundRect.bottomRightCornerRadius.x)
+        let r = roundRect.boundingRect
+        let radii = [roundRect.topLeftCornerRadius, roundRect.topRightCornerRadius,
+                     roundRect.bottomRightCornerRadius, roundRect.bottomLeftCornerRadius]
+        if radii.allSatisfy({ $0.x == $0.y }) {
+            addCircularRoundRect(r, radii.map { $0.x }, direction)
+        } else {
+            addEllipticalRoundRect(r, radii.map { CGSize(width: max(0, $0.x), height: max(0, $0.y)) }, direction)
         }
     }
-    /// Adds what `build` makes, flipped left to right within `rect`, which turns it the other way round.
-    private func addMirrored(_ rect: CGRect, _ build: (Path) -> Void) {
-        let turned = Path()
-        build(turned)
-        cgPath.addPath(turned.cgPath, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0))
+    /// Skia's: when two radii don't fit on a side, all radii shrink by the same factor.
+    private static func fit(_ r: CGRect, _ c: [CGSize]) -> CGFloat {
+        var f: CGFloat = 1
+        for (sum, side) in [(c[0].width + c[1].width, r.width), (c[3].width + c[2].width, r.width),
+                            (c[0].height + c[3].height, r.height), (c[1].height + c[2].height, r.height)] where sum > side && sum > 0 {
+            f = min(f, side / sum)
+        }
+        return f
+    }
+    private func addEllipticalRoundRect(_ r: CGRect, _ radii: [CGSize], _ direction: Direction) {
+        let f = Path.fit(r, radii), c = radii.map { CGSize(width: $0.width * f, height: $0.height * f) }
+        let k: CGFloat = 0.5522847498       // a quarter of an oval as one cubic
+        // Each corner: where it starts, its point, and where it ends, going clockwise from the top left's end.
+        let turns: [(CGPoint, CGPoint, CGPoint)] = [
+            (CGPoint(x: r.maxX - c[1].width, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.minY + c[1].height)),
+            (CGPoint(x: r.maxX, y: r.maxY - c[2].height), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.maxX - c[2].width, y: r.maxY)),
+            (CGPoint(x: r.minX + c[3].width, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY - c[3].height)),
+            (CGPoint(x: r.minX, y: r.minY + c[0].height), CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX + c[0].width, y: r.minY)),
+        ]
+        func toward(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k) }
+        cgPath.move(to: turns[3].2)
+        if direction == .clockwise {
+            for t in turns { cgPath.addLine(to: t.0); cgPath.addCurve(to: t.2, control1: toward(t.0, t.1), control2: toward(t.2, t.1)) }
+        } else {
+            // Backwards: the top left corner first, down to the left side.
+            for i in [3, 2, 1, 0] {
+                let t = turns[i]
+                cgPath.addCurve(to: t.0, control1: toward(t.2, t.1), control2: toward(t.0, t.1))
+                cgPath.addLine(to: turns[(i + 3) % 4].2)
+            }
+        }
+        cgPath.closeSubpath()
         last = cgPath.currentPoint; changed()
     }
     public func addRoundRect(_ rect: CGRect, cornerRadius: CGFloat) {
@@ -139,12 +185,37 @@ public final class Path {
     }
     /// Per-corner radii (Compose's `RoundRect`).
     public func addRoundRect(_ r: CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat) {
-        let lim = min(r.width, r.height) / 2
-        let tl = min(topLeft, lim), tr = min(topRight, lim), br = min(bottomRight, lim), bl = min(bottomLeft, lim)
         #if os(Android) || os(Linux)
-        let first = cgPath.verbs.count
-        defer { cgPath.markRound(from: first, r, radii: [tl, tr, br, bl]) }
+        addCircularRoundRect(r, [topLeft, topRight, bottomRight, bottomLeft], .counterClockwise)
+        #else
+        addCircularRoundRect(r, [topLeft, topRight, bottomRight, bottomLeft], .clockwise)
         #endif
+    }
+    /// `radii`: top left, top right, bottom right, bottom left.
+    private func addCircularRoundRect(_ r: CGRect, _ radii: [CGFloat], _ direction: Direction) {
+        #if os(Android) || os(Linux)
+        let f = Path.fit(r, radii.map { CGSize(width: max(0, $0), height: max(0, $0)) })
+        let c = radii.map { max(0, $0) * f }
+        #else
+        let lim = min(r.width, r.height) / 2, c = radii.map { min($0, lim) }
+        #endif
+        if direction == .clockwise {
+            circularVerbs(r, c)
+        } else {
+            let turned = Path()
+            turned.circularVerbs(r, [c[1], c[0], c[3], c[2]])       // mirrored: what is left goes right
+            #if os(Android) || os(Linux)
+            let first = cgPath.verbs.count
+            #endif
+            cgPath.addPath(turned.cgPath, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: r.minX + r.maxX, ty: 0))
+            #if os(Android) || os(Linux)
+            cgPath.markRound(from: first, r, radii: c)      // drawn by android.graphics.Path, counterclockwise
+            #endif
+        }
+        last = cgPath.currentPoint; changed()
+    }
+    private func circularVerbs(_ r: CGRect, _ c: [CGFloat]) {
+        let tl = c[0], tr = c[1], br = c[2], bl = c[3]
         cgPath.move(to: CGPoint(x: r.minX + tl, y: r.minY))
         cgPath.addLine(to: CGPoint(x: r.maxX - tr, y: r.minY))
         cgPath.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + tr), radius: tr)
@@ -155,11 +226,13 @@ public final class Path {
         cgPath.addLine(to: CGPoint(x: r.minX, y: r.minY + tl))
         cgPath.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + tl, y: r.minY), radius: tl)
         cgPath.closeSubpath()
-        last = cgPath.currentPoint; changed()
     }
     public func addRoundRect(_ roundRect: RoundRect) {
-        addRoundRect(roundRect.boundingRect, topLeft: roundRect.topLeftCornerRadius.x, topRight: roundRect.topRightCornerRadius.x,
-                     bottomRight: roundRect.bottomRightCornerRadius.x, bottomLeft: roundRect.bottomLeftCornerRadius.x)
+        #if os(Android) || os(Linux)
+        addRoundRect(roundRect, .counterClockwise)
+        #else
+        addRoundRect(roundRect, .clockwise)
+        #endif
     }
     /// The outline's own path (circular corners, as `Outline.rounded` has).
     public func addOutline(_ outline: Outline) {
@@ -365,16 +438,48 @@ private func stamp(_ path: CGPath, _ shape: CGPath, _ advance: CGFloat, _ phase:
     let out = CGMutablePath()
     guard advance > 0 else { return out }
     let m = PathMeasure(path)
-    var d = phase.truncatingRemainder(dividingBy: advance)
-    if d < 0 { d += advance }
-    while d <= m.length {
-        let p = m.getPosition(d), tan = m.getTangent(d)
-        var t = CGAffineTransform(translationX: p.x, y: p.y)
-        if style != .translate { t = t.rotated(by: atan2(tan.y, tan.x)) }
-        out.addPath(shape, transform: t)
-        d += advance
-    }
+    var first = phase.truncatingRemainder(dividingBy: advance)
+    if first < 0 { first += advance }
+    repeat {        // every contour, as on Android
+        var d = first
+        while d <= m.length {
+            if style == .morph { morph(shape, along: m, from: d, into: out) } else {
+                let p = m.getPosition(d), tan = m.getTangent(d)
+                var t = CGAffineTransform(translationX: p.x, y: p.y)
+                if style != .translate { t = t.rotated(by: atan2(tan.y, tan.x)) }
+                out.addPath(shape, transform: t)
+            }
+            d += advance
+        }
+    } while m.nextContour()
     return out
+}
+
+/// Skia's `morphpath`: `shape` bent along the path, x along it from `distance` and y away from it. A line bends too,
+/// as a quadratic through its middle.
+private func morph(_ shape: CGPath, along m: PathMeasure, from distance: CGFloat, into out: CGMutablePath) {
+    func bent(_ p: CGPoint) -> CGPoint {
+        let at = m.getPosition(distance + p.x), tan = m.getTangent(distance + p.x)
+        return CGPoint(x: at.x - tan.y * p.y, y: at.y + tan.x * p.y)
+    }
+    var last = CGPoint.zero, first = CGPoint.zero
+    func line(_ to: CGPoint) {
+        out.addQuadCurve(to: bent(to), control: bent(CGPoint(x: (last.x + to.x) / 2, y: (last.y + to.y) / 2)))
+        last = to
+    }
+    shape.applyWithBlock { e in
+        let p = e.pointee.points
+        switch e.pointee.type {
+        case .moveToPoint: out.move(to: bent(p[0])); last = p[0]; first = p[0]
+        case .addLineToPoint: line(p[0])
+        case .addQuadCurveToPoint: out.addQuadCurve(to: bent(p[1]), control: bent(p[0])); last = p[1]
+        case .addCurveToPoint: out.addCurve(to: bent(p[2]), control1: bent(p[0]), control2: bent(p[1])); last = p[2]
+        case .closeSubpath:
+            if last != first { line(first) }
+            out.closeSubpath()
+        @unknown default: break
+        }
+    }
 }
 
 // MARK: - PathMeasure
@@ -432,96 +537,4 @@ func flatten(_ path: CGPath, tolerance: CGFloat = 0.25) -> [FlatSubpath] {
     return subs
 }
 
-#if !(os(Android) || os(Linux))     // there: PathMeasure.android.swift
-/// Compose's PathMeasure over the first contour (`nextContour()` advances), or all contours joined
-/// when constructed with `forceClosed` false and `allContours`.
-public final class PathMeasure {
-    private var contours: [FlatSubpath] = []
-    private var index = 0
-    private var cumulative: [CGFloat] = []
-
-    public init() {}
-    convenience init(_ path: CGPath) {
-        self.init()
-        contours = flatten(path).filter(Self.hasLength)
-        index = 0
-        build()
-    }
-
-    /// Compose's `setPath(path, forceClosed)`.
-    public func setPath(_ path: Path?, forceClosed: Bool) {
-        // As Skia, a contour without length (a stray moveTo) is passed over.
-        contours = path.map { flatten($0.cgPath).filter(Self.hasLength) } ?? []
-        if forceClosed {
-            for i in contours.indices where !contours[i].closed {
-                if let f = contours[i].points.first { contours[i].points.append(f); contours[i].closed = true }
-            }
-        }
-        index = 0
-        build()
-    }
-
-    private static func hasLength(_ contour: FlatSubpath) -> Bool { contour.points.contains { $0 != contour.points.first } }
-
-    private func build() {
-        cumulative = [0]
-        guard index < contours.count else { cumulative = []; return }
-        let pts = contours[index].points
-        var total: CGFloat = 0
-        for i in 1..<max(1, pts.count) {
-            total += hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
-            cumulative.append(total)
-        }
-    }
-
-    /// Length of the current contour.
-    public var length: CGFloat { cumulative.last ?? 0 }
-    public var isClosed: Bool { index < contours.count && contours[index].closed }
-
-    /// Moves to the next contour; false when there is none.
-    @discardableResult
-    public func nextContour() -> Bool {
-        guard index + 1 < contours.count else { return false }
-        index += 1; build(); return true
-    }
-
-    private func locate(_ distance: CGFloat) -> (Int, CGFloat)? {
-        guard index < contours.count, cumulative.count > 1 else { return nil }
-        let d = min(max(0, distance), length)
-        var lo = 0, hi = cumulative.count - 1
-        while lo + 1 < hi { let mid = (lo + hi) / 2; if cumulative[mid] <= d { lo = mid } else { hi = mid } }
-        let seg = cumulative[hi] - cumulative[lo]
-        return (lo, seg > 0 ? (d - cumulative[lo]) / seg : 0)
-    }
-
-    public func getPosition(_ distance: CGFloat) -> CGPoint {
-        guard let (i, t) = locate(distance) else { return CGPoint(x: CGFloat.nan, y: CGFloat.nan) }
-        let p = contours[index].points
-        return CGPoint(x: p[i].x + (p[i + 1].x - p[i].x) * t, y: p[i].y + (p[i + 1].y - p[i].y) * t)
-    }
-
-    /// Unit tangent at `distance`.
-    public func getTangent(_ distance: CGFloat) -> CGPoint {
-        guard let (i, _) = locate(distance) else { return CGPoint(x: CGFloat.nan, y: CGFloat.nan) }
-        let p = contours[index].points
-        let dx = p[i + 1].x - p[i].x, dy = p[i + 1].y - p[i].y
-        let l = max(hypot(dx, dy), 1e-9)
-        return CGPoint(x: dx / l, y: dy / l)
-    }
-
-    /// Appends the piece between `startDistance` and `stopDistance` to `destination`.
-    @discardableResult
-    public func getSegment(_ startDistance: CGFloat, _ stopDistance: CGFloat, _ destination: Path,
-                           startWithMoveTo: Bool = true) -> Bool {
-        let a = max(0, startDistance), b = min(length, stopDistance)
-        guard a < b, let (i0, _) = locate(a), let (i1, _) = locate(b) else { return false }
-        let s = getPosition(a), e = getPosition(b)
-        if startWithMoveTo || destination.isEmpty { destination.moveTo(s.x, s.y) } else { destination.lineTo(s.x, s.y) }
-        let p = contours[index].points
-        if i1 > i0 { for k in (i0 + 1)...i1 { destination.lineTo(p[k].x, p[k].y) } }
-        destination.lineTo(e.x, e.y)
-        return true
-    }
-}
-#endif
 #endif

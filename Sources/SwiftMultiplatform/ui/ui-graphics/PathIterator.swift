@@ -41,6 +41,13 @@ public struct PathIterator: IteratorProtocol, Sequence {
 
     public func calculateSize(includeConvertedConics: Bool = true) -> Int { segments.count }
     public func hasNext() -> Bool { index < segments.count }
+    /// Compose's `next(outPoints, offset)`: the points go into `outPoints` from `offset` (room for 8), and the type comes back.
+    public mutating func next(_ outPoints: inout [Float], offset: Int = 0) -> PathSegment.Kind {
+        precondition(outPoints.count - offset >= 8, "outPoints must have room for 8 values")
+        let s = nextSegment()
+        outPoints.replaceSubrange(offset ..< offset + s.points.count, with: s.points)
+        return s.type
+    }
     /// `DoneSegment` once the path is over (Compose's `next()`); `for` loops stop before it.
     public mutating func nextSegment() -> PathSegment { next() ?? DoneSegment }
     public mutating func next() -> PathSegment? {
@@ -52,5 +59,8 @@ public struct PathIterator: IteratorProtocol, Sequence {
 
 public extension Path {
     func iterator() -> PathIterator { PathIterator(self) }
+    func iterator(_ conicEvaluation: PathIterator.ConicEvaluation, tolerance: Float = 0.25) -> PathIterator {
+        PathIterator(self, conicEvaluation: conicEvaluation, tolerance: tolerance)
+    }
 }
 #endif

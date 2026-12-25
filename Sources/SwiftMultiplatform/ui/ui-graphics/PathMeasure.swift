@@ -1,8 +1,12 @@
 //
 // Curves are measured and cut as in Skia's SkContourMeasure (BSD-3-Clause, https://skia.org), which Android's PathMeasure
 // uses: a piece of a curve is a curve again, and lengths come from the same subdivision.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's PathMeasure: lengths, points and pieces of one contour of a path at a time.
 public final class PathMeasure {
@@ -38,6 +42,7 @@ public final class PathMeasure {
             case .addQuadCurveToPoint: add([last, p[0], p[1]], &c); last = p[1]
             case .addCurveToPoint: add([last, p[0], p[1], p[2]], &c); last = p[2]
             case .closeSubpath: finish(true)
+            @unknown default: break
             }
         }
         finish(false)
