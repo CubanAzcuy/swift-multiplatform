@@ -68,7 +68,8 @@ public final class MutableInteractionSource: InteractionSource {
     public init() {}
 
     public var interactions: AsyncStream<Interaction> {
-        AsyncStream { cont in
+        // Compose's SharedFlow: 16 wait for a slow collector, then the oldest goes.
+        AsyncStream(bufferingPolicy: .bufferingNewest(16)) { cont in
             let token = MainActor.assumeIsolated { self.addObserver { cont.yield($0) } }
             let source = WeakMainRef(self)
             cont.onTermination = { _ in DispatchQueue.main.async { source.value?.removeObserver(token) } }

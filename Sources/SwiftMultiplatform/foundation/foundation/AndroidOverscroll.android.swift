@@ -21,12 +21,21 @@ import SwiftMultiplatformRuntime
 
 /// Compose's effect on Android: the content stretches (Android 12), or the edge glows.
 public struct AndroidOverscrollFactory: OverscrollFactory {
+    /// The colour of the glow before Android 12, as 0xAARRGGBB; the stretch has none.
+    var glowColor: UInt32 = 0xff666666
     public init() {}
-    public func createOverscrollEffect() -> OverscrollEffect { AndroidEdgeEffectOverscrollEffect() }
+    public func createOverscrollEffect() -> OverscrollEffect { AndroidEdgeEffectOverscrollEffect(glowColor) }
+}
+
+/// Compose's `rememberPlatformOverscrollFactory(glowColor)`: Android's effect with a themed glow.
+public func rememberPlatformOverscrollFactory(glowColor: Color) -> AndroidOverscrollFactory {
+    var factory = AndroidOverscrollFactory()
+    factory.glowColor = glowColor.toArgb()
+    return factory
 }
 
 /// What Swift asks of an edge effect in Kotlin (`OverscrollEffects.change`).
-enum EdgeCall: Int32 { case pull, distance, absorb, release, isFinished, finish, releaseWithOppositeDelta, invalidate, absorbToRelax }
+enum EdgeCall: Int32 { case pull, distance, absorb, release, isFinished, finish, releaseWithOppositeDelta, invalidate, absorbToRelax, glowColor }
 nonisolated(unsafe) var changeEdge: (_ id: Int32, _ what: EdgeCall, _ side: Int32, _ a: Float, _ b: Float) -> Float = { _, _, _, _, _ in 0 }
 
 final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
@@ -38,11 +47,18 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
     /// Whether a scroll cycle is in progress: a scroll that was not yet followed by a fling.
     private var scrollCycleInProgress = false
 
-    init() { id = Self.next; Self.next += 1 }
+    /// Not yet told to Kotlin; nil for the default.
+    private var glowColor: UInt32?
+    init(_ color: UInt32 = 0xff666666) {
+        id = Self.next; Self.next += 1
+        glowColor = color == 0xff666666 ? nil : color
+    }
     deinit { Freed.edges.append(id) }
 
     func attach(to node: LayoutNode?, layer: RenderNode?, vertical: Bool) {
         self.node = node; self.vertical = vertical
+        // In halves: a float holds 16 bits exactly.
+        if let c = glowColor { glowColor = nil; _ = call(.glowColor, 0, Float(c >> 16), Float(c & 0xffff)) }
         if self.layer !== layer { self.layer = layer; layer?.edges = id; layer?.markDirty() }
     }
 
