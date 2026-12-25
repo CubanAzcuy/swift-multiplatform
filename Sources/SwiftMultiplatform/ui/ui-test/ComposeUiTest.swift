@@ -383,6 +383,8 @@ public final class TestSemanticsNode {
     public var boundsInRoot: CGRect { bounds(clipped: true) }
     /// The same without the cut: also where something is that has been scrolled away.
     public var unclippedBoundsInRoot: CGRect { bounds(clipped: false) }
+    /// What a `DensityForcedSize` around the node shrinks it by.
+    var forcedSizeScale: CGFloat { node.layoutNode.map { LocalForcedSizeScale.value(in: $0.compositionLocals).value } ?? 1 }
     private func bounds(clipped: Bool) -> CGRect {
         guard !isRoot, let n = node.layoutNode else { return node.boundsInRoot }
         return n.shownRect(n.semanticsRect(node.config), upTo: node.config.boundsElementIndex, clipBounds: clipped)
@@ -688,8 +690,12 @@ public final class SemanticsNodeInteraction {
     }
 
     // Geometry (points, Compose's Dp)
-    public func getBoundsInRoot() throws -> CGRect { try fetchSemanticsNode().boundsInRoot }
-    public func getUnclippedBoundsInRoot() throws -> CGRect { try fetchSemanticsNode().unclippedBoundsInRoot }
+    public func getBoundsInRoot() throws -> CGRect { let n = try fetchSemanticsNode(); return inDp(n.boundsInRoot, n) }
+    public func getUnclippedBoundsInRoot() throws -> CGRect { let n = try fetchSemanticsNode(); return inDp(n.unclippedBoundsInRoot, n) }
+    private func inDp(_ r: CGRect, _ n: TestSemanticsNode) -> CGRect {
+        let s = n.forcedSizeScale
+        return s == 1 || s <= 0 ? r : CGRect(x: r.minX / s, y: r.minY / s, width: r.width / s, height: r.height / s)
+    }
     private func check(_ name: String, _ actual: CGFloat, _ expected: CGFloat, tolerance: CGFloat = 0.5, atLeast: Bool = false) throws {
         let ok = atLeast ? actual + tolerance >= expected : abs(actual - expected) <= tolerance
         if !ok { throw ComposeTestAssertionError("Actual \(name) is \(actual), expected \(atLeast ? "at least " : "")\(expected) (tolerance \(tolerance))") }
@@ -701,7 +707,7 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func assertHeightIsAtLeast(_ h: CGFloat) throws -> Self { try check("height", getUnclippedBoundsInRoot().height, h, atLeast: true); return self }
     /// Where a finger may be: at least the smallest touch target for something that takes touches.
     private func touchSize() throws -> CGSize {
-        let n = try fetchSemanticsNode(), b = n.boundsInRoot, least = ViewConfiguration().minimumTouchTargetSize
+        let n = try fetchSemanticsNode(), b = inDp(n.boundsInRoot, n), least = ViewConfiguration().minimumTouchTargetSize
         guard n.config.onClick != nil || n.config.onLongClick != nil || n.config.toggleableState != nil || n.config.selected != nil else { return b.size }
         return CGSize(width: max(b.width, least.width), height: max(b.height, least.height))
     }

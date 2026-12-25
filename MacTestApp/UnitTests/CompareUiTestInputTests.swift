@@ -132,3 +132,33 @@ final class CompareUiTestInputTests: XCTestCase {
         }
     }
 }
+
+/// Compose 1.13.1's DeviceConfigurationOverride.
+@MainActor
+final class CompareUiTestOverrideTests: XCTestCase {
+    func testOverrides() throws {
+        var direction = LayoutDirection.ltr, night = false, scale: CGFloat = 1, round = false, top: CGFloat = 0, width: CGFloat = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                DeviceConfigurationOverride.LayoutDirection(.rtl).then(.DarkMode(true)).then(.FontScale(2)).then(.RoundScreen(true))
+                    .then(.WindowInsets(WindowInsets(top: 33))).Override {
+                        direction = LocalLayoutDirection.current
+                        night = LocalConfiguration.current.isNightMode
+                        scale = LocalDensity.current.fontScale
+                        round = LocalConfiguration.current.isScreenRound
+                        top = WindowInsets.safeDrawing.top
+                    }
+                DeviceConfigurationOverride.WindowSize(CGSize(width: 600, height: 800)).Override {
+                    width = LocalWindowInfo.current.containerSize.width
+                    Box(Modifier.fillMaxSize().testTag("forced")) {}
+                }
+            }
+            XCTAssertEqual(direction, .rtl)
+            XCTAssertTrue(night && round)
+            XCTAssertEqual(scale, 2)
+            XCTAssertEqual(top, 33)
+            XCTAssertEqual(width, 600)
+            try t.onNodeWithTag("forced").assertIsDisplayed().assertWidthIsEqualTo(600).assertHeightIsEqualTo(800)
+        }
+    }
+}
