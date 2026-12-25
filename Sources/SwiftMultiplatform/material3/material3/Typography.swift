@@ -93,6 +93,41 @@ public struct MaterialTypography: Equatable {
         self.labelMediumEmphasized = labelMediumEmphasized ?? TypographyTokens.labelMediumEmphasized
         self.labelSmallEmphasized = labelSmallEmphasized ?? TypographyTokens.labelSmallEmphasized
     }
+    /// The styles given replace these.
+    public func copy(displayLarge: TextStyle? = nil, displayMedium: TextStyle? = nil, displaySmall: TextStyle? = nil, headlineLarge: TextStyle? = nil, headlineMedium: TextStyle? = nil, headlineSmall: TextStyle? = nil, titleLarge: TextStyle? = nil, titleMedium: TextStyle? = nil, titleSmall: TextStyle? = nil, bodyLarge: TextStyle? = nil, bodyMedium: TextStyle? = nil, bodySmall: TextStyle? = nil, labelLarge: TextStyle? = nil, labelMedium: TextStyle? = nil, labelSmall: TextStyle? = nil, displayLargeEmphasized: TextStyle? = nil, displayMediumEmphasized: TextStyle? = nil, displaySmallEmphasized: TextStyle? = nil, headlineLargeEmphasized: TextStyle? = nil, headlineMediumEmphasized: TextStyle? = nil, headlineSmallEmphasized: TextStyle? = nil, titleLargeEmphasized: TextStyle? = nil, titleMediumEmphasized: TextStyle? = nil, titleSmallEmphasized: TextStyle? = nil, bodyLargeEmphasized: TextStyle? = nil, bodyMediumEmphasized: TextStyle? = nil, bodySmallEmphasized: TextStyle? = nil, labelLargeEmphasized: TextStyle? = nil, labelMediumEmphasized: TextStyle? = nil, labelSmallEmphasized: TextStyle? = nil) -> MaterialTypography {
+        var c = self
+        c.displayLarge = displayLarge ?? c.displayLarge
+        c.displayMedium = displayMedium ?? c.displayMedium
+        c.displaySmall = displaySmall ?? c.displaySmall
+        c.headlineLarge = headlineLarge ?? c.headlineLarge
+        c.headlineMedium = headlineMedium ?? c.headlineMedium
+        c.headlineSmall = headlineSmall ?? c.headlineSmall
+        c.titleLarge = titleLarge ?? c.titleLarge
+        c.titleMedium = titleMedium ?? c.titleMedium
+        c.titleSmall = titleSmall ?? c.titleSmall
+        c.bodyLarge = bodyLarge ?? c.bodyLarge
+        c.bodyMedium = bodyMedium ?? c.bodyMedium
+        c.bodySmall = bodySmall ?? c.bodySmall
+        c.labelLarge = labelLarge ?? c.labelLarge
+        c.labelMedium = labelMedium ?? c.labelMedium
+        c.labelSmall = labelSmall ?? c.labelSmall
+        c.displayLargeEmphasized = displayLargeEmphasized ?? c.displayLargeEmphasized
+        c.displayMediumEmphasized = displayMediumEmphasized ?? c.displayMediumEmphasized
+        c.displaySmallEmphasized = displaySmallEmphasized ?? c.displaySmallEmphasized
+        c.headlineLargeEmphasized = headlineLargeEmphasized ?? c.headlineLargeEmphasized
+        c.headlineMediumEmphasized = headlineMediumEmphasized ?? c.headlineMediumEmphasized
+        c.headlineSmallEmphasized = headlineSmallEmphasized ?? c.headlineSmallEmphasized
+        c.titleLargeEmphasized = titleLargeEmphasized ?? c.titleLargeEmphasized
+        c.titleMediumEmphasized = titleMediumEmphasized ?? c.titleMediumEmphasized
+        c.titleSmallEmphasized = titleSmallEmphasized ?? c.titleSmallEmphasized
+        c.bodyLargeEmphasized = bodyLargeEmphasized ?? c.bodyLargeEmphasized
+        c.bodyMediumEmphasized = bodyMediumEmphasized ?? c.bodyMediumEmphasized
+        c.bodySmallEmphasized = bodySmallEmphasized ?? c.bodySmallEmphasized
+        c.labelLargeEmphasized = labelLargeEmphasized ?? c.labelLargeEmphasized
+        c.labelMediumEmphasized = labelMediumEmphasized ?? c.labelMediumEmphasized
+        c.labelSmallEmphasized = labelSmallEmphasized ?? c.labelSmallEmphasized
+        return c
+    }
 }
 let LocalMaterialTypography = staticCompositionLocalOf { MaterialTypography() }
 #endif
