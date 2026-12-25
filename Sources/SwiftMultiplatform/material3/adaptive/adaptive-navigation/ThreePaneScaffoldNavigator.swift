@@ -57,7 +57,8 @@ public final class ThreePaneScaffoldNavigator<T: Hashable> {
         set { if historyAwareState.untrackedValue != newValue { historyAwareState.value = newValue } }
     }
     public var currentDestination: Item? { destinationHistory.values.last }
-    public var scaffoldValue: ThreePaneScaffoldValue { calculateScaffoldValue(destinationHistory.values.count - 1) }
+    public var scaffoldValue: ThreePaneScaffoldValue { derivedScaffoldValue.value }
+    private lazy var derivedScaffoldValue = derivedStateOf { [unowned self] in calculateScaffoldValue(destinationHistory.values.count - 1) }
 
     public func peekPreviousScaffoldValue(_ backNavigationBehavior: BackNavigationBehavior = .PopUntilScaffoldValueChange) -> ThreePaneScaffoldValue {
         let index = getPreviousDestinationIndex(backNavigationBehavior)
