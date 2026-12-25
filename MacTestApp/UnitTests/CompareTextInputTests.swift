@@ -136,4 +136,14 @@ final class CompareTextInputTests: XCTestCase {
         v = p.apply([MoveCursorCommand(-1), DeleteSurroundingTextInCodePointsCommand(5, 5)])
         XCTAssertEqual(v.text, "")
     }
+
+    // HandwritingGesture.android.kt: a deleted word takes the space that would be left.
+    func testHandwritingDeletionTakesTheSpaces() {
+        XCTAssertEqual(adjustHandwritingDeleteGestureRange(TextRange(4, 7), "one two, three"), TextRange(3, 7))
+        XCTAssertEqual(adjustHandwritingDeleteGestureRange(TextRange(0, 3), "one two"), TextRange(0, 4))
+        XCTAssertEqual(rangeOfWhitespaces("a  b", 2), TextRange(1, 3))
+        let removed = removingWhitespace("ab c d", TextRange(1, 6))
+        XCTAssertEqual(removed?.0, TextRange(2, 5))
+        XCTAssertEqual(removed?.1, "c")
+    }
 }

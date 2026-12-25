@@ -147,7 +147,9 @@ extension AndroidTextField {
         return l.getBidiRunDirection(offset) != l.getBidiRunDirection(offset - 1)
     }
 }
+#endif
 
+// What the gestures do with the string alone.
 private func isNewline(_ c: Unicode.Scalar) -> Bool { c == "\n" || c == "\u{2028}" || c == "\u{2029}" }
 private func isSpace(_ c: Unicode.Scalar) -> Bool { c.properties.isWhitespace }
 private func isSpaceExceptNewline(_ c: Unicode.Scalar) -> Bool { isSpace(c) && !isNewline(c) }
@@ -225,5 +227,4 @@ func removingWhitespace(_ text: String, _ range: TextRange) -> (TextRange, Strin
     kept.removeLast(range.max - last)
     return (TextRange(first, last), String(decoding: kept, as: UTF16.self))
 }
-#endif
 #endif
