@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; positions and the pad's size are CGPoint and CGSize; events go straight to the focus owner; no moveWithHistory (an indirect pointer change has no history)
+// Modified for SwiftMultiplatform: translated to Swift; positions and the pad's size are CGPoint and CGSize; events go straight to the focus owner
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -86,6 +86,21 @@ public final class IndirectPointerInjectionScope: InjectionScope {
         context.advanceEventTime(delayMillis)
         send(2, -1)
     }
+    /// `historicalCoordinates`: for every pointer that is down, in the order of their ids, its positions at
+    /// `relativeHistoricalTimes`, which are negative (before the move) and not older than the last event.
+    public func moveWithHistoryMultiPointer(relativeHistoricalTimes times: [Int64], historicalCoordinates: [[CGPoint]],
+                                            delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        guard context.input.check(!context.input.indirectPointers.isEmpty, "Cannot send MOVE event, no gesture is in progress"),
+              context.input.check(times.allSatisfy { $0 < 0 && $0 >= -delayMillis }, "Relative historical times are negative and not before the previous event: \(times)"),
+              context.input.check(historicalCoordinates.count == context.input.indirectPointers.count && historicalCoordinates.allSatisfy { $0.count == times.count },
+                                  "One list of positions for every pointer, as long as the list of times"),
+              historicalCoordinates.allSatisfy({ $0.allSatisfy(inside) }) else { return }
+        context.advanceEventTime(delayMillis)
+        send(2, -1, history: times.indices.map { j in (context.uptime + times[j], historicalCoordinates.map { $0[j] }) })
+    }
+    public func moveWithHistory(relativeHistoricalTimes: [Int64], historicalCoordinates: [CGPoint], delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        moveWithHistoryMultiPointer(relativeHistoricalTimes: relativeHistoricalTimes, historicalCoordinates: [historicalCoordinates], delayMillis: delayMillis)
+    }
     public func moveTo(_ pointerId: Int = 0, _ position: CGPoint, delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
         updatePointerTo(pointerId, position)
         move(delayMillis: delayMillis)
@@ -110,10 +125,10 @@ public final class IndirectPointerInjectionScope: InjectionScope {
     }
 
     /// `action`: MotionEvent's, as the converter of a real pad's events takes it.
-    private func send(_ action: Int, _ changed: Int) {
+    private func send(_ action: Int, _ changed: Int, history: [(uptime: Int64, positions: [CGPoint])] = []) {
         let fingers = context.input.indirectPointers.sorted { $0.key < $1.key }.map { (id: $0.key, position: $0.value, pressure: CGFloat(1)) }
         guard let event = context.input.indirectConverter.convert(action, changed: changed, fingers: fingers, uptime: context.uptime,
-                                                                  axis: indirectPointerEventPrimaryDirectionalMotionAxis) else { return }
+                                                                  axis: indirectPointerEventPrimaryDirectionalMotionAxis, history: history) else { return }
         PointerTimeoutClock.advance(to: Double(context.test.mainClock.nanos) / 1e9)
         _ = context.view.focusOwner.dispatchIndirectPointerEvent(event)
         context.test.pump()

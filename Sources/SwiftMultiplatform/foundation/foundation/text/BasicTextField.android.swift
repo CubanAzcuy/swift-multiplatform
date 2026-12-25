@@ -14,7 +14,7 @@ import SwiftMultiplatformRuntime
 public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
     autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting, keepScreenOn, contentSensitive, clickSound,
     addGestureExclusion, removeGestureExclusion, addKeepClear, removeKeepClear, secureWindow, textChanged,
-    prepareStylusHandwritingDelegation, acceptStylusHandwritingDelegation, requestLayout, focusView, invalidKeySound, textToolbar = 60, autofillToggled, requestRectangle }
+    prepareStylusHandwritingDelegation, acceptStylusHandwritingDelegation, requestLayout, focusView, invalidKeySound, textToolbar = 60, autofillToggled, requestRectangle, ownWindows, navigationSound }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {

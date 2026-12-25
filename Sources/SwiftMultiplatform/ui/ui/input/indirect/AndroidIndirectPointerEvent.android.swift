@@ -48,16 +48,19 @@ struct IndirectPointerConverter {
 
     /// `action` is MotionEvent's masked action, `changed` the finger that went down or up.
     mutating func convert(_ action: Int, changed: Int, fingers: [(id: Int, position: CGPoint, pressure: CGFloat)], uptime: Int64,
-                          axis: IndirectPointerEventPrimaryDirectionalMotionAxis) -> AndroidIndirectPointerEvent? {
+                          axis: IndirectPointerEventPrimaryDirectionalMotionAxis,
+                          history: [(uptime: Int64, positions: [CGPoint])] = []) -> AndroidIndirectPointerEvent? {
         // MotionEvent's actions.
         let down = 0, upAction = 1, move = 2, cancel = 3, pointerDown = 5, pointerUp = 6
         if action == cancel || fingers.isEmpty { previous = [:]; return nil }
         let up = action == upAction || action == pointerUp
-        let changes = fingers.map { f -> IndirectPointerInputChange in
+        let changes = fingers.enumerated().map { index, f -> IndirectPointerInputChange in
             let old = previous[f.id], isUp = up && f.id == changed
             if isUp { previous[f.id] = nil } else { previous[f.id] = (uptime, f.position) }
-            return IndirectPointerInputChange(id: PointerId(value: f.id), uptimeMillis: uptime, position: f.position, pressed: !isUp, pressure: f.pressure,
+            let change = IndirectPointerInputChange(id: PointerId(value: f.id), uptimeMillis: uptime, position: f.position, pressed: !isUp, pressure: f.pressure,
                                               previousUptimeMillis: old?.uptime ?? uptime, previousPosition: old?.position ?? f.position, previousPressed: old != nil)
+            change.historical = history.compactMap { s in s.positions.indices.contains(index) ? HistoricalChange(uptimeMillis: s.uptime, position: s.positions[index]) : nil }
+            return change
         }
         let type: IndirectPointerEventType = up ? .release : action == down || action == pointerDown ? .press
             : action == move ? .move : .unknown

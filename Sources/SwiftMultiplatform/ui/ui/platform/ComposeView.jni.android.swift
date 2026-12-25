@@ -605,7 +605,13 @@ public func indirect(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ chang
     guard host != nil else { return 0 }
     func f(_ i: Int) -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[i]))) }
     let fingers = (0..<Int(count)).map { k in (id: Int(textBuffer[k * 4]), position: CGPoint(x: f(k * 4 + 1), y: f(k * 4 + 2)), pressure: f(k * 4 + 3)) }
-    return MainActor.assumeIsolated { host.indirect(action, changed: Int(changed), fingers, uptimeMs: t, axis: axis) ? 1 : 0 }
+    // Behind the fingers: how many earlier samples came with the event, then for each its age and every finger's position.
+    let at = Int(count) * 4, each = 1 + Int(count) * 2
+    let history = (0..<Int(textBuffer[at])).map { j -> (uptime: Int64, positions: [CGPoint]) in
+        let o = at + 1 + j * each
+        return (t - Int64(textBuffer[o]), (0..<Int(count)).map { CGPoint(x: f(o + 1 + $0 * 2), y: f(o + 2 + $0 * 2)) })
+    }
+    return MainActor.assumeIsolated { host.indirect(action, changed: Int(changed), fingers, uptimeMs: t, axis: axis, history: history) ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocus")
 public func moveFocus(_ e: JNIEnvironment, _ cls: jclass, _ forward: jboolean) { MainActor.assumeIsolated { host?.moveFocus(forward: forward != 0) } }
@@ -650,8 +656,11 @@ public func enterFocus(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ 
     MainActor.assumeIsolated { host?.enterFocus(direction, from: rect) }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocusFromView")
-public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint) -> jboolean {
-    MainActor.assumeIsolated { host?.moveFocusFromView(direction) == true ? 1 : 0 }
+public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ hasOther: jboolean, _ fl: jint, _ ft: jint, _ fr: jint, _ fb: jint,
+                              _ ol: jint, _ ot: jint, _ or: jint, _ ob: jint) -> jboolean {
+    func rect(_ l: jint, _ t: jint, _ r: jint, _ b: jint) -> CGRect { CGRect(x: CGFloat(l), y: CGFloat(t), width: CGFloat(r - l), height: CGFloat(b - t)) }
+    let focused = hasOther != 0 ? rect(fl, ft, fr, fb) : nil, other = hasOther != 0 ? rect(ol, ot, or, ob) : nil
+    return MainActor.assumeIsolated { host?.moveFocusFromView(direction, focused: focused, other: other) == true ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
@@ -671,6 +680,8 @@ public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy
     host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h,
                           transform: CGAffineTransform(a: CGFloat(a), b: CGFloat(b), c: CGFloat(c), d: CGFloat(d), tx: 0, ty: 0))
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_showLayoutBounds")
+public func showLayoutBounds(_ e: JNIEnvironment, _ cls: jclass, _ on: jboolean) { host?.showLayoutBounds = on != 0 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_stop")
 public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_canGoBack")

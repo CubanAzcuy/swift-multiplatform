@@ -58,7 +58,12 @@ struct MagnifierElement: ModifierNodeElement {
     }
 }
 
-final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwareModifierNode {
+/// Compose's `MagnifierPositionInRoot`: what a magnifier looks at, for tests and tools; not finite while it is hidden.
+let MagnifierPositionInRoot = SemanticsPropertyKey<() -> CGPoint>(name: "MagnifierPositionInRoot")
+
+final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwareModifierNode, SemanticsModifierNode {
+    private var sourceCenterInRoot = MagnifierDefaults.unspecified
+    func applySemantics(_ receiver: SemanticsPropertyReceiver) { receiver[MagnifierPositionInRoot] = { [weak self] in self?.sourceCenterInRoot ?? MagnifierDefaults.unspecified } }
     var spec: MagnifierElement
     private var placed: LayoutCoordinates?, shownSize: CGSize?, isShowing = false
     private var id: Int32 { Int32(truncatingIfNeeded: ObjectIdentifier(self).hashValue) }
@@ -76,6 +81,7 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
         guard source.x.isFinite, source.y.isFinite else { return dismiss() }
         let given = spec.center?.fn(), px = PixelGrid.scale
         let from = placed.localToRoot(source)
+        sourceCenterInRoot = from
         let to = given.flatMap { $0.x.isFinite && $0.y.isFinite ? placed.localToRoot($0) : nil }
         let l = spec.look
         guard let size = show?(id, [from.x * px, from.y * px, (to?.x ?? .nan) * px, (to?.y ?? .nan) * px, l.zoom, l.size.width * px, l.size.height * px,
@@ -85,6 +91,7 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
         if points != shownSize { shownSize = points; spec.onSizeChanged?.fn(points) }
     }
     private func dismiss() {
+        sourceCenterInRoot = MagnifierDefaults.unspecified
         guard isShowing else { return }
         isShowing = false
         _ = show?(id, [])

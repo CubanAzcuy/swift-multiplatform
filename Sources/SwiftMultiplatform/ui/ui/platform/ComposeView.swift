@@ -121,6 +121,29 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// frames. A gap above one `targetInterval` that isn't `resumedFromIdle` is a missed vsync.
     public var onFrame: ((FrameTimings) -> Void)?
 
+    /// Compose's `showLayoutBounds`: a red line around every layout node, for debugging.
+    public var showLayoutBounds = false {
+        didSet {
+            guard showLayoutBounds != oldValue else { return }
+            markAllDirty(rootNode); overlayNodes.forEach(markAllDirty)
+            needsDraw = true
+            wake()
+        }
+    }
+    private var parentContext: CompositionContext?
+    /// Compose's `setParentCompositionContext`: the content sees what is provided where `parent` was taken (with
+    /// `rememberCompositionContext()`), and is composed again. It goes on with this view's own recomposer.
+    public func setParentCompositionContext(_ parent: CompositionContext?) {
+        parentContext = parent
+        guard composition != nil else { return }
+        composition?.dispose(); composition = nil
+        recomposer.finishMovableContent()
+        detachRemovedNodes()
+        createComposition()
+        rootNode.requestLayout()
+        wake()
+    }
+
     private var content: () -> Void
     private let contentVersion = mutableStateOf(0)
     /// Compose's `setContent`: shows this instead, and composes again after `disposeComposition()`.
@@ -445,7 +468,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let viewLocal = LocalView.providesComputed { [weak self] _ in self }
         let lifecycleOwnerLocal = LocalLifecycleOwner.providesComputed { [weak self] _ in self }
         let viewModelStoreOwnerLocal = LocalViewModelStoreOwner.providesComputed { [weak self] _ in self }
-        comp.setContent { [weak self] in
+        let parent = parentContext
+        let body = { [weak self] in
             let scheme = colors.value
             let pv = platform.value
             CompositionLocalProvider(
@@ -468,6 +492,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LocalTypography.provides(typography.value),
                 LocalContentColor.provides(scheme.label)
             ) { _ = version.value; self?.content() }
+        }
+        comp.setContent {
+            if let parent { CompositionLocalProvider(parent.compositionLocalContext) { body() } } else { body() }
         }
     }
 
@@ -545,6 +572,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         clearedBackground = nil
+        moveWatchers = []
         if window != nil { attach(); Haptics.prepare() } else { detach() }
         #if !os(tvOS)
         if ScrollShadow.isOn, window != nil, scrollShadow == nil { scrollShadow = ScrollShadow(host: self) }
@@ -1045,11 +1073,48 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             positionWatch.report(self, postLayout)
             postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
         }
-        if laidOut || moved {
+        let viewMoved = hostViewMoved
+        hostViewMoved = false
+        if laidOut || moved || viewMoved, positionWatch.hasListeners {
+            let origin = rootOffsetInWindow
+            if let old = reportedOrigin, old != origin {
+                positionWatch.reportViewMoved(self, postLayout)
+                postLayout.flush(rootOffsetInWindow: origin)
+            }
+            reportedOrigin = origin
+            watchViewMoves()
+        }
+        if laidOut || moved || viewMoved {
             let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
             positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
         return laidOut
+    }
+
+    /// KVO on this view's layer and those above it, while someone asks for positions: UIKit tells nobody that a view moved in its
+    /// window, as when a UIScrollView around it scrolls (Android watches its view tree).
+    private var moveWatchers: [NSKeyValueObservation] = []
+    private var hostViewMoved = false
+    private var reportedOrigin: CGPoint?
+    private func watchViewMoves() {
+        guard moveWatchers.isEmpty, window != nil else { return }
+        var next: CALayer? = layer
+        while let l = next, !(l.delegate is UIWindow) {
+            let moved: () -> Void = { [weak self] in MainActor.assumeIsolated { self?.hostViewDidMove() } }
+            moveWatchers.append(l.observe(\.position) { _, _ in moved() })
+            moveWatchers.append(l.observe(\.bounds) { _, _ in moved() })
+            moveWatchers.append(l.observe(\.transform) { _, _ in moved() })
+            next = l.superlayer
+        }
+    }
+    private func hostViewDidMove() {
+        guard !hostViewMoved else { return }
+        hostViewMoved = true
+        wake()
+    }
+    public override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        moveWatchers = []
     }
 
     /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.
@@ -1099,6 +1164,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                     for c in containers where c.anchor != nil { followLayers(c) }
                 }
                 restackInterop()
+                LayoutNode.showsBounds = showLayoutBounds
                 let frame = frameBuilder.build(root: rootNode, overlays: host == nil ? overlays : [], scale: scale,
                                                viewportPx: metalLayer.drawableSize)
                 var allSubmitted = true

@@ -70,9 +70,11 @@ public final class MutableInteractionSource: InteractionSource {
     public var interactions: AsyncStream<Interaction> {
         // Compose's SharedFlow: 16 wait for a slow collector, then the oldest goes.
         AsyncStream(bufferingPolicy: .bufferingNewest(16)) { cont in
-            let token = MainActor.assumeIsolated { self.addObserver { cont.yield($0) } }
-            let source = WeakMainRef(self)
-            cont.onTermination = { _ in DispatchQueue.main.async { source.value?.removeObserver(token) } }
+            // Asked for off the main thread it starts to listen there, in the next turn: the observers are the main thread's.
+            let source = WeakMainRef(self), token = ObserverToken()
+            let listen: @Sendable () -> Void = { token.value = source.value?.addObserver { cont.yield($0) } }
+            if Thread.isMainThread { listen() } else { DispatchQueue.main.async(execute: listen) }
+            cont.onTermination = { _ in DispatchQueue.main.async { if let t = token.value { source.value?.removeObserver(t) } } }
         }
     }
     public func addObserver(_ fn: @escaping (Interaction) -> Void) -> Int {
@@ -80,7 +82,9 @@ public final class MutableInteractionSource: InteractionSource {
     }
     public func removeObserver(_ token: Int) { observers[token] = nil }
 
-    /// Compose's `emit` (suspending there; synchronous here) and `tryEmit`.
+    private final class ObserverToken: @unchecked Sendable { var value: Int? }
+
+    /// Compose's `emit` and `tryEmit`. Its `emit` never waits: the flow drops the oldest when a collector is slow.
     public func emit(_ interaction: Interaction) { tryEmit(interaction) }
     @discardableResult
     public func tryEmit(_ i: Interaction) -> Bool {

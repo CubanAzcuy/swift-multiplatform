@@ -25,15 +25,29 @@ struct AndroidWindowAttributes: Equatable {
     var usePlatformDefaultWidth = false
     var windowType = 1002
     var blurBehindRadius = CGFloat.nan, scrimAlpha = Float.nan
+    #if os(Android)
+    var token: JavaObject?
+    #endif
     init() {}
     init(_ p: PopupProperties) {
         securePolicy = p.securePolicy; excludeFromSystemGesture = p.excludeFromSystemGesture; usePlatformDefaultWidth = p.usePlatformDefaultWidth
         blurBehindRadius = p.blurBehindRadius; scrimAlpha = p.scrimAlpha; windowType = p.windowType
+        #if os(Android)
+        token = p.windowToken
+        #endif
     }
     /// A dialog darkens with its own layer, and its window covers the whole screen.
-    init(_ p: DialogProperties) { securePolicy = p.securePolicy; windowType = p.windowType }
+    init(_ p: DialogProperties) {
+        securePolicy = p.securePolicy; windowType = p.windowType
+        #if os(Android)
+        token = p.windowToken
+        #endif
+    }
     static func == (a: AndroidWindowAttributes, b: AndroidWindowAttributes) -> Bool {
-        a.securePolicy == b.securePolicy && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
+        #if os(Android)
+        if a.token !== b.token { return false }
+        #endif
+        return a.securePolicy == b.securePolicy && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
             && a.blurBehindRadius.bitPattern == b.blurBehindRadius.bitPattern && a.scrimAlpha.bitPattern == b.scrimAlpha.bitPattern
     }
 }
@@ -84,6 +98,12 @@ extension ComposeView {
                 guard let layer = o.isolationLayer?.id else { continue }
                 let w = windowWords(o, layer: layer)
                 if w.isEmpty { continue }
+                #if os(Android)
+                // Told before the window is made from the list below.
+                if let token = o.overlay?.window.token, leavingWindows[layer] == nil {
+                    JavaObject.call("dev.swiftmultiplatform.Bridge", "windowToken", .int(number), .int(layer), .object(token))
+                }
+                #endif
                 list += w; kept[layer] = w
             }
             leavingWindows = kept

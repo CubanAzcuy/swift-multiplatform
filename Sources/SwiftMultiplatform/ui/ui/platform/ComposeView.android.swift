@@ -59,6 +59,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #if os(Android)
     /// Asked for once: the same objects for as long as the view lives, so nothing recomposes for them.
     private(set) lazy var javaContext = javaObject("viewContext")
+    /// The `android.view.View` that shows this content (Compose's `LocalView.current`), to call Android with.
+    public private(set) lazy var androidView = javaObject("view")
     private(set) lazy var javaSavedStateOwner = javaObject("savedStateRegistryOwner")
     private(set) lazy var javaWindow = javaObject("viewWindow")
 #endif
@@ -129,6 +131,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     #else
     let textToolbar: TextToolbar? = nil
     #endif
+    /// Popups and dialogs that need a window of their own also over a view that fills its window: a secure policy of their own,
+    /// or a window token.
+    var ownWindowCount = 0 { didSet { if (oldValue > 0) != (ownWindowCount > 0) { ime(.ownWindows, ownWindowCount > 0 ? 1 : 0) } } }
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
@@ -211,17 +216,54 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         InputModeManager.shared.onChange = { mode in ComposeView.all.values.forEach { $0.focusOwner.inputModeChanged(mode) } }
         overlayClosed = { let view = ComposeView.current; Task { @MainActor in view?.focusOwner.restoreBeneath() } }
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
+        self.content = content
+        let around = ComposeView.parentLocals
+        ComposeView.parentLocals = nil
+        parentLocalsHere = around
+        createComposition()
+    }
+
+    private var content: () -> Void = {}
+    /// What is provided around the `AndroidView` this view is in.
+    private var parentLocalsHere: MutableState<CompositionLocalContext>?
+    private var parentContext: CompositionContext?
+
+    private func createComposition() {
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
-        let focus: FocusManager = focusOwner, insets = windowInsets
-        let parent = ComposeView.parentLocals
-        ComposeView.parentLocals = nil
+        let focus: FocusManager = focusOwner, insets = windowInsets, content = content
+        let parent = parentLocalsHere, given = parentContext
         comp.setContent { [unowned self] in
-            if let parent {
+            if let given {
+                CompositionLocalProvider(given.compositionLocalContext) { self.hostContent(focus, insets, content) }
+            } else if let parent {
                 CompositionLocalProvider(parent.value) { self.hostContent(focus, insets, content) }
             } else {
                 self.hostContent(focus, insets, content)
             }
+        }
+    }
+
+    /// Compose's `setParentCompositionContext`: the content sees what is provided where `parent` was taken (with
+    /// `rememberCompositionContext()`), and is composed again. It goes on with this view's own recomposer.
+    public func setParentCompositionContext(_ parent: CompositionContext?) {
+        parentContext = parent
+        guard composition != nil else { return }
+        composition?.dispose(); composition = nil
+        recomposer.finishMovableContent()
+        detachRemovedNodes()
+        createComposition()
+        needsLayout = true
+        requestFrame()
+    }
+
+    /// Compose's `showLayoutBounds`: a red line around every layout node, for debugging.
+    public var showLayoutBounds = false {
+        didSet {
+            guard showLayoutBounds != oldValue else { return }
+            for root in [rootNode] + overlayNodes { root.forEachInSubtree { $0.invalidateAllDrawing() } }
+            needsDraw = true
+            requestFrame()
         }
     }
 
@@ -418,10 +460,21 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         requestFrame()
     }
     /// Focus search from an embedded view (AndroidComposeView.focusSearch): the next target in the content.
-    public func moveFocusFromView(_ direction: Int32) -> Bool {
+    /// `other`: an embedded view found by Android, and `focused` the view that has the focus, both in pixels of this view. Up,
+    /// down, left and right take the content's target only if it is the better of the two.
+    public func moveFocusFromView(_ direction: Int32, focused: CGRect? = nil, other: CGRect? = nil) -> Bool {
         guard let d = FocusOwner.direction(android: direction) else { return false }
         defer { requestFrame() }
-        return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false)
+        guard let focused, let other, !d.is1dFocusSearch else { return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false) }
+        func points(_ r: CGRect) -> CGRect { CGRect(x: r.minX / scale, y: r.minY / scale, width: r.width / scale, height: r.height / scale) }
+        var taken = false
+        _ = focusOwner.focusSearch(d, points(focused)) { target in
+            // The other view wins: the search ends here and nothing moves.
+            if isBetterCandidate(points(other), target.focusRect, points(focused), d) { return true }
+            taken = target.requestFocus(d)
+            return taken
+        }
+        return taken
     }
 
     /// A key, in AndroidComposeView's order: previews, the text field, the modifiers from the focus up, then the focus moves.
@@ -435,7 +488,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3fff_ffff))
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
-        if focusOwner.dispatchKeyEvent(e, onFocusedItem: { selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true }) || focusOwner.navigate(e) { return true }
+        if focusOwner.dispatchKeyEvent(e, onFocusedItem: { selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true }) { return true }
+        if focusOwner.navigate(e) {
+            // AndroidComposeViewNavigationSoundEffect: a key that moved the focus sounds as it does between Android's views.
+            if let to = FocusOwner.navigationDirection(e.key, shift: e.isShiftPressed), case let a = FocusOwner.androidDirection(to), a != 0 {
+                ime(.navigationSound, Int(a))
+            }
+            return true
+        }
         // DialogWrapper.onKeyUp and PopupLayout.dispatchKeyEvent: Escape closes the window in front, as long as Back would.
         guard e.key == .Escape, let w = focusedWindow, w.dismissOnBackPress, w.onDismissRequest != nil else { return false }
         if !down { w.onDismissRequest?() }
@@ -466,12 +526,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                              onScreen: CGPoint(x: CGFloat(screenX) / scale, y: CGFloat(screenY) / scale),
                              size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale), transform: transform)
         guard new != rectWindow else { return }
+        let viewMoved = new.inWindow != rectWindow.inWindow || new.onScreen != rectWindow.onScreen || new.transform != rectWindow.transform
         rectWindow = new
         if let size = new.size, size != .zero, platformState.untrackedValue.windowInfo.containerSize != size {
             platformState.value.windowInfo.containerSize = size
             requestFrame()
         }
         // Before the first layout there is nothing to tell of.
+        // A parent View scrolled or moved: global positions are told again (Compose's forced dispatch).
+        if viewMoved, !needsLayout, positionWatch.hasListeners {
+            positionWatch.reportViewMoved(self, postLayout)
+            postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
+            requestFrame()
+        }
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }
     /// Where the window is on the screen.
@@ -562,6 +629,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         guard needsDraw, let root = rootNode.isolationLayer else { return nil }
         needsDraw = false
         let roots = [root] + overlays.compactMap(\.isolationLayer) + windows.leaving
+        LayoutNode.showsBounds = showLayoutBounds
         writer.build(roots: roots, scale: scale)
         if roots.map(\.id) != sentRoots {
             sentRoots = roots.map(\.id)
@@ -591,6 +659,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private weak var frontWindow: LayoutNode?
     /// The wheel's scroll that is under way (MouseWheelScrollingLogic.swift).
     var wheel: DesktopWheelScroll?
+    /// The same on a `scrollable2D` (Scrollable2D.swift).
+    var wheel2D: DesktopWheelScroll2D?
     private(set) var frameMillis = 0.0
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var vertical = true
@@ -610,11 +680,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #if os(Android)
     /// Carries the wheel's scroll on by a frame.
     @MainActor func stepWheel() {
+        if let w = wheel2D { if !w.step(frameMillis) { wheel2D = nil }; requestFrame() }
         guard let w = wheel else { return }
         if !w.step(frameMillis) { wheel = nil }
         requestFrame()
     }
-    @MainActor func stopWheel() { wheel?.stop(); wheel = nil }
+    @MainActor func stopWheel() { wheel?.stop(); wheel = nil; wheel2D?.stop(); wheel2D = nil }
 #endif
     func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
     /// 0 the wheel: handlers first, then what scrolls under the pointer. 1 hovering, 2 gone.
@@ -630,8 +701,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse, id: v > 0 ? Int(v) - 1 : -1); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
         let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
+        DesktopWheelScroll2D.heard = nil
         if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now, consumed: takenOver), !takenOver { return true }
         let delta = CGPoint(x: CGFloat(h * hf) / scale, y: CGFloat(-v * vf) / scale)
+        if !takenOver, let heard = DesktopWheelScroll2D.heard?.logic, DesktopWheelScroll2D.takes(heard, delta, at: p, on: front(p)) {
+            if wheel2D?.logic !== heard { stopWheel(); wheel2D = DesktopWheelScroll2D(heard) }
+            wheel2D?.add(delta, precise: h != h.rounded() || v != v.rounded(), now: CACurrentMediaTime() * 1000)
+            return true
+        }
         let vertical = takenOver ? wheel!.vertical : abs(delta.y) >= abs(delta.x)
         let d = NonTouchScrollingLogic.component(delta, vertical: vertical)
         guard d != 0 else { return takenOver }
@@ -673,10 +750,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     private var indirectPointers = IndirectPointerConverter()
     /// A touch pad that isn't the screen (AndroidComposeView.handleIndirectPointerEvent). True if something took it.
-    public func indirect(_ action: Int32, changed: Int, _ fingers: [(id: Int, position: CGPoint, pressure: CGFloat)], uptimeMs: Int64, axis: Int32) -> Bool {
+    public func indirect(_ action: Int32, changed: Int, _ fingers: [(id: Int, position: CGPoint, pressure: CGFloat)], uptimeMs: Int64, axis: Int32,
+                         history: [(uptime: Int64, positions: [CGPoint])] = []) -> Bool {
         defer { requestFrame() }
         guard let e = indirectPointers.convert(Int(action), changed: changed, fingers: fingers, uptime: uptimeMs,
-                                               axis: axis == 1 ? .x : axis == 2 ? .y : .none) else {
+                                               axis: axis == 1 ? .x : axis == 2 ? .y : .none, history: history) else {
             focusOwner.dispatchIndirectPointerCancel()
             return true
         }

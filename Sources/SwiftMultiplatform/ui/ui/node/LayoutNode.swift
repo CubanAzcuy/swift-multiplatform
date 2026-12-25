@@ -333,6 +333,9 @@ public final class LayoutNode {
 
     var coordinates: LayoutCoordinates { coordinates(upTo: nil) }
 
+    /// Set by the view that records, from its `showLayoutBounds`.
+    nonisolated(unsafe) static var showsBounds = false
+
     /// Where `m` sits in the chain (0 when it isn't a modifier of this node's own).
     /// In the tree below `root`, and every parent on the way placed it.
     func isInPlace(below root: LayoutNode) -> Bool {
@@ -2122,6 +2125,7 @@ public final class LayoutNode {
         }
         for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }
         if let scope = sharedOverlayScope { scope.recordOverlay(into: r) }
+        if LayoutNode.showsBounds { r.addRect(local(frame), brush: .solid(Color(1, 0, 0)), radii: .zero, stroke: 1 / PixelGrid.scale) }
     }
 
     // MARK: Hit testing

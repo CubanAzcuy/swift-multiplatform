@@ -342,6 +342,16 @@ final class PositionWatch {
 
     func add(_ node: LayoutNode) { nodes[ObjectIdentifier(node)] = Weak(node) }
 
+    /// Someone asked where an element is: a moved host view matters.
+    var hasListeners: Bool { !nodes.isEmpty || !rects.isEmpty }
+
+    /// The host view moved, though nothing moved in it: every global position is told again (Compose's forced dispatch).
+    func reportViewMoved(_ owner: LayoutOwner, _ queue: PostLayoutQueue) {
+        for weak in nodes.values {
+            if let n = weak.value, n.rootOwner === owner, n.isPlaced { n.reportPositionsAgain(queue) }
+        }
+    }
+
     func layerMoved() {
         guard !changed, !nodes.isEmpty || !popups.isEmpty || !rects.isEmpty else { return }
         changed = true

@@ -32,10 +32,20 @@ public final class SemanticsOwner {
         return node
     }
 
-    public func getAllSemanticsNodes(mergingEnabled: Bool) -> [SemanticsNode] {
+    /// With `skipDeactivatedNodes` false, also what lazy layouts and `SubcomposeLayout` keep for reuse.
+    public func getAllSemanticsNodes(mergingEnabled: Bool, skipDeactivatedNodes: Bool = true) -> [SemanticsNode] {
         var out: [SemanticsNode] = []
         func visit(_ n: SemanticsNode) { out.append(n); n.children.forEach(visit) }
         visit(root(mergingEnabled: mergingEnabled))
+        if !skipDeactivatedNodes {
+            func kept(_ n: LayoutNode) -> [LayoutNode] {
+                var own: [LayoutNode] = []
+                if case let .subcompose(host) = n.kind { own = host.pooledRoots }
+                if let host = n.lazyHost { own += host.pooledRoots }
+                return own + (n.children + own).flatMap(kept)
+            }
+            for node in ([rootNode] + overlayNodes()).flatMap(kept) { node.semanticsNodes(mergingEnabled: mergingEnabled).forEach(visit) }
+        }
         return out
     }
 }

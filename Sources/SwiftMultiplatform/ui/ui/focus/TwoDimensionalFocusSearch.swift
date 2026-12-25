@@ -93,7 +93,7 @@ extension FocusTargetNode {
 }
 
 /// Distances are in pixels, cut to whole numbers, as in the original.
-private func isBetterCandidate(_ proposed: CGRect, _ current: CGRect, _ focused: CGRect, _ direction: FocusDirection) -> Bool {
+func isBetterCandidate(_ proposed: CGRect, _ current: CGRect, _ focused: CGRect, _ direction: FocusDirection) -> Bool {
     func isCandidate(_ r: CGRect) -> Bool {
         switch direction {
         case .left: return (focused.maxX > r.maxX || focused.minX >= r.maxX) && focused.minX > r.minX

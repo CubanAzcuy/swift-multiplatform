@@ -29,8 +29,8 @@ import SwiftMultiplatformRuntime
 /// rotation apply to it. A SurfaceView (video, camera, maps) is a window behind the app that shows through a hole; it can be
 /// clipped to rectangles, but not faded or turned.
 ///
-/// With `onReset`, a view that leaves with its row of a lazy list or its page of a pager is kept for the next one from the same
-/// place in the code; anywhere else it is released, as Compose does. `onReset` has to put it back to how `factory` made it. `onRelease` runs when it isn't needed any more.
+/// With `onReset`, a view that leaves with its row of a lazy list or its page of a pager, or whose `ReusableContent` changes its
+/// key, is kept for the next one from the same place in the code; anywhere else it is released, as Compose does. `onReset` has to put it back to how `factory` made it. `onRelease` runs when it isn't needed any more.
 public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject, modifier: Modifier = .empty,
                         onReset: ((JavaObject) -> Void)? = nil, onRelease: @escaping (JavaObject) -> Void = { _ in },
                         update: @escaping (JavaObject) -> Void = { _ in },
@@ -43,8 +43,10 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         let savedStateOwner = LocalSavedStateRegistryOwner.current
         // For a ComposeView inside the view: it composes with what is provided here (the parent composition of WindowRecomposer).
         let locals = c.localsUnchanged ? nil : currentCompositionLocalContext
+        // ReusableContent with a new key, or a reused row: a view from before may be handed on.
+        let reusing = c.reusing && onReset != nil
         let holder = c.rememberImpl(site &+ 1, keys: []) {
-            ViewFactoryHolder(site, saveKey, registry, factory, context, lifecycle: lifecycle, savedStateOwner: savedStateOwner, locals: currentCompositionLocalContext)
+            ViewFactoryHolder(site, saveKey, registry, factory, context, reusing: reusing, lifecycle: lifecycle, savedStateOwner: savedStateOwner, locals: currentCompositionLocalContext)
         }
         // The view finds the lifecycle of this place in the content, a navigation entry's for example (setViewTreeLifecycleOwner).
         DisposableEffect(holder.id, ObjectIdentifier(lifecycle)) {
@@ -93,7 +95,12 @@ final class ViewFactoryHolder: RememberObserver {
     private static let mostKept = 7
     nonisolated(unsafe) private static var last: Int32 = 1_000_000      // below are the ids that Kotlin gives
 
-    let id: Int32, view: JavaObject, dispatcher = NestedScrollDispatcher()
+    let id: Int32, dispatcher = NestedScrollDispatcher()
+    /// Made with the holder; while content is reused, once the holders before it have handed theirs back.
+    private(set) var view: JavaObject!
+    private var make: (() -> Void)?
+    /// By place in the code, how many holders wait for a view from content that is being reused.
+    nonisolated(unsafe) private static var awaited: [Int: Int] = [:]
     private let site: Int, saveKey: Int, registry: SaveableStateRegistry?
     private var saving: UUID?, direction: LayoutDirection?, gone = false
     var reusable = false
@@ -103,44 +110,61 @@ final class ViewFactoryHolder: RememberObserver {
     weak var focusNode: InteropFocusNode?
     let locals: MutableState<CompositionLocalContext>
 
-    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject,
-         lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil,
+    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: @escaping (JavaObject) -> JavaObject, _ context: JavaObject,
+         reusing: Bool = false, lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil,
          locals: CompositionLocalContext) {
         self.locals = mutableStateOf(locals)
         ViewFactoryHolder.last += 1
         id = ViewFactoryHolder.last
         self.site = site; self.saveKey = saveKey; self.registry = registry
-        // Not observed: Compose runs `factory` when the node is made, so state read there recomposes nothing.
-        view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
-        if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
         ViewFactoryHolder.all[id] = Weak(self)
-        // What the view finds on its way into the window: the owners of this place in the content.
-        let host = ComposeView.current
-        if let lifecycle, lifecycle !== host?.lifecycle { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewLifecycle", .int(Int32(lifecycle.currentStateUntracked.rawValue))) }
-        if let savedStateOwner, savedStateOwner !== host?.javaSavedStateOwner { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewSavedStateOwner", .object(savedStateOwner)) }
-        AndroidViews.add(id, view)
-        saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
+        let make = { [unowned self] in
+            // Not observed: Compose runs `factory` when the node is made, so state read there recomposes nothing.
+            view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
+            if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
+            // What the view finds on its way into the window: the owners of this place in the content.
+            let host = ComposeView.current
+            if let lifecycle, lifecycle !== host?.lifecycle { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewLifecycle", .int(Int32(lifecycle.currentStateUntracked.rawValue))) }
+            if let savedStateOwner, savedStateOwner !== host?.javaSavedStateOwner { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewSavedStateOwner", .object(savedStateOwner)) }
+            AndroidViews.add(id, view)
+            saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
+        }
+        if reusing {
+            ViewFactoryHolder.awaited[site, default: 0] += 1
+            self.make = make
+        } else { make() }
     }
     /// `update` runs again when state it read changes, also when nothing recomposes.
     private func runUpdate() {
-        guard !gone else { return }
+        guard !gone, view != nil else { return }
         ModifierNodeObserver.shared.observer.observeReads(self, onValueChangedForScope: { $0.runUpdate() }) { update(view) }
     }
     func setLayoutDirection(_ d: LayoutDirection) {
-        guard d != direction else { return }
+        guard d != direction, view != nil else { return }
         direction = d
         view.call("setLayoutDirection", .int(d == .rtl ? 1 : 0))
     }
-    func onRemembered() {}
+    func onRemembered() {
+        guard let make else { return }
+        self.make = nil
+        // Everything that leaves in this pass has been forgotten by now.
+        ViewFactoryHolder.awaited[site] = nil
+        make()
+    }
     func onForgotten() {
         guard !gone else { return }
         gone = true
+        let waiting = ViewFactoryHolder.awaited[site] ?? 0
         ModifierNodeObserver.shared.observer.clear(self)
         if let saving { registry?.unregister(saveKey, saving) }
         ViewFactoryHolder.all[id] = nil
+        // Never made: abandoned before it was remembered.
+        if view == nil { ViewFactoryHolder.awaited[site] = waiting > 1 ? waiting - 1 : nil; return }
         ComposeView.current?.forgetView(id)
         AndroidViews.remove(id)
-        if reusable, let onReset, ViewFactoryHolder.kept[site, default: []].count < ViewFactoryHolder.mostKept {
+        let handedOn = waiting > 0
+        if handedOn { ViewFactoryHolder.awaited[site] = waiting > 1 ? waiting - 1 : nil }
+        if handedOn || reusable && ViewFactoryHolder.kept[site, default: []].count < ViewFactoryHolder.mostKept, let onReset {
             onReset(view)
             ViewFactoryHolder.kept[site, default: []].append((view, onRelease))
         } else { onRelease(view) }

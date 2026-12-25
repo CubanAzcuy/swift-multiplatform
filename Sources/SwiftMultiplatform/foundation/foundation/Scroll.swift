@@ -321,6 +321,13 @@ public final class ScrollState: Scrollable, TakesTurns {
         return valueState.untrackedValue - before
     }
 
+    /// Compose's suspending `scrollTo(value)`: waits its turn, unlike `scrollTo(_:)`, and returns how far it went.
+    @MainActor @discardableResult public func scrollTo(value: CGFloat) async -> CGFloat {
+        var moved: CGFloat = 0
+        await scroll { [self] scope in moved = scope.scrollBy(value - valueState.untrackedValue) }
+        return moved
+    }
+
     func set(_ v: CGFloat) {
         let clamped = min(max(0, v), limit.isFinite ? limit : v)
         if clamped != valueState.untrackedValue {
@@ -427,7 +434,8 @@ public extension Modifier {
         state.overscroll.isVertical = { true }
         let scrolls = scrollIndicator(state, vertical: true)
         // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
-        let drawn = overscrollEffect?.node != nil ? scrolls.overscroll(overscrollEffect) : scrolls
+        let own = overscrollEffect === FactoryOverscrollEffect.shared ? state.ends.nodeEffectOfFactory() : overscrollEffect
+        let drawn = own?.node != nil ? scrolls.overscroll(own) : scrolls
         return drawn.adding(.scroll(state, vertical: true))
     }
     /// Compose's `horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
@@ -443,7 +451,8 @@ public extension Modifier {
         state.overscroll.isVertical = { false }
         let scrolls = scrollIndicator(state, vertical: false)
         // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
-        let drawn = overscrollEffect?.node != nil ? scrolls.overscroll(overscrollEffect) : scrolls
+        let own = overscrollEffect === FactoryOverscrollEffect.shared ? state.ends.nodeEffectOfFactory() : overscrollEffect
+        let drawn = own?.node != nil ? scrolls.overscroll(own) : scrolls
         return drawn.adding(.scroll(state, vertical: false))
     }
 }

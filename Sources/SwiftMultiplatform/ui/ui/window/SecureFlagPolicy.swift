@@ -13,7 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Our popups and dialogs are in the app's own window: one that is secure makes the whole window so while it is open.
+// Modified for SwiftMultiplatform: translated to Swift. On Apple's platforms popups and dialogs are in the app's own window: one that is
+// secure makes the whole window so while it is open. On Android one with a policy of its own gets a window of its own.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -35,8 +36,26 @@ public enum SecureFlagPolicy: Equatable {
 }
 
 extension Modifier {
-    func secureWindow(_ policy: SecureFlagPolicy) -> Modifier { policy == .secureOn ? then(SecureElement()) : self }
+    /// `ownWindow`: it needs one for another reason too (a window token).
+    func secureWindow(_ policy: SecureFlagPolicy, ownWindow: Bool = false) -> Modifier {
+        var m = self
+        #if os(Android)
+        if policy != .inherit || ownWindow { m = m.then(OwnWindowElement()) }
+        #endif
+        return policy == .secureOn ? m.then(SecureElement()) : m
+    }
 }
+#if os(Android)
+private struct OwnWindowElement: ModifierNodeElement {
+    func create() -> OwnWindowNode { OwnWindowNode() }
+    func update(_ node: OwnWindowNode) {}
+}
+private final class OwnWindowNode: ModifierNode {
+    private weak var view: ComposeView?
+    override func onAttach() { view = owner?.rootOwner as? ComposeView; view?.ownWindowCount += 1 }
+    override func onDetach() { view?.ownWindowCount -= 1 }
+}
+#endif
 private struct SecureElement: ModifierNodeElement {
     func create() -> SecureNode { SecureNode() }
     func update(_ node: SecureNode) {}

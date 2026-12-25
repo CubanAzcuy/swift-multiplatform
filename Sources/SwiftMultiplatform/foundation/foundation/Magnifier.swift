@@ -12,6 +12,9 @@ public enum MagnifierDefaults {
     public static let unspecified = CGPoint(x: CGFloat.nan, y: CGFloat.nan)
 }
 
+/// Compose's `MagnifierPositionInRoot`: what a magnifier looks at, for tests and tools; not finite while it is hidden.
+let MagnifierPositionInRoot = SemanticsPropertyKey<() -> CGPoint>(name: "MagnifierPositionInRoot")
+
 public extension Modifier {
     /// Compose's `Modifier.magnifier(sourceCenter, magnifierCenter, onSizeChanged, zoom, size, cornerRadius,
     /// elevation, clip)`. On iOS 17+ this drives the system text loupe (`UITextLoupeSession`), so it looks and
@@ -35,7 +38,9 @@ struct MagnifierElement: ModifierNodeElement {
     func update(_ n: MagnifierNode) { n.spec = self; n.refresh() }
 }
 
-final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwareModifierNode {
+final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwareModifierNode, SemanticsModifierNode {
+    private var sourceCenterInRoot = MagnifierDefaults.unspecified
+    func applySemantics(_ receiver: SemanticsPropertyReceiver) { receiver[MagnifierPositionInRoot] = { [weak self] in self?.sourceCenterInRoot ?? MagnifierDefaults.unspecified } }
     var spec: MagnifierElement
     private var session: AnyObject?          // UITextLoupeSession (iOS 17+)
     private var placed: LayoutCoordinates?
@@ -59,7 +64,8 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
             caret = spec.caret?.fn()
         }
         guard p.x.isFinite, p.y.isFinite else { end(); return }
-        show(at: placed?.localToRoot(p) ?? p, caret: caret.map { placed?.boxInRoot(local: $0) ?? $0 })
+        sourceCenterInRoot = placed?.localToRoot(p) ?? p
+        show(at: sourceCenterInRoot, caret: caret.map { placed?.boxInRoot(local: $0) ?? $0 })
     }
 
     private func show(at p: CGPoint, caret: CGRect?) {
@@ -78,6 +84,7 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
         if #available(iOS 17.0, macCatalyst 17.0, *), let s = session as? UITextLoupeSession { s.invalidate() }
         #endif
         session = nil
+        sourceCenterInRoot = MagnifierDefaults.unspecified
     }
 
     /// Test hook: whether a loupe session is live.
