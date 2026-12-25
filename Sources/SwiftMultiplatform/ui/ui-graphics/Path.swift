@@ -165,15 +165,20 @@ public final class Path {
             (CGPoint(x: r.minX, y: r.minY + c[0].height), CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX + c[0].width, y: r.minY)),
         ]
         func toward(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k) }
-        cgPath.move(to: turns[3].2)
+        // As Skia (SkPath::addRRect): along the left side first, upwards when clockwise, downwards when not.
         if direction == .clockwise {
-            for t in turns { cgPath.addLine(to: t.0); cgPath.addCurve(to: t.2, control1: toward(t.0, t.1), control2: toward(t.2, t.1)) }
-        } else {
-            // Backwards: the top left corner first, down to the left side.
-            for i in [3, 2, 1, 0] {
+            cgPath.move(to: turns[2].2)
+            for i in [3, 0, 1, 2] {
                 let t = turns[i]
+                cgPath.addLine(to: t.0)
+                cgPath.addCurve(to: t.2, control1: toward(t.0, t.1), control2: toward(t.2, t.1))
+            }
+        } else {
+            cgPath.move(to: turns[3].0)
+            for i in [2, 1, 0, 3] {
+                let t = turns[i]
+                cgPath.addLine(to: t.2)
                 cgPath.addCurve(to: t.0, control1: toward(t.2, t.1), control2: toward(t.0, t.1))
-                cgPath.addLine(to: turns[(i + 3) % 4].2)
             }
         }
         cgPath.closeSubpath()
@@ -188,38 +193,35 @@ public final class Path {
     }
     /// `radii`: top left, top right, bottom right, bottom left.
     private func addCircularRoundRect(_ r: CGRect, _ radii: [CGFloat], _ direction: Direction) {
-        #if os(Android) || os(Linux)
         let f = Path.fit(r, radii.map { CGSize(width: max(0, $0), height: max(0, $0)) })
         let c = radii.map { max(0, $0) * f }
-        #else
-        let lim = min(r.width, r.height) / 2, c = radii.map { min($0, lim) }
-        #endif
         if direction == .clockwise {
             circularVerbs(r, c)
         } else {
             let turned = Path()
-            turned.circularVerbs(r, [c[1], c[0], c[3], c[2]])       // mirrored: what is left goes right
+            turned.circularVerbs(r, [c[3], c[2], c[1], c[0]])       // turned over: what is at the top goes to the bottom
             #if os(Android) || os(Linux)
             let first = cgPath.verbs.count
             #endif
-            cgPath.addPath(turned.cgPath, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: r.minX + r.maxX, ty: 0))
+            cgPath.addPath(turned.cgPath, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: r.minY + r.maxY))
             #if os(Android) || os(Linux)
             cgPath.markRound(from: first, r, radii: c)      // drawn by android.graphics.Path, counterclockwise
             #endif
         }
         last = cgPath.currentPoint; changed()
     }
+    /// Clockwise from the lower end of the left side, as Skia's (SkPath::addRRect): a dash or a trim begins there.
     private func circularVerbs(_ r: CGRect, _ c: [CGFloat]) {
         let tl = c[0], tr = c[1], br = c[2], bl = c[3]
-        cgPath.move(to: CGPoint(x: r.minX + tl, y: r.minY))
+        cgPath.move(to: CGPoint(x: r.minX, y: r.maxY - bl))
+        cgPath.addLine(to: CGPoint(x: r.minX, y: r.minY + tl))
+        cgPath.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + tl, y: r.minY), radius: tl)
         cgPath.addLine(to: CGPoint(x: r.maxX - tr, y: r.minY))
         cgPath.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + tr), radius: tr)
         cgPath.addLine(to: CGPoint(x: r.maxX, y: r.maxY - br))
         cgPath.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX - br, y: r.maxY), radius: br)
         cgPath.addLine(to: CGPoint(x: r.minX + bl, y: r.maxY))
         cgPath.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - bl), radius: bl)
-        cgPath.addLine(to: CGPoint(x: r.minX, y: r.minY + tl))
-        cgPath.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + tl, y: r.minY), radius: tl)
         cgPath.closeSubpath()
     }
     public func addRoundRect(_ roundRect: RoundRect) {

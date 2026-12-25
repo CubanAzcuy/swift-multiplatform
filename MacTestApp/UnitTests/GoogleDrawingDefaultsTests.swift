@@ -109,3 +109,34 @@ extension GoogleDrawingDefaultsTests {
     }
 #endif
 }
+extension GoogleDrawingDefaultsTests {
+    // SkPath::addRRect: along the left side first, upwards when clockwise, downwards when not. A dash or trim begins there.
+    func testARoundRectStartsOnItsLeftSide() {
+        func check(_ path: Path, _ start: CGPoint, _ next: CGPoint, _ line: UInt = #line) {
+            let m = PathMeasure()
+            m.setPath(path, forceClosed: false)
+            let a = m.getPosition(0), b = m.getPosition(5)
+            XCTAssertEqual(a.x, start.x, accuracy: 0.01, line: line); XCTAssertEqual(a.y, start.y, accuracy: 0.01, line: line)
+            XCTAssertEqual(b.x, next.x, accuracy: 0.01, line: line); XCTAssertEqual(b.y, next.y, accuracy: 0.01, line: line)
+        }
+        for ry in [CGFloat(6), 4] {        // round corners and oval ones
+            let r = RoundRect(left: 10, top: 10, right: 60, bottom: 40, radiusX: 6, radiusY: ry)
+            let there = Path(), back = Path()
+            there.addRoundRect(r, .clockwise); back.addRoundRect(r)
+            check(there, CGPoint(x: 10, y: 40 - ry), CGPoint(x: 10, y: 35 - ry))
+            check(back, CGPoint(x: 10, y: 10 + ry), CGPoint(x: 10, y: 15 + ry))
+        }
+    }
+
+    // Skia: radii that don't fit on a side shrink together.
+    func testRadiiThatDoNotFitShrinkTogether() {
+        let p = Path()
+        p.addRoundRect(CGRect(x: 0, y: 0, width: 100, height: 40), topLeft: 40, topRight: 0, bottomRight: 0, bottomLeft: 40)
+        XCTAssertTrue(p.contains(CGPoint(x: 99, y: 1)))
+        let q = Path()
+        q.addRoundRect(CGRect(x: 0, y: 0, width: 100, height: 40), topLeft: 60, topRight: 0, bottomRight: 0, bottomLeft: 20)      // 80 on 40: halved
+        XCTAssertFalse(q.contains(CGPoint(x: 5, y: 5)))
+        XCTAssertTrue(q.contains(CGPoint(x: 30.5, y: 0.5)))
+        XCTAssertTrue(q.contains(CGPoint(x: 4, y: 36.5)))
+    }
+}
