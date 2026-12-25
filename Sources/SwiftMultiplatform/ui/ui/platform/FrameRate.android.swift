@@ -47,11 +47,12 @@ final class FrameRateNode: ModifierNode {
 enum FrameRateVotes {
     static var nodes: [Weak<FrameRateNode>] = []
     /// The highest rate requested by elements attached under `root`, or nil.
-    static func vote(under root: LayoutNode) -> Float? {
+    static func vote(under root: LayoutNode, _ windows: @autoclosure () -> [LayoutNode]) -> Float? {
         guard !nodes.isEmpty else { return nil }
         var best: Float?
+        let over = windows()      // a popup's or dialog's votes count too
         for w in nodes {
-            guard let n = w.value, n.isAttached, let ln = n.owner, ln.isAttached(to: root) else { continue }
+            guard let n = w.value, n.isAttached, let ln = n.owner, ln.isAttached(to: root) || over.contains(where: { ln.isAttached(to: $0) }) else { continue }
             // The high category (-4) before any rate, a rate before the normal category (-3).
             if let b = best, b == -4 || n.fps != -4 && n.fps <= b { continue }
             best = n.fps

@@ -26,5 +26,6 @@ import SwiftMultiplatformRuntime
 let LocalProvidableScrollCaptureInProgress = compositionLocalOf { false }
 /// True while the system takes a long screenshot of the content: hide what shouldn't be in it (lazy lists unpin their
 /// sticky headers by themselves).
+/// Set by ComposeView on Android; always false on Apple, where no host provides it.
 public var LocalScrollCaptureInProgress: CompositionLocal<Bool> { LocalProvidableScrollCaptureInProgress }
 #endif

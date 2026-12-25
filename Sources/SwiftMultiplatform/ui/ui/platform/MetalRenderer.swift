@@ -3,9 +3,6 @@ import Foundation
 import Metal
 import QuartzCore
 
-/// Encodes a `Frame` into one command buffer: offscreen layer passes that need re-rendering (plus RenderEffect
-/// passes), then the main pass. Instance data lives in each layer's immutable buffers,
-/// so per frame the CPU only encodes draw calls; nothing is copied.
 /// GPU time of the most recent completed frame. The command buffer's completion handler holds only this
 /// object (and the frame semaphore), never the view or renderer, so no reference cycle can form.
 public final class GPUTiming: @unchecked Sendable {
@@ -328,6 +325,9 @@ final class OffscreenTexturePool {
     }
 }
 
+/// Encodes a `Frame` into one command buffer: offscreen layer passes that need re-rendering (plus RenderEffect
+/// passes), then the main pass. Instance data lives in each layer's immutable buffers,
+/// so per frame the CPU only encodes draw calls; nothing is copied.
 public final class MetalRenderer {
     public static let framesInFlight = 3
 
@@ -468,13 +468,14 @@ public final class MetalRenderer {
     func renderToImage(frame: Frame, width: Int, height: Int, transparent: Bool = false) -> CGImage? {
         let pixelFormat = transparent ? MTLPixelFormat.bgra8Unorm : self.pixelFormat
         let maxSide = device.supportsFamily(.apple3) ? 16_384 : 8_192
-        guard width > 0, height > 0, width <= maxSide, height <= maxSide else { return nil }
-        guard inflight.wait(timeout: .now() + 2) == .success else { return nil }
+        // A frame that is not submitted leaves no layer marked as rendered.
+        guard width > 0, height > 0, width <= maxSide, height <= maxSide else { frame.notSubmitted(); return nil }
+        guard inflight.wait(timeout: .now() + 2) == .success else { frame.notSubmitted(); return nil }
         defer { inflight.signal() }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixelFormat, width: width, height: height, mipmapped: false)
         d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .shared
-        guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { return nil }
+        guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { frame.notSubmitted(); return nil }
         encodeJobs(frame.jobs, cb)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = tex
@@ -482,7 +483,7 @@ public final class MetalRenderer {
         pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : clearColor
         pass.colorAttachments[0].storeAction = .store
         context.stencil.attach(pass, width, height)
-        guard encodeMain(frame.commands, cb, pass, transparent ? offscreen : main, transparent: transparent) else { return nil }
+        guard encodeMain(frame.commands, cb, pass, transparent ? offscreen : main, transparent: transparent) else { frame.notSubmitted(); return nil }
         let done = context.fence.willCommit()
         cb.addCompletedHandler { _ in done() }
         cb.commit()
@@ -514,9 +515,6 @@ public final class MetalRenderer {
     /// Draw calls issued by the last encoded frame, after merging (diagnostics).
     public private(set) var lastDrawCalls = 0
 
-    /// Encodes commands with redundant state elided: the pipeline, scissor, uniforms, instance buffer and
-    /// texture are only set when they change, and consecutive instanced draws that share all of them and
-    /// have adjacent instance ranges are merged into one call.
     /// Commands at which the main pass is encoded on several threads (`MTLParallelRenderCommandEncoder`);
     /// `MC_PARALLEL_ENCODE=<n>` overrides (tests). Below it one encoder is cheaper.
     var parallelEncodeThreshold = ProcessInfo.processInfo.environment["MC_PARALLEL_ENCODE"].flatMap(Int.init) ?? 6000
@@ -578,6 +576,9 @@ public final class MetalRenderer {
     }
 
     /// Returns the draw calls issued. Thread-safe for distinct encoders (state is local; shared caches lock).
+    /// Encodes commands with redundant state elided: the pipeline, scissor, uniforms, instance buffer and
+    /// texture are only set when they change, and consecutive instanced draws that share all of them and
+    /// have adjacent instance ranges are merged into one call.
     private func encode(_ commands: ArraySlice<DrawCommand>, _ enc: MTLRenderCommandEncoder, _ pipes: Pipelines,
                         initialDepth: UInt32 = 0) -> Int {
         if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }

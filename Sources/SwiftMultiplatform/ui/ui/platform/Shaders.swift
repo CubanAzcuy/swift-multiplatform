@@ -157,7 +157,8 @@ enum Shaders {
         RectInstance r = inst[iid];
         float2 corner = float2(vid & 1, vid >> 1);
         float soft = r.params.z;
-        float2 grow = float2(max(soft, 0.0));                 // room for a soft edge outside the shape
+        // Room for a soft edge outside the shape, and for the outer half of a hard one's antialiasing. A shadow (soft < 0) is cut at its box.
+        float2 grow = float2(soft > 0.0 ? soft : (soft < 0.0 ? 0.0 : 1.0));
         float2 local = corner * (r.rect.zw + 2.0 * grow) - grow;
         float2 lp = affine(r.m, r.t, r.rect.xy + local);
         VOut o;
@@ -613,8 +614,7 @@ enum Shaders {
         float outside = 1.0;
         if (s.geo.w > 0.5) {
             float2 h = s.rect.zw * 0.5, p = in.layerPos - s.rect.xy - h;
-            float4 r = min(abs(s.radii), float4(min(h.x, h.y)));
-            outside = 1.0 - coverage(sdRoundRect(p, h, r, 0.0));
+            outside = 1.0 - coverage(sdRoundRect(p, h, s.radii, 0.0));      // signed and whole: cut and one-sided large corners
             if (outside <= 0.0) discard_fragment();
         }
         float a = shBox(in.layerPos, s.rect, s.radii, s.geo.x);

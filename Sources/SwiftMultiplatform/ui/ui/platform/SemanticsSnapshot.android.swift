@@ -151,7 +151,12 @@ final class SemanticsSnapshot {
         words[at] = Int32(words.count - at - 1)
     }
     private func put(_ v: Float) { words.append(Int32(bitPattern: v.bitPattern)) }
-    private func put(_ r: CGRect) { for v in [r.minX, r.minY, r.maxX, r.maxY] { words.append(Int32((v * scale + 0.5 + 1e-4).rounded(.down))) } }
+    private func put(_ r: CGRect) {
+        for v in [r.minX, r.minY, r.maxX, r.maxY] {      // an app's translation may be infinite
+            let p = (v * scale + 0.5 + 1e-4).rounded(.down)
+            words.append(p.isNaN ? 0 : Int32(min(max(p, -1e9), 1e9)))
+        }
+    }
 
     /// Custom properties with an accessibility extra key: key, kind (0 text, 1 whole, 2 fraction, 3 yes or no), value.
     private func putExtras(_ c: SemanticsConfiguration) {
@@ -285,7 +290,7 @@ final class SemanticsSnapshot {
         put(fill?.textValue ?? fill?.booleanValue.map { $0 ? "true" : "false" } ?? fill?.listIndexValue.map { "\($0)" } ?? fill?.dateMillisValue.map { "\($0)" })
         words.append(fill?.booleanValue != nil ? 2 : fill?.listIndexValue != nil ? 3 : fill?.dateMillisValue != nil ? 4 : 1)
         put(c.hintText ?? (c.editableText != nil ? c.textPlaceholder : nil))
-        words.append(Int32(c.maxTextLength ?? -1))
+        words.append(Int32(clamping: c.maxTextLength ?? -1))
         // Where the text's own box starts (inside the node's paddings), for character locations.
         let textBox = n.elementRect(n.modifier.elements.count)
         words.append(Int32((textBox.minX * scale).rounded())); words.append(Int32((textBox.minY * scale).rounded()))

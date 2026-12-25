@@ -319,6 +319,12 @@ final class Recorder {
                 segments.append(.glyphs(page: e.pageIndex, i..<(i + 1)))
             }
         }
+        for c in line.colorGlyphs {
+            guard let tex = TextureCache.shared.texture(for: c.glyph.bitmap, device: atlas.device) else { continue }
+            let g = c.glyph
+            addImage(tex, rect: CGRect(x: CGFloat(ox + c.x + g.bearingX), y: CGFloat(baseline - (c.y + g.bearingY + g.height)), width: CGFloat(g.width), height: CGFloat(g.height)),
+                     uv: SIMD4(0, 0, 1, 1), alpha: color.a, colorFilter: nil, nearest: false)
+        }
     }
 
     func addLayer(_ layer: RenderNode, plain: Bool = false) {

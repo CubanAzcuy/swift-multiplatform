@@ -306,7 +306,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
     imeID = jni.pointee.GetStaticMethodID!(e, cls, "ime", "(IIIII)V")
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
     queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
-    queryText = { id, q, a, x in jni.pointee.CallStaticFloatMethodA!(env, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) }
+    queryText = { id, q, a, x in onThisThread { e, f in f.CallStaticFloatMethodA!(e, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) } }
     let selectionID = jni.pointee.GetStaticMethodID!(e, cls, "selectionRects", "(III)I")
     querySelection = { id, a, b in
         let n = Int(jni.pointee.CallStaticIntMethodA!(env, bridge, selectionID, [jvalue(i: id), jvalue(i: a), jvalue(i: b)]))
@@ -315,15 +315,17 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         }
     }
     let pathOpID = jni.pointee.GetStaticMethodID!(e, cls, "pathOp", "([F[FIF)[F")
+    // Path.combine may be called from any thread.
     androidPathOp = { a, b, op, tolerance in
-        let f = jni.pointee
-        func array(_ w: [Float]) -> jfloatArray? { let r = f.NewFloatArray!(env, jsize(w.count)); f.SetFloatArrayRegion!(env, r, 0, jsize(w.count), w); return r }
-        let x = array(a), y = array(b)
-        defer { f.DeleteLocalRef!(env, x); f.DeleteLocalRef!(env, y) }
-        guard let out = f.CallStaticObjectMethodA!(env, bridge, pathOpID, [jvalue(l: x), jvalue(l: y), jvalue(i: op), jvalue(f: tolerance)]) else { return nil }
-        defer { f.DeleteLocalRef!(env, out) }
-        let n = f.GetArrayLength!(env, out)
-        return [Float](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetFloatArrayRegion!(env, out, 0, n, b.baseAddress!); c = Int(n) }
+        onThisThread { env, f -> [Float]? in
+            func array(_ w: [Float]) -> jfloatArray? { let r = f.NewFloatArray!(env, jsize(w.count)); f.SetFloatArrayRegion!(env, r, 0, jsize(w.count), w); return r }
+            let x = array(a), y = array(b)
+            defer { f.DeleteLocalRef!(env, x); f.DeleteLocalRef!(env, y) }
+            guard let out = f.CallStaticObjectMethodA!(env, bridge, pathOpID, [jvalue(l: x), jvalue(l: y), jvalue(i: op), jvalue(f: tolerance)]) else { return nil }
+            defer { f.DeleteLocalRef!(env, out) }
+            let n = f.GetArrayLength!(env, out)
+            return [Float](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetFloatArrayRegion!(env, out, 0, n, b.baseAddress!); c = Int(n) }
+        }
     }
     suggestID = jni.pointee.GetStaticMethodID!(e, cls, "suggestSelection", "(Ljava/lang/String;II)V")
     host.askForSelection = { s, a, b in

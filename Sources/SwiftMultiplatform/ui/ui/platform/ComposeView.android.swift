@@ -155,13 +155,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     private(set) lazy var androidDragAndDropManager = AndroidDragAndDropManager(self)
     var dragAndDropManager: DragAndDropManager? { androidDragAndDropManager }
-    /// Starts Android's drag with a picture and a clip (ClipData.encoded). False where the system has none.
     /// Android's magnifiers for `Modifier.magnifier`. Linux has none.
     var magnifier: MagnifierCall?
     var nestedScrollInterop: NestedScrollInterop = { _, _, _, _, _, _ in (0, 0) }
+    /// Starts Android's drag with a picture and a clip (ClipData.encoded). False where the system has none.
     var startDrag: (_ shadow: Int32, _ clip: String, _ flags: Int32) -> Bool = { _, _, _ in false }
     var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }
-    /// Popups and dialogs with SecureFlagPolicy.secureOn.
     #if os(Android)
     private(set) lazy var textToolbar: TextToolbar? = AndroidTextToolbar(view: self)
     #else
@@ -169,6 +168,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     #endif
     /// Popups and dialogs that need a window of their own also over a view that fills its window: a secure policy of their own,
     /// or a window token.
+    /// Popups and dialogs with SecureFlagPolicy.secureOn.
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     /// What the content asked for in its first composition, before there was anyone to tell.
@@ -730,7 +730,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         // -4: the high category, which also beats a rate that was asked for, as Compose's two votes do.
-        let rate = LayoutNode.movedSinceFrame ? -4 : FrameRateVotes.vote(under: rootNode) ?? .nan
+        let rate = LayoutNode.movedSinceFrame ? -4 : FrameRateVotes.vote(under: rootNode, overlayNodes) ?? .nan
         LayoutNode.movedSinceFrame = false
         if rate.bitPattern != frameRate.bitPattern { frameRate = rate; preferFrameRate(rate) }
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
@@ -881,7 +881,6 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     /// A swipe on such a pad that nothing took goes on to the next or the last element.
     public func moveFocus(forward: Bool) { focusOwner.moveFocus(forward ? .next : .previous); requestFrame() }
-    /// One of Android's touch events with all its fingers. `changed` went down or up in it.
     /// Something here moves with the finger: a scrolling Android view around this one must leave it alone (AndroidComposeView.dispatchTouchEvent).
     private(set) var keepsTouches = false
     /// The finger came down on something that listens: else the gesture is for whatever is behind the ComposeView.
@@ -915,6 +914,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         guard autoClearFocusBehavior == .CursorBased, let n = focusOwner.focused, n.isAttached, !n.requireLayoutCoordinates().boundsInRoot.contains(p) else { return }
         focusOwner.clearFocus(force: false)
     }
+    /// One of Android's touch events with all its fingers. `changed` went down or up in it.
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
         func before(_ f: AndroidFinger) -> [HistoricalChange] {
@@ -970,7 +970,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             send()
             if let c = chain {
                 // A finger that rested before it was lifted doesn't fling (VelocityTracker's AssumePointerMoveStoppedMilliseconds).
-                let v = uptimeMs - trackedAt > 40 ? Velocity(0, 0) : velocity.calculateVelocity(maximumVelocity: Velocity(8000, 8000))
+                let top = platformState.untrackedValue.viewConfiguration.maximumFlingVelocity
+                let v = uptimeMs - trackedAt > 40 ? Velocity(0, 0) : velocity.calculateVelocity(maximumVelocity: Velocity(top, top))
                 c.release(velocity: vertical ? -v.y : -v.x)
             }
             chain = nil; dragging = nil

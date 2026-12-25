@@ -1145,6 +1145,13 @@ final class PointerInputDispatcher {
         hover(at: hoverPosition, uptime: uptime, type: hoverKind, id: hoverId)
     }
     #endif
+    #if !(os(Android) || os(Linux))
+    /// After a layout, what has come under a pointer that lies still is told (iPad and Mac, as Android).
+    func resendHover(uptime: Int64) {
+        guard !hoverPath.isEmpty, tracked.isEmpty else { return }
+        hover(at: hoverPosition, uptime: uptime)
+    }
+    #endif
 
     /// A node on a path has left the content: it is told that the gesture is over and hears no more of it
     /// (HitPathTracker.removePointerInputModifierNode). During a dispatch it is taken off afterwards.
