@@ -732,8 +732,18 @@ public final class TextLayouter {
                 case .proportional: above = natural > 0 ? extra * r.asc / natural : extra / 2
                 }
                 var below = extra - above
-                if i == 0 && r.lhStyle.trim.contains(.firstLineTop) && extra > 0 { above = 0 }
-                if i == raws.count - 1 && r.lhStyle.trim.contains(.lastLineBottom) && extra > 0 { below = 0 }
+                let trimTop = i == 0 && r.lhStyle.trim.contains(.firstLineTop)
+                let trimBottom = i == raws.count - 1 && r.lhStyle.trim.contains(.lastLineBottom)
+                if r.lhStyle.mode == .tight {
+                    // The first line's top and the last line's bottom: trimmed they only move in, else only out.
+                    if i == 0 { above = trimTop ? min(above, 0) : max(above, 0) }
+                    if i == raws.count - 1 { below = trimBottom ? min(below, 0) : max(below, 0) }
+                } else if extra <= 0 && r.lhStyle.mode != .fixed {
+                    above = 0; below = 0
+                } else {
+                    if trimTop && extra > 0 { above = 0 }
+                    if trimBottom && extra > 0 { below = 0 }
+                }
                 baseline = top + above + r.asc
                 bottom = baseline + r.desc + below
             } else {

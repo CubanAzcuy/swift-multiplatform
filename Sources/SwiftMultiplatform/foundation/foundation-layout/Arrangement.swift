@@ -13,7 +13,7 @@ import SwiftMultiplatformFoundation
 /// Main-axis placement for Row/Column/LazyColumn (Compose's Arrangement.Horizontal/Vertical).
 /// One type serves both axes; `top`/`bottom` are aliases of `start`/`end`.
 public struct Arrangement: Equatable {
-    enum Mode: Equatable { case start, end, center, spaceBetween, spaceAround, spaceEvenly }
+    enum Mode: Equatable { case start, end, center, spaceBetween, spaceAround, spaceEvenly, aligned(CGFloat) }
     let mode: Mode
     /// Fixed gap between items (Compose's `Arrangement.spacing`); 0 for the space* arrangements.
     public let spacing: CGFloat
@@ -34,24 +34,16 @@ public struct Arrangement: Equatable {
 
     /// Fixed space between items; the group sits at `alignment` when there is room left over.
     public static func spacedBy(_ space: CGFloat, alignment: HAlign = .start) -> Arrangement {
-        switch alignment {
-        case .start: return Arrangement(.start, spacing: space)
-        case .center: return Arrangement(.center, spacing: space)
-        case .end: return Arrangement(.end, spacing: space)
-        }
+        Arrangement(aligned(alignment).mode, spacing: space)
     }
 
     public static func spacedBy(_ space: CGFloat, alignment: VAlign) -> Arrangement {
-        switch alignment {
-        case .top: return Arrangement(.start, spacing: space)
-        case .center: return Arrangement(.center, spacing: space)
-        case .bottom: return Arrangement(.end, spacing: space)
-        }
+        Arrangement(aligned(alignment).mode, spacing: space)
     }
 
     /// Compose's `Arrangement.aligned`: the items side by side at `alignment`.
-    public static func aligned(_ alignment: HAlign) -> Arrangement { alignment == .start ? .start : alignment == .end ? .end : .center }
-    public static func aligned(_ alignment: VAlign) -> Arrangement { alignment == .top ? .top : alignment == .bottom ? .bottom : .center }
+    public static func aligned(_ alignment: HAlign) -> Arrangement { alignment == .start ? .start : alignment == .end ? .end : alignment == .center ? .center : Arrangement(.aligned(alignment.fraction(rtl: false))) }
+    public static func aligned(_ alignment: VAlign) -> Arrangement { alignment == .top ? .top : alignment == .bottom ? .bottom : alignment == .center ? .center : Arrangement(.aligned(alignment.fraction)) }
 
     /// Arrangements that ignore layout direction.
     public enum Absolute {
@@ -81,7 +73,10 @@ public struct Arrangement: Equatable {
         }
         let spacing = PixelGrid.dimension(self.spacing)
         switch mode {
-        case .start, .end, .center:
+        case .start, .end, .center, .aligned:
+            // Where the group goes in the room that is left.
+            let part: CGFloat
+            switch mode { case .end: part = 1; case .center: part = 0.5; case .aligned(let f): part = f; default: part = 0 }
             if spacing != 0 {
                 // As Compose's SpacedAligned: nothing starts past the end, and the group moves only into free room.
                 var occupied: CGFloat = 0, last: CGFloat = 0
@@ -91,10 +86,10 @@ public struct Arrangement: Equatable {
                     occupied = out[i] + sizes[i] + last
                 }
                 let free = total - (occupied - last)
-                let shift = free > 0 ? mode == .end ? free : mode == .center ? free / 2 : 0 : 0
+                let shift = free > 0 ? free * part : 0
                 return out.map { PixelGrid.round($0 + shift) }
             }
-            lay(start: mode == .start ? 0 : mode == .end ? total - sum : (total - sum) / 2, gap: 0)
+            lay(start: (total - sum) * part, gap: 0)
         // Items that don't fit overlap: the gap goes below zero.
         case .spaceBetween:
             lay(start: 0, gap: n == 1 ? 0 : (total - sum) / CGFloat(n - 1))

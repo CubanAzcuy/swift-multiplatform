@@ -287,6 +287,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     var keys: [AnyHashable]
     var handler: Handler
     public var sharePointerInputWithSiblings: Bool
+    public var touchBoundsExpansion = TouchBoundsExpansion.None
     private var job: Task<Void, Never>?
     private var awaiters: [(id: Int, pass: PointerEventPass, cont: CheckedContinuation<PointerEvent, Error>)] = []
     private var nextAwaiter = 0
@@ -429,13 +430,17 @@ struct SuspendingPointerInputElement: ModifierNodeElement {
     let keys: [AnyHashable]
     let shareWithSiblings: Bool
     let handler: SuspendingPointerInputNode.Handler
-    static func == (a: Self, b: Self) -> Bool { a.keys == b.keys && a.shareWithSiblings == b.shareWithSiblings }
+    var expansion = TouchBoundsExpansion.None
+    static func == (a: Self, b: Self) -> Bool { a.keys == b.keys && a.shareWithSiblings == b.shareWithSiblings && a.expansion == b.expansion }
     func create() -> SuspendingPointerInputNode {
-        SuspendingPointerInputNode(keys: keys, shareWithSiblings: shareWithSiblings, handler: handler)
+        let node = SuspendingPointerInputNode(keys: keys, shareWithSiblings: shareWithSiblings, handler: handler)
+        node.touchBoundsExpansion = expansion
+        return node
     }
     func update(_ node: SuspendingPointerInputNode) {
         node.handler = handler          // latest lambda; the running coroutine keeps going (Compose 1.6+)
         node.sharePointerInputWithSiblings = shareWithSiblings
+        node.touchBoundsExpansion = expansion
         if node.keys != keys {
             node.keys = keys
             node.resetPointerInputHandler()
@@ -454,6 +459,12 @@ public extension Modifier {
     func pointerInput(_ keys: AnyHashable...,
                       block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier {
         then(SuspendingPointerInputElement(keys: keys.isEmpty ? [AnyHashable(0)] : keys, shareWithSiblings: false, handler: block))
+    }
+
+    /// `pointerInput` that a pen also reaches this far outside the bounds (the handwriting modifier node's expansion).
+    internal func pointerInput(stylusExpansion: TouchBoundsExpansion, _ key: AnyHashable,
+                             block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier {
+        then(SuspendingPointerInputElement(keys: [key], shareWithSiblings: false, handler: block, expansion: stylusExpansion))
     }
 
     internal func pointerInputSharingWithSiblings(_ keys: AnyHashable...,

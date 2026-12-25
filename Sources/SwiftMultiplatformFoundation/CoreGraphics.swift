@@ -228,6 +228,18 @@ public struct simd_float4x4: Equatable {
         }
         return r
     }
+    public var determinant: Float {
+        var m = self, d: Float = 1
+        for i in 0..<4 {
+            var p = i
+            for j in i..<4 where abs(m[j][i]) > abs(m[p][i]) { p = j }
+            if p != i { let a = m[i]; m[i] = m[p]; m[p] = a; d = -d }
+            if m[i][i] == 0 { return 0 }
+            d *= m[i][i]
+            for j in i..<4 where j > i { m[j] = m[j] - m[i] * (m[j][i] / m[i][i]) }
+        }
+        return d
+    }
 }
 public let matrix_identity_float4x4 = simd_float4x4(diagonal: SIMD4(repeating: 1))
 public func simd_reduce_max(_ v: SIMD4<Float>) -> Float { v.max() }

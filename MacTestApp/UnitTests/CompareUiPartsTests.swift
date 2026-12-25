@@ -129,3 +129,22 @@ final class CompareUiPartsTests: XCTestCase {
         XCTAssertEqual(v.calculateVelocity().y, 0)
     }
 }
+
+final class CompareAlignmentTests: XCTestCase {
+    // AlignmentTest.kt: biases, both directions, sums and own rules.
+    func testBiases() {
+        let size = CGSize(width: 0, height: 0), space = CGSize(width: 100, height: 100)
+        XCTAssertEqual(BiasAlignment(0.5, -0.5).align(size, space, .ltr), CGPoint(x: 75, y: 25))
+        XCTAssertEqual(BiasAlignment(0.5, -0.5).align(size, space, .rtl), CGPoint(x: 25, y: 25))
+        XCTAssertEqual(BiasAbsoluteAlignment(0.5, -0.5).align(size, space, .rtl), CGPoint(x: 75, y: 25))
+        XCTAssertEqual(Alignment.topStart.align(size, space, .rtl), CGPoint(x: 100, y: 0))
+        XCTAssertEqual(AbsoluteAlignment.TopLeft.align(size, space, .rtl), .zero)
+        XCTAssertEqual(HAlign.end + VAlign.center, .centerEnd); XCTAssertEqual(BiasAlignment(-1, 1), .bottomStart)
+        XCTAssertEqual(Alignment.bottomCenter.offset(CGSize(width: 40, height: 10), in: space, rtl: true), CGPoint(x: 30, y: 90))
+        let own = HAlign { size, space, _ in (space - size) / 4 }
+        XCTAssertEqual((own + VAlign.top).align(CGSize(width: 20, height: 5), space, .ltr), CGPoint(x: 20, y: 0))
+        XCTAssertEqual(own, own); XCTAssertNotEqual(own, HAlign { _, _, _ in 0 })
+        XCTAssertEqual(Arrangement.aligned(HAlign(bias: 0.5)).arrange(100, [10, 10]), [60, 70])
+        XCTAssertEqual(Arrangement.spacedBy(10, alignment: HAlign(bias: -0.5)).arrange(100, [20, 30]), [10, 40])
+    }
+}

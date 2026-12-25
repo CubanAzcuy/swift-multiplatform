@@ -24,7 +24,7 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
     let scope = rememberCoroutineScope(file: file, line: line, column: column), focused = remember(file: file, line: line, column: column) { mutableStateOf(false) }, parent = LocalParentSemantics.current
     // Tab from the anchor of a tooltip with an action makes the popup focusable, so that the keyboard reaches the action.
     let keyboard = remember(file: file, line: line, column: column) { mutableStateOf(false) }
-    let focusable = focusable || keyboard.value || hasAction && LocalAccessibilityManager.current.isVoiceOverRunning
+    let focusable = focusable || keyboard.value || hasAction && (LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning)
     let consumed = remember(file: file, line: line, column: column) { Ref(false) }
     Box(file: file, line: line, column: column) {
         if state.isVisible {

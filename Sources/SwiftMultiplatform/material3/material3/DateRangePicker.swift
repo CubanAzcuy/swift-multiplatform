@@ -138,10 +138,13 @@ public final class DateRangePickerState: BaseDatePickerState, RestorableValue {
     }
 
     public var savedValue: Any {
-        [start.untrackedValue?.utcTimeMillis ?? Int64.min, end.untrackedValue?.utcTimeMillis ?? Int64.min, displayed.untrackedValue.startUtcTimeMillis, Int64(mode.untrackedValue.rawValue)] as [Any]
+        [start.untrackedValue?.utcTimeMillis ?? Int64.min, end.untrackedValue?.utcTimeMillis ?? Int64.min, displayed.untrackedValue.startUtcTimeMillis, Int64(mode.untrackedValue.rawValue),
+         yearRange.lowerBound, yearRange.upperBound] as [Any]
     }
     public func restore(from saved: Any) {
-        guard let a = saved as? [Any], a.count == 4, let s = a[0] as? Int64, let e = a[1] as? Int64, let m = a[2] as? Int64, let d = a[3] as? Int64 else { return }
+        guard let a = saved as? [Any], a.count == 6, let s = a[0] as? Int64, let e = a[1] as? Int64, let m = a[2] as? Int64, let d = a[3] as? Int64,
+              let first = a[4] as? Int, let last = a[5] as? Int, first <= last else { return }
+        yearRange = first...last
         setSelection(startDateMillis: s == Int64.min ? nil : s, endDateMillis: e == Int64.min ? nil : e)
         displayedMonthMillis = m
         mode.value = DisplayMode(rawValue: Int(d)) ?? .picker

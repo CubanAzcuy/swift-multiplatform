@@ -24,12 +24,17 @@ public struct ButtonColors: Equatable {
     public init(containerColor: Color, contentColor: Color, disabledContainerColor: Color, disabledContentColor: Color) {
         self.containerColor = containerColor; self.contentColor = contentColor; self.disabledContainerColor = disabledContainerColor; self.disabledContentColor = disabledContentColor
     }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> ButtonColors {
+        ButtonColors(containerColor: containerColor ?? self.containerColor, contentColor: contentColor ?? self.contentColor,
+                     disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledContentColor: disabledContentColor ?? self.disabledContentColor)
+    }
 }
 
 /// A button's shape, and the one it takes while pressed.
 public struct ButtonShapes: Equatable {
     public var shape, pressedShape: Shape
     public init(shape: Shape, pressedShape: Shape) { self.shape = shape; self.pressedShape = pressedShape }
+    public func copy(shape: Shape? = nil, pressedShape: Shape? = nil) -> ButtonShapes { ButtonShapes(shape: shape ?? self.shape, pressedShape: pressedShape ?? self.pressedShape) }
 }
 
 /// A filled button, for the most important action.
@@ -153,6 +158,11 @@ public enum ButtonDefaults {
     public static var MinHeight: CGFloat { shouldUsePrecisionPointerComponentSizing ? 36 : ButtonSmallTokens.containerHeight }
     public static var shape: Shape { ButtonSmallTokens.containerShapeRound(LocalMaterialShapes.current) }
 
+    public static var elevatedShape: Shape { shape }
+    public static var filledTonalShape: Shape { shape }
+    public static var outlinedShape: Shape { shape }
+    public static var textShape: Shape { shape }
+
     // Material 3 Expressive's five sizes: give a button the height, and ask here for what goes with it.
     public static var SmallContentPadding: EdgeInsets { EdgeInsets(horizontal: ButtonSmallTokens.leadingSpace, vertical: smallVerticalPadding) }
     public static let ExtraSmallContentPadding = EdgeInsets(horizontal: 12, vertical: 6)
@@ -234,17 +244,17 @@ public enum ButtonDefaults {
     public static func buttonElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil,
                                       focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil,
                                       disabledElevation: CGFloat? = nil) -> ComponentElevation {
-        ComponentElevation(defaultElevation: defaultElevation ?? FilledButtonTokens.containerElevation, pressedElevation: pressedElevation ?? FilledButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? FilledButtonTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? FilledButtonTokens.hoveredContainerElevation, disabledElevation: disabledElevation ?? FilledButtonTokens.disabledContainerElevation)
+        ComponentElevation(defaultElevation: defaultElevation ?? FilledButtonTokens.containerElevation, pressedElevation: pressedElevation ?? FilledButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? FilledButtonTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? FilledButtonTokens.hoveredContainerElevation, disabledElevation: disabledElevation ?? FilledButtonTokens.disabledContainerElevation).ignoringDrags()
     }
     public static func elevatedButtonElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil,
                                       focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil,
                                       disabledElevation: CGFloat? = nil) -> ComponentElevation {
-        ComponentElevation(defaultElevation: defaultElevation ?? ElevatedButtonTokens.containerElevation, pressedElevation: pressedElevation ?? ElevatedButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? ElevatedButtonTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? ElevatedButtonTokens.hoveredContainerElevation, disabledElevation: disabledElevation ?? ElevatedButtonTokens.disabledContainerElevation)
+        ComponentElevation(defaultElevation: defaultElevation ?? ElevatedButtonTokens.containerElevation, pressedElevation: pressedElevation ?? ElevatedButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? ElevatedButtonTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? ElevatedButtonTokens.hoveredContainerElevation, disabledElevation: disabledElevation ?? ElevatedButtonTokens.disabledContainerElevation).ignoringDrags()
     }
     public static func filledTonalButtonElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil,
                                       focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil,
                                       disabledElevation: CGFloat? = nil) -> ComponentElevation {
-        ComponentElevation(defaultElevation: defaultElevation ?? FilledTonalButtonTokens.containerElevation, pressedElevation: pressedElevation ?? FilledTonalButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? FilledTonalButtonTokens.focusContainerElevation, hoveredElevation: hoveredElevation ?? FilledTonalButtonTokens.hoverContainerElevation, disabledElevation: disabledElevation ?? 0)
+        ComponentElevation(defaultElevation: defaultElevation ?? FilledTonalButtonTokens.containerElevation, pressedElevation: pressedElevation ?? FilledTonalButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? FilledTonalButtonTokens.focusContainerElevation, hoveredElevation: hoveredElevation ?? FilledTonalButtonTokens.hoverContainerElevation, disabledElevation: disabledElevation ?? 0).ignoringDrags()
     }
     public static func outlinedButtonBorder(enabled: Bool = true) -> BorderStroke {
         let c = OutlinedButtonTokens.outlineColor(LocalMaterialColorScheme.current)

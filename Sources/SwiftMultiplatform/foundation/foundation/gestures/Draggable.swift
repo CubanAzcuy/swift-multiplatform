@@ -161,7 +161,7 @@ public extension Modifier {
                 var v = session.velocity(scope.node.currentEvent)
                 #if os(Android) || os(Linux)
                 let most = scope.viewConfiguration.maximumFlingVelocity
-                v = Velocity(x: min(max(v.x, -most), most), y: min(max(v.y, -most), most))
+                v = Velocity(min(max(v.x, -most), most), min(max(v.y, -most), most))
                 #endif
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
@@ -433,7 +433,7 @@ public final class AnchoredDraggableState<T: Hashable> {
         anchors = newAnchors
         #if os(Android) || os(Linux)
         // The anchor nearest to where it is.
-        let target = newTarget ?? (offsetState.untrackedValue.isNaN ? targetValue : newAnchors.closestAnchor(offsetState.untrackedValue) ?? targetValue)
+        let target: T? = newTarget ?? (offsetState.untrackedValue.isNaN ? targetValue : newAnchors.closestAnchor(offsetState.untrackedValue) ?? targetValue)
         #else
         let target = newTarget ?? (newAnchors.hasAnchorFor(currentValueState.untrackedValue) ? currentValueState.untrackedValue
                                     : newAnchors.closestAnchor(offsetState.untrackedValue.isNaN ? 0 : offsetState.untrackedValue))

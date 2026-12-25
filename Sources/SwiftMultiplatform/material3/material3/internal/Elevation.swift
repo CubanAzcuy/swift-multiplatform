@@ -25,11 +25,15 @@ public struct ComponentElevation: Equatable {
         self.defaultElevation = defaultElevation; self.pressedElevation = pressedElevation; self.focusedElevation = focusedElevation
         self.hoveredElevation = hoveredElevation; self.draggedElevation = draggedElevation; self.disabledElevation = disabledElevation
     }
+    /// Compose's ButtonElevation only follows presses, hovers and focus.
+    private var followsDrags = true
+    func ignoringDrags() -> ComponentElevation { var e = self; e.followsDrags = false; return e }
     private enum Kind { case none, press, hover, focus, drag }
     /// The component's interactions, the latest last.
     private final class Interactions {
         var list: [(id: ObjectIdentifier, kind: Kind)] = [], token: Int?
         let latest = mutableStateOf(Kind.none)
+        var drags = true
         func take(_ i: Interaction) {
             func add(_ o: AnyObject, _ k: Kind) { list.append((ObjectIdentifier(o), k)) }
             func remove(_ o: AnyObject) { list.removeAll { $0.id == ObjectIdentifier(o) } }
@@ -41,7 +45,7 @@ public struct ComponentElevation: Equatable {
             case let p as HoverInteraction.Exit: remove(p.enter)
             case let p as FocusInteraction.Focus: add(p, .focus)
             case let p as FocusInteraction.Unfocus: remove(p.focus)
-            case let p as DragInteraction.Start: add(p, .drag)
+            case let p as DragInteraction.Start: if drags { add(p, .drag) }
             case let p as DragInteraction.Stop: remove(p.start)
             case let p as DragInteraction.Cancel: remove(p.start)
             default: return
@@ -64,9 +68,10 @@ public struct ComponentElevation: Equatable {
     }
     /// The elevation now, animated between states.
     func shadowElevation(enabled: Bool, _ source: InteractionSource, file: StaticString, line: UInt, column: UInt) -> CGFloat {
-        if self == ComponentElevation(defaultElevation: defaultElevation, pressedElevation: defaultElevation, focusedElevation: defaultElevation, hoveredElevation: defaultElevation,
-                                      draggedElevation: defaultElevation, disabledElevation: defaultElevation) { return defaultElevation }
+        let followed = [pressedElevation, focusedElevation, hoveredElevation, disabledElevation] + (followsDrags ? [draggedElevation] : [])
+        if followed.allSatisfy({ $0 == defaultElevation }) { return defaultElevation }
         let i = remember(file: file, line: line, column: column) { Interactions() }
+        i.drags = followsDrags
         DisposableEffect(ObjectIdentifier(source), file: file, line: line, column: column) {
             let token = source.addObserver { [weak i] in i?.take($0) }
             return { source.removeObserver(token) }

@@ -20,94 +20,94 @@ import SwiftMultiplatformRuntime
 
 /// Something the app can do for the user next, usually with an icon.
 public func AssistChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = AssistChipDefaults.assistChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
-        chip(onClick, modifier, enabled, label, AssistChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, trailingIcon, shape ?? AssistChipDefaults.shape, colors ?? AssistChipDefaults.assistChipColors(), elevation ?? AssistChipDefaults.assistChipElevation(), border.orDefault(AssistChipDefaults.assistChipBorder(enabled: enabled)),
+        chip(onClick, modifier, enabled, label, AssistChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, trailingIcon, shape ?? AssistChipDefaults.shape, colors ?? AssistChipDefaults.assistChipColors(), elevation, border.orDefault(AssistChipDefaults.assistChipBorder(enabled: enabled)),
              horizontalArrangement ?? ChipArrangement(8), contentPadding ?? AssistChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 
 public func ElevatedAssistChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = AssistChipDefaults.elevatedAssistChipElevation(), border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
-        chip(onClick, modifier, enabled, label, AssistChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, trailingIcon, shape ?? AssistChipDefaults.shape, colors ?? AssistChipDefaults.elevatedAssistChipColors(), elevation ?? AssistChipDefaults.elevatedAssistChipElevation(), border,
+        chip(onClick, modifier, enabled, label, AssistChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, trailingIcon, shape ?? AssistChipDefaults.shape, colors ?? AssistChipDefaults.elevatedAssistChipColors(), elevation, border,
              horizontalArrangement ?? ChipArrangement(8), contentPadding ?? AssistChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 
 /// Narrows down what is shown; stays chosen until tapped again.
 public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = FilterChipDefaults.filterChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, FilterChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, nil, trailingIcon, shape ?? FilterChipDefaults.shape, nil, colors ?? FilterChipDefaults.filterChipColors(),
-                       elevation ?? FilterChipDefaults.filterChipElevation(), border.orDefault(FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
+                       elevation, border.orDefault(FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
 public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = FilterChipDefaults.filterChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), shapes, modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, FilterChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, nil, trailingIcon, shapes.shape, shapes, colors ?? FilterChipDefaults.tonalFilterChipColors(),
-                       elevation ?? FilterChipDefaults.filterChipElevation(), border.orDefault(FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? FilterChipDefaults.horizontalArrangement(hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
+                       elevation, border.orDefault(FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? FilterChipDefaults.horizontalArrangement(hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 
 public func ElevatedFilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = FilterChipDefaults.elevatedFilterChipElevation(), border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, FilterChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, nil, trailingIcon, shape ?? FilterChipDefaults.shape, nil, colors ?? FilterChipDefaults.elevatedFilterChipColors(),
-                       elevation ?? FilterChipDefaults.elevatedFilterChipElevation(), border, horizontalArrangement ?? ChipArrangement(8), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
+                       elevation, border, horizontalArrangement ?? ChipArrangement(8), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
 public func ElevatedFilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = FilterChipDefaults.elevatedFilterChipElevation(), border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), shapes, modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, FilterChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, nil, trailingIcon, shapes.shape, shapes, colors ?? FilterChipDefaults.tonalElevatedFilterChipColors(),
-                       elevation ?? FilterChipDefaults.elevatedFilterChipElevation(), border, horizontalArrangement ?? FilterChipDefaults.horizontalArrangement(hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
+                       elevation, border, horizontalArrangement ?? FilterChipDefaults.horizontalArrangement(hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 
 /// Something the user typed or picked, such as a person in a message.
 public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, avatar: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = InputChipDefaults.inputChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: avatar), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, InputChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, shaped(avatar, enabled), trailingIcon, shape ?? InputChipDefaults.shape, nil, colors ?? InputChipDefaults.inputChipColors(),
-                       elevation ?? InputChipDefaults.inputChipElevation(), border.orDefault(InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
+                       elevation, border.orDefault(InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
 public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, avatar: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = InputChipDefaults.inputChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), shapes, modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: avatar), SameClosure(f: trailingIcon), colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, InputChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, shaped(avatar, enabled), trailingIcon, shapes.shape, shapes, colors ?? InputChipDefaults.tonalInputChipColors(),
-                       elevation ?? InputChipDefaults.inputChipElevation(), border.orDefault(InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? InputChipDefaults.horizontalArrangement(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
+                       elevation, border.orDefault(InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? InputChipDefaults.horizontalArrangement(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
     }
 }
 
 /// A suggested answer or search.
 public func SuggestionChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, icon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = SuggestionChipDefaults.suggestionChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: icon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
-        chip(onClick, modifier, enabled, label, SuggestionChipTokens.labelTextFont(LocalMaterialTypography.current), icon, nil, shape ?? SuggestionChipDefaults.shape, colors ?? SuggestionChipDefaults.suggestionChipColors(), elevation ?? SuggestionChipDefaults.suggestionChipElevation(), border.orDefault(SuggestionChipDefaults.suggestionChipBorder(enabled: enabled)),
+        chip(onClick, modifier, enabled, label, SuggestionChipTokens.labelTextFont(LocalMaterialTypography.current), icon, nil, shape ?? SuggestionChipDefaults.shape, colors ?? SuggestionChipDefaults.suggestionChipColors(), elevation, border.orDefault(SuggestionChipDefaults.suggestionChipBorder(enabled: enabled)),
              horizontalArrangement ?? ChipArrangement(8), contentPadding ?? SuggestionChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 
 public func ElevatedSuggestionChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, icon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = SuggestionChipDefaults.elevatedSuggestionChipElevation(), border: BorderStroke? = nil, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: icon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
-        chip(onClick, modifier, enabled, label, SuggestionChipTokens.labelTextFont(LocalMaterialTypography.current), icon, nil, shape ?? SuggestionChipDefaults.shape, colors ?? SuggestionChipDefaults.elevatedSuggestionChipColors(), elevation ?? SuggestionChipDefaults.elevatedSuggestionChipElevation(), border,
+        chip(onClick, modifier, enabled, label, SuggestionChipTokens.labelTextFont(LocalMaterialTypography.current), icon, nil, shape ?? SuggestionChipDefaults.shape, colors ?? SuggestionChipDefaults.elevatedSuggestionChipColors(), elevation, border,
              horizontalArrangement ?? ChipArrangement(8), contentPadding ?? SuggestionChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
@@ -126,11 +126,23 @@ public struct ChipShapes: Equatable {
 
 public struct ChipColors: Equatable {
     public var containerColor, labelColor, leadingIconContentColor, trailingIconContentColor, disabledContainerColor, disabledLabelColor, disabledLeadingIconContentColor, disabledTrailingIconContentColor: Color
+    public init(containerColor: Color, labelColor: Color, leadingIconContentColor: Color, trailingIconContentColor: Color, disabledContainerColor: Color, disabledLabelColor: Color, disabledLeadingIconContentColor: Color, disabledTrailingIconContentColor: Color) {
+        self.containerColor = containerColor; self.labelColor = labelColor; self.leadingIconContentColor = leadingIconContentColor; self.trailingIconContentColor = trailingIconContentColor; self.disabledContainerColor = disabledContainerColor; self.disabledLabelColor = disabledLabelColor; self.disabledLeadingIconContentColor = disabledLeadingIconContentColor; self.disabledTrailingIconContentColor = disabledTrailingIconContentColor
+    }
+    public func copy(containerColor: Color? = nil, labelColor: Color? = nil, leadingIconContentColor: Color? = nil, trailingIconContentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconContentColor: Color? = nil, disabledTrailingIconContentColor: Color? = nil) -> ChipColors {
+        ChipColors(containerColor: containerColor ?? self.containerColor, labelColor: labelColor ?? self.labelColor, leadingIconContentColor: leadingIconContentColor ?? self.leadingIconContentColor, trailingIconContentColor: trailingIconContentColor ?? self.trailingIconContentColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledLabelColor: disabledLabelColor ?? self.disabledLabelColor, disabledLeadingIconContentColor: disabledLeadingIconContentColor ?? self.disabledLeadingIconContentColor, disabledTrailingIconContentColor: disabledTrailingIconContentColor ?? self.disabledTrailingIconContentColor)
+    }
 }
 
 public struct SelectableChipColors: Equatable {
     public var containerColor, labelColor, leadingIconColor, trailingIconColor, disabledContainerColor, disabledLabelColor, disabledLeadingIconColor, disabledTrailingIconColor, selectedContainerColor,
         disabledSelectedContainerColor, selectedLabelColor, selectedLeadingIconColor, selectedTrailingIconColor: Color
+    public init(containerColor: Color, labelColor: Color, leadingIconColor: Color, trailingIconColor: Color, disabledContainerColor: Color, disabledLabelColor: Color, disabledLeadingIconColor: Color, disabledTrailingIconColor: Color, selectedContainerColor: Color, disabledSelectedContainerColor: Color, selectedLabelColor: Color, selectedLeadingIconColor: Color, selectedTrailingIconColor: Color) {
+        self.containerColor = containerColor; self.labelColor = labelColor; self.leadingIconColor = leadingIconColor; self.trailingIconColor = trailingIconColor; self.disabledContainerColor = disabledContainerColor; self.disabledLabelColor = disabledLabelColor; self.disabledLeadingIconColor = disabledLeadingIconColor; self.disabledTrailingIconColor = disabledTrailingIconColor; self.selectedContainerColor = selectedContainerColor; self.disabledSelectedContainerColor = disabledSelectedContainerColor; self.selectedLabelColor = selectedLabelColor; self.selectedLeadingIconColor = selectedLeadingIconColor; self.selectedTrailingIconColor = selectedTrailingIconColor
+    }
+    public func copy(containerColor: Color? = nil, labelColor: Color? = nil, leadingIconColor: Color? = nil, trailingIconColor: Color? = nil, disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, selectedContainerColor: Color? = nil, disabledSelectedContainerColor: Color? = nil, selectedLabelColor: Color? = nil, selectedLeadingIconColor: Color? = nil, selectedTrailingIconColor: Color? = nil) -> SelectableChipColors {
+        SelectableChipColors(containerColor: containerColor ?? self.containerColor, labelColor: labelColor ?? self.labelColor, leadingIconColor: leadingIconColor ?? self.leadingIconColor, trailingIconColor: trailingIconColor ?? self.trailingIconColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledLabelColor: disabledLabelColor ?? self.disabledLabelColor, disabledLeadingIconColor: disabledLeadingIconColor ?? self.disabledLeadingIconColor, disabledTrailingIconColor: disabledTrailingIconColor ?? self.disabledTrailingIconColor, selectedContainerColor: selectedContainerColor ?? self.selectedContainerColor, disabledSelectedContainerColor: disabledSelectedContainerColor ?? self.disabledSelectedContainerColor, selectedLabelColor: selectedLabelColor ?? self.selectedLabelColor, selectedLeadingIconColor: selectedLeadingIconColor ?? self.selectedLeadingIconColor, selectedTrailingIconColor: selectedTrailingIconColor ?? self.selectedTrailingIconColor)
+    }
     func container(_ enabled: Bool, _ selected: Bool) -> Color { enabled ? (selected ? selectedContainerColor : containerColor) : selected ? disabledSelectedContainerColor : disabledContainerColor }
     func label(_ enabled: Bool, _ selected: Bool) -> Color { !enabled ? disabledLabelColor : selected ? selectedLabelColor : labelColor }
     func leading(_ enabled: Bool, _ selected: Bool) -> Color { !enabled ? disabledLeadingIconColor : selected ? selectedLeadingIconColor : leadingIconColor }
@@ -144,11 +156,11 @@ private func shaped(_ avatar: (() -> Void)?, _ enabled: Bool) -> (() -> Void)? {
 }
 
 private func chip(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ enabled: Bool, _ label: @escaping () -> Void, _ style: TextStyle, _ leading: (() -> Void)?, _ trailing: (() -> Void)?, _ shape: Shape,
-                  _ c: ChipColors, _ elevation: ComponentElevation, _ border: BorderStroke?, _ gaps: ChipArrangement, _ padding: EdgeInsets, _ given: MutableInteractionSource?,
+                  _ c: ChipColors, _ elevation: ComponentElevation?, _ border: BorderStroke?, _ gaps: ChipArrangement, _ padding: EdgeInsets, _ given: MutableInteractionSource?,
                   _ file: StaticString, _ line: UInt, _ column: UInt) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = given ?? own
-    clickableSurface(onClick, modifier, enabled, .button, shape, enabled ? c.containerColor : c.disabledContainerColor, nil, 0, elevation.shadowElevation(enabled: enabled, source, file: file, line: line, column: column), border, source, file, line, column) {
-        chipRow(style, enabled ? c.labelColor : c.disabledLabelColor, gaps, padding, .infinity, {
+    clickableSurface(onClick, modifier, enabled, .button, shape, enabled ? c.containerColor : c.disabledContainerColor, nil, 0, elevation?.shadowElevation(enabled: enabled, source, file: file, line: line, column: column) ?? 0, border, source, file, line, column) {
+        chipRow(style, enabled ? c.labelColor : c.disabledLabelColor, gaps, padding, nil, {
             if let leading { CompositionLocalProvider(LocalContentColor.provides(enabled ? c.leadingIconContentColor : c.disabledLeadingIconContentColor), content: leading) }
         }, label, {
             if let trailing { CompositionLocalProvider(LocalContentColor.provides(enabled ? c.trailingIconContentColor : c.disabledTrailingIconContentColor), content: trailing) }
@@ -157,18 +169,20 @@ private func chip(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ enabl
 }
 
 private func selectableChip(_ selected: Bool, _ onClick: @escaping () -> Void, _ modifier: Modifier, _ enabled: Bool, _ label: @escaping () -> Void, _ style: TextStyle, _ leading: (() -> Void)?, _ avatar: (() -> Void)?,
-                            _ trailing: (() -> Void)?, _ plain: Shape, _ shapes: ChipShapes?, _ c: SelectableChipColors, _ elevation: ComponentElevation, _ border: BorderStroke?, _ gaps: ChipArrangement,
+                            _ trailing: (() -> Void)?, _ plain: Shape, _ shapes: ChipShapes?, _ c: SelectableChipColors, _ elevation: ComponentElevation?, _ border: BorderStroke?, _ gaps: ChipArrangement,
                             _ padding: EdgeInsets, _ given: MutableInteractionSource?, _ file: StaticString, _ line: UInt, _ column: UInt) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = given ?? own, color = c.container(enabled, selected), ink = contentColorFor(color)
     var shape = plain
     if let shapes {
         let now = source.collectIsPressedAsState().value ? shapes.pressedShape : selected ? shapes.selectedShape : shapes.shape
-        shape = rememberAnimatedShape(now, MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        key(EqualKey(shapes), file: file, line: line, column: column) {
+            shape = rememberAnimatedShape(now, MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        }
     }
     // With shapes that move, the icons come and go at one pace; otherwise they come slowly and go fast.
     let fadeInSpec = shapes == nil ? MotionSchemeKeyTokens.slowEffects : MotionSchemeKeyTokens.defaultEffects, fadeOutSpec = shapes == nil ? MotionSchemeKeyTokens.fastEffects : MotionSchemeKeyTokens.defaultEffects
     let expand = MotionSchemeKeyTokens.fastSpatial, shrink = shapes == nil ? MotionSchemeKeyTokens.defaultEffects : MotionSchemeKeyTokens.fastSpatial
-    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, 0, elevation.shadowElevation(enabled: enabled, source, file: file, line: line, column: column), border, {
+    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, 0, elevation?.shadowElevation(enabled: enabled, source, file: file, line: line, column: column) ?? 0, border, {
         $0.selectable(selected: selected, interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column) {
         chipRow(style, c.label(enabled, selected), gaps, padding, 1000, {
@@ -192,9 +206,9 @@ private func appearing(_ content: (() -> Void)?, _ enter: EnterTransition, _ exi
 private final class ChipIcon { var content: (() -> Void)? }
 
 /// The label with something before and after it, as the original's Row with a ChipArrangement.
-private func chipRow(_ style: TextStyle, _ ink: Color, _ gaps: ChipArrangement, _ padding: EdgeInsets, _ widest: CGFloat, _ leading: @escaping () -> Void, _ label: @escaping () -> Void, _ trailing: @escaping () -> Void) {
+private func chipRow(_ style: TextStyle, _ ink: Color, _ gaps: ChipArrangement, _ padding: EdgeInsets, _ widest: CGFloat?, _ leading: @escaping () -> Void, _ label: @escaping () -> Void, _ trailing: @escaping () -> Void) {
     CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(style)) {
-        Layout((widest.isFinite ? Modifier.empty.widthIn(max: widest) : .empty).defaultMinSize(minHeight: 32).paddingRelative(padding), content: {
+        Layout((widest.map { Modifier.empty.widthIn(max: $0) } ?? Modifier.empty.width(IntrinsicSize.max)).defaultMinSize(minHeight: 32).paddingRelative(padding), content: {
             Box(contentAlignment: .center, content: leading)
             Row(verticalAlignment: .center, content: label)
             Box(contentAlignment: .center, content: trailing)
@@ -214,6 +228,7 @@ private func chipRow(_ style: TextStyle, _ ink: Color, _ gaps: ChipArrangement, 
 }
 
 public enum AssistChipDefaults {
+    public static func horizontalArrangement(_ spacing: CGFloat = 8) -> ChipArrangement { ChipArrangement(spacing) }
     public static let Height = AssistChipTokens.containerHeight
     public static let IconSize = AssistChipTokens.iconSize
     public static let HorizontalSpacing: CGFloat = 8
@@ -248,6 +263,7 @@ public enum AssistChipDefaults {
 }
 
 public enum FilterChipDefaults {
+    public static func horizontalArrangement(_ spacing: CGFloat = 8) -> ChipArrangement { ChipArrangement(spacing) }
     public static let Height = FilterChipTokens.containerHeight
     public static let IconSize = FilterChipTokens.iconSize
     public static let HorizontalSpacing: CGFloat = 8
@@ -331,6 +347,7 @@ public enum FilterChipDefaults {
 }
 
 public enum InputChipDefaults {
+    public static func horizontalArrangement(_ spacing: CGFloat = 8) -> ChipArrangement { ChipArrangement(spacing) }
     public static let Height = InputChipTokens.containerHeight
     public static let IconSize = InputChipTokens.leadingIconSize
     public static let HorizontalSpacing: CGFloat = 8
@@ -384,26 +401,27 @@ public enum InputChipDefaults {
 }
 
 public enum SuggestionChipDefaults {
+    public static func horizontalArrangement(_ spacing: CGFloat = 8) -> ChipArrangement { ChipArrangement(spacing) }
     public static let Height = SuggestionChipTokens.containerHeight
     public static let IconSize = SuggestionChipTokens.leadingIconSize
     public static let HorizontalSpacing: CGFloat = 8
     public static let ContentPadding = EdgeInsets(horizontal: 8)
     public static var shape: Shape { SuggestionChipTokens.containerShape(LocalMaterialShapes.current) }
     public static func suggestionChipColors(containerColor: Color? = nil, labelColor: Color? = nil, leadingIconContentColor: Color? = nil, trailingIconContentColor: Color? = nil,
-                                        disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconContentColor: Color? = nil, disabledTrailingIconContentColor: Color? = nil) -> ChipColors {
+                                        disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconContentColor: Color? = nil, disabledTrailingIconContentColor: Color? = nil, iconContentColor: Color? = nil, disabledIconContentColor: Color? = nil) -> ChipColors {
         let c = LocalMaterialColorScheme.current
-        return ChipColors(containerColor: containerColor ?? .clear, labelColor: labelColor ?? SuggestionChipTokens.labelTextColor(c), leadingIconContentColor: leadingIconContentColor ?? SuggestionChipTokens.leadingIconColor(c),
+        return ChipColors(containerColor: containerColor ?? .clear, labelColor: labelColor ?? SuggestionChipTokens.labelTextColor(c), leadingIconContentColor: leadingIconContentColor ?? iconContentColor ?? SuggestionChipTokens.leadingIconColor(c),
             trailingIconContentColor: trailingIconContentColor ?? LocalContentColor.current, disabledContainerColor: disabledContainerColor ?? .clear,
             disabledLabelColor: disabledLabelColor ?? SuggestionChipTokens.disabledLabelTextColor(c).copy(alpha: SuggestionChipTokens.disabledLabelTextOpacity),
-            disabledLeadingIconContentColor: disabledLeadingIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity), disabledTrailingIconContentColor: disabledTrailingIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity))
+            disabledLeadingIconContentColor: disabledLeadingIconContentColor ?? disabledIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity), disabledTrailingIconContentColor: disabledTrailingIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity))
     }
     public static func elevatedSuggestionChipColors(containerColor: Color? = nil, labelColor: Color? = nil, leadingIconContentColor: Color? = nil, trailingIconContentColor: Color? = nil,
-                                        disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconContentColor: Color? = nil, disabledTrailingIconContentColor: Color? = nil) -> ChipColors {
+                                        disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconContentColor: Color? = nil, disabledTrailingIconContentColor: Color? = nil, iconContentColor: Color? = nil, disabledIconContentColor: Color? = nil) -> ChipColors {
         let c = LocalMaterialColorScheme.current
-        return ChipColors(containerColor: containerColor ?? SuggestionChipTokens.elevatedContainerColor(c), labelColor: labelColor ?? SuggestionChipTokens.labelTextColor(c), leadingIconContentColor: leadingIconContentColor ?? SuggestionChipTokens.leadingIconColor(c),
+        return ChipColors(containerColor: containerColor ?? SuggestionChipTokens.elevatedContainerColor(c), labelColor: labelColor ?? SuggestionChipTokens.labelTextColor(c), leadingIconContentColor: leadingIconContentColor ?? iconContentColor ?? SuggestionChipTokens.leadingIconColor(c),
             trailingIconContentColor: trailingIconContentColor ?? LocalContentColor.current, disabledContainerColor: disabledContainerColor ?? SuggestionChipTokens.elevatedDisabledContainerColor(c).copy(alpha: SuggestionChipTokens.elevatedDisabledContainerOpacity),
             disabledLabelColor: disabledLabelColor ?? SuggestionChipTokens.disabledLabelTextColor(c).copy(alpha: SuggestionChipTokens.disabledLabelTextOpacity),
-            disabledLeadingIconContentColor: disabledLeadingIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity), disabledTrailingIconContentColor: disabledTrailingIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity))
+            disabledLeadingIconContentColor: disabledLeadingIconContentColor ?? disabledIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity), disabledTrailingIconContentColor: disabledTrailingIconContentColor ?? AssistChipTokens.disabledIconColor(c).copy(alpha: AssistChipTokens.disabledIconOpacity))
     }
     public static func suggestionChipBorder(enabled: Bool, borderColor: Color? = nil, disabledBorderColor: Color? = nil, borderWidth: CGFloat = 1) -> BorderStroke {
         let c = LocalMaterialColorScheme.current

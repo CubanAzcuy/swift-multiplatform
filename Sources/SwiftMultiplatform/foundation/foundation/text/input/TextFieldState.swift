@@ -92,7 +92,8 @@ public final class TextFieldState {
             }
         }
 #endif
-        if let t = transformation, !b.text.sameCharacters(before.0) {
+        // As in Compose, a move of the selection alone goes through the transformation too.
+        if let t = transformation, !b.text.sameCharacters(before.0) || b.selection != before.1 {
             b.originalText = before.0; b.originalSelection = before.1
             t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1, composition: composition), buffer: b)
             if b.reverted {
@@ -422,6 +423,7 @@ struct MaxLengthTransformation: InputTransformation {
 }
 struct AllCapsTransformation: InputTransformation {
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
+        if buffer.text.sameCharacters(buffer.originalText) { return }      // only the selection moved
         let up = buffer.text.uppercased()
         if !up.sameCharacters(buffer.text) && up.utf16.count == buffer.length { let s = buffer.selection; buffer.replace(0, buffer.length, up); buffer.selection = s }
     }

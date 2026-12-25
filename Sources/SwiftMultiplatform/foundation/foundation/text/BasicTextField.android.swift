@@ -162,7 +162,7 @@ public final class AndroidTextField {
     func hideTyped() { hiding?.cancel(); hiding = nil; if reveal.value != -1 { reveal.value = -1 } }
     func select(_ r: TextRange) {
         guard r != state.selection else { return }
-        state.commit(TextFieldBuffer(text: state.text, selection: r, composition: state.composition), undoable: false, transformation: nil)
+        state.commit(TextFieldBuffer(text: state.text, selection: r, composition: state.composition), undoable: false, transformation: transformation)
         notifyKeyboard(restart: false)
         onValueChange?(state)
     }
@@ -219,7 +219,8 @@ public final class AndroidTextField {
             }
         }
         let def: () -> Void = { perform(action) }
-        if let h = onImeAction { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
+        // As onImeActionPerformed: the handler is not asked about no action (Enter where none was set).
+        if let h = onImeAction, action != .none, action != .default { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
     }
     var effectiveAction: ImeAction { options.imeAction == .unspecified ? .default : options.imeAction }
 
@@ -475,6 +476,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let windowFocused = LocalWindowInfo.current.isWindowFocused, blinks = LocalCursorBlinkEnabled.current
                 LaunchedEffect(focused.value, raw, state.selection, windowFocused, blinks, file: file, line: line, column: column) { _ in
                     blink.value = true
+                    // As the decorator node: in a window without focus the cursor's handle and the menu go.
+                    if !windowFocused { c.ui.showCursorHandle = false; c.ui.toolbar = .none }
                     while focused.value && windowFocused && blinks { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
                 }
                 // The cursor stays visible: when it moves, and when the keyboard comes up over it.
@@ -591,7 +594,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             // Modifier.stylusHandwriting: a pen that moves starts Android's handwriting.
             // What the keyboard writes arrives as text; its gestures (select, delete) are not taken.
-            .pointerInput(ObjectIdentifier(c)) { scope in
+            // Writing started near the field counts too (HandwritingBoundsExpansion).
+            .pointerInput(stylusExpansion: TouchBoundsExpansion(start: 10, top: 40, end: 10, bottom: 40), ObjectIdentifier(c)) { scope in
                 try await scope.awaitEachGesture { s in
                     let down = try await s.awaitFirstDown(requireUnconsumed: true, pass: .initial)
                     guard down.type == .stylus || down.type == .eraser else { return }

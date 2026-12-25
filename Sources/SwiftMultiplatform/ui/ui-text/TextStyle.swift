@@ -139,9 +139,25 @@ public struct LineHeightStyle: Hashable {
         public static let both: Trim = [.firstLineTop, .lastLineBottom], none: Trim = []
         public static let FirstLineTop = firstLineTop, LastLineBottom = lastLineBottom, Both = both, None = none
     }
+    /// What happens to a line height smaller than the font's own.
+    public enum Mode: Hashable {
+        /// The line is that high.
+        case fixed
+        /// The line keeps the font's height.
+        case minimum
+        /// The line is that high, and the text's first and last line never take what trim would add back.
+        case tight
+        /// As minimum, each line by its own font.
+        case perLine
+        public static let Fixed = Mode.fixed, Minimum = Mode.minimum, Tight = Mode.tight, PerLine = Mode.perLine
+    }
     public var alignment: Alignment
     public var trim: Trim
-    public init(alignment: Alignment, trim: Trim) { self.alignment = alignment; self.trim = trim }
+    public var mode: Mode
+    public init(alignment: Alignment, trim: Trim, mode: Mode = .fixed) { self.alignment = alignment; self.trim = trim; self.mode = mode }
+    public func copy(alignment: Alignment? = nil, trim: Trim? = nil, mode: Mode? = nil) -> LineHeightStyle {
+        LineHeightStyle(alignment: alignment ?? self.alignment, trim: trim ?? self.trim, mode: mode ?? self.mode)
+    }
     public static let Default = LineHeightStyle(alignment: .proportional, trim: .both)
 }
 
@@ -183,6 +199,7 @@ public struct Font: Hashable {
 }
 
 public extension Font {
+    func toFontFamily() -> FontFamily { FontFamily(self) }
     /// Compose's `Font(..., variationSettings = FontVariation.Settings(...))`.
     init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings) {
         self.init(name, weight: weight, style: style, variationSettings: variationSettings.dictionary)
@@ -207,11 +224,28 @@ public enum FontVariation {
             precondition(name.utf8.count == 4, "Axis names are 4 characters")
             self.init(axisName: name, value: value, needsDensity: false)
         }
+        /// The number the font gets: a size in sp grows with the font scale.
+        public func toVariationValue(_ density: Density?) -> CGFloat {
+            guard needsDensity else { return value }
+            guard let density else { preconditionFailure("density must not be null") }
+            return value * CGFloat(density.fontScale)
+        }
     }
 
     public struct Settings: Hashable {
         public let settings: [Setting]
         public init(_ settings: Setting...) { self.settings = settings }
+        public init(_ settings: [Setting]) { self.settings = settings }
+        public static let Empty = Settings([Setting]())
+        /// These settings with `overrides` in place of the same axes, and the new axes after them.
+        public func merge(_ overrides: Setting...) -> Settings { merge(overrides) }
+        public func merge(_ overrides: [Setting]) -> Settings {
+            var result = settings
+            for o in overrides {
+                if let i = result.firstIndex(where: { $0.axisName == o.axisName }) { result[i] = o } else { result.append(o) }
+            }
+            return Settings(result)
+        }
         public init(weight: FontWeight, style: FontStyle, _ settings: Setting...) {
             self.settings = [FontVariation.weight(weight.weight), FontVariation.italic(style == .italic ? 1 : 0)] + settings
         }
@@ -277,8 +311,13 @@ public struct LocaleList: Hashable {
         self.tags = tags.flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
     }
     public init(tags: [String]) { self.tags = tags }
+    /// The user's languages, the preferred one first.
     public static var current: LocaleList {
-        LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
+#if canImport(UIKit)
+        let preferred = Locale.preferredLanguages
+        if !preferred.isEmpty { return LocaleList(tags: preferred) }
+#endif
+        return LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
     }
 }
 
@@ -327,6 +366,49 @@ public struct SpanStyle: Hashable {
         return s
     }
     public static func + (a: SpanStyle, b: SpanStyle) -> SpanStyle { a.merge(b) }
+
+    public func copy(color: Color? = nil, fontSize: TextUnit? = nil, fontWeight: FontWeight? = nil, fontStyle: FontStyle? = nil,
+                     fontFamily: FontFamily? = nil, fontFeatureSettings: String? = nil, letterSpacing: TextUnit? = nil,
+                     baselineShift: BaselineShift? = nil, background: Color? = nil, textDecoration: TextDecoration? = nil,
+                     shadow: Shadow? = nil, localeList: LocaleList? = nil) -> SpanStyle {
+        SpanStyle(color: color ?? self.color, fontSize: fontSize ?? self.fontSize, fontWeight: fontWeight ?? self.fontWeight,
+                  fontStyle: fontStyle ?? self.fontStyle, fontFamily: fontFamily ?? self.fontFamily,
+                  fontFeatureSettings: fontFeatureSettings ?? self.fontFeatureSettings, letterSpacing: letterSpacing ?? self.letterSpacing,
+                  baselineShift: baselineShift ?? self.baselineShift, background: background ?? self.background,
+                  textDecoration: textDecoration ?? self.textDecoration, shadow: shadow ?? self.shadow,
+                  localeList: localeList ?? self.localeList)
+    }
+}
+
+/// With an unspecified or mixed end it switches half way (lerpTextUnitInheritable).
+private func lerpInheritable<F: BinaryFloatingPoint>(_ a: TextUnit, _ b: TextUnit, _ fraction: F) -> TextUnit {
+    a.isSpecified && b.isSpecified && a.type == b.type ? lerp(a, b, fraction) : fraction < 0.5 ? a : b
+}
+
+/// Compose's `lerp` of two SpanStyles: sizes, weights, colours and shadows blend, the rest switches half way.
+public func lerp(_ start: SpanStyle, _ stop: SpanStyle, _ fraction: Float) -> SpanStyle {
+    let early = fraction < 0.5
+    func color(_ a: Color?, _ b: Color?) -> Color? { a == nil && b == nil ? nil : lerp(a ?? .clear, b ?? .clear, fraction) }
+    var shadow: Shadow?
+    if start.shadow != nil || stop.shadow != nil {
+        // A missing shadow is the other one without its colour.
+        let a = start.shadow ?? stop.shadow!.copy(color: stop.shadow!.color.copy(alpha: 0))
+        let b = stop.shadow ?? start.shadow!.copy(color: start.shadow!.color.copy(alpha: 0))
+        shadow = lerp(a, b, fraction)
+    }
+    return SpanStyle(
+        color: color(start.color, stop.color),
+        fontSize: lerpInheritable(start.fontSize, stop.fontSize, fraction),
+        fontWeight: lerp(start.fontWeight ?? .normal, stop.fontWeight ?? .normal, fraction),
+        fontStyle: early ? start.fontStyle : stop.fontStyle,
+        fontFamily: early ? start.fontFamily : stop.fontFamily,
+        fontFeatureSettings: early ? start.fontFeatureSettings : stop.fontFeatureSettings,
+        letterSpacing: lerpInheritable(start.letterSpacing, stop.letterSpacing, fraction),
+        baselineShift: lerp(start.baselineShift ?? BaselineShift(0), stop.baselineShift ?? BaselineShift(0), fraction),
+        background: color(start.background, stop.background),
+        textDecoration: early ? start.textDecoration : stop.textDecoration,
+        shadow: shadow,
+        localeList: early ? start.localeList : stop.localeList)
 }
 
 /// Paragraph-level styling (Compose's ParagraphStyle).
@@ -359,6 +441,29 @@ public struct ParagraphStyle: Hashable {
         if o.hyphens != .unspecified { s.hyphens = o.hyphens }
         return s
     }
+    public static func + (a: ParagraphStyle, b: ParagraphStyle) -> ParagraphStyle { a.merge(b) }
+
+    public func copy(textAlign: TextAlign? = nil, textDirection: TextDirection? = nil, lineHeight: TextUnit? = nil,
+                     textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
+                     hyphens: Hyphens? = nil) -> ParagraphStyle {
+        ParagraphStyle(textAlign: textAlign ?? self.textAlign, textDirection: textDirection ?? self.textDirection,
+                       lineHeight: lineHeight ?? self.lineHeight, textIndent: textIndent ?? self.textIndent,
+                       lineHeightStyle: lineHeightStyle ?? self.lineHeightStyle, lineBreak: lineBreak ?? self.lineBreak,
+                       hyphens: hyphens ?? self.hyphens)
+    }
+}
+
+/// Compose's `lerp` of two ParagraphStyles.
+public func lerp(_ start: ParagraphStyle, _ stop: ParagraphStyle, _ fraction: Float) -> ParagraphStyle {
+    let early = fraction < 0.5
+    return ParagraphStyle(
+        textAlign: early ? start.textAlign : stop.textAlign,
+        textDirection: early ? start.textDirection : stop.textDirection,
+        lineHeight: lerpInheritable(start.lineHeight, stop.lineHeight, fraction),
+        textIndent: lerp(start.textIndent ?? .None, stop.textIndent ?? .None, fraction),
+        lineHeightStyle: early ? start.lineHeightStyle : stop.lineHeightStyle,
+        lineBreak: early ? start.lineBreak : stop.lineBreak,
+        hyphens: early ? start.hyphens : stop.hyphens)
 }
 
 /// Compose's TextStyle: a SpanStyle plus a ParagraphStyle. `size`/`role` are the iOS text-style fields
@@ -451,7 +556,8 @@ public struct TextStyle: Hashable {
                      background: Color? = nil, shadow: Shadow? = nil, baselineShift: BaselineShift? = nil,
                      fontFeatureSettings: String? = nil, textAlign: TextAlign = .unspecified,
                      textDirection: TextDirection = .unspecified, lineHeight: TextUnit = .unspecified,
-                     textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil) -> TextStyle {
+                     textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, fontStyle: FontStyle? = nil,
+                     localeList: LocaleList? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified) -> TextStyle {
         var s = self
         if let v = size { s.size = v }
         if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
@@ -459,9 +565,11 @@ public struct TextStyle: Hashable {
         if let fam = fontFamily {
             if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
         }
-        s.role = role.with(weight: fontWeight, italic: italic, design: d)
+        let slanted = italic ?? fontStyle.map { $0 == .italic }
+        s.role = role.with(weight: fontWeight, italic: slanted, design: d)
         if fontWeight != nil { s.given.insert(.weight) }
-        if italic != nil { s.given.insert(.italic) }
+        if slanted != nil { s.given.insert(.italic) }
+        if let v = localeList { s.localeList = v }
         if d != nil { s.given.insert(.design) }
         if let v = color { s.color = v }
         if letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
@@ -472,7 +580,7 @@ public struct TextStyle: Hashable {
         if let v = fontFeatureSettings { s.fontFeatureSettings = v }
         s.paragraph = s.paragraph.merge(ParagraphStyle(textAlign: textAlign, textDirection: textDirection,
                                                        lineHeight: lineHeight, textIndent: textIndent,
-                                                       lineHeightStyle: lineHeightStyle))
+                                                       lineHeightStyle: lineHeightStyle, lineBreak: lineBreak, hyphens: hyphens))
         return s
     }
 
@@ -529,27 +637,22 @@ public struct TextStyle: Hashable {
     public static let Default = TextStyle(size: 17)
 }
 
-#if os(Android) || os(Linux)
-/// Compose's `lerp(start, stop, fraction)` for text styles: sizes and colours blend, the rest changes halfway.
+/// Compose's `lerp(start, stop, fraction)` for text styles: what `lerp` does for its SpanStyle and ParagraphStyle.
 public func lerp(_ a: TextStyle, _ b: TextStyle, _ f: Float) -> TextStyle {
     if f == 0 { return a }
     if f == 1 { return b }
-    let t = CGFloat(f)
-    func mix(_ x: TextUnit, _ y: TextUnit) -> TextUnit {
-        switch (x, y) {
-        case let (.sp(p), .sp(q)): return .sp(p + (q - p) * t)
-        case let (.em(p), .em(q)): return .em(p + (q - p) * t)
-        default: return f < 0.5 ? x : y
-        }
-    }
+    let span = lerp(a.spanStyle, b.spanStyle, f)
     var s = f < 0.5 ? a : b
-    s.size = a.size + (b.size - a.size) * t
-    s.letterSpacing = mix(a.letterSpacing, b.letterSpacing)
-    s.paragraph.lineHeight = mix(a.lineHeight, b.lineHeight)
-    if let p = a.color, let q = b.color { s.color = lerp(p, q, f) }
+    s.size = a.size + (b.size - a.size) * CGFloat(f)
+    s.role = s.role.with(weight: span.fontWeight, italic: nil, design: nil)
+    s.color = a.color != nil && b.color != nil ? span.color : s.color
+    s.letterSpacing = span.letterSpacing
+    s.baselineShift = a.baselineShift == nil && b.baselineShift == nil ? nil : span.baselineShift
+    s.background = span.background
+    s.shadow = span.shadow
+    s.paragraph = lerp(a.paragraph, b.paragraph, f)
     return s
 }
-#endif
 
 /// Compose's LocalTextStyle (ProvideTextStyle). Text merges its `style` onto this.
 public let LocalTextStyle = compositionLocalOf { TextStyle.Default }

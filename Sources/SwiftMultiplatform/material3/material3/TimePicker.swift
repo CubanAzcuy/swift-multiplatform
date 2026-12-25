@@ -77,7 +77,7 @@ public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, toggle:
 
 private func TimePickerImpl(state: TimePickerState, modifier: Modifier, colors: TimePickerColors, layoutType: TimePickerLayoutType, shapes: TimePickerShapes?,
                             file: StaticString, line: UInt, column: UInt) {
-    let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning
+    let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning
     let autoSwitch = !a11yServicesEnabled && LocalInputModeManager.current.inputMode != .keyboard
     let userOverride = remember(file: file, line: line, column: column) { Ref<Bool?>(nil) }
     let analogState = remember(ObjectIdentifier(state), file: file, line: line, column: column) { AnalogTimePickerState(state, userOverride) }
@@ -552,7 +552,7 @@ private func TimeInputImpl(modifier: Modifier, colors: TimeInputColors, timePick
     let fieldHeight = toggle != nil ? uncontainedTimeFieldHeight : vibrantTimeFieldHeight
     Row(modifier.semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true }, verticalAlignment: .top, file: file, line: line, column: column) {
         let textStyle = timeTextStyle(colors, shapes)
-        let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning
+        let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning
         let errorHandler = TimeInputErrorHandler(haptics: LocalHapticFeedback.current)
         let hourTransformation = remember(ObjectIdentifier(timePickerState)) { TimeInputTransformation(.hour, timePickerState, hourUserOverride) }
         hourTransformation.a11yServicesEnabled = a11yServicesEnabled; hourTransformation.errorHandler = errorHandler
