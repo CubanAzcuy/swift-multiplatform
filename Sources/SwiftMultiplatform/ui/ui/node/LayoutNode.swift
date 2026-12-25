@@ -988,10 +988,15 @@ public final class LayoutNode {
 
     /// Re-measures a relayout boundary at its last constraints and places it where it was. True if its size changed, so that its parent
     /// has to be measured too.
-    func remeasureAsBoundary(_ ctx: MeasureContext) -> Bool {
+    func remeasureAsBoundary(_ ctx: MeasureContext) -> Bool { var asked: LayoutNode?; return remeasureAsBoundary(ctx, &asked) }
+    /// `asked`: the parent asked last. As long as it waits to be measured, its other children needn't ask it again.
+    private func remeasureAsBoundary(_ ctx: MeasureContext, _ asked: inout LayoutNode?) -> Bool {
         guard needsMeasure, let c = lastConstraints else { return false }
         let old = frame.size, oldRaw = measuredRaw
-        if measure(c, ctx) != old || measuredRaw != oldRaw, let p = parent, !isRelayoutBoundary(parent: p) { p.requestLayout(); return true }
+        if measure(c, ctx) != old || measuredRaw != oldRaw, let p = parent, !isRelayoutBoundary(parent: p) {
+            if asked !== p || !p.needsMeasure || p.look != nil { p.requestLayout(); asked = p }
+            return true
+        }
         place(at: frame.origin, ctx)
         return false
     }
@@ -1001,12 +1006,12 @@ public final class LayoutNode {
         var list = pending()
         for _ in 0..<64 {
             pass()
-            var grew = false
+            var grew = false, asked: LayoutNode?
             // In order as they come more often than not: things of one kind, side by side.
             let depths = list.map(\.depth)
             if zip(depths, depths.dropFirst()).contains(where: { $0 > $1 }) { list = zip(list, depths).sorted { $0.1 < $1.1 }.map(\.0) }
             for b in list {
-                if b.isIn(treeOf: root) || b.isAttached(to: root) { if b.remeasureAsBoundary(ctx) { grew = true } }
+                if b.isIn(treeOf: root) || b.isAttached(to: root) { if b.remeasureAsBoundary(ctx, &asked) { grew = true } }
                 else { b.markParentsDirty() }      // measured when it is back
             }
             guard grew else { return }

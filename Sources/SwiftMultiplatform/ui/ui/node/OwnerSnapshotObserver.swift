@@ -33,17 +33,24 @@ final class OwnerObserver {
 
     /// Runs `block`, attributing every state read inside it to `target`.
     func observe<R>(_ target: AnyObject, kind: Int = 0, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
-        // Held only while the block runs. Not weakly: an object that was ever referenced weakly counts its references slowly from then on.
-        Snapshot.holdingNotifications { Snapshot.observeReads({ state in
-            let id = ObjectIdentifier(state)
-            var list = self.entries[id] ?? []
-            let known = list.contains { $0.target === target && $0.kind == kind }, entry = Entry(target: target, kind: kind, action: action)
-            if !known {
-                list.append(entry)
-                self.entries[id] = list
-                self.prune()
-            }
-        }, block) }
+        // Held strongly, only while the block runs: an object that was ever referenced weakly counts its references slowly from then on.
+        // And one closure for all reads: this runs for every element that is measured or drawn.
+        reading.append((target, kind, action))
+        defer { reading.removeLast() }
+        return Snapshot.holdingNotifications { Snapshot.observeReads(onRead, block) }
+    }
+    /// What the blocks that run now belong to, the innermost last.
+    private var reading: [(target: AnyObject, kind: Int, action: (AnyObject) -> Void)] = []
+    private lazy var onRead: (StateObject) -> Void = { [unowned self] state in self.wasRead(state) }
+
+    private func wasRead(_ state: StateObject) {
+        guard let now = reading.last else { return }
+        let id = ObjectIdentifier(state)
+        var list = entries[id] ?? []
+        guard !list.contains(where: { $0.target === now.target && $0.kind == now.kind }) else { return }
+        list.append(Entry(target: now.target, kind: now.kind, action: now.action))
+        entries[id] = list
+        prune()
     }
 
     /// A read of the lookahead pass of a `LookaheadScope` asks for both passes; one only the approach pass made, for that pass alone.
