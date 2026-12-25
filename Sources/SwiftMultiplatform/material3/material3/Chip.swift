@@ -183,7 +183,7 @@ private func selectableChip(_ selected: Bool, _ onClick: @escaping () -> Void, _
     let fadeInSpec = shapes == nil ? MotionSchemeKeyTokens.slowEffects : MotionSchemeKeyTokens.defaultEffects, fadeOutSpec = shapes == nil ? MotionSchemeKeyTokens.fastEffects : MotionSchemeKeyTokens.defaultEffects
     let expand = MotionSchemeKeyTokens.fastSpatial, shrink = shapes == nil ? MotionSchemeKeyTokens.defaultEffects : MotionSchemeKeyTokens.fastSpatial
     interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, 0, elevation?.shadowElevation(enabled: enabled, source, file: file, line: line, column: column) ?? 0, border, {
-        $0.selectable(selected: selected, interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onClick: onClick)
+        $0.selectable(selected: selected, interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column) {
         chipRow(style, c.label(enabled, selected), gaps, padding, 1000, {
             let tint = c.leading(enabled, selected)

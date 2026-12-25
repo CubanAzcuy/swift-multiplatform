@@ -605,7 +605,7 @@ func selectableSurface(_ selected: Bool, _ onClick: @escaping () -> Void, _ modi
     let source = remember(file: file, line: line, column: column) { MutableInteractionSource() }
     let ink = contentColorFor(color)
     interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, 0, 0, border, {
-        $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: source, indication: ripple(color: ink), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
+        $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column, content)
 }
 

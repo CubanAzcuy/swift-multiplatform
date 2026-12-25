@@ -74,7 +74,7 @@ private func toggleButton(_ checked: Bool, _ change: @escaping (Bool) -> Void, _
     }
     let line_ = animateBorderStrokeAsState(border)
     interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, colors.containerColor(enabled, checked), ink, 0, shadow, line_, {
-        $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
+        $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
     }, file, line, column) {
         ProvideTextStyle(ButtonDefaults.textStyleFor(height)) {
             Row(Modifier.empty.defaultMinSize(minHeight: height).paddingRelative(padding ?? ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: icon != nil)), horizontalArrangement: .center, verticalAlignment: .center) {

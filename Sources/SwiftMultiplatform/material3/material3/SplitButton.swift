@@ -196,9 +196,9 @@ public enum SplitButtonDefaults {
         interactiveSurface(m, shape, enabled ? colors.containerColor : colors.disabledContainerColor, ink, 0, shadow, border, {
             switch action {
             case .click(let f), .trailingClick(let f):
-                return $0.clickable(interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .button, file: file, line: line, column: column, onClick: f)
+                return $0.clickable(interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .button, file: file, line: line, column: column, onClick: f)
             case .toggle(let f):
-                return $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .button, file: file, line: line, column: column, onValueChange: f)
+                return $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink, focusRingShape: shape), enabled: enabled, role: .button, file: file, line: line, column: column, onValueChange: f)
             }
         }, file, line, column) {
             ProvideTextStyle(MaterialThemeValues.typography.labelLarge) {
