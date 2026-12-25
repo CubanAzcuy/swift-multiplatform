@@ -1387,6 +1387,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public override var canBecomeFirstResponder: Bool { true }
     /// Hosts the UITextInput responder for focused text fields.
     lazy var textInputService = TextInputService(view: self)
+    /// Where `establishTextInputSession` ends.
+    private(set) lazy var textInputSessions = TextInputSessionOwner(self)
     #if !os(tvOS)
     /// Scribble into Compose text fields (UIIndirectScribbleInteraction).
     lazy var scribbleBridge = ScribbleBridge(view: self)

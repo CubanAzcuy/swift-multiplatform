@@ -85,6 +85,7 @@ extension TextLayoutResult {
                 let fid = atlas.fontID(font), lightRun = span?.color.map(isLight) ?? light
                 let isColor = GlyphAtlas.isColorFont(font)
                 let phaseSteps = GlyphAtlas.phaseSteps(font, scale: scale)
+                let bold = attrs[TextLayouter.fakeBoldKey.rawValue] != nil
                 for i in 0..<n {
                     let rawPx = (l.x + pos[i].x) * scale
                     if isColor {
@@ -97,7 +98,7 @@ extension TextLayoutResult {
                     let basePx = floor(rawPx + 0.002)
                     let frac = max(0, rawPx - basePx)
                     let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps))))
-                    guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase, light: lightRun) else { continue }
+                    guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase, light: lightRun, bold: bold) else { continue }
                     out.glyphs.append(.init(entry: e, x: Float(basePx / scale) + e.bearingX, baseline: Float(baseline),
                                             yOff: Float(pos[i].y) + e.bearingY + e.height, span: spanIdx))
                     if out.glyphSpans.last != .init(line: Int32(line), span: spanIdx) { out.glyphSpans.append(.init(line: Int32(line), span: spanIdx)) }

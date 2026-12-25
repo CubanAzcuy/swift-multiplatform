@@ -28,16 +28,34 @@ final class TextFieldController: PlatformTextInputClient {
     var onImeAction: KeyboardActionHandler?
     weak var focusManager: FocusManager?
     var service: TextInputService?
+    /// The interceptors around the field, and its session while one of them has a say.
+    var interceptor: ChainedPlatformTextInputInterceptor?
+    private var inputTask: Task<Void, Never>?
     var layout: TextLayoutResult?
     /// The text's origin in the root, as laid out; `textCoordinates` maps to the screen (graphicsLayers around the field).
     var textOrigin = CGPoint.zero
     var textCoordinates: LayoutCoordinates?
+    /// The keyboard starts through a session, so that `InterceptPlatformTextInput` can change or keep the request. With
+    /// no interceptor it starts at once, in the same turn as the focus.
+    func startInput(_ service: TextInputService?, showKeyboard: Bool) {
+        inputTask?.cancel(); inputTask = nil
+        guard let service else { return }
+        let view = service.view as? ComposeView
+        view?.textInputSessions.end()
+        guard let interceptor, let view else { service.start(self, showKeyboard: showKeyboard); return }
+        inputTask = view.textInputSessions.launch(interceptor, TextFieldInputRequest(self, service, showKeyboard: showKeyboard))
+    }
+    func stopInput(_ service: TextInputService?) {
+        inputTask?.cancel(); inputTask = nil
+        service?.stop(self)
+    }
     func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
     func shown(_ r: CGRect) -> CGRect { textCoordinates?.shown(r) ?? r }
     func unshown(_ p: CGPoint) -> CGPoint { textCoordinates?.unshown(p) ?? p }
     /// A point of the text's own coordinates, on the screen.
     func onScreen(_ p: CGPoint) -> CGPoint { shown(CGPoint(x: textOrigin.x + p.x, y: textOrigin.y + p.y)) }
-    let scrollX = mutableStateOf(CGFloat(0))
+    /// The field's `scrollState`: how far a one line field's text is pushed left.
+    var scrollState = ScrollState()
     var viewportWidth: CGFloat = .infinity
     let caretEpoch = mutableStateOf(0)
     let handlesVisible = mutableStateOf(false)
@@ -149,12 +167,13 @@ final class TextFieldController: PlatformTextInputClient {
     func ensureCaretVisible() {
         guard singleLine, let l = layout, viewportWidth.isFinite else { return }
         let x = l.getHorizontalPosition(d(state.selection.end))
-        var s = scrollX.value
+        var s = scrollState.valueState.untrackedValue
         let maxScroll = max(0, l.size.width - viewportWidth + 2)
         if x - s > viewportWidth - 2 { s = x - viewportWidth + 2 }
         if x - s < 0 { s = x }
         s = min(max(0, s), maxScroll)
-        if s != scrollX.value { scrollX.value = s }
+        scrollState.setMax(maxScroll, viewport: viewportWidth)
+        scrollState.set(s)
     }
 
     /// The caret line in the field's own coordinates, with `margin` above and below, inside the field.
@@ -251,12 +270,35 @@ enum MacDots {
     static func spacing(_ size: CGFloat) -> CGFloat { size * 2.01 / 13 }
 }
 
+/// A built-in field's request: the field's own `UITextInput` view, set up for it.
+final class TextFieldInputRequest: PlatformTextInputMethodRequest {
+    weak var field: TextFieldController?
+    weak var service: TextInputService?
+    let showKeyboard: Bool
+    init(_ field: TextFieldController, _ service: TextInputService, showKeyboard: Bool) {
+        self.field = field; self.service = service; self.showKeyboard = showKeyboard
+    }
+    func createInputView() -> any UIView & UIKeyInput {
+        // The field is gone: a view that takes no keyboard.
+        guard let field, let service else { return NoKeyboardInput() }
+        if field.focused { service.start(field, showKeyboard: showKeyboard) }
+        return service.host
+    }
+}
+
+private final class NoKeyboardInput: UIView, UIKeyInput {
+    var hasText: Bool { false }
+    func insertText(_ text: String) {}
+    func deleteBackward() {}
+}
+
 func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool,
                    inputTransformation: InputTransformation?, textStyle: TextStyle, keyboardOptions: KeyboardOptions,
                    onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits,
                    onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?,
                    secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil,
+                   scrollState: ScrollState? = nil,
                    file: StaticString, line: UInt, column: UInt) {
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
@@ -289,6 +331,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.onImeAction = onKeyboardAction
     c.focusManager = focusManager
     c.service = service
+    c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
+    c.interceptor = LocalChainedPlatformTextInputInterceptor.current
     c.dropTarget.host = c
     c.interactions = interactionSource
     c.onValueChange = onValueChange
@@ -343,7 +387,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         if c.focused { service?.notifyChanged(c) }
     }
     DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) {
-        return { service?.stop(c) }
+        return { c.stopInput(service) }
     }
     let markSize = textStyle.size, markInk = textStyle.color ?? LocalContentColor.current
     let misspelledColor = Color(UIColor.systemRed.resolvedColor(with: UITraitCollection(userInterfaceStyle: LocalColorScheme.current.isDark ? .dark : .light)))
@@ -459,7 +503,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     }
 
     let inner: () -> Void = {
-        let scroll = c.scrollX
+        let scroll = c.scrollState
         let textMod = Modifier
             .layout { m, cons in
                 let p = m.measure(Constraints(minW: cons.minW, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
@@ -558,7 +602,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 marks?.draw(s, c, offset: CGPoint(x: c.textOrigin.x - c.innerOrigin.x, y: c.textOrigin.y - c.innerOrigin.y), light: page)
                 guard isFocused.value, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
-                _ = c.scrollX.value   // redraw when the field scrolls
+                _ = c.scrollState.value   // redraw when the field scrolls
                 let sel = c.state.selection
                 if !sel.collapsed {
                     // A word offering replacements is highlighted red.
@@ -607,7 +651,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let dropping = c.dropHovering.value
                 guard isFocused.value || dropping, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
-                _ = c.scrollX.value
+                _ = c.scrollState.value
                 let sel = c.state.selection
                 if sel.collapsed {
                     _ = c.caretEpoch.value
@@ -646,10 +690,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             c.focused = fs.isFocused
             isFocused.value = fs.isFocused
             if fs.isFocused {
-                service?.start(c, showKeyboard: c.editable && keyboardOptions.showKeyboardOnFocus != false)
+                c.startInput(service, showKeyboard: c.editable && keyboardOptions.showKeyboardOnFocus != false)
                 c.bumpCaret()
             } else {
-                service?.stop(c)
+                c.stopInput(service)
                 c.finishComposing()
                 if c.secure { c.revealIndex.value = -1 }
                 if !c.state.selection.collapsed { c.inputSetSelection(NSRange(location: c.state.selection.end, length: 0)) }
@@ -786,7 +830,7 @@ private func nearerHandle(_ c: TextFieldController, _ p: CGPoint) -> Bool {
 /// Top-left of a handle's target, in the inner box's coordinates (state read here re-places the target, it never
 /// recomposes).
 private func handleHitOffset(_ c: TextFieldController, isEnd: Bool) -> CGPoint {
-    _ = c.scrollX.value
+    _ = c.scrollState.value
     guard let k = knob(c, isEnd: isEnd) else { return CGPoint(x: -1000, y: -1000) }
     return CGPoint(x: k.x - c.innerOrigin.x - 22, y: k.y - c.innerOrigin.y - 22)
 }

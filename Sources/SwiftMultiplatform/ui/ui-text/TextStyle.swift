@@ -377,18 +377,21 @@ public struct SpanStyle: Hashable {
     public var textDecoration: TextDecoration?
     public var shadow: Shadow?
     public var localeList: LocaleList?
+    /// Whether bold and italic may be made up for a family without such a face; nil: not given (all).
+    public var fontSynthesis: FontSynthesis?
 
     public init(color: Color? = nil, fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil,
                 fontStyle: FontStyle? = nil, fontFamily: FontFamily? = nil, fontFeatureSettings: String? = nil,
                 letterSpacing: TextUnit = .unspecified, baselineShift: BaselineShift? = nil, background: Color? = nil,
                 textDecoration: TextDecoration? = nil, shadow: Shadow? = nil, localeList: LocaleList? = nil,
-                drawStyle: DrawStyle? = nil, textGeometricTransform: TextGeometricTransform? = nil) {
+                drawStyle: DrawStyle? = nil, textGeometricTransform: TextGeometricTransform? = nil,
+                fontSynthesis: FontSynthesis? = nil) {
         self.drawStyle = drawStyle; self.textGeometricTransform = textGeometricTransform
         self.localeList = localeList
         self.color = color; self.fontSize = fontSize; self.fontWeight = fontWeight; self.fontStyle = fontStyle
         self.fontFamily = fontFamily; self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
         self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
-        self.shadow = shadow
+        self.shadow = shadow; self.fontSynthesis = fontSynthesis
     }
 
     /// Compose's `SpanStyle(brush, alpha, ...)`.
@@ -396,11 +399,12 @@ public struct SpanStyle: Hashable {
                 fontStyle: FontStyle? = nil, fontFamily: FontFamily? = nil, fontFeatureSettings: String? = nil,
                 letterSpacing: TextUnit = .unspecified, baselineShift: BaselineShift? = nil, background: Color? = nil,
                 textDecoration: TextDecoration? = nil, shadow: Shadow? = nil, localeList: LocaleList? = nil,
-                drawStyle: DrawStyle? = nil, textGeometricTransform: TextGeometricTransform? = nil) {
+                drawStyle: DrawStyle? = nil, textGeometricTransform: TextGeometricTransform? = nil,
+                fontSynthesis: FontSynthesis? = nil) {
         self.init(fontSize: fontSize, fontWeight: fontWeight, fontStyle: fontStyle, fontFamily: fontFamily,
                   fontFeatureSettings: fontFeatureSettings, letterSpacing: letterSpacing, baselineShift: baselineShift,
                   background: background, textDecoration: textDecoration, shadow: shadow, localeList: localeList,
-                  drawStyle: drawStyle, textGeometricTransform: textGeometricTransform)
+                  drawStyle: drawStyle, textGeometricTransform: textGeometricTransform, fontSynthesis: fontSynthesis)
         foreground = .from(brush, alpha)
     }
 
@@ -427,6 +431,7 @@ public struct SpanStyle: Hashable {
         if let v = o.textDecoration { s.textDecoration = v }
         if let v = o.shadow { s.shadow = v }
         if let v = o.localeList { s.localeList = v }
+        if let v = o.fontSynthesis { s.fontSynthesis = v }
         return s
     }
     public static func + (a: SpanStyle, b: SpanStyle) -> SpanStyle { a.merge(b) }
@@ -435,14 +440,16 @@ public struct SpanStyle: Hashable {
                      fontFamily: FontFamily? = nil, fontFeatureSettings: String? = nil, letterSpacing: TextUnit? = nil,
                      baselineShift: BaselineShift? = nil, background: Color? = nil, textDecoration: TextDecoration? = nil,
                      shadow: Shadow? = nil, localeList: LocaleList? = nil, brush: Brush? = nil, alpha: CGFloat? = nil,
-                     drawStyle: DrawStyle? = nil, textGeometricTransform: TextGeometricTransform? = nil) -> SpanStyle {
+                     drawStyle: DrawStyle? = nil, textGeometricTransform: TextGeometricTransform? = nil,
+                     fontSynthesis: FontSynthesis? = nil) -> SpanStyle {
         var s = SpanStyle(color: color ?? self.color, fontSize: fontSize ?? self.fontSize, fontWeight: fontWeight ?? self.fontWeight,
                   fontStyle: fontStyle ?? self.fontStyle, fontFamily: fontFamily ?? self.fontFamily,
                   fontFeatureSettings: fontFeatureSettings ?? self.fontFeatureSettings, letterSpacing: letterSpacing ?? self.letterSpacing,
                   baselineShift: baselineShift ?? self.baselineShift, background: background ?? self.background,
                   textDecoration: textDecoration ?? self.textDecoration, shadow: shadow ?? self.shadow,
                   localeList: localeList ?? self.localeList, drawStyle: drawStyle ?? self.drawStyle,
-                  textGeometricTransform: textGeometricTransform ?? self.textGeometricTransform)
+                  textGeometricTransform: textGeometricTransform ?? self.textGeometricTransform,
+                  fontSynthesis: fontSynthesis ?? self.fontSynthesis)
         if let brush { s.foreground = .from(brush, alpha ?? self.alpha) }
         else if color == nil { s.foreground = TextForegroundStyle(color: self.color, brush: self.brush, alpha: alpha ?? self.alpha) }
         return s
@@ -479,7 +486,8 @@ public func lerp(_ start: SpanStyle, _ stop: SpanStyle, _ fraction: Float) -> Sp
         localeList: early ? start.localeList : stop.localeList,
         drawStyle: early ? start.drawStyle : stop.drawStyle,
         textGeometricTransform: start.textGeometricTransform == nil && stop.textGeometricTransform == nil ? nil
-            : lerp(start.textGeometricTransform ?? .None, stop.textGeometricTransform ?? .None, fraction))
+            : lerp(start.textGeometricTransform ?? .None, stop.textGeometricTransform ?? .None, fraction),
+        fontSynthesis: early ? start.fontSynthesis : stop.fontSynthesis)
     out.foreground = lerp(start.foreground, stop.foreground, fraction)
     return out
 }
@@ -580,6 +588,7 @@ public struct TextStyle: Hashable {
     public var textDecoration: TextDecoration?
     public var shadow: Shadow?
     public var localeList: LocaleList?
+    public var fontSynthesis: FontSynthesis?
     public var paragraph: ParagraphStyle
     /// The space Apple's text styles put between lines (body: 1.71, to 22 pt a line), and the size it belongs to: another size has none.
     var styleLeading: StyleLeading?
@@ -602,7 +611,7 @@ public struct TextStyle: Hashable {
                 textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
                 hyphens: Hyphens = .unspecified, localeList: LocaleList? = nil, drawStyle: DrawStyle? = nil,
                 textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
-                textMotion: TextMotion? = nil) {
+                textMotion: TextMotion? = nil, fontSynthesis: FontSynthesis? = nil) {
         self.drawStyle = drawStyle; self.textGeometricTransform = textGeometricTransform; self.localeList = localeList
         size = fontSize.toPoints(fontSize: 17) ?? 17
         var r = FontRole()
@@ -618,7 +627,7 @@ public struct TextStyle: Hashable {
         if case .faces? = fontFamily?.kind { self.fontFamily = fontFamily }
         self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
         self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
-        self.shadow = shadow
+        self.shadow = shadow; self.fontSynthesis = fontSynthesis
         paragraph = ParagraphStyle(textAlign: textAlign, textDirection: textDirection, lineHeight: lineHeight,
                                    textIndent: textIndent, lineHeightStyle: lineHeightStyle, lineBreak: lineBreak,
                                    hyphens: hyphens, platformStyle: platformStyle, textMotion: textMotion)
@@ -633,13 +642,14 @@ public struct TextStyle: Hashable {
                 textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
                 hyphens: Hyphens = .unspecified, localeList: LocaleList? = nil, drawStyle: DrawStyle? = nil,
                 textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
-                textMotion: TextMotion? = nil) {
+                textMotion: TextMotion? = nil, fontSynthesis: FontSynthesis? = nil) {
         self.init(fontSize: fontSize, fontWeight: fontWeight, fontStyle: fontStyle, fontFamily: fontFamily,
                   fontFeatureSettings: fontFeatureSettings, letterSpacing: letterSpacing, baselineShift: baselineShift,
                   background: background, textDecoration: textDecoration, shadow: shadow, textAlign: textAlign,
                   textDirection: textDirection, lineHeight: lineHeight, textIndent: textIndent, lineHeightStyle: lineHeightStyle,
                   lineBreak: lineBreak, hyphens: hyphens, localeList: localeList, drawStyle: drawStyle,
-                  textGeometricTransform: textGeometricTransform, platformStyle: platformStyle, textMotion: textMotion)
+                  textGeometricTransform: textGeometricTransform, platformStyle: platformStyle, textMotion: textMotion,
+                  fontSynthesis: fontSynthesis)
         foreground = .from(brush, alpha)
     }
 
@@ -663,7 +673,7 @@ public struct TextStyle: Hashable {
                   fontFamily: fontFamily ?? FontFamily(design: role.design), fontFeatureSettings: fontFeatureSettings,
                   letterSpacing: letterSpacing, baselineShift: baselineShift, background: background,
                   textDecoration: textDecoration, shadow: shadow, localeList: localeList, drawStyle: drawStyle,
-                  textGeometricTransform: textGeometricTransform)
+                  textGeometricTransform: textGeometricTransform, fontSynthesis: fontSynthesis)
         s.foreground = foreground
         return s
     }
@@ -680,7 +690,7 @@ public struct TextStyle: Hashable {
                      localeList: LocaleList? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified,
                      brush: Brush? = nil, alpha: CGFloat? = nil, drawStyle: DrawStyle? = nil,
                      textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
-                     textMotion: TextMotion? = nil) -> TextStyle {
+                     textMotion: TextMotion? = nil, fontSynthesis: FontSynthesis? = nil) -> TextStyle {
         var s = self
         if let v = size { s.size = v }
         if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
@@ -705,6 +715,7 @@ public struct TextStyle: Hashable {
         if let v = shadow { s.shadow = v }
         if let v = baselineShift { s.baselineShift = v }
         if let v = fontFeatureSettings { s.fontFeatureSettings = v }
+        if let v = fontSynthesis { s.fontSynthesis = v }
         s.paragraph = s.paragraph.merge(ParagraphStyle(textAlign: textAlign, textDirection: textDirection,
                                                        lineHeight: lineHeight, textIndent: textIndent,
                                                        lineHeightStyle: lineHeightStyle, lineBreak: lineBreak, hyphens: hyphens,
@@ -733,6 +744,7 @@ public struct TextStyle: Hashable {
         if s.textDecoration == nil { s.textDecoration = textDecoration }
         if s.shadow == nil { s.shadow = shadow }
         if s.localeList == nil { s.localeList = localeList }
+        if s.fontSynthesis == nil { s.fontSynthesis = fontSynthesis }
         s.paragraph = paragraph.merge(o.paragraph)
         return s
     }
@@ -757,6 +769,7 @@ public struct TextStyle: Hashable {
         if let v = span.baselineShift { s.baselineShift = v }
         if let v = span.fontFeatureSettings { s.fontFeatureSettings = v }
         if let v = span.localeList { s.localeList = v }
+        if let v = span.fontSynthesis { s.fontSynthesis = v }
         return s
     }
     public func merge(_ p: ParagraphStyle) -> TextStyle { var s = self; s.paragraph = paragraph.merge(p); return s }

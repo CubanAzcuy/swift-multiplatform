@@ -37,6 +37,9 @@ public final class AndroidTextField {
     func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
     func shown(_ r: CGRect) -> CGRect { textCoordinates?.shown(r) ?? r }
     var focused = false
+    /// The interceptors around the field, and its session while one of them has a say.
+    var interceptor: ChainedPlatformTextInputInterceptor?
+    private var inputTask: Task<Void, Never>?
     lazy var commands = ImeEditCommandScope(self)
     lazy var ui = AndroidTextFieldSelection(self)
     weak var textNode: LayoutNode?
@@ -103,16 +106,20 @@ public final class AndroidTextField {
     }
 
     // Scrolling that follows the cursor.
-    private(set) var scroll: CGFloat = 0
-    private var limit: CGFloat = 0
+    /// The field's `scrollState`; the layout reads it.
+    var scrollState = ScrollState()
+    private(set) var scroll: CGFloat {
+        get { scrollState.valueState.untrackedValue }
+        set { scrollState.set(newValue) }
+    }
+    private var limit: CGFloat { scrollState.limit.isFinite ? scrollState.limit : 0 }
     var canScroll: Bool { limit > 0 }
-    /// Changes when a finger scrolls the text; the layout reads it. `overflows`: there is something to scroll.
-    let scrolled = mutableStateOf(0), overflows = mutableStateOf(false)
+    /// There is something to scroll.
+    let overflows = mutableStateOf(false)
     /// Scrolls the text by `delta` (forward is positive) as far as it goes; returns how far that was.
     func scrollBy(_ delta: CGFloat) -> CGFloat {
         let old = scroll
         scroll = Swift.min(Swift.max(0, scroll + delta), limit)
-        if scroll != old { scrolled.value &+= 1 }
         return scroll - old
     }
     private var followed: (sel: TextRange, container: CGFloat, text: CGFloat, start: CGFloat)?
@@ -183,17 +190,37 @@ public final class AndroidTextField {
         ui.focusChanged(on)
         if on {
             guard editable else { return }
-            sent = nil; host?.textField = self; host?.ime(.start); autofillEntered()
-            if showKeyboard { host?.ime(.showKeyboard) }
+            sent = nil; host?.textField = self
+            startInput(showKeyboard: showKeyboard)
         } else {
             if autofillId != 0 { host?.ime(.autofillExited, Int(autofillId)) }
-            if host?.textField === self { host?.textField = nil; host?.ime(.stop) }
+            inputTask?.cancel(); inputTask = nil
+            if host?.textField === self { host?.textField = nil; host?.inputRequest = nil; host?.ime(.stop) }
             commands.closeConnection()
             // What was being composed stays as it is (finishComposingText).
             state.commit(TextFieldBuffer(text: state.text, selection: TextRange(state.selection.max)), undoable: false, transformation: nil)
             notifyKeyboard(restart: false)
             onValueChange?(state)
         }
+    }
+    /// The keyboard starts through a session, so that `InterceptPlatformTextInput` can change or keep the request. With
+    /// no interceptor it starts at once.
+    private func startInput(showKeyboard: Bool) {
+        inputTask?.cancel(); inputTask = nil
+        guard let view = host else { return }
+        let request = TextFieldInputRequest(self)
+        guard let interceptor else {
+            view.textInputSessions.end()
+            view.inputRequest = request
+            view.ime(.start)
+            autofillEntered()
+            if showKeyboard { view.ime(.showKeyboard) }
+            return
+        }
+        autofillEntered()
+        if showKeyboard { request.onConnected = { [weak view] in view?.ime(.showKeyboard) } }
+        view.textInputSessions.end()
+        inputTask = view.textInputSessions.launch(interceptor, request)
     }
     /// What the field shows is all the keyboard gets: dots for a password, a space for a newline on a single line.
     var shownText: String { shown(state.text) }
@@ -248,7 +275,7 @@ public final class AndroidTextField {
     /// How far the text is scrolled so that the end of the selection that moved is visible.
     func follow(container: CGFloat, text: CGFloat, vertical: Bool) -> CGFloat {
         let sel = TextRange(d(state.selection.start), d(state.selection.end)), limit = Swift.max(0, text - container)
-        self.limit = limit
+        scrollState.setMax(limit, viewport: container)
         defer { scroll = Swift.min(Swift.max(0, scroll), limit) }
         let f = followed
         let offset = sel.end != f?.sel.end ? sel.end : sel.start != f?.sel.start || f?.text != text || f?.container != container ? sel.start : -1
@@ -425,7 +452,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    textStyle: TextStyle, keyboardOptions given: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,
                    lineLimits: TextFieldLineLimits, onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?, secure: (TextObfuscationMode, Character)?,
-                   onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil, file: StaticString, line: UInt, column: UInt) {
+                   onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil, scrollState: ScrollState? = nil,
+                   file: StaticString, line: UInt, column: UInt) {
     let given = given, always: () -> Void = { _ = state }
     restartable(siteKey(file, line, column &+ 9), [always as Any]) {
         let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
@@ -439,6 +467,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
+        c.interceptor = LocalChainedPlatformTextInputInterceptor.current
+        c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
         c.focusManager = LocalFocusManager.current; c.interactions = interactionSource; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
         DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) }; c.autofillDisposed() } }
@@ -508,11 +538,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         ten.fontScale = TextLayouter.shared.override(density)
                         let least = TextLayouter.shared.layout(ten).size
                         let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
-                        _ = state.selection; _ = focused.value; _ = c.scrolled.value
+                        _ = state.selection; _ = focused.value
                         var most = cons.maxH
                         if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
                         let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
                         let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
+                        _ = c.scrollState.value       // after `follow` wrote it: an app's scrollTo lays the field out again
                         return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
                     }
                     .bringIntoViewRequester(bringer)
@@ -697,5 +728,48 @@ extension AndroidTextField: TextFieldDropHost {
         if let positionInRoot, let l = layout { select(TextRange(s(l.getOffsetForPosition(toText(positionInRoot))))) }
     }
     func dropInsert(_ text: String) { replaceSelection(singleLine ? text.replacingOccurrences(of: "\n", with: " ") : text, merge: false) }
+}
+
+/// A built-in field's request.
+final class TextFieldInputRequest: PlatformTextInputMethodRequest {
+    weak var field: AndroidTextField?
+    /// Run once, after the first connection: an intercepted session shows the keyboard only then.
+    var onConnected: (() -> Void)?
+    init(_ field: AndroidTextField) { self.field = field }
+    func createInputConnection(_ outAttributes: EditorInfo) -> any InputConnection {
+        if let run = onConnected { onConnected = nil; DispatchQueue.main.async(execute: run) }
+        return TextFieldInputConnection(field)
+    }
+}
+
+/// The calls of the keyboard, on a built-in field.
+final class TextFieldInputConnection: InputConnection {
+    weak var field: AndroidTextField?
+    init(_ field: AndroidTextField?) { self.field = field }
+    var text: String { field?.shownText ?? "" }
+    var selection: TextRange {
+        guard let f = field else { return TextRange(0) }
+        return TextRange(f.d(f.state.selection.min), f.d(f.state.selection.max))
+    }
+    private func run(_ call: (ImeEditCommandScope) -> Void) -> Bool {
+        guard let f = field else { return false }
+        call(f.commands); return true
+    }
+    func beginBatchEdit() -> Bool { field?.commands.beginBatchEdit() ?? false }
+    func endBatchEdit() -> Bool { field?.commands.endBatchEdit() ?? false }
+    func closeConnection() { field?.commands.closeConnection() }
+    func commitText(_ text: String, _ newCursorPosition: Int) -> Bool { run { $0.commitText(text, newCursorPosition) } }
+    func setComposingRegion(_ start: Int, _ end: Int) -> Bool { run { $0.setComposingRegion(start, end) } }
+    func setComposingText(_ text: String, _ newCursorPosition: Int) -> Bool { run { $0.setComposingText(text, newCursorPosition) } }
+    func deleteSurroundingText(_ beforeLength: Int, _ afterLength: Int) -> Bool { run { $0.deleteSurroundingText(beforeLength, afterLength) } }
+    func deleteSurroundingTextInCodePoints(_ beforeLength: Int, _ afterLength: Int) -> Bool { run { $0.deleteSurroundingTextInCodePoints(beforeLength, afterLength) } }
+    func setSelection(_ start: Int, _ end: Int) -> Bool { run { $0.setSelection(start, end) } }
+    func finishComposingText() -> Bool { run { $0.finishComposingText() } }
+    /// EditorInfo.IME_ACTION_*
+    func performEditorAction(_ editorAction: Int) -> Bool {
+        guard let f = field else { return false }
+        f.imeAction([1: .none, 2: .go, 3: .search, 4: .send, 5: .next, 6: .done, 7: .previous][editorAction] ?? .default)
+        return true
+    }
 }
 #endif

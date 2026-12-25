@@ -315,9 +315,9 @@ public final class GlyphAtlas {
     }
 
     /// Glyph quad for a run font at a device-pixel phase (public entry for the text layout renderer).
-    /// `light`: the letters of light text, see `thickensLightText`.
-    func glyphEntry(_ glyph: CGGlyph, font: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8, light: Bool = false) -> GlyphEntry? {
-        rasterize(glyph: glyph, ctFont: font, fontID: fontID, scale: scale, phase: phase, light: light)
+    /// `light`: the letters of light text, see `thickensLightText`. `bold`: widened, for a family without a bold face.
+    func glyphEntry(_ glyph: CGGlyph, font: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8, light: Bool = false, bold: Bool = false) -> GlyphEntry? {
+        rasterize(glyph: glyph, ctFont: font, fontID: fontID, scale: scale, phase: phase, light: light, bold: bold)
     }
 
     private func fontKey(_ role: FontRole, _ size: CGFloat) -> FontKey {
@@ -448,9 +448,15 @@ public final class GlyphAtlas {
     static let thickensLightText = false
     #endif
 
-    private func rasterize(glyph: CGGlyph, ctFont: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8, light: Bool = false) -> GlyphEntry? {
+    /// Skia's fake bold: how much wider the letters' edge gets, by the size (1/24 up to 9, 1/32 from 36).
+    static func fakeBoldWidth(_ size: CGFloat) -> CGFloat {
+        let t = min(max((size - 9) / 27, 0), 1)
+        return size * (1 / 24 + (1 / 32 - 1 / 24) * t)
+    }
+
+    private func rasterize(glyph: CGGlyph, ctFont: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8, light: Bool = false, bold: Bool = false) -> GlyphEntry? {
         if isVolatile { setIdlePurgeable(false) }
-        let key = GlyphKey(font: fontID, glyph: glyph, scaleTenths: Int((scale * 10).rounded()), phase: light ? phase | 0x80 : phase)
+        let key = GlyphKey(font: fontID, glyph: glyph, scaleTenths: Int((scale * 10).rounded()), phase: (light ? phase | 0x80 : phase) | (bold ? 0x40 : 0))
         if let c = glyphCache[key] { return c }
         let t0 = CACurrentMediaTime()
         rasterizedGlyphsThisFrame += 1
@@ -460,6 +466,8 @@ public final class GlyphAtlas {
         var rect = CGRect.zero
         CTFontGetBoundingRectsForGlyphs(ctFont, .default, &g, &rect, 1)
         guard rect.width > 0.01, rect.height > 0.01 else { return nil }
+        let widened = bold ? Self.fakeBoldWidth(CTFontGetSize(ctFont)) : 0
+        if bold { rect = rect.insetBy(dx: -widened / 2, dy: -widened / 2) }
 
         let pad = 2
         let minX = Int(floor(rect.minX * scale)) - pad, minY = Int(floor(rect.minY * scale)) - pad
@@ -487,6 +495,9 @@ public final class GlyphAtlas {
         ctx.saveGState()
         ctx.scaleBy(x: scale, y: scale)
         ctx.setFillColor(gray: light ? 1 : 0, alpha: 1)
+        if bold {
+            ctx.setStrokeColor(gray: light ? 1 : 0, alpha: 1); ctx.setLineWidth(widened); ctx.setTextDrawingMode(.fillStroke)
+        }
         var p = CGPoint(x: -CGFloat(minX) / scale + shiftPt, y: -CGFloat(minY) / scale)
         CTFontDrawGlyphs(ctFont, &g, &p, 1, ctx)
         ctx.restoreGState()

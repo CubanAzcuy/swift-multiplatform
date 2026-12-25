@@ -149,6 +149,14 @@ extension SpanStyle {
 enum FontFaces {
     nonisolated(unsafe) private static var faces: [String] = []
     static func spec(_ code: Int) -> String? { faces.indices.contains(code - 3) ? faces[code - 3] : nil }
+    /// The weight and slant Android is asked to draw with: a family's own face keeps its, unless they are to be made up
+    /// (FontSynthesis); the system's families have what is asked for.
+    static func drawn(_ family: FontFamily?, weight: FontWeight, italic: Bool, _ synthesis: FontSynthesis?) -> (weight: FontWeight, italic: Bool) {
+        let asked = resolvedFontWeight(weight)
+        guard case .faces(let list)? = family?.kind, !list.isEmpty else { return (asked, italic) }
+        let style: FontStyle = italic ? .italic : .normal
+        return (synthesis ?? .All).synthesizeTypeface(FontMatcher().matchFont(list, asked, style)[0], asked, style)
+    }
     static func code(_ design: FontDesign, _ family: FontFamily?, weight: FontWeight, italic: Bool) -> Int32 {
         guard case .faces(let list)? = family?.kind, !list.isEmpty else { return design == .monospaced ? 1 : design == .serif ? 2 : 0 }
         // The faces of one weight and style are tried in turn, one to a line: Kotlin takes the first that loads.
@@ -221,13 +229,14 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
         if i.fontSize.isSpecified { has |= 4; size = Float((i.fontSize.isEm ? i.fontSize.value * st.size : i.fontSize.value) * s) }
 #endif
         if let d = i.textDecoration { if d.contains(.underline) { has |= 16 }; if d.contains(.lineThrough) { has |= 32 } }
-        if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil { fonts.append(r) }
+        if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil || i.fontSynthesis != nil { fonts.append(r) }
         if has != 0 { out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), 0, 0, 0] }
     }
     // A face is one of its own, so it is put together for every stretch between two changes (Compose's flattenFontStylesAndApply).
     let cuts = fonts.isEmpty ? [] : Set(fonts.flatMap { [$0.start, $0.end] }).sorted()
     for (a, b) in zip(cuts, cuts.dropFirst()) {
         var weight = st.role.weight, italic = st.role.italic, design = st.role.design, family = st.fontFamily, covered = false
+        var synthesis = st.fontSynthesis
         for o in fonts where o.start <= a && o.end >= b {
             covered = true
             weight = o.item.fontWeight ?? weight
@@ -237,8 +246,12 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
             case nil: break
             }
             if let f = o.item.fontStyle { italic = f == .italic }
+            synthesis = o.item.fontSynthesis ?? synthesis
         }
-        if covered { out += [Int32(a), Int32(b), 8, 0, 0, 0, Int32(resolvedFontWeight(weight).weight), italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)] }
+        if covered {
+            let drawn = FontFaces.drawn(family, weight: weight, italic: italic, synthesis)
+            out += [Int32(a), Int32(b), 8, 0, 0, 0, Int32(drawn.weight.weight), drawn.italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)]
+        }
     }
     return out
 }
@@ -340,7 +353,7 @@ func singleLineRule(_ input: TextLayoutInput) -> Bool {
     }
     return !text.spanStyles.contains { r in
         let s = r.item
-        return s.fontSize.isSpecified || s.fontFamily != nil || s.fontWeight != nil || s.fontStyle != nil || s.fontFeatureSettings != nil
+        return s.fontSize.isSpecified || s.fontFamily != nil || s.fontWeight != nil || s.fontStyle != nil || s.fontSynthesis != nil || s.fontFeatureSettings != nil
             || s.letterSpacing.isSpecified || s.baselineShift != nil || s.textGeometricTransform != nil || s.localeList != nil
     }
 }
@@ -390,7 +403,8 @@ public final class TextLayouter {
         look.extra = droidExtra(styled, s, maxHeight: maxHeight)
         if look.lineHeight > 0 && look.bits & 1 << 27 == 0 && singleLineRule(input) { look.bits |= 128 }
         let weight = span?.fontWeight ?? st.role.weight
-        let m = measureText(input.text.text, Float(st.size * s), Int32(resolvedFontWeight(weight).weight), st.role.italic,
+        let drawn = FontFaces.drawn(st.fontFamily, weight: weight, italic: st.role.italic, st.fontSynthesis)
+        let m = measureText(input.text.text, Float(st.size * s), Int32(drawn.weight.weight), drawn.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: !input.softWrap && ellipsis ? 1 : max(1, input.maxLines)), ellipsis,
                             FontFaces.code(st.role.design, st.fontFamily, weight: weight, italic: st.role.italic),
                             whole ? [] : droidSpans(input.text, st, s), look)
