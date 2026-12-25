@@ -82,3 +82,30 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertEqual(SwiftMultiplatform.Shadow.None.color.alpha, 1)
     }
 }
+extension GoogleDrawingDefaultsTests {
+    // Canvas.enableZ / disableZ: between them a layer with more elevation is drawn over a later one.
+#if canImport(UIKit)
+    func testEnableZOrdersLayersByElevation() throws {
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                let high = rememberGraphicsLayer(), low = rememberGraphicsLayer()
+                Box(Modifier.empty.fillMaxSize().testTag("all").drawBehind { s in
+                    high.record(s, size: CGSize(width: 100, height: 100)) { $0.drawRect(Color.Red) }
+                    low.record(s, size: CGSize(width: 100, height: 100)) { $0.drawRect(Color.Blue) }
+                    high.shadowElevation = 4
+                    s.drawContext.canvas.enableZ()
+                    s.drawLayer(high); s.drawLayer(low)
+                    s.drawContext.canvas.disableZ()
+                }) {}
+            }
+            let image = try XCTUnwrap(t.onNodeWithTag("all").captureToImage().cgImage)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let c = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: -image.width / 2, y: -image.height / 2, width: image.width, height: image.height))
+            XCTAssertGreaterThan(pixel[0], 200, "the raised red layer is on top")
+            XCTAssertLessThan(pixel[2], 60)
+        }
+    }
+#endif
+}

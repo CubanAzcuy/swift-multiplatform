@@ -306,10 +306,15 @@ public final class GraphicsCanvas {
     /// shadows on each other.
     public func enableZ() { r.setZ(true) }
     public func disableZ() { r.setZ(false) }
-    #else
-    /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation here, so there is nothing to switch.
+    #elseif os(Linux)
+    /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation on Linux, so there is nothing to switch.
     public func enableZ() {}
     public func disableZ() {}
+    #else
+    /// Compose's `enableZ` / `disableZ`: the layers drawn between them are ordered by their elevation and cast shadows on
+    /// each other.
+    public func enableZ() { r.setZ(true) }
+    public func disableZ() { r.setZ(false) }
     #endif
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,

@@ -23,6 +23,31 @@ final class RenderNode {
 
     // Recording
     private(set) var segments: [Segment] = []
+    private var zSections: [Range<Int>] = []
+
+    /// The segments in the order they are drawn. As android.graphics.Canvas between `enableZ` and `disableZ`: the layers with an
+    /// elevation come after the rest of their section, the lowest first, so each casts its shadow on those below.
+    var drawOrder: [Segment] {
+        guard !zSections.isEmpty else { return segments }
+        var out: [Segment] = [], done = 0
+        for section in zSections {
+            out += segments[done..<section.lowerBound]
+            var raised: [(CGFloat, Int, Segment)] = []
+            for i in section {
+                switch segments[i] {
+                case .layer(let child), .placed(let child, _, _), .projected(let child, _):
+                    let elevation = child.resolvedProps().shadowElevation
+                    if elevation > 0 { raised.append((elevation, i, segments[i])); continue }
+                default: break
+                }
+                out.append(segments[i])
+            }
+            out += raised.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map { $0.2 }
+            done = section.upperBound
+        }
+        out += segments[done...]
+        return out
+    }
     private(set) var rectBuffer: MTLBuffer?
     private(set) var glyphBuffer: MTLBuffer?
     private(set) var imageBuffer: MTLBuffer?
@@ -63,7 +88,7 @@ final class RenderNode {
         let o = CGPoint(x: s.bounds.minX + sourceOffset.x, y: s.bounds.minY + sourceOffset.y)
         if o != bounds.origin { bounds.origin = o }
     }
-    func forgetRecording() { segments = []; rectBuffer = nil; glyphBuffer = nil; imageBuffer = nil; pathClipChildren = []; contentVersion &+= 1; dropOffscreen() }
+    func forgetRecording() { segments = []; zSections = []; rectBuffer = nil; glyphBuffer = nil; imageBuffer = nil; pathClipChildren = []; contentVersion &+= 1; dropOffscreen() }
 
     /// What is inside may show elsewhere now: position callbacks have to hear of it.
     private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
@@ -79,6 +104,7 @@ final class RenderNode {
     func commit(_ r: Recorder, pool: InstanceBufferPool, atlasGeneration: UInt64) {
         r.closeProjections()
         segments = r.segments
+        zSections = r.zSections
         pool.recycle(rectBuffer); pool.recycle(glyphBuffer); pool.recycle(imageBuffer)
         rectBuffer = r.rects.isEmpty ? nil : r.rects.withUnsafeBytes { pool.make($0) }
         glyphBuffer = r.glyphs.isEmpty ? nil : r.glyphs.withUnsafeBytes { pool.make($0) }
