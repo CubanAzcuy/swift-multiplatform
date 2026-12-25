@@ -37,15 +37,15 @@ public final class AutofillManager {
     #endif
 }
 
-#if os(Android) || os(Linux)
-public let LocalAutofillManager = staticCompositionLocalOf { AutofillManager.shared as AutofillManager? }
-
 private let autofillHighlightColor = Color(0x4dffeb3b)
 
-/// What is drawn over a field that autofill has just filled.
+/// What is drawn over a field that autofill has just filled; on Apple the system draws its own, and these are not read.
 public let LocalAutofillHighlightBrush = compositionLocalOf { Brush.solid(autofillHighlightColor) }
 /// The older form of LocalAutofillHighlightBrush: a colour set here still wins.
 public let LocalAutofillHighlightColor = compositionLocalOf { autofillHighlightColor }
+
+#if os(Android) || os(Linux)
+public let LocalAutofillManager = staticCompositionLocalOf { AutofillManager.shared as AutofillManager? }
 
 func resolveAutofillHighlight(brush: Brush, color: Color) -> Brush { color != autofillHighlightColor ? .solid(color) : brush }
 #else

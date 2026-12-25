@@ -881,7 +881,7 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     let valueBox: MutableState<T>
     public var value: T { valueBox.value }
     public var anyValue: Any { valueBox.value }
-    public private(set) var animationSpec: AnimationSpec
+    public private(set) var animationSpec: AnimationSpec { didSet { segment = nil } }
     public private(set) var animation: TargetBasedAnimation<T>
     private var offset: Int64 = 0
     var isFinished = true
@@ -901,8 +901,9 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     #endif
     weak var transitionPlayTime: AnyObject?
     // Seeking: the values at the segment's two states.
-    var seekInitial: T
-    var seekTarget: T
+    var seekInitial: T { didSet { segment = nil } }
+    var seekTarget: T { didSet { segment = nil } }
+    private var segment: TargetBasedAnimation<T>?
 
     init(initial: T, target: T, spec: AnimationSpec, converter: TwoWayConverter<T>, label: String) {
         self.label = label; self.converter = converter; animationSpec = spec
@@ -1073,7 +1074,11 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
 
     private func segmentAnimation() -> TargetBasedAnimation<T> {
         guard let initialValueRun else {
-            return TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget)
+            // Kept while the ends and the spec are the same (their `didSet`s), as Compose keeps `animation`: a seek asks several times a frame.
+            if let segment { return segment }
+            let made = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget)
+            segment = made
+            return made
         }
         let old = initialValueRun.animation, run = initialValueRun.run
         let time = Int64(Double(run.durationNanos) * Double(run.value))
@@ -1347,7 +1352,12 @@ public extension Transition {
         _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak self, weak child] in
             TransitionAnimationRegistration(add: { if let child { self?.addChild(child) } }, remove: { if let child { self?.removeChild(child) } })
         }
+        #if os(Android) || os(Linux)
+        // Compose gives the initial state only as it makes the child: later the old one stays current until the child has run.
+        if child.seenTarget == nil || (isSeekable && !isRunning) { child.starts(at: initial) }
+        #else
         if !isRunning { child.starts(at: initial) }
+        #endif
         child.setTarget(transformToChildState(targetState))
         if isDeferred { child.updatePendingTarget(pendingTargetState.map(transformToChildState)) }
         SideEffect { [weak child] in child?.wake() }

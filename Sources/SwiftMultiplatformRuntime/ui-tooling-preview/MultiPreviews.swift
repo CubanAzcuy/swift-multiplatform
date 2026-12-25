@@ -52,7 +52,7 @@ public enum MultiPreviews {
     ]
 }
 
-/// The screen sizes of five reference devices, the phone and the tablet also turned.
+/// The screen sizes of four reference devices (phone, foldable, tablet, desktop), the phone and the tablet also turned: six previews.
 @attached(peer, names: prefixed(__preview_))
 public macro PreviewScreenSizes(parameter: (any PreviewParameterProvider.Type)? = nil, limit: Int = .max)
     = #externalMacro(module: "SwiftMultiplatformMacros", type: "PreviewMacro")

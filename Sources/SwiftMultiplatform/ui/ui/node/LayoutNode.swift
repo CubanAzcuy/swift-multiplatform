@@ -122,6 +122,8 @@ final class ChainSlot {
     var inner: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }          // scroll content layer (moves with the scroll offset)
     var cache: DrawCacheState?
     var custom: ModifierNode?
+    /// What `custom` or `cache` last had: an element that is equal to it updates nothing (Compose's NodeChain).
+    var element: Modifier.Element?
     /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
     var placed = false
 }
@@ -274,7 +276,7 @@ public final class LayoutNode {
         swap(&chainSizes, &l.parked.chainSizes); swap(&childOffsets, &l.parked.childOffsets)
         swap(&blockOffsets, &l.parked.blockOffsets); swap(&chainOffsets, &l.parked.chainOffsets)
         swap(&chainLines, &l.parked.chainLines); swap(&layoutResult, &l.parked.layoutResult); swap(&textLayout, &l.parked.textLayout)
-        swap(&placeLater, &l.parked.placeLater); swap(&unplacedMask, &l.parked.unplacedMask)
+        swap(&placeLater, &l.parked.placeLater); swap(&unplacedMask, &l.parked.unplacedMask); swap(&offsetsToAsk, &l.parked.offsetsToAsk)
         swap(&lastMeasureContext, &l.parked.lastMeasureContext)
         l.swapped.toggle()
     }
@@ -309,6 +311,8 @@ public final class LayoutNode {
     /// Placement blocks of modifiers. They run after measuring, for alignment lines, and again when this is placed, as Compose's do:
     /// what a sibling placed before wrote in `onPlaced` is known then.
     private var placeLater: [Int: MeasureResult]?
+    /// Which of those haven't run since they were measured (bit k): their offsets are still the results' own.
+    private var offsetsToAsk: UInt64 = 0
     private var canShift = true, hasSlots = false
     /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
     var hasAlignByChild: Bool { layoutChildren.contains { $0.modifier.alignByLine != nil } }
@@ -323,7 +327,7 @@ public final class LayoutNode {
     /// Every custom modifier node in chain order, delegates included.
     var allModifierNodes: [ModifierNode] {
         var out: [ModifierNode] = []
-        for s in slots { if let c = s?.custom { out.append(contentsOf: c.flattened) } }
+        for s in slots { s?.custom?.appendFlattened(to: &out) }
         return out
     }
 
@@ -385,7 +389,7 @@ public final class LayoutNode {
     }
 
     func chainIndex(of m: ModifierNode) -> Int {
-        slots.firstIndex { s in s?.custom.map { $0 === m || $0 is DelegatingNode && $0.flattened.contains { $0 === m } } ?? false } ?? 0
+        slots.firstIndex { s in s?.custom.map { $0 === m || $0 is DelegatingNode && $0.anyFlattened { $0 === m } } ?? false } ?? 0
     }
 
     var rootOwner: LayoutOwner? {
@@ -423,7 +427,7 @@ public final class LayoutNode {
             for c in n.children where c.parent === n { visit(c) }
             guard !n.modifiersDetached else { return }
             n.modifiersDetached = true
-            for s in n.slots { if let m = s?.custom, m.isAttached { m.detach() } }
+            for s in n.slots.reversed() { if let m = s?.custom, m.isAttached { m.detach() } }
             for case .sharedBounds(let spec) in n.modifier.elements { spec.state.scope.left(n, spec.state.entry) }
         }
         visit(self)
@@ -587,6 +591,8 @@ public final class LayoutNode {
     func resetModifierNodes() {
         ownSemanticsId = 0      // a reused row is a new row to accessibility services (Compose's onReuse)
         askedForMore = false; measuredTwice = false
+        reportedRects.removeAll(); reportedShown.removeAll()      // the new item hears where it is, also at the same place
+        needsPlacement = true
         for s in slots {
             guard let n = s?.custom, n.isAttached else { continue }
             n.reset(); n.detach(); n.attach(to: self)      // its tasks and registrations belong to the item before
@@ -659,7 +665,7 @@ public final class LayoutNode {
     /// What a modifier draws belongs to the layer around it: one that stands before a clip or a graphicsLayer isn't in the innermost one.
     func invalidateDraw(of m: ModifierNode) {
         invalidateDrawContent()
-        guard let inner = innermostLayer, let k = slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === m } ?? false }) else { return }
+        guard let inner = innermostLayer, let k = slots.firstIndex(where: { $0?.custom?.anyFlattened { $0 === m } == true ?? false }) else { return }
         let around = slots[..<k].last { $0?.layer != nil }??.layer ?? containingLayer
         if around !== inner { around?.markDirty() }
     }
@@ -718,7 +724,7 @@ public final class LayoutNode {
         modifier = m
         concentricUses.removeAll()      // recorded again below
         let layersBefore = layers.map(ObjectIdentifier.init)
-        diffSlots(old: old.elements, new: m.elements)
+        diffSlots(old: old.elements, new: m.elements, newDraw: newDraw)
         if old.elements.count != m.elements.count {   // what is kept by place in the chain moves with its element
             boundsAnimations = remapped(boundsAnimations, old.elements, m.elements)
             reportedRects = remapped(reportedRects, old.elements, m.elements)
@@ -754,7 +760,7 @@ public final class LayoutNode {
         // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
         let dataNodeChanged = parent != nil && old.elements.count == m.elements.count && m.elements.indices.contains { k in
             if case .node = m.elements[k], old.elements[k] != m.elements[k], k < slots.count, let c = slots[k]?.custom, c.shouldAutoInvalidate {
-                return c.flattened.contains { $0 is ParentDataModifierNode }
+                return c.anyFlattened { $0 is ParentDataModifierNode }
             }
             return false
         }
@@ -774,7 +780,7 @@ public final class LayoutNode {
     }
 
     /// Compose's node-chain diff: same element kind at the same position keeps its node.
-    func diffSlots(old: [Modifier.Element], new: [Modifier.Element]) {
+    func diffSlots(old: [Modifier.Element], new: [Modifier.Element], newDraw: Bool) {
         // Nothing kept and nothing to keep: colours, sizes, padding.
         if !hasSlots, !new.contains(where: \.needsState) {
             if slots.count != new.count { slots = Array(repeating: nil, count: new.count) }
@@ -828,9 +834,7 @@ public final class LayoutNode {
                 case .drawWithCache:
                     slot.cache = DrawCacheState()
                 case .node(let el):
-                    let n = el.create()
-                    n.attach(to: self)
-                    slot.custom = n
+                    slot.custom = el.create()      // attached below, when what it replaces is gone
                 default: break
                 }
             }
@@ -843,9 +847,9 @@ public final class LayoutNode {
             case .scroll(let state, _):
                 state.node = self
             case .drawWithCache:
-                slot.cache?.valid = false
+                if newDraw || slot.element != e { slot.cache?.valid = false; slot.element = e }
             case .node(let el):
-                if let n = slot.custom { el.update(n) }
+                if let n = slot.custom, let was = slot.element, was != e { el.update(n); slot.element = e }
             default: break
             }
             newSlots.append(slot)
@@ -856,7 +860,7 @@ public final class LayoutNode {
             if let l = sl.inner, case .scrollContent(let old) = l.role, old != k { l.role = .scrollContent(k) }
         }
         let kept = Set(newSlots.compactMap { $0.map(ObjectIdentifier.init) })
-        for s in slots {
+        for s in slots.reversed() {                // tail first, and before the new ones attach (Compose's NodeChain)
             guard let s, !kept.contains(ObjectIdentifier(s)) else { continue }
             if let c = s.custom, c.isAttached { c.detach() }
             if s.layer != nil { layersMoved = true }
@@ -864,6 +868,12 @@ public final class LayoutNode {
         slots = newSlots
         hasSlots = newSlots.contains { $0 != nil }
         if layersMoved { LayoutNode.treeVersion &+= 1 }
+        for (k, s) in newSlots.enumerated() {
+            guard let s, s.element == nil, let n = s.custom, case .node(let el) = new[k] else { continue }
+            n.attach(to: self)
+            s.element = new[k]
+            el.update(n)
+        }
         updateCanShift()
     }
 
@@ -1119,6 +1129,7 @@ public final class LayoutNode {
         lastMeasureContext = ctx
         measureRun &+= 1
         if placeLater != nil { placeLater!.removeAll(keepingCapacity: true) }
+        offsetsToAsk = 0
         measured = ctx.observer.layout(self) { measureChain(0, c, ctx) }
         lastConstraints = c
         needsMeasure = false
@@ -1255,18 +1266,37 @@ public final class LayoutNode {
     /// offset of the wrapped content.
     private func chainOffset(_ r: MeasureResult, _ k: Int, placing ctx: MeasureContext? = nil) -> CGPoint {
         guard let block = r.placement else { if ctx == nil, placeLater != nil { placeLater![k] = nil }; return r.contentOffset }
+        // As Compose: measuring keeps the result; the block runs when the element is placed (or `askOffsets`).
+        if ctx == nil {
+            placeLater = placeLater ?? [:]; placeLater![k] = r
+            if k < 64 { offsetsToAsk |= 1 << UInt64(k); return r.contentOffset }
+        }
+        if k < 64 { offsetsToAsk &= ~(1 << UInt64(k)) }
         let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: ctx,
                                    dryRun: true, parent: self, level: k, isMeasuring: ctx == nil)
         scope.run(block)
-        if ctx == nil {
-            placeLater = placeLater ?? [:]; placeLater![k] = r
-        } else if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
+        if ctx != nil, k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
         if look?.swapped != true {
             setPlacementLayer(scope.chainLayer, at: k)
             if placementGraphics != nil || scope.chainGraphics != nil { setPlacementGraphics(scope.chainGraphics, at: k) }
         }
         return scope.chainOffset ?? r.contentOffset
+    }
+
+    /// Runs the placement blocks from `k` inward that were only measured, for the offsets an alignment line goes through
+    /// (Compose runs `placeChildren` for such a question too).
+    func askOffsets(from k: Int) {
+        guard offsetsToAsk >> UInt64(min(k, 63)) != 0, let results = placeLater else { return }
+        for i in k..<min(64, childOffsets.count) where offsetsToAsk & (1 << UInt64(i)) != 0 {
+            guard let r = results[i], let block = r.placement else { continue }
+            offsetsToAsk &= ~(1 << UInt64(i))
+            let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: nil,
+                                       dryRun: true, parent: self, level: i, isMeasuring: true)
+            scope.run(block)
+            childOffsets[i] = scope.chainOffset ?? r.contentOffset
+            centreOversize(i, r, chainSizes[i])
+        }
     }
 
     /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
@@ -1696,8 +1726,10 @@ public final class LayoutNode {
         if !needsPlacement, frame.size == measured {
             // Compose tells onPlaced every time the parent places it, moved or not.
             if frame.origin == origin { if !ctx.lookahead, modifier.hasPlacementCallbacks { reportPlacedAgain() }; return }
-            // Only the position changed (a scrolled row): everything inside moves with this node's own layer.
-            if isolationLayer != nil, canShift, !placesByPosition, rulerSources == nil, !ctx.lookahead, lookaheadScopeNode == nil {
+            // Only the position changed (a scrolled row, a card below one that grew): everything inside moves with it, with its own
+            // layer or else drawn again by the one that holds it.
+            if canShift, !placesByPosition, rulerSources == nil, !ctx.lookahead, lookaheadScopeNode == nil {
+                if isolationLayer == nil { containingLayer?.markDirty() }
                 shift(origin.x - frame.minX, origin.y - frame.minY, ctx)
                 return
             }
@@ -2042,7 +2074,8 @@ public final class LayoutNode {
             let width = size.width
             #endif
             if let block = layoutResult?.placement {
-                let placed = layoutChildren.flatMap { $0.kind == .layoutGroup ? $0.layoutChildren : [$0] }
+                var placed = layoutChildren       // one array per child only where there are groups
+                if placed.contains(where: { $0.kind == .layoutGroup }) { placed = placed.flatMap { $0.kind == .layoutGroup ? $0.layoutChildren : [$0] } }
                 let scope = PlacementScope(origin: o, parentWidth: width, layoutDirection: layoutDirection, ctx: ctx,
                                            dryRun: false, parent: self)
                 place(placed, ctx) { scope.run(block) }

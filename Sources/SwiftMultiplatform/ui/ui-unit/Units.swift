@@ -125,7 +125,7 @@ public struct IntRect: Hashable {
 
 extension CGFloat {
     /// Kotlin's fastRoundToInt: the nearest Int32 (halves go up), 0 for what is no number, never an error.
-    func toPixels() -> Int { isNaN ? 0 : Int(Swift.max(-2147483648, Swift.min(2147483647, (self + 0.5).rounded(.down)))) }
+    @usableFromInline func toPixels() -> Int { isNaN ? 0 : Int(Swift.max(-2147483648, Swift.min(2147483647, (self + 0.5).rounded(.down)))) }
 }
 
 public extension CGSize {

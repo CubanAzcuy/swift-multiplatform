@@ -99,11 +99,15 @@ public final class DefaultBasicTooltipState: BasicTooltipState {
     @MainActor public func show(_ mutatePriority: MutatePriority = .default) async {
         await mutatorMutex.mutate(mutatePriority) { [self] in
             visible.value = true
-            if isPersistent {
-                await withTaskCancellationHandler {
-                    await withCheckedContinuation { if Task.isCancelled { $0.resume() } else { job = $0 } }
-                } onCancel: { Task { @MainActor in self.finish() } }
-            } else { try? await Task.sleep(nanoseconds: UInt64(BasicTooltipDefaults.TooltipDuration) * 1_000_000) }
+            // One that goes by itself waits the same way, so that disposing ends it too.
+            let timeout: Task<Void, Never>? = isPersistent ? nil : Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(BasicTooltipDefaults.TooltipDuration) * 1_000_000)
+                if !Task.isCancelled { self.finish() }
+            }
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { if Task.isCancelled { $0.resume() } else { job = $0 } }
+            } onCancel: { Task { @MainActor in self.finish() } }
+            timeout?.cancel()
             visible.value = false
         }
     }

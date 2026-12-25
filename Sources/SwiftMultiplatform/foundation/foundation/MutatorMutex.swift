@@ -40,6 +40,10 @@ public final class MutatorMutex {
         fileprivate func interrupt() { isOver = true; cancel() }
     }
     private var current: Turn?
+    /// Waits for the latest `mutate`'s block, which may still be unwinding after it was interrupted.
+    private var unwinding: (() async -> Void)?
+    /// The mutexes whose `mutate` blocks the running task is inside of.
+    @TaskLocal private static var held: Set<ObjectIdentifier> = []
 
     public init() {}
 
@@ -60,11 +64,24 @@ public final class MutatorMutex {
 
     @MainActor @discardableResult
     public func mutate<R>(_ priority: MutatePriority = .default, _ block: @escaping @MainActor () async -> R) async -> R? {
-        var task: Task<R, Never>?
+        var task: Task<R?, Never>?
         guard let turn = take(priority, cancel: { task?.cancel() }) else { return nil }
-        defer { end(turn) }
-        let running = Task { @MainActor in await block() }
+        defer {
+            if current === turn { unwinding = nil }
+            end(turn)
+        }
+        // As under Compose's lock: an interrupted block has ended before the new one starts. Nothing to wait for from inside one.
+        let id = ObjectIdentifier(self)
+        let previous = MutatorMutex.held.contains(id) ? nil : unwinding
+        let running = Task { @MainActor () -> R? in
+            if let previous {
+                await previous()
+                if Task.isCancelled { return nil }          // interrupted while it waited
+            }
+            return await MutatorMutex.$held.withValue(MutatorMutex.held.union([id])) { await block() }
+        }
         task = running
+        unwinding = { _ = await running.value }
         let result = await withTaskCancellationHandler { await running.value } onCancel: { running.cancel() }
         return turn.isOver ? nil : result
     }

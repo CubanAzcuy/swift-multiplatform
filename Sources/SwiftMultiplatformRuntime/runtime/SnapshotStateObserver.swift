@@ -95,9 +95,13 @@ public final class SnapshotStateObserver {
         running.removeAll { $0 === now }
         let reads = now.reads, isStale = now.isStale
         if !codes.contains(code) { codes.append(code) }
-        if let old = scopes[key] { unlink(key, old.reads) }
+        // Only the difference is linked: most observations read what they read last time.
+        let old = scopes[key]?.reads ?? []
+        if old != reads {
+            unlink(key, old.subtracting(reads))
+            for r in reads.subtracting(old) { scopesByState[r, default: []].insert(key) }
+        }
         scopes[key] = ScopeEntry(scope: scope, onChanged: erased, reads: reads, derived: derived)
-        for r in reads { scopesByState[r, default: []].insert(key) }
         lock.unlock()
         if isStale { onChangedExecutor { erased(scope) } }
     }
@@ -152,7 +156,8 @@ public final class SnapshotStateObserver {
             if was || !r.reads.isDisjoint(with: changed) { r.isStale = true }
         }
         let targets: [(AnyObject, (AnyObject) -> Void)] = hit.compactMap { key in
-            guard let e = scopes[key], let scope = e.scope else { return nil }
+            guard let e = scopes[key] else { return nil }
+            guard let scope = e.scope else { scopes[key] = nil; unlink(key, e.reads); return nil }     // it is gone (Apple)
             return (scope, e.onChanged)
         }
         lock.unlock()

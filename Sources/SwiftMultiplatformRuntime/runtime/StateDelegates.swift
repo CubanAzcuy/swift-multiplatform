@@ -63,6 +63,12 @@ public struct Remembered<T> {
         }
     }
 
+    /// A value with `==` is compared by it, with no asking at every write whether it has one.
+    public init(wrappedValue: @autoclosure () -> T, file: StaticString = #fileID, line: UInt = #line,
+                column: UInt = #column) where T: Equatable {
+        state = composer().rememberImpl(siteKey(file, line, column), keys: []) { mutableStateOf(wrappedValue()) }
+    }
+
     public var wrappedValue: T {
         get { state.value }
         nonmutating set { state.value = newValue }

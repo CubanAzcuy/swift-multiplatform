@@ -15,20 +15,27 @@ import UIKit
 public struct Binding<Value> {
     private let getter: () -> Value
     private let setter: (Value) -> Void
+    /// The getter that registers no read (`value`).
+    private let peek: () -> Value
     /// Identity for skipping: bindings to the same state compare equal.
     let identity: AnyHashable?
 
     public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) {
-        self.getter = get; self.setter = set; identity = nil
+        self.getter = get; self.setter = set; peek = get; identity = nil
     }
 
     init(get: @escaping () -> Value, set: @escaping (Value) -> Void, identity: AnyHashable?) {
-        self.getter = get; self.setter = set; self.identity = identity
+        self.getter = get; self.setter = set; peek = get; self.identity = identity
+    }
+
+    private init(get: @escaping () -> Value, set: @escaping (Value) -> Void, peek: @escaping () -> Value, identity: AnyHashable?) {
+        self.getter = get; self.setter = set; self.peek = peek; self.identity = identity
     }
 
     public init(_ state: MutableState<Value>) {
         getter = { state.value }
         setter = { state.value = $0 }
+        peek = { state.untrackedValue }
         identity = ObjectIdentifier(state)
     }
 
@@ -42,18 +49,19 @@ public struct Binding<Value> {
         nonmutating set { setter(newValue) }
     }
     /// Reads without registering the read (event handlers).
-    public var value: Value { getter() }
+    public var value: Value { peek() }
 
     /// A binding to a property of the value (SwiftUI's `$model.name`).
     public subscript<T>(dynamicMember keyPath: WritableKeyPath<Value, T>) -> Binding<T> {
         Binding<T>(get: { self.getter()[keyPath: keyPath] },
-                   set: { var v = self.getter(); v[keyPath: keyPath] = $0; self.setter(v) },
+                   set: { var v = self.peek(); v[keyPath: keyPath] = $0; self.setter(v) },
+                   peek: { self.peek()[keyPath: keyPath] },
                    identity: identity.map { AnyHashable(KeyPathIdentity(base: $0, keyPath: keyPath)) })
     }
 
     /// Maps to another type (e.g. Int state for a Double slider).
     public func map<T>(get g: @escaping (Value) -> T, set s: @escaping (T) -> Value) -> Binding<T> {
-        Binding<T>(get: { g(self.getter()) }, set: { self.setter(s($0)) }, identity: nil)
+        Binding<T>(get: { g(self.getter()) }, set: { self.setter(s($0)) }, peek: { g(self.peek()) }, identity: nil)
     }
 }
 

@@ -71,6 +71,20 @@ public enum SharedTransitionDefaults {
     public static let SharedContentConfig = DefaultSharedContentConfig()
 }
 
+/// What of a shared element is kept in plain properties: a change is seen only as another key. A `.calculated` size counts as one kind.
+private struct SharedPlain: Hashable {
+    let size: PlaceHolderSize, resize: ResizeMode, z: CGFloat, overlay: Bool
+    static func == (a: Self, b: Self) -> Bool { a.kind == b.kind && a.resize == b.resize && a.z == b.z && a.overlay == b.overlay }
+    func hash(into hasher: inout Hasher) { hasher.combine(kind); hasher.combine(z); hasher.combine(overlay) }
+    private var kind: Int {
+        switch size {
+        case .contentSize: return 0
+        case .animatedSize: return 1
+        case .calculated: return 2
+        }
+    }
+}
+
 /// How `sharedBounds` content fits the animating bounds (Compose's `SharedTransitionScope.ResizeMode`).
 public enum ResizeMode: Equatable {
     /// Content is measured at its own lookahead size and scaled into the bounds.
@@ -134,10 +148,10 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     func left(_ node: LayoutNode, _ entry: SharedElementEntry) {
         entry.unregister(node)
         // The last element of a key is gone: so is the entry, after this pass (one that comes in the same frame still finds it).
-        if entry.liveElements.isEmpty {
+        if entry.liveCount == 0 {
             let key = entry.key
             DispatchQueue.main.async { [weak self] in
-                guard let self, let e = self.entries[key], e.liveElements.isEmpty else { return }
+                guard let self, let e = self.entries[key], e.liveCount == 0 else { return }
                 if e.animating { self.finish(e) }
                 self.entries[key] = nil
             }
@@ -148,7 +162,7 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         if entry.target === node { entry.target = nil; removedTarget = true }
         guard entry.animating else { return }
         // Compose: the bounds go on to the alternative that the removed element's config names.
-        if removedTarget, !entry.liveElements.isEmpty, let last = entry.targetBounds, let spec = node.sharedElement(in: self),
+        if removedTarget, entry.liveCount > 0, let last = entry.targetBounds, let spec = node.sharedElement(in: self),
            let next = spec.state.config.alternativeTargetBoundsInTransitionScopeAfterRemoval(
                 spec.state, targetBoundsBeforeRemoval: last, sharedTransitionLayoutSize: root?.lookaheadSize ?? root?.measured ?? .zero) {
             entry.stopSeeking()
@@ -159,7 +173,7 @@ public final class SharedTransitionScope: LookaheadScopeRef {
             for n in entry.liveElements { n.requestLayout(approachOnly: true) }
             return
         }
-        guard (entry.target == nil && !entry.targetRemoved) || entry.liveElements.isEmpty else { return }
+        guard (entry.target == nil && !entry.targetRemoved) || entry.liveCount == 0 else { return }
         finish(entry)
     }
 
@@ -305,7 +319,7 @@ public final class SharedContentState {
     public fileprivate(set) weak var parentSharedContentState: SharedContentState?
     var entry: SharedElementEntry { scope.entry(key) }
     /// Another element with the same key is in the layout.
-    public var isMatchFound: Bool { entry.liveElements.count > 1 }
+    public var isMatchFound: Bool { entry.liveCount > 1 }
 }
 
 extension SharedMutableTransformState {
@@ -417,6 +431,8 @@ final class SharedElementEntry {
 
     init(key: AnyHashable) { self.key = key }
 
+    /// `liveElements.count`, with no array made.
+    var liveCount: Int { elements.reduce(0) { $0 + ($1.value?.rootOwner != nil ? 1 : 0) } }
     var liveElements: [LayoutNode] {
         elements.removeAll { $0.value == nil || $0.value?.rootOwner == nil }
         return elements.compactMap(\.value)
@@ -429,7 +445,7 @@ final class SharedElementEntry {
     /// The first element that has been placed, where it is in the scope; nil when there is no match. It may be `node`
     /// itself: then it starts from where it was (Compose takes the first enabled one).
     func boundsOfFirstPlaced(for node: LayoutNode, in scope: SharedTransitionScope) -> CGRect? {
-        guard liveElements.count > 1, scope.root != nil else { return nil }
+        guard liveCount > 1, scope.root != nil else { return nil }
         for n in liveElements where n.isPlaced && n.sharedRender == .normal {
             // Where the element's place in the chain is: an `offset` before it moves it within the node.
             guard let k = n.modifier.elements.firstIndex(where: { if case .sharedBounds = $0 { return true } else { return false } }) else { continue }
@@ -737,8 +753,9 @@ public extension Modifier {
                             gesture: SharedMutableTransformState? = nil, site: Int, callerVisible: Bool? = nil) -> Modifier {
         let spec: SharedElementSpec
         if let c = Composer.current {
-            // Caller managed visibility: another element when it changes, so that the node is measured again.
-            spec = c.rememberImpl(site, keys: [state.key, AnyHashable(callerVisible)]) {
+            // Another element when the caller managed visibility or a plain value changes, so that the node is measured again.
+            let plain = SharedPlain(size: placeHolderSize, resize: resize, z: z, overlay: overlay)
+            spec = c.rememberImpl(site, keys: [state.key, AnyHashable(callerVisible), AnyHashable(plain)]) {
                 SharedElementSpec(state: state, visible: visible, boundsTransform: boundsTransform, placeHolderSize: placeHolderSize,
                                   renderInOverlay: overlay, zIndexInOverlay: z, renderOnlyWhenVisible: onlyVisible, resizeMode: resize)
             }
@@ -783,7 +800,7 @@ extension LayoutNode {
             if gesture.isMutating { entry.gesture = gesture }
         }
         if let gesture = entry.gesture, spec.visible() {
-            let gestured = gesture.isMutating && entry.liveElements.count > 1
+            let gestured = gesture.isMutating && entry.liveCount > 1
             if entry.gestured != gestured {
                 entry.gestured = gestured
                 scope.updateActive()

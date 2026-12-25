@@ -105,6 +105,11 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
         return d
         #endif
     }
+    /// One value's place and speed, with no arrays (`FloatSpringSpec`).
+    func state(_ p: Int64, _ i: Float, _ t: Float, _ v: Float) -> (value: Float, velocity: Float) {
+        let s = solution.state(x0: Double(i - t), v0: Double(v), t: Double(p) / 1e9)
+        return (t + Float(s.x), Float(s.v))
+    }
     /// Compose's estimate, from the spring's equation.
     func estimatedDurationNanos(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 {
         var d: Int64 = 0

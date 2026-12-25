@@ -36,7 +36,8 @@ public final class CupertinoBackSwipe {
     public var progress: Float? {
         let shown = nav.progress.asState.value
         let swiping = nav.dragging.value || shown < 1
-        if wasSwiping, !swiping { onCancel() }
+        // Not from inside the getter: whoever reads may be composing, and the callback may write state.
+        if wasSwiping, !swiping { let cancel = onCancel; Task { @MainActor in cancel() } }
         wasSwiping = swiping
         return swiping ? min(1, max(0, 1 - shown)) : nil
     }

@@ -46,6 +46,7 @@ private final class OnFirstVisibleNode: DelegatingNode {
             guard $0, !told else { return }
             told = true
             element.callback.fn()
+            if let w = watch { watch = nil; undelegate(w) }      // told: no more watching (Compose unregisters)
         })
     }
     func change(to e: OnFirstVisibleElement) {
@@ -53,6 +54,6 @@ private final class OnFirstVisibleNode: DelegatingNode {
         element = e
         if !same, !told { if let w = watch { undelegate(w) }; start() }
     }
-    override func onReset() { super.onReset(); told = false }
+    override func onReset() { super.onReset(); told = false; if watch == nil { start() } }
 }
 #endif

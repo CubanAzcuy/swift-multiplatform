@@ -189,6 +189,7 @@ final class SnapshotTests: XCTestCase {
     func testApplyObserverNotificationIsPendingWhileSendingApplyNotifications() {
         let state = mutableIntStateOf(0)
         var notificationsPendingWhileObserving = false
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))     // another test's off-main apply may still wait for the main thread
         Snapshot.sendApplyNotifications()
         let unregister = Snapshot.registerApplyObserver { _, _ in
             notificationsPendingWhileObserving = Snapshot.isApplyObserverNotificationPending

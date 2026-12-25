@@ -33,7 +33,8 @@ public extension TransferableContent {
     }
     /// Whether some of it is of this kind.
     func hasMediaType(_ mediaType: MediaType) -> Bool {
-        let wanted: UTType? = switch mediaType { case .Text: .text; case .Image: .image; case .All: .item; default: UTType(mimeType: mediaType.representation) }
+        // A wildcard is told by the types' names: `UTType` may make a type of its own of one, which nothing conforms to.
+        let wanted: UTType? = switch mediaType { case .Text: .text; case .Image: .image; case .All: .item; default: mediaType.representation.hasSuffix("/*") ? nil : UTType(mimeType: mediaType.representation) }
         return clipMetadata.typeIdentifiers.contains { id in
             if mediaType == .All { return true }
             guard let t = UTType(id) else { return false }

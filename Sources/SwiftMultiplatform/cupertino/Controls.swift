@@ -209,7 +209,9 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                         lens.press()
                         return progress.value
                     }
-                    var moved = false, cancelled = false, released = false
+                    var moved = false, cancelled = false, released = false, ended = false
+                    // A gesture that is cancelled leaves by throwing: the control must not stay pressed.
+                    defer { if !ended { assumeMainActor { lens.release(); pressed.value = 0; dragging.value = false } } }
                     var side = start > 0.5                              // the side the track color shows
                     func follow(_ ch: PointerInputChange) {
                         let raw = start + Float((ch.position.x - down.position.x) / travel * toOn)
@@ -247,6 +249,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                         }
                         if moved { ch.consume(); follow(ch) }
                     }
+                    ended = true
                     assumeMainActor {
                         lens.release()
                         pressed.value = 0
@@ -368,8 +371,8 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
             .semantics {
                 $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(current),
                                                               Float(range.lowerBound)...Float(range.upperBound),
-                                                              steps: step.map { Int(span / $0) - 1 } ?? 0)
-                $0.setProgress { v in latest.value.wrappedValue = snap(Double(v)); return true }
+                                                              steps: step.map { $0 > 0 ? max(0, Int(span / $0) - 1) : 0 } ?? 0)
+                if enabled { $0.setProgress { v in latest.value.wrappedValue = snap(Double(v)); return true } } else { $0.disabled() }
             }
             .drawBehind { s in
                 let f = CGFloat((min(range.upperBound, max(range.lowerBound, current)) - range.lowerBound) / span)
@@ -449,7 +452,8 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                         steppedTo = snap(startValue)
                         latest.value.wrappedValue = steppedTo
                     }
-                    var moved = mac
+                    var moved = mac, ended = false
+                    defer { if !ended { assumeMainActor { lens.release(); pressed.value = 0; latestEditing.value(false) } } }    // cancelled
                     if mac { hold.claim(); down.consume() }
                     var direction: CGFloat = 0                  // which way the finger set off; 0 = not yet
                     let tracker = VelocityTracker()
@@ -492,6 +496,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                         }
                     }
                     let speed = direction == 0 ? 0 : tracker.calculateVelocity().x * toMore
+                    ended = true
                     assumeMainActor {
                         lens.release()
                         if abs(speed) > 100, !mac {

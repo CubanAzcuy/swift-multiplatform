@@ -214,10 +214,11 @@ final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalMo
         let w = min(max(p.width + h, c.minW), c.maxW), ht = min(max(p.height + v, c.minH), c.maxH)
         return layout(w, ht) { _ in p.place(x: e.left, y: e.top) }
     }
-    func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { let e = resolve(); return m.minIntrinsicWidth(height) + e.left + e.right }
-    func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicWidth(height) + e.left + e.right }
-    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.minIntrinsicHeight(width) + e.top + e.bottom }
-    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicHeight(width) + e.top + e.bottom }
+    // The other side is what `measure` would leave the child.
+    func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { let e = resolve(); return m.minIntrinsicWidth(max(0, height - e.top - e.bottom)) + e.left + e.right }
+    func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicWidth(max(0, height - e.top - e.bottom)) + e.left + e.right }
+    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.minIntrinsicHeight(max(0, width - e.left - e.right)) + e.top + e.bottom }
+    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicHeight(max(0, width - e.left - e.right)) + e.top + e.bottom }
 }
 
 public extension Modifier {

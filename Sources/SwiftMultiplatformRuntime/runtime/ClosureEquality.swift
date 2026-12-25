@@ -16,7 +16,7 @@ import Glibc
 @inline(never) @_semantics("optimize.sil.specialize.generic.never")
 public func closuresEqual<F>(_ a: F, _ b: F) -> Bool {
     #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
-    guard ClosureLayout.kind(of: F.self) == .function else { return false }
+    guard closureLayoutIsKnown, ClosureLayout.kind(of: F.self) == .function else { return false }
     return withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in
         ClosureLayout.sameFunction(x.baseAddress!, y.baseAddress!, depth: 0)
     } }
@@ -29,13 +29,26 @@ public func closuresEqual<F>(_ a: F, _ b: F) -> Bool {
 /// Not for a bare optional closure: each argument would get a wrapper of its own and be found different (use `SameClosure`).
 public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
     #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
-    return withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in
+    return closureLayoutIsKnown && withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in
         ClosureLayout.sameFunction(x.baseAddress!, y.baseAddress!, depth: 0)
     } }
     #else
     return false
     #endif
 }
+
+#if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+/// Asked once, of closures whose answer is known: a toolchain that laid them out otherwise gets "not equal" for every pair, which
+/// composes too often instead of leaving stale UI.
+private let closureLayoutIsKnown: Bool = {
+    let a = makeProbe(1, "a"), b = makeProbe(1, "a"), c = makeProbe(2, "a")
+    func same(_ x: @escaping () -> Int, _ y: @escaping () -> Int) -> Bool {
+        withUnsafeBytes(of: x) { p in withUnsafeBytes(of: y) { q in ClosureLayout.sameFunction(p.baseAddress!, q.baseAddress!, depth: 0) } }
+    }
+    return same(a, b) && !same(a, c)
+}()
+@inline(never) private func makeProbe(_ n: Int, _ s: String) -> () -> Int { { n &+ s.utf8.count } }
+#endif
 
 /// Which code the closure at `p` (a function value) runs, as a key: one that captured nothing but another closure (a wrapper, or the
 /// compiler's own) counts with that one's code. What else it captured doesn't count.

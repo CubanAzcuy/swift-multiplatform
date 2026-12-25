@@ -102,7 +102,7 @@ func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, d
             if editing && canMove && selection == nil {
                 Box(Modifier.size(44, 44)
                         .semantics { $0.contentDescription = "Reorder" }
-                        .pointerInput(index) { s in
+                        .pointerInput(index, count) { s in
                             try await s.detectDragGestures(onDragStart: { _ in
                                 drag.fromIndex.value = index
                                 drag.offset.value = 0

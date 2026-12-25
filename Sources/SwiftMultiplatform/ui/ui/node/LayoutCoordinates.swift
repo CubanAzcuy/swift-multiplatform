@@ -64,8 +64,9 @@ public struct LayoutCoordinates: Equatable {
     }
 
     /// Whose layers move it, up to which part of its chain: for a lookahead those of its scope.
-    private var moving: (node: LayoutNode?, upTo: Int?) {
-        let n = attachedNode
+    private var moving: (node: LayoutNode?, upTo: Int?) { moving(attachedNode) }
+    /// `n` is `attachedNode`, which walks to the root: a caller that has it already passes it.
+    private func moving(_ n: LayoutNode?) -> (node: LayoutNode?, upTo: Int?) {
         if isLookahead, let root = n?.lookaheadScopeNode { return (root, nil) }
         return (n, element)
     }
@@ -84,7 +85,7 @@ public struct LayoutCoordinates: Equatable {
     /// What can be seen of the element, in the root. Zero when it is all cut away.
     public var boundsInRoot: CGRect { boundsInRoot(clipBounds: true) }
     public func boundsInRoot(clipBounds: Bool) -> CGRect {
-        let r = rect(attachedNode), m = moving
+        let n = attachedNode, r = rect(n), m = moving(n)
         return m.node?.shownRect(r, upTo: m.upTo, clipBounds: clipBounds) ?? r
     }
     public var positionInRoot: CGPoint { localToRoot(CGPoint.zero) }
@@ -129,12 +130,13 @@ public struct LayoutCoordinates: Equatable {
 
     /// Converts a point local to this element into root coordinates.
     public func localToRoot(_ p: CGPoint) -> CGPoint {
-        let o = rect(attachedNode).origin
-        return shown(CGPoint(x: p.x + o.x, y: p.y + o.y))
+        let n = attachedNode, o = rect(n).origin, q = CGPoint(x: p.x + o.x, y: p.y + o.y), m = moving(n)
+        return m.node?.shownPoint(q, upTo: m.upTo) ?? q
     }
     /// Converts a root-coordinate point into this element's local coordinates.
     public func rootToLocal(_ p: CGPoint) -> CGPoint {
-        let o = rect(attachedNode).origin, q = unshown(p)
+        let n = attachedNode, o = rect(n).origin, m = moving(n)
+        let q = m.node?.layoutPoint(p, upTo: m.upTo) ?? p
         return CGPoint(x: q.x - o.x, y: q.y - o.y)
     }
     public func localToWindow(_ p: CGPoint) -> CGPoint {
@@ -347,8 +349,9 @@ final class PositionWatch {
 
     /// The host view moved, though nothing moved in it: every global position is told again (Compose's forced dispatch).
     func reportViewMoved(_ owner: LayoutOwner, _ queue: PostLayoutQueue) {
-        for weak in nodes.values {
-            if let n = weak.value, n.rootOwner === owner, n.isPlaced { n.reportPositionsAgain(queue) }
+        for (id, weak) in nodes {
+            guard let n = weak.value else { nodes[id] = nil; continue }
+            if n.rootOwner === owner, n.isPlaced { n.reportPositionsAgain(queue) }
         }
     }
 
@@ -378,8 +381,9 @@ final class PositionWatch {
     /// dispatches the whole subtree).
     func reportResized(_ owner: LayoutOwner, _ queue: PostLayoutQueue) {
         if LayoutNode.resizedInThisPass {
-            for weak in nodes.values {
-                if let n = weak.value, n.rootOwner === owner, n.isPlaced, n.sitsInResized { n.reportPositionsAgain(queue) }
+            for (id, weak) in nodes {
+                guard let n = weak.value else { nodes[id] = nil; continue }
+                if n.rootOwner === owner, n.isPlaced, n.sitsInResized { n.reportPositionsAgain(queue) }
             }
             LayoutNode.resizedInThisPass = false
         }
@@ -416,8 +420,7 @@ final class PostLayoutQueue {
     }
 }
 
-/// Accessibility role of an interactive element (Compose's Role). Stored now; read by the
-/// semantics tree when it lands.
+/// Accessibility role of an interactive element (Compose's Role), read by the semantics tree.
 public enum Role: Equatable {
     case button, checkbox, `switch`, radioButton, tab, image, dropdownList, valuePicker, carousel
 }

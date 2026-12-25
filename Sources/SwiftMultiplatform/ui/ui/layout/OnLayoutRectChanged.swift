@@ -155,7 +155,7 @@ final class RectWatch {
             let windowOnly = !e.everyLayout && e.last.map { $0.boundsInRoot == bounds.boundsInRoot } == true
             e.last = bounds
             let rested = e.lastCall.map { now - $0 >= e.throttle } ?? true
-            if rested, e.debounce == 0 || (e.throttle != 0 && !windowOnly) {
+            if rested, e.debounce == 0 || (!e.everyLayout && e.throttle != 0 && !windowOnly) {
                 e.waiting = nil; e.lastCall = now
                 e.callback(bounds)
             } else if e.debounce > 0 { e.waiting = now }

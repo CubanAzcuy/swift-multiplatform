@@ -63,20 +63,23 @@ final class RulerSource {
 }
 
 enum RulerReaders {
-    nonisolated(unsafe) private static var all: [ObjectIdentifier: (ruler: Ruler, nodes: [Weak<LayoutNode>])] = [:]
+    private struct Readers { let ruler: Ruler; var nodes: [ObjectIdentifier: Weak<LayoutNode>]; var pruneAt = 16 }
+    nonisolated(unsafe) private static var all: [ObjectIdentifier: Readers] = [:]
     static func add(_ ruler: Ruler, _ node: LayoutNode) {
-        let id = ObjectIdentifier(ruler)
-        if var e = all[id] {
-            if e.nodes.contains(where: { $0.value === node }) { return }
-            e.nodes.removeAll { $0.value?.rootOwner == nil }
-            e.nodes.append(Weak(node)); all[id] = e
-        } else {
-            for (k, e) in all where !e.nodes.contains(where: { $0.value?.rootOwner != nil }) { all[k] = nil }
-            all[id] = (ruler, [Weak(node)])
+        let id = ObjectIdentifier(ruler), key = ObjectIdentifier(node)
+        if all[id] == nil {
+            for (k, e) in all where !e.nodes.values.contains(where: { $0.value?.rootOwner != nil }) { all[k] = nil }
+            all[id] = Readers(ruler: ruler, nodes: [key: Weak(node)])
+        } else if all[id]!.nodes[key]?.value !== node {
+            all[id]!.nodes[key] = Weak(node)
+            if all[id]!.nodes.count > all[id]!.pruneAt {
+                all[id]!.nodes = all[id]!.nodes.filter { $0.value.value?.rootOwner != nil }
+                all[id]!.pruneAt = max(16, all[id]!.nodes.count * 2)
+            }
         }
     }
     static func invalidate(_ id: ObjectIdentifier, below node: LayoutNode) {
-        for w in all[id]?.nodes ?? [] {
+        for w in all[id].map({ Array($0.nodes.values) }) ?? [] {
             var path: [LayoutNode] = [], n = w.value
             while let x = n, x !== node { path.append(x); n = x.parent }
             if n != nil { for x in path { x.needsPlacement = true } }
@@ -99,8 +102,14 @@ extension PlacementScope {
         var n: LayoutNode? = parent, from = level
         while let x = n {
             if let sources = x.rulerSources {
-                for s in sources.values.filter({ $0.level <= from }).sorted(by: { $0.level > $1.level }) {
+                // The innermost that provides it: by level, the highest first, with no arrays made.
+                var limit = from
+                while true {
+                    var best: RulerSource?
+                    for s in sources.values where s.level <= limit && s.level > best?.level ?? .min { best = s }
+                    guard let s = best else { break }
                     if let v = s.value(ruler, ctx) { return ruler.calculateCoordinate(v, x.levelCoordinates(s.level), parent.levelCoordinates(level)) }
+                    limit = s.level - 1
                 }
             }
             if let s = x.windowRulers, let v = s.value(ruler, ctx) { return ruler.calculateCoordinate(v, x.levelCoordinates(s.level), parent.levelCoordinates(level)) }

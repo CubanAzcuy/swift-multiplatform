@@ -51,18 +51,26 @@ final class ArcSpline {
         if time < start || time > end {
             let p = time > end ? arcs.count - 1 : 0, t0 = time > end ? end : start
             let dt = time - t0
-            return arcs[p].flatMap { arc -> [Float] in
+            return pairs(arcs[p]) { arc in
                 let (x, y) = arc.position(t0), (dx, dy) = arc.slope(t0)
-                return [x + dt * dx, y + dt * dy]
+                return (x + dt * dx, y + dt * dy)
             }
         }
-        return (arcs.first { time <= $0[0].time2 } ?? arcs[arcs.count - 1]).flatMap { arc -> [Float] in let p = arc.position(time); return [p.0, p.1] }
+        return pairs(arcs.first { time <= $0[0].time2 } ?? arcs[arcs.count - 1]) { $0.position(time) }
     }
 
     /// How fast the values change at `time`, per second.
     func getSlope(_ time: Float) -> [Float] {
         let t = min(max(time, arcs[0][0].time1), arcs[arcs.count - 1][0].time2)
-        return (arcs.first { t <= $0[0].time2 } ?? arcs[arcs.count - 1]).flatMap { arc -> [Float] in let p = arc.slope(t); return [p.0, p.1] }
+        return pairs(arcs.first { t <= $0[0].time2 } ?? arcs[arcs.count - 1]) { $0.slope(t) }
+    }
+
+    /// Two values of each arc in one array (not one array per arc).
+    private func pairs(_ segment: [Arc], _ of: (Arc) -> (Float, Float)) -> [Float] {
+        var out: [Float] = []
+        out.reserveCapacity(segment.count * 2)
+        for arc in segment { let p = of(arc); out.append(p.0); out.append(p.1) }
+        return out
     }
 
     static let arcStartLinear = 0, arcStartVertical = 1, arcStartHorizontal = 2, arcStartFlip = 3, arcBelow = 4, arcAbove = 5

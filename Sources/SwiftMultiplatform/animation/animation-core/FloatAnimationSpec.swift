@@ -43,10 +43,10 @@ public struct FloatSpringSpec: FloatAnimationSpec {
         spring = VectorizedSpringSpec(dampingRatio: dampingRatio, stiffness: stiffness, visibilityThreshold: visibilityThreshold)
     }
     public func getValueFromNanos(_ p: Int64, initialValue i: Float, targetValue t: Float, initialVelocity v: Float) -> Float {
-        spring.getValueFromNanos(p / 1_000_000 * 1_000_000, initialValue: [i], targetValue: [t], initialVelocity: [v])[0]
+        spring.state(p / 1_000_000 * 1_000_000, i, t, v).value
     }
     public func getVelocityFromNanos(_ p: Int64, initialValue i: Float, targetValue t: Float, initialVelocity v: Float) -> Float {
-        spring.getVelocityFromNanos(p / 1_000_000 * 1_000_000, initialValue: [i], targetValue: [t], initialVelocity: [v])[0]
+        spring.state(p / 1_000_000 * 1_000_000, i, t, v).velocity
     }
     public func getEndVelocity(initialValue: Float, targetValue: Float, initialVelocity: Float) -> Float { 0 }
     public func getDurationNanos(initialValue i: Float, targetValue t: Float, initialVelocity v: Float) -> Int64 {
@@ -75,6 +75,13 @@ public struct FloatTweenSpec: FloatAnimationSpec {
     public func getVelocityFromNanos(_ p: Int64, initialValue: Float, targetValue: Float, initialVelocity: Float) -> Float {
         let clamped = clampPlayTimeNanos(p)
         if clamped == 0 { return initialVelocity }
+        #if os(Android) || os(Linux)
+        // Compose asks its public function, which takes the delay off the clamped time a second time.
+        return (getValueFromNanos(clamped, initialValue: initialValue, targetValue: targetValue, initialVelocity: initialVelocity)
+            - getValueFromNanos(clamped - 1_000_000, initialValue: initialValue, targetValue: targetValue, initialVelocity: initialVelocity)) * 1000
+        #else
+        // The slope of the curve at the play time (Compose's is the slope `delay` earlier): what Apple's animations hand on.
         return (value(clamped, initialValue, targetValue) - value(clamped - 1_000_000, initialValue, targetValue)) * 1000
+        #endif
     }
 }

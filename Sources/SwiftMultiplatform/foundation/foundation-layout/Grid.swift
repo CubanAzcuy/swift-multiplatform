@@ -270,8 +270,8 @@ private func gridTrackSizes(_ specs: [GridTrackSize], _ count: Int, _ available:
     var autoTracks: [(index: Int, max: CGFloat)] = []
     var totalFlex: CGFloat = 0
     for i in 0..<count {
-        func smallest() -> CGFloat { single[i].map(minSize).max() ?? 0 }
-        func largest() -> CGFloat { single[i].map(maxSize).max() ?? 0 }
+        func smallest() -> CGFloat { single[i].reduce(0) { max($0, minSize($1)) } }     // no array for the maximum
+        func largest() -> CGFloat { single[i].reduce(0) { max($0, maxSize($1)) } }
         totalFlex += spec(i).weight
         switch spec(i) {
         case .fixed(let v): sizes[i] = v
