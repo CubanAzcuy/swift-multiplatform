@@ -122,6 +122,242 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     /// Observable: how far the seek is from currentState (0) to targetState (1).
     public var fraction: Float { fractionBox.value }
 
+#if os(Android) || os(Linux)
+    /// Calls of `seekTo` and `animateTo` that wait for the composition to see their target.
+    private var compositionWaits: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var lastWait = 0
+    /// The segment's length when it was last looked at, and whether a look is on its way.
+    private var totalDurationNanos: Int64 = 0
+    private var durationLookPending = false
+
+#endif
+}
+
+#if os(Android) || os(Linux)
+extension SeekableTransitionState {
+    /// Compose's SeekableTransitionState.seekTo.
+    @MainActor
+    public func seekTo(_ fraction: Float, targetState: S? = nil) async {
+        let oldTarget = targetBox.untrackedValue
+        let target = targetState ?? oldTarget
+        guard let transition else { return }
+        let my = takeOver()
+        let fraction = min(max(fraction, 0), 1)
+        if target != oldTarget {
+            moveAnimationToInitialState()
+            transition.updateTarget(target)
+            transition.resetAnimationFraction(fraction)
+        } else {
+            currentRun = nil
+            if currentBox.untrackedValue == target { return }       // nothing to seek between
+        }
+        fractionBox.value = fraction
+        var running: Task<Void, Never>?
+        if initialValueRuns.isEmpty { lastFrameNanos = nil } else { running = Task { @MainActor in await self.runAnimations(my) } }
+        await composed(my)
+        if my == token, !Task.isCancelled { seekToFraction() }
+        await running?.value
+    }
+
+    /// Compose's SeekableTransitionState.animateTo: animates the rest of the way, then settles there.
+    @MainActor
+    public func animateTo(_ targetState: S? = nil, animationSpec: AnimationSpec? = nil) async {
+        let oldTarget = targetBox.untrackedValue
+        let target = targetState ?? oldTarget
+        guard let transition else { return }
+        let my = takeOver()
+        if target != oldTarget {
+            moveAnimationToInitialState()
+            fractionBox.value = 0
+            transition.updateTarget(target)
+            if currentBox.untrackedValue != oldTarget { currentBox.value = oldTarget }
+        }
+        if transition.seenTarget != target {
+            await oneFrame(my)         // the composition needs a frame
+            guard my == token, !Task.isCancelled else { return }
+            await composed(my)
+        }
+        guard my == token, !Task.isCancelled, currentBox.untrackedValue != target else { return }
+        if fractionBox.value < 1 && (currentRun == nil || currentRun?.spec != animationSpec) { currentRun = makeRun(animationSpec) }
+        await runAnimations(my)
+        guard my == token, !Task.isCancelled else { return }
+        currentBox.value = target
+        fractionBox.value = 0
+        transition.onTransitionEnd()
+    }
+
+    /// Compose's SeekableTransitionState.snapTo.
+    @MainActor
+    public func snapTo(_ targetState: S? = nil) async {
+        let target = targetState ?? targetBox.untrackedValue
+        guard let transition else { return }
+        if currentBox.untrackedValue == target && targetBox.untrackedValue == target { return }
+        let my = takeOver()
+        endAllAnimations()
+        lastFrameNanos = nil
+        fractionBox.value = 0
+        let reset: Float = target == currentBox.untrackedValue ? transitionResetSnapCurrent
+            : target == targetBox.untrackedValue ? transitionResetSnapTarget : transitionResetSnap
+        transition.updateTarget(target)
+        targetBox.value = target
+        currentBox.value = target
+        transition.resetAnimationFraction(reset)
+        if reset == transitionResetSnap {
+            await composed(my)
+            guard my == token, !Task.isCancelled else { return }
+        }
+        transition.onTransitionEnd()
+    }
+
+    /// This call is the one that runs now, as Compose's mutex: those before it end.
+    @MainActor private func takeOver() -> Int {
+        token += 1
+        resumeCompositionWaits()
+        return token
+    }
+
+    /// The composition saw the target (or the transition left): who waited for that goes on.
+    func resumeCompositionWaits() {
+        if compositionWaits.isEmpty { return }
+        let waits = compositionWaits
+        compositionWaits = [:]
+        for c in waits.values { c.resume() }
+    }
+
+    /// Waits until the composition has seen the new target: its animations don't know where to go before.
+    @MainActor private func composed(_ my: Int) async {
+        while my == token, !Task.isCancelled, let t = transition, let seen = t.seenTarget, seen != targetBox.untrackedValue {
+            lastWait += 1
+            let id = lastWait
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                    if Task.isCancelled { c.resume() } else { compositionWaits[id] = c }
+                }
+            } onCancel: { DispatchQueue.main.async { self.compositionWaits.removeValue(forKey: id)?.resume() } }
+        }
+    }
+
+    /// The frame that sets the clock, or the next step of what runs.
+    @MainActor private func oneFrame(_ my: Int) async {
+        let scale = MotionDurationScale.current
+        if scale <= 0 { endAllAnimations(); return }
+        _ = await withFrames { now -> Void? in
+            guard my == self.token else { return () }
+            if self.lastFrameNanos == nil { self.lastFrameNanos = now } else { self.animationFrame(now, scale: scale) }
+            return ()
+        }
+    }
+
+    @MainActor private func runAnimations(_ my: Int) async {
+        guard my == token, hasRuns else { return }
+        let scale = MotionDurationScale.current
+        if scale <= 0 { endAllAnimations(); lastFrameNanos = nil; return }
+        // Compose's animateOneFrameLambda: the frame's values are made inside the frame, so that it composes and draws them.
+        _ = await withFrames { now -> Void? in
+            guard my == self.token, self.transition != nil else { return () }
+            if self.lastFrameNanos == nil { self.lastFrameNanos = now; return nil }
+            self.animationFrame(now, scale: scale)
+            return self.hasRuns ? nil : ()
+        }
+        if my == token && !hasRuns { lastFrameNanos = nil }
+    }
+
+    private var hasRuns: Bool { currentRun != nil || !initialValueRuns.isEmpty }
+
+    private func animationFrame(_ now: Int64, scale: Float) {
+        guard let transition else { return }
+        let delta = Int64(Double(now - (lastFrameNanos ?? now)) / Double(scale))
+        lastFrameNanos = now
+        if !initialValueRuns.isEmpty {
+            for run in initialValueRuns { run.advance(delta, total: run.durationNanos); run.isComplete = true }
+            transition.updateInitialValues()         // who still follows a run takes it back
+            initialValueRuns.removeAll { $0.isComplete }
+        }
+        if let run = currentRun {
+            run.durationNanos = transition.seekDurationNanos()
+            run.advance(delta, total: run.durationNanos)
+            fractionBox.value = run.value
+            if run.value >= 1 { currentRun = nil }
+            seekToFraction()
+        }
+    }
+
+    private func endAllAnimations() {
+        transition?.clearInitialAnimations()
+        initialValueRuns = []
+        if currentRun != nil {
+            currentRun = nil
+            fractionBox.value = 1
+            seekToFraction()
+        }
+    }
+
+    private func seekToFraction() {
+        guard let transition else { return }
+        totalDurationNanos = transition.seekDurationNanos()
+        transition.seekAnimations(Int64((Double(fractionBox.value) * Double(totalDurationNanos)).rounded()))
+    }
+
+    /// Compose observes the transition's length: a new one (an animation or a child that came) seeks again.
+    func durationMayHaveChanged() {
+        if durationLookPending { return }
+        durationLookPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.durationLookPending = false
+            guard let transition = self.transition else { return }
+            let total = transition.seekDurationNanos()
+            if total == self.totalDurationNanos { return }
+            if let run = self.currentRun {
+                self.totalDurationNanos = total
+                if run.progressNanos > total { self.endAllAnimations() } else { run.durationNanos = total }
+            } else if total != 0 && self.currentBox.untrackedValue != self.targetBox.untrackedValue {
+                self.seekToFraction()
+            }
+        }
+    }
+
+    /// The segment that runs now goes on by itself: the next one takes its values as where to start.
+    private func moveAnimationToInitialState() {
+        guard let transition else { return }
+        var run = currentRun
+        currentRun = nil
+        if run == nil {
+            let total = transition.seekDurationNanos(), f = fractionBox.value
+            if total <= 0 || f >= 1 || currentBox.untrackedValue == targetBox.untrackedValue { return }
+            let new = SeekingAnimationState()
+            new.start = f
+            new.value = f
+            run = new
+        }
+        guard let run else { return }
+        run.durationNanos = transition.seekDurationNanos()
+        initialValueRuns.append(run)
+        transition.setInitialAnimations(run)
+    }
+
+    private func makeRun(_ spec: AnimationSpec?) -> SeekingAnimationState {
+        var velocity: Float = 0
+        if let running = currentRun, running.progressNanos > 0 {
+            if let animation = running.animation { velocity = animation.getVelocityVectorFromNanos(running.progressNanos).first ?? 0 }
+            else if running.durationNanos > 0 { velocity = Float(1e9 / Double(running.durationNanos)) }
+        }
+        let run = SeekingAnimationState()
+        run.spec = spec
+        run.start = fractionBox.value
+        run.value = run.start
+        if let spec {
+            run.animation = TargetBasedAnimation(animationSpec: spec, typeConverter: .float, initialValue: run.start, targetValue: 1,
+                                                 initialVelocityVector: [velocity])
+        }
+        return run
+    }
+}
+
+/// Compose's ResetAnimationSnap, ResetAnimationSnapCurrent and ResetAnimationSnapTarget: what `snapTo` asks of the animations.
+let transitionResetSnap: Float = -3, transitionResetSnapCurrent: Float = -4, transitionResetSnapTarget: Float = -5
+#else
+extension SeekableTransitionState {
     /// Seeks to `fraction` toward `targetState` (default: the current target).
     @MainActor
     public func seekTo(_ fraction: Float, targetState: S? = nil) async {
@@ -259,6 +495,7 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
         fractionBox.value = 0
     }
 }
+#endif
 
 /// Compose's SeekableTransitionState.SeekingAnimationState: a segment's fraction while it runs by the clock.
 final class SeekingAnimationState {
@@ -318,11 +555,21 @@ protocol TransitionAnimation: AnyObject {
     /// Advances to the transition's play time; true when finished.
     func advance(_ playTimeNanos: Int64) -> Bool
     func seek(fraction: Float, totalNanos: Int64)
+    #if os(Android) || os(Linux)
+    /// A seek of the transition to this play time.
+    func seek(playTime: Int64)
+    #endif
     /// The next update of the target starts anew, also when it is the same.
     func reset()
     var seekDurationNanos: Int64 { get }
     var isFinished: Bool { get }
 }
+
+#if os(Android) || os(Linux)
+extension TransitionAnimation {
+    func seek(playTime: Int64) { seek(fraction: 1, totalNanos: playTime) }
+}
+#endif
 
 /// Compose's Transition: animates any number of values when its target state changes; all of them finish
 /// together before `currentState` moves to the target. Interrupted animations continue from their current
@@ -370,6 +617,50 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
     private(set) var seekPlayTimeNanos: Int64 = 0
     /// At rest: nothing to seek or run to, here or above.
     var isSettled: Bool { parent?.isSettledHost ?? (state.currentBox.untrackedValue == state.targetBox.untrackedValue) }
+    #if os(Android) || os(Linux)
+    /// Compose's `updateTarget`, as a seekable state calls it: the segment starts at the old target and every animation is made anew.
+    func updateTarget(_ target: S) {
+        let old = state.targetBox.untrackedValue
+        guard old != target else { return }
+        if state.currentBox.untrackedValue != old { state.currentBox.value = old }
+        state.targetBox.value = target
+        playTimeNanos = 0
+        for a in running.values { a.reset() }
+    }
+    /// Compose's `seekAnimations`.
+    func seekAnimations(_ playTime: Int64) {
+        playTimeNanos = playTime
+        seekPlayTimeNanos = playTime
+        if !runningBox.untrackedValue { runningBox.value = true }
+        for a in running.values { a.seek(playTime: playTime) }
+        for c in children.values { c()?.seekChildAnimations(playTime) }
+    }
+    func resetAnimationFraction(_ fraction: Float) {
+        for a in running.values { (a as? TransitionInitialValues)?.resetAnimationValue(fraction) }
+        for c in children.values { c()?.resetChildAnimationFraction(fraction) }
+    }
+    func updateInitialValues() {
+        for a in running.values { (a as? TransitionInitialValues)?.updateInitialValue(playTime: playTimeNanos) }
+        for c in children.values { c()?.updateChildInitialValues() }
+    }
+    /// Compose's `onTransitionEnd`: a child is at its target when its parent's segment ends.
+    func onTransitionEnd() {
+        playTimeNanos = 0
+        seekPlayTimeNanos = 0
+        startTimeNanos = nil
+        if parent != nil && state.currentBox.untrackedValue != state.targetBox.untrackedValue {
+            state.currentBox.value = state.targetBox.untrackedValue
+        }
+        if runningBox.untrackedValue { runningBox.value = false }
+        for c in children.values { c()?.endChildTransition() }
+    }
+    /// An animation or a child that came or changed: a seek has a length to look at again.
+    func durationMayHaveChanged() {
+        if let parent { parent.childDurationMayHaveChanged() }
+        else { (state as? SeekableTransitionState<S>)?.durationMayHaveChanged() }
+    }
+    #endif
+
     /// Its own state, or the parent's: a child of a seekable transition is moved by the seek too.
     var isSeekable: Bool { state is SeekableTransitionState<S> || (parent?.isSeekableHost ?? false) }
 
@@ -406,6 +697,10 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
         guard let old = seenTarget else { seenTarget = new; return }
         guard old != new else { return }
         seenTarget = new
+        #if os(Android) || os(Linux)
+        // A seekable state has done `updateTarget` itself, before the composition.
+        if state is SeekableTransitionState<S> { return }
+        #endif
         // Compose's updateTarget: every animation is made anew, from where it is, also one whose own target stays the same
         // (its spec is that of the new segment).
         for a in running.values { a.reset() }
@@ -416,6 +711,9 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
         let id = ObjectIdentifier(a)
         if running[id] == nil { animationOrder.append(id) }
         running[id] = a
+        #if os(Android) || os(Linux)
+        if isSeekable { durationMayHaveChanged() }
+        #endif
     }
     func remove(_ a: TransitionAnimation) {
         let id = ObjectIdentifier(a)
@@ -425,6 +723,9 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
         let id = ObjectIdentifier(c)
         if children[id] == nil { childOrder.append(id) }
         children[id] = { [weak c] in c }
+        #if os(Android) || os(Linux)
+        if isSeekable { durationMayHaveChanged() }
+        #endif
     }
     func removeChild(_ c: TransitionChild) {
         let id = ObjectIdentifier(c)
@@ -495,6 +796,9 @@ protocol TransitionChildHost: AnyObject {
     var hostLabel: String? { get }
     var isSeekableHost: Bool { get }
     var isSettledHost: Bool { get }
+    #if os(Android) || os(Linux)
+    func childDurationMayHaveChanged()
+    #endif
     var isDeferredHost: Bool { get }
     /// The play time of the transition at the top: a child that has finished gets a new target at that time.
     var hostPlayTimeNanos: Int64 { get }
@@ -503,12 +807,22 @@ protocol TransitionChild: AnyObject {
     var needsFrames: Bool { get }
     var childSeekDurationNanos: Int64 { get }
     func seekChild(fraction: Float, totalNanos: Int64)
+    #if os(Android) || os(Linux)
+    func seekChildAnimations(_ playTime: Int64)
+    func resetChildAnimationFraction(_ fraction: Float)
+    func updateChildInitialValues()
+    func endChildTransition()
+    #endif
     func setInitialChildAnimations(_ run: SeekingAnimationState)
     func clearInitialChildAnimations()
     func advanceChild(_ playTime: Int64) -> Bool
 }
 protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
 protocol TransitionInitialValues: AnyObject {
+    #if os(Android) || os(Linux)
+    func resetAnimationValue(_ fraction: Float)
+    func updateInitialValue(playTime: Int64)
+    #endif
     func setInitialValueAnimation(_ run: SeekingAnimationState)
     func clearInitialAnimation()
 }
@@ -517,6 +831,9 @@ extension Transition: TransitionChildHost {
     var hostLabel: String? { label }
     var isSeekableHost: Bool { isSeekable }
     var isSettledHost: Bool { isSettled }
+    #if os(Android) || os(Linux)
+    func childDurationMayHaveChanged() { durationMayHaveChanged() }
+    #endif
     var isDeferredHost: Bool { isDeferred }
     var hostPlayTimeNanos: Int64 { parent?.hostPlayTimeNanos ?? playTimeNanos }
     func childNeedsFrames() {
@@ -531,6 +848,14 @@ extension Transition: TransitionChild {
     func advanceChild(_ playTime: Int64) -> Bool { !advance(to: playTime) }
     var childSeekDurationNanos: Int64 { seekDurationNanos() }
     func seekChild(fraction: Float, totalNanos: Int64) { seek(fraction: fraction, totalNanos: totalNanos) }
+    #if os(Android) || os(Linux)
+    func seekChildAnimations(_ playTime: Int64) {
+        if state.currentBox.untrackedValue != state.targetBox.untrackedValue { seekAnimations(playTime) }
+    }
+    func resetChildAnimationFraction(_ fraction: Float) { resetAnimationFraction(fraction) }
+    func updateChildInitialValues() { updateInitialValues() }
+    func endChildTransition() { onTransitionEnd() }
+    #endif
     func setInitialChildAnimations(_ run: SeekingAnimationState) { setInitialAnimations(run) }
     func clearInitialChildAnimations() { clearInitialAnimations() }
 }
@@ -550,8 +875,20 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     public private(set) var animation: TargetBasedAnimation<T>
     private var offset: Int64 = 0
     var isFinished = true
+    #if os(Android) || os(Linux)
+    /// Compose's `targetValue`: where the segment goes. `animation` can hold still while an earlier segment's run is followed.
+    private var goal: T
+    /// Compose's resetSnapValue: -1 nothing, -2 to be made anew, -3 snapped, from 0 on the fraction of a seek that started the segment.
+    private var resetSnap: Float = -1
+    private var seeking = false
+    private var velocity: [Float] = []
+    private var useOnlyInitialValue = false
+    private var initialValueRun: (animation: TargetBasedAnimation<T>, offset: Int64, run: SeekingAnimationState)?
+    func reset() { resetSnap = -2 }
+    #else
     private var resets = false
     func reset() { resets = true }
+    #endif
     weak var transitionPlayTime: AnyObject?
     // Seeking: the values at the segment's two states.
     var seekInitial: T
@@ -562,9 +899,102 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         valueBox = MutableState(initial, policy: { _, _ in false })
         animation = TargetBasedAnimation(animationSpec: spec, typeConverter: converter, initialValue: initial, targetValue: target)
         seekInitial = initial; seekTarget = target
+        #if os(Android) || os(Linux)
+        goal = target
+        #endif
         isFinished = converter.toVector(initial) == converter.toVector(target)
     }
 
+#if os(Android) || os(Linux)
+    /// Compose's `updateTargetValue`: a new segment starts from the current value and velocity, at the transition's play time.
+    /// `forcedInitialValue` and `forcedInitialVelocity` start it from there (what a gesture hands over).
+    func updateTarget(_ target: T, spec: AnimationSpec, playTime: Int64, forcedInitialValue: T? = nil, forcedInitialVelocity: [Float]? = nil) {
+        animationSpec = spec
+        let to = converter.toVector(target)
+        if useOnlyInitialValue, let old = initialValueRun, to == converter.toVector(old.animation.targetValue) { return }
+        let forced = forcedInitialValue.map(converter.toVector)
+        if converter.toVector(goal) == to && resetSnap == -1 && (forced == nil || forced == converter.toVector(animation.initialValue)) { return }
+        goal = target
+        let from = forcedInitialValue ?? (resetSnap == transitionResetSnap ? target : valueBox.untrackedValue)
+        var speed = seeking ? velocity : isFinished ? [] : animation.getVelocityVectorFromNanos(max(0, playTime - offset))
+        if let forcedInitialValue {
+            set(forcedInitialValue)
+            if let forcedInitialVelocity { speed = forcedInitialVelocity }
+        }
+        if let old = initialValueRun, converter.toVector(old.animation.targetValue) == to {
+            animation = TargetBasedAnimation(animationSpec: interruptionSpec, typeConverter: converter, initialValue: from, targetValue: from)
+            offset = 0
+        } else {
+            var spec = spec
+            // What is cut short goes on with its own spec only if that is a spring, else with the default one.
+            if !isFinished && forced == nil && !seeking {
+                switch spec {
+                case .spring, .delayedSpring: break
+                default: spec = interruptionSpec
+                }
+            }
+            animation = TargetBasedAnimation(animationSpec: spec, typeConverter: converter, initialValue: from, targetValue: target,
+                                             initialVelocityVector: speed)
+            offset = playTime
+        }
+        isFinished = resetSnap == transitionResetSnap
+        if resetSnap >= 0 { set(animation.getValueFromNanos(max(0, Int64(Double(seekDurationNanos) * Double(resetSnap)) - offset))) }
+        else if resetSnap == transitionResetSnap { set(target) }
+        useOnlyInitialValue = false
+        resetSnap = -1
+    }
+
+    private var interruptionSpec: AnimationSpec { .spring(visibilityThreshold: interruptionThreshold) }
+    var seekDurationNanos: Int64 { offset + animation.durationNanos }
+
+    /// Compose's `seekTo`.
+    func seek(playTime: Int64) {
+        if resetSnap != -1 { return }
+        seeking = true
+        if converter.toVector(animation.targetValue) == converter.toVector(animation.initialValue) {
+            set(animation.targetValue)
+        } else {
+            let local = max(0, playTime - offset)
+            set(animation.getValueFromNanos(local))
+            velocity = animation.getVelocityVectorFromNanos(local)
+        }
+    }
+    func seek(fraction: Float, totalNanos: Int64) { seek(playTime: Int64(Double(totalNanos) * Double(fraction))) }
+
+    /// Compose's `updateInitialValue`: the segment that was cut off moves on, and this one starts where it is now.
+    func updateInitialValue(playTime: Int64) {
+        guard let old = initialValueRun else { return }
+        let time = Int64((Double(old.run.durationNanos) * Double(old.run.value)).rounded())
+        let from = old.animation.getValueFromNanos(max(0, time - old.offset))
+        animation = TargetBasedAnimation(animationSpec: animation.animationSpec, typeConverter: converter, initialValue: from,
+                                         targetValue: useOnlyInitialValue ? from : animation.targetValue,
+                                         initialVelocityVector: animation.initialVelocityVector)
+        if resetSnap == -2 || useOnlyInitialValue { set(from) } else { seek(playTime: playTime) }
+        if time >= old.run.durationNanos { initialValueRun = nil } else { old.run.isComplete = false }
+    }
+
+    /// Compose's `resetAnimationValue`.
+    func resetAnimationValue(_ fraction: Float) {
+        guard fraction == transitionResetSnapCurrent || fraction == transitionResetSnapTarget else { resetSnap = fraction; return }
+        var from = animation.initialValue
+        if let old = initialValueRun { from = old.animation.targetValue; initialValueRun = nil }
+        let value = fraction == transitionResetSnapCurrent ? from : animation.targetValue
+        animation = TargetBasedAnimation(animationSpec: animation.animationSpec, typeConverter: converter, initialValue: value, targetValue: value)
+        offset = 0
+        set(value)
+    }
+
+    /// The segment that was cut off when a seekable transition got another target.
+    func setInitialValueAnimation(_ run: SeekingAnimationState) {
+        if converter.toVector(animation.targetValue) != converter.toVector(animation.initialValue) { initialValueRun = (animation, offset, run) }
+        animation = TargetBasedAnimation(animationSpec: interruptionSpec, typeConverter: converter, initialValue: valueBox.untrackedValue,
+                                         targetValue: valueBox.untrackedValue)
+        offset = 0
+        useOnlyInitialValue = true
+    }
+    func clearInitialAnimation() { initialValueRun = nil; useOnlyInitialValue = false }
+
+#else
     /// The target for the current segment; restarts from the current value and velocity when it changes.
     /// `forcedInitialValue` and `forcedInitialVelocity` start it from there (what a gesture hands over).
     func updateTarget(_ target: T, spec: AnimationSpec, playTime: Int64, forcedInitialValue: T? = nil, forcedInitialVelocity: [Float]? = nil) {
@@ -594,6 +1024,7 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         isFinished = false
     }
 
+#endif
     func advance(_ playTime: Int64) -> Bool {
         guard !isFinished else { return true }
         let local = max(0, playTime - offset)
@@ -612,6 +1043,7 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         #endif
         valueBox.value = value
     }
+#if !(os(Android) || os(Linux))
     /// A seekable transition's spec for the segment it is in: the next seek plays it.
     func seek(on spec: AnimationSpec) { animationSpec = spec }
     /// A seekable transition at rest: the value of its state.
@@ -650,6 +1082,7 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         set(a.getValueFromNanos(Int64(Double(totalNanos) * Double(fraction))))
         isFinished = true
     }
+#endif
 }
 
 /// Registers an animation with its transition while it is in the composition.
@@ -695,6 +1128,11 @@ public final class TransitionDeferredAnimation<S: Equatable, T> {
                                         targetState: transition.state.targetBox.untrackedValue)
         let target = targetValueByState(segment.targetState)
         let spec = transitionSpec(segment)
+        #if os(Android) || os(Linux)
+        animation.updateTarget(target, spec: spec, playTime: transition.hostPlayTimeNanos,
+                               forcedInitialValue: forcedInitialValue, forcedInitialVelocity: forcedInitialVelocity)
+        if transition.isSeekable { transition.durationMayHaveChanged() } else if !animation.isFinished { transition.wake() }
+        #else
         if transition.isSeekable {
             setupSeeking()
             if transition.isSettled { animation.rest(at: target) }
@@ -704,9 +1142,11 @@ public final class TransitionDeferredAnimation<S: Equatable, T> {
                                    forcedInitialValue: forcedInitialValue, forcedInitialVelocity: forcedInitialVelocity)
             if !animation.isFinished { transition.wake() }
         }
+        #endif
         return animation.value
     }
 
+#if !(os(Android) || os(Linux))
     func setupSeeking() {
         guard let data, let spec, let targetValueByState else { return }
         let from = transition.state.currentBox.untrackedValue, to = transition.state.targetBox.untrackedValue
@@ -714,6 +1154,7 @@ public final class TransitionDeferredAnimation<S: Equatable, T> {
         data.seekTarget = targetValueByState(to)
         data.seek(on: spec(TransitionSegment(initialState: from, targetState: to)))
     }
+#endif
     func remove() {
         if let data { transition.remove(data) }
         data = nil
@@ -731,7 +1172,9 @@ public extension Transition {
         _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak animation] in
             TransitionAnimationRegistration(add: {}, remove: { animation?.remove() })
         }
+#if !(os(Android) || os(Linux))
         if isSeekable { animation.setupSeeking() }
+#endif
         return animation
     }
 }
@@ -777,6 +1220,10 @@ public func rememberTransition<S: Equatable>(_ transitionState: TransitionState<
                                    state: { transitionState }, label: label)
     _ = t.targetState   // observe the state's target
     t.sawTarget()
+    #if os(Android) || os(Linux)
+    // Compose's LaunchedEffect(currentState, targetState): after the composition, `seekTo` and `animateTo` go on.
+    if let seekable = transitionState as? SeekableTransitionState<S> { SideEffect { seekable.resumeCompositionWaits() } }
+    #endif
     if let deferred = transitionState as? DeferredTransitionState<S> { t.updatePendingTarget(deferred.pendingTargetState) }
     return t
 }
@@ -812,11 +1259,16 @@ public extension Transition {
         _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak self, weak anim] in
             TransitionAnimationRegistration(add: { if let anim { self?.add(anim) } }, remove: { if let anim { self?.remove(anim) } })
         }
+        #if os(Android) || os(Linux)
+        anim.updateTarget(target, spec: spec, playTime: hostPlayTimeNanos)
+        if isSeekable { durationMayHaveChanged() }
+        #else
         anim.seekInitial = initial
         anim.seekTarget = target
         if !isSeekable { anim.updateTarget(target, spec: spec, playTime: hostPlayTimeNanos) }
         else if currentState == targetState { anim.rest(at: target) }
         else { anim.seek(on: spec) }        // as Compose, a new segment brings its own spec
+        #endif
         return anim
     }
 
