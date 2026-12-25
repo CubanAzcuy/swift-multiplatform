@@ -691,6 +691,10 @@ public final class Composition {
         let rememberedIDs = slices ? Set(remembered.map { ObjectIdentifier($0) }) : []
         var abandoned = Set<ObjectIdentifier>(), abandons: [RememberObserver] = []
         if !forgotten.isEmpty {
+            // Before anything hears it left: a composition disposed by its effect would take its movable content with it.
+            if hasMovableContentAnywhere {
+                for o in forgotten { (o as? CompositionContextValues)?.releaseMovableContent() }
+            }
             trace("Compose:onForgotten") {
                 for o in forgotten.reversed() {
                     let id = ObjectIdentifier(o)
