@@ -147,6 +147,10 @@ struct MeasuredText {
 /// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, face (FontFaces), spans.
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
+#if os(Android)
+/// Set by the JNI layer: the executor, then what `measureText` takes of a text but its width and lines.
+var warmText: ((JavaObject, String, Float, Int32, Bool, Int32, [Int32], ParagraphLook) -> Void)!
+#endif
 /// Questions only Android's layout can answer. Pixels.
 enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl, boxLeft, boxRight, longestWord }
 var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
@@ -447,23 +451,13 @@ public final class TextLayouter {
             return sized(r, input)
         }
         let s = textScale, w = key.constraints.maxW, wrap = input.softWrap && w.isFinite, st = input.style
-        // One style over the whole text is part of the base style; anything else becomes Android spans.
-        let whole = input.text.linkAnnotations.isEmpty && input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
-            && input.text.spanStyles[0].item.isColorOrWeight && st.background == nil && input.text.placeholders.isEmpty
-        let span = whole ? input.text.spanStyles[0].item : nil
         let ellipsis = input.overflow != .clip && input.overflow != .visible
-        var look = ParagraphLook(st, minWidth: key.constraints.minW, s, fontScale: input.fontScale)
         let maxHeight = cutsAtHeight && key.constraints.maxH.isFinite ? Int32((key.constraints.maxH * s).rounded(.down)) : -1
-        var styled = input
-        if whole { styled.text = AnnotatedString(input.text.text) }
-        look.extra = droidExtra(styled, s, maxHeight: maxHeight)
-        if look.lineHeight > 0 && look.bits & 1 << 27 == 0 && singleLineRule(input) { look.bits |= 128 }
-        let weight = span?.fontWeight ?? st.role.weight
-        let drawn = FontFaces.drawn(st.fontFamily, weight: weight, italic: st.role.italic, st.fontSynthesis)
-        let m = measureText(input.text.text, Float(st.size * s), Int32(drawn.weight.weight), drawn.italic,
+        let p = paragraphRequest(input, minWidth: key.constraints.minW, maxHeight: maxHeight)
+        let span = p.span
+        let m = measureText(input.text.text, p.size, p.weight, p.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: !input.softWrap && ellipsis ? 1 : max(1, input.maxLines)), ellipsis,
-                            FontFaces.code(st.role.design, st.fontFamily, weight: weight, italic: st.role.italic),
-                            whole ? [] : droidSpans(input.text, st, s), look)
+                            p.face, p.spans, p.look)
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
         func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
         // StaticLayout keeps its own maxLines only when it ellipsizes: the other lines are cut here.
@@ -487,25 +481,72 @@ public final class TextLayouter {
         cache[key] = r
         return sized(r, input)
     }
+    /// What Kotlin is told of a paragraph, to lay it out or to warm Android's word cache with it. `span`: the one style
+    /// over the whole text, which is part of the base style.
+    private func paragraphRequest(_ input: TextLayoutInput, minWidth: CGFloat, maxHeight: Int32)
+        -> (size: Float, weight: Int32, italic: Bool, face: Int32, spans: [Int32], look: ParagraphLook, span: SpanStyle?) {
+        let s = textScale, st = input.style
+        // One style over the whole text is part of the base style; anything else becomes Android spans.
+        let whole = input.text.linkAnnotations.isEmpty && input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
+            && input.text.spanStyles[0].item.isColorOrWeight && st.background == nil && input.text.placeholders.isEmpty
+        let span = whole ? input.text.spanStyles[0].item : nil
+        var look = ParagraphLook(st, minWidth: minWidth, s, fontScale: input.fontScale)
+        var styled = input
+        if whole { styled.text = AnnotatedString(input.text.text) }
+        look.extra = droidExtra(styled, s, maxHeight: maxHeight)
+        if look.lineHeight > 0 && look.bits & 1 << 27 == 0 && singleLineRule(input) { look.bits |= 128 }
+        let weight = span?.fontWeight ?? st.role.weight
+        let drawn = FontFaces.drawn(st.fontFamily, weight: weight, italic: st.role.italic, st.fontSynthesis)
+        return (Float(st.size * s), Int32(drawn.weight.weight), drawn.italic,
+                FontFaces.code(st.role.design, st.fontFamily, weight: weight, italic: st.role.italic),
+                whole ? [] : droidSpans(input.text, st, s), look, span)
+    }
+#if os(Android)
+    /// BasicText.android.kt's BackgroundTextMeasurement: the text goes to Android as it will for its layout, and is
+    /// measured on another thread. Nothing comes back and the cache here is not touched.
+    func measureInBackground(_ input: TextLayoutInput, _ executor: TextMeasurementExecutor) {
+        if input.text.paragraphStyles.isEmpty {
+            let p = paragraphRequest(input, minWidth: 0, maxHeight: -1)
+            warmText(executor.java, input.text.text, p.size, p.weight, p.italic, p.face, p.spans, p.look)
+        } else {
+            // MultiParagraphIntrinsics: each paragraph by itself.
+            let ranges = paragraphRanges(input.text)
+            for (a, b) in paragraphPieces(input.text.length, ranges) {
+                measureInBackground(paragraphPiece(input, ranges, a, b, (0, .infinity), .max), executor)
+            }
+        }
+    }
+#endif
+    private func paragraphRanges(_ text: AnnotatedString) -> [AnnotatedString.Range<ParagraphStyle>] {
+        let length = text.length
+        return text.paragraphStyles.filter { $0.start >= 0 && $0.start <= $0.end && $0.end <= length }
+    }
+    private func paragraphPieces(_ length: Int, _ ranges: [AnnotatedString.Range<ParagraphStyle>]) -> [(Int, Int)] {
+        let cuts = Set([0, length] + ranges.flatMap { [$0.start, $0.end] }).sorted()
+        return length == 0 ? [(0, 0)] : Array(zip(cuts, cuts.dropFirst()))
+    }
+    private func paragraphPiece(_ input: TextLayoutInput, _ ranges: [AnnotatedString.Range<ParagraphStyle>], _ a: Int, _ b: Int,
+                                _ width: (CGFloat, CGFloat), _ maxLines: Int) -> TextLayoutInput {
+        var style = input.style
+        for r in ranges where r.start <= a && r.end >= b { style = style.merge(r.item) }
+        let cut = input.text.subSequence(a, b)
+        var part = AnnotatedString(cut.text, spanStyles: cut.spanStyles, linkAnnotations: cut.linkAnnotations,
+                                   bulletAnnotations: cut.bulletAnnotations)
+        part.placeholders = cut.placeholders
+        var i = TextLayoutInput(text: part, style: style, maxLines: maxLines, softWrap: input.softWrap, overflow: input.overflow,
+                                constraints: Constraints(minW: width.0, maxW: width.1, minH: 0, maxH: .infinity), layoutDirection: input.layoutDirection)
+        i.fontScale = input.fontScale
+        return i
+    }
     /// Compose's MultiParagraph: the text cut where its paragraph styles begin and end, each piece laid out with its own
     /// style in the width they have together, one under the other until the lines run out.
     private func paragraphs(_ input: TextLayoutInput) -> TextLayoutResult {
-        let text = input.text, length = text.length
-        let ranges = text.paragraphStyles.filter { $0.start >= 0 && $0.start <= $0.end && $0.end <= length }
-        let cuts = Set([0, length] + ranges.flatMap { [$0.start, $0.end] }).sorted()
+        let length = input.text.length
+        let ranges = paragraphRanges(input.text)
         func piece(_ a: Int, _ b: Int, _ width: (CGFloat, CGFloat), _ maxLines: Int) -> TextLayoutInput {
-            var style = input.style
-            for r in ranges where r.start <= a && r.end >= b { style = style.merge(r.item) }
-            let cut = text.subSequence(a, b)
-            var part = AnnotatedString(cut.text, spanStyles: cut.spanStyles, linkAnnotations: cut.linkAnnotations,
-                                       bulletAnnotations: cut.bulletAnnotations)
-            part.placeholders = cut.placeholders
-            var i = TextLayoutInput(text: part, style: style, maxLines: maxLines, softWrap: input.softWrap, overflow: input.overflow,
-                                    constraints: Constraints(minW: width.0, maxW: width.1, minH: 0, maxH: .infinity), layoutDirection: input.layoutDirection)
-            i.fontScale = input.fontScale
-            return i
+            paragraphPiece(input, ranges, a, b, width, maxLines)
         }
-        let pieces = length == 0 ? [(0, 0)] : Array(zip(cuts, cuts.dropFirst()))
+        let pieces = paragraphPieces(length, ranges)
         let widest = pieces.map { layout(piece($0.0, $0.1, (0, .infinity), .max)).size.width }.max() ?? 0
         let most = input.softWrap || input.overflow != .clip && input.overflow != .visible ? input.constraints.maxW : .infinity
         let width = min(max(widest, input.constraints.minW), most)

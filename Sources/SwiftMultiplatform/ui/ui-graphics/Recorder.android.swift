@@ -473,7 +473,6 @@ final class Recorder {
             return
         }
         DrawScope.drawBullets(l, self, origin: origin, color: color, alpha: alpha)
-        #if os(Android)
         // A composite brush is no one android.graphics.Shader: it is painted into a layer that the letters then cut.
         if let brush = paint.brush, case let placed = brush.placed(in: area.offsetBy(dx: origin.x, dy: origin.y)), placed.needsLayer {
             var plain = paint
@@ -486,7 +485,6 @@ final class Recorder {
             alphaMultiplier = was
             return
         }
-        #endif
         #if os(Android)
         // The spans' runtime shaders, with their uniforms of now: ShaderBrushSpan finds them by number while the text is drawn.
         for brush in h.shaders {
@@ -495,7 +493,6 @@ final class Recorder {
         #endif
         with { dx, dy in
             var fill = argb(l.spans.first?.color ?? color, alpha)
-#if os(Android)
             // AndroidTextPaint.setBrush and setDrawStyle: the shader and stroke of the text that follows. Its places count
             // from the text's own corner.
             let style = paint.drawStyle ?? .fill, styled = paint.brush != nil || style != .fill
@@ -511,12 +508,9 @@ final class Recorder {
                 if let st = style.strokeStyle { cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
                 put(Op.textStyle); put((style.strokeStyle.map { max($0.width, 1 / scale) * scale }) ?? -1); put(cap)
             }
-#endif
             put(Op.text); put(h.id); put(((origin.x + dx) * scale).rounded()); put(((origin.y + dy) * scale).rounded())
             put(fill)
-#if os(Android)
             if styled { endStroke(style) }
-#endif
         }
     }
     func addText(_ string: String, origin: CGPoint, role: FontRole, size: CGFloat, color: Color) {

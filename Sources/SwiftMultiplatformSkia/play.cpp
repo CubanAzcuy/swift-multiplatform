@@ -122,6 +122,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
     SkPaint paint; paint.setAntiAlias(true); paint.setDither(true);
     SkMatrix shaderMatrix = SkMatrix::I();
     float shrink = 0;
+    bool textStyled = false; float textStroke = -1; int32_t textCap = 0;
     SkBlendMode blend = SkBlendMode::kSrcOver;
     SkColor4f wide{0, 0, 0, 0}; bool isWide = false;     // command 41: the next shape's colour where sRGB doesn't hold it
     auto coloured = [&](int32_t argb, float stroke) {
@@ -145,7 +146,19 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
         case 12: i += 4; break;                        // an Android view
         case 26: sc::drawHaze(&player, canvas, c + i + 2, c[i + 1]); i += 2 + c[i + 1]; break;
         case 27: sc::drawHazeRim(canvas, c + i + 2); i += 2 + c[i + 1]; break;
-        case 13: sc::paintText(canvas, c[i + 1], g(i + 2), g(i + 3), (SkColor)c[i + 4], blend); i += 5; break;
+        case 13: {
+            if (textStyled) {       // command 30 came before it
+                SkPaint look; look.setAntiAlias(true); look.setDither(true); look.setShader(paint.refShader());
+                if (textStroke >= 0) {
+                    look.setStyle(SkPaint::kStroke_Style); look.setStrokeWidth(textStroke); look.setStrokeCap(cap(textCap));
+                    look.setStrokeJoin(paint.getStrokeJoin()); look.setStrokeMiter(paint.getStrokeMiter()); look.setPathEffect(paint.refPathEffect());
+                }
+                sc::paintText(canvas, c[i + 1], g(i + 2), g(i + 3), (SkColor)c[i + 4], blend, &look);
+                paint.setShader(nullptr); textStyled = false;
+            } else sc::paintText(canvas, c[i + 1], g(i + 2), g(i + 3), (SkColor)c[i + 4], blend);
+            i += 5; break;
+        }
+        case 30: textStroke = g(i + 1); textCap = c[i + 2]; textStyled = true; i += 3; break;
         case 14: {
             canvas->save();
             if (c[i + 7] != 0) canvas->clipRect(SkRect::MakeLTRB(g(i + 8), g(i + 9), g(i + 10), g(i + 11)));

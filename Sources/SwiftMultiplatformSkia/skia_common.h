@@ -37,7 +37,8 @@
 namespace sc {
 inline float f(int32_t w) { float v; std::memcpy(&v, &w, 4); return v; }
 // Draws the text `id` with its top left at (x, y).
-void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend);
+// `look`: the whole text's shader, stroke and path effect (AndroidTextPaint's setBrush and setDrawStyle); its places count from the text's corner.
+void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend, const SkPaint *look = nullptr);
 void freeText(int32_t id);
 sk_sp<SkImage> image(int32_t id);
 void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background);
