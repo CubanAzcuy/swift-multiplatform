@@ -37,7 +37,7 @@ final class NestedScrollInteropConnection: NestedScrollConnection {
 
 /// For `Modifier.nestedScroll`: lets the Android views around the ComposeView, such as a CoordinatorLayout with its app bar, take part in the scrolling.
 public func rememberNestedScrollInteropConnection(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> NestedScrollConnection {
-    let view = LocalView.current
+    let view = LocalView.current!      // a ComposeView always gives itself
     return remember(ObjectIdentifier(view), file: file, line: line, column: column) { NestedScrollInteropConnection(view) }
 }
 #endif

@@ -55,7 +55,7 @@ final class PointerInteropFilterNode: ModifierNode, PointerInputModifierNode {
         }
         if pass == .final {
             // If all of the changes were up changes, then the "event stream" has ended and we reset.
-            if changes.allSatisfy(\.changedToUpIgnoreConsumed) { reset() }
+            if changes.allSatisfy(\.changedToUpIgnoreConsumed) { startOver() }
             if dispatchedInInitialPass, isMoveEvent {
                 // If the motion event that was sent during the initial pass was consumed, Compose claimed it, so we stop.
                 if changes.contains(where: \.isConsumed), !disallowIntercept { stopDispatching() } else { changes.forEach { $0.consume() } }
@@ -63,11 +63,11 @@ final class PointerInteropFilterNode: ModifierNode, PointerInputModifierNode {
         }
     }
 
-    func onCancelPointerInput() { if state == .dispatching { _ = onTouchEvent(true); reset() } }
+    func onCancelPointerInput() { if state == .dispatching { _ = onTouchEvent(true); startOver() } }
     override func onDetach() { onCancelPointerInput() }
 
     /// Resets all of our state to be ready for a "new event stream".
-    private func reset() { state = .unknown; disallowIntercept = false; dispatchedInInitialPass = false }
+    private func startOver() { state = .unknown; disallowIntercept = false; dispatchedInInitialPass = false }
 
     private func dispatchToView(_ event: PointerEvent, shouldConsume: Bool) {
         if event.changes.contains(where: \.isConsumed) { stopDispatching(); return }     // no longer for the Android view
