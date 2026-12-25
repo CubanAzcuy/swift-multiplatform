@@ -207,8 +207,8 @@ final class CompareLayoutTests: XCTestCase {
             try t.waitForIdle()
             try t.onNodeWithTag("s").assertContentDescriptionEquals("one")
             LayoutNode.semanticsInvalidated = false
-            text.value = "two"; try t.waitForIdle()
-            XCTAssertTrue(LayoutNode.semanticsInvalidated)
+            text.value = "two"; Snapshot.sendApplyNotifications()
+            XCTAssertTrue(LayoutNode.semanticsInvalidated, "before a frame, which tells an accessibility service and clears it")
         }
     }
 
