@@ -349,6 +349,16 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
             if case let .tween(ms, delay, _) = animationSpec, ms > 0 {
                 return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
             }
+            // Compose: keyframes end with the speed of their last millisecond, or of their curve.
+            if case let .keyframes(ms, delay, frames) = animationSpec, ms > 0, !frames.contains(where: { $0.arcMode != .ArcLinear }) {
+                return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
+            }
+            switch animationSpec {
+            case .keyframes, .keyframesWithSpline:
+                return vectorized.getVelocityFromNanos(durationNanos, initialValue: initialVector, targetValue: targetVector,
+                                                       initialVelocity: initialVelocityVector)
+            default: break
+            }
             // Compose: a snap ends with the speed it was given, and an app's own spec says which it ends with. A spring ends at rest.
             if case .snap = animationSpec { return initialVelocityVector }
             if case .vectorized = animationSpec, !isInfinite, !(vectorized is VectorizedSpringSpec) {

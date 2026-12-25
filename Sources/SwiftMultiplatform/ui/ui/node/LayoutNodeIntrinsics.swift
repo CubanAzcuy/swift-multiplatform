@@ -253,7 +253,8 @@ extension LayoutNode {
         case .spacer, .layoutGroup:
             return 0
         case .box:
-            return list.map { child($0, kind, other) }.max() ?? 0
+            // Compose: one that takes the Box's size (matchParentSize) gives the Box none.
+            return list.filter { !$0.modifier.matchesParentSize }.map { child($0, kind, other) }.max() ?? 0
         case .row(let a, _):
             if kind.isWidth { return mainAxis(a.spacing) }
             return crossAxis(a.spacing, .maxWidth)

@@ -94,19 +94,25 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// Runs `step` in every frame until it returns something, as Kotlin's `withFrameNanos { }` runs its block: what it writes is composed
     /// and drawn in that same frame. Code after `awaitFrame()` runs once the frame is over. nil: the task was cancelled.
     @MainActor
-    public func frames<R>(_ step: @escaping @MainActor (Int64) -> R?) async -> R? {
+    public func frames<R>(ending: FrameRunEnding? = nil, _ step: @escaping @MainActor (Int64) -> R?) async -> R? {
         if Task.isCancelled || failureCause != nil { return nil }
         let run = FrameRun<R>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<R?, Never>) in
                 run.continuation = c
                 func wait() {
-                    run.id = add({ nanos in
+                    run.id = add({ [unowned self] nanos in
                         guard run.continuation != nil else { return }
-                        MainActor.assumeIsolated { if let r = step(nanos) { run.end(r) } else { wait() } }
+                        // The frame's code has this clock, as a coroutine started in Compose's frame block has it.
+                        MainActor.assumeIsolated { if let r = FrameClock.$current.withValue(self, operation: { step(nanos) }) { run.end(r) } else if run.continuation != nil { wait() } }
                     }, fail: { _ in run.end(nil) })
                 }
                 wait()
+                ending?.end = { [weak self] in
+                    guard run.continuation != nil else { return }
+                    if let id = run.id { self?.awaiters.removeAll { $0.id == id } }
+                    run.end(nil)
+                }
             }
         } onCancel: {
             DispatchQueue.main.async { [weak self] in
@@ -126,8 +132,8 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<R, Error>) in
                 wait.continuation = c
-                wait.id = add({ nanos in
-                    MainActor.assumeIsolated { wait.end(.success(onFrame(nanos))) }
+                wait.id = add({ [unowned self] nanos in
+                    MainActor.assumeIsolated { wait.end(.success(FrameClock.$current.withValue(self, operation: { onFrame(nanos) }))) }
                 }, fail: { wait.end(.failure($0)) })
             }
         } onCancel: {
@@ -173,6 +179,12 @@ private final class FrameRun<R>: @unchecked Sendable {
     var id: Int?
     var continuation: CheckedContinuation<R?, Never>?
     func end(_ r: R?) { nonisolated(unsafe) let r = r; continuation?.resume(returning: r); continuation = nil }
+}
+
+/// Ends a `frames` run before its next frame: the run returns nil. For what takes over from it (Compose cancels the one that ran).
+public final class FrameRunEnding {
+    public init() {}
+    public var end: (() -> Void)?
 }
 
 /// One task's wait for a frame, on the main thread: it ends once, with the frame or with the task.

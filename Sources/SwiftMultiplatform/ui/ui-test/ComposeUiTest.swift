@@ -219,6 +219,8 @@ public final class ComposeUiTest {
 
     /// The view draws when the test says, on the test's clock.
     private func drive(_ v: ComposeView) {
+        // A view in an activity has the window's recomposer, which the tests before this one had too: nothing of theirs stays on it.
+        v.recomposer.frameClock.motionDurationScale = nil
         v.manualFrames = true
         v.recomposer.frameClock.isVirtual = true
         v.recomposer.frameClock.stopsInfiniteAnimations = { [weak mainClock] in mainClock?.autoAdvance ?? false }
@@ -246,7 +248,12 @@ public final class ComposeUiTest {
     func frame(sendClock: Bool) {
         guard view != nil else { return }
         let resumed = sendClock ? awaiterCount : 0
+        #if os(Android) || os(Linux)
+        // As Compose's test clock: what the frame's callbacks resumed runs before the frame composes.
+        for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: sendClock) { pump() } }
+        #else
         for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: sendClock) }
+        #endif
         pump()
         // Tasks resumed by this frame (animations) usually await the next one: give them run-loop turns
         // until they have (bounded), so a busy main queue can't make an animation skip a virtual frame.
@@ -268,7 +275,7 @@ public final class ComposeUiTest {
     public func waitForIdle() throws {
         guard view != nil else { return }
         pump()
-        var frames = 0, passes = 0
+        var frames = 0, passes = 0, draws = 0
         var busySince: Double?
         while true {
             if hasPendingWork() {
@@ -277,6 +284,15 @@ public final class ComposeUiTest {
                     throw ComposeNotIdleException("Not idle after 1000 recomposition passes without a frame: a scope "
                         + "invalidates itself on every pass (e.g. a SideEffect writing state the same scope reads).")
                 }
+                #if os(Android) || os(Linux)
+                // Compose recomposes in a frame, after what waits for that frame has run: with both waiting, the clock goes first.
+                if hasFrameAwaiters && mainClock.autoAdvance {
+                    mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
+                    frames += 1
+                    if frames > 3_750 { throw ComposeNotIdleException("Not idle after 60 s of virtual time.") }
+                    frame(sendClock: true); continue
+                }
+                #endif
                 frame(sendClock: false); continue
             }
             passes = 0
@@ -298,6 +314,12 @@ public final class ComposeUiTest {
             // Looks idle: give tasks that hopped off the main actor (nonisolated suspend functions) a few
             // milliseconds to come back and register for a frame or write state.
             if !settle() { continue }
+            #if os(Android) || os(Linux)
+            // What was written outside a frame and is only read by drawing: Compose's test waits for the snapshot's notifications and
+            // the screen draws. Here a frame has to do it (a few at most: a draw that writes state would ask for ever).
+            Snapshot.sendApplyNotifications()
+            if draws < 3 && roots.contains(where: \.testNeedsDraw) { draws += 1; frame(sendClock: false); continue }
+            #endif
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
             if busySince == nil { busySince = CACurrentMediaTime() }
             if CACurrentMediaTime() - busySince! > config.testTimeout {
@@ -384,6 +406,10 @@ public final class ComposeUiTest {
     func tearDown() {
         releaseAllTouches()
         forgetTree()
+        for v in roots {
+            let clock = v.recomposer.frameClock
+            clock.motionDurationScale = nil; clock.stopsInfiniteAnimations = nil; clock.virtualNanos = nil; clock.isVirtual = false
+        }
         #if os(Android)
         view?.dispose()
         #else

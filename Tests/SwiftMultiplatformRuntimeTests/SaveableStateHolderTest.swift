@@ -13,13 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift from androidx compose's SaveableStateHolderTest.kt. The screens are strings: a saved key has to be something a property list holds, which an enum is not.
+// Modified for SwiftMultiplatform: translated to Swift from androidx compose's SaveableStateHolderTest.kt.
 import XCTest
 @testable import SwiftMultiplatformRuntime
 
 private enum Screens {
-    static let Screen1 = "Screen1"
-    static let Screen2 = "Screen2"
+    case Screen1, Screen2
 }
 
 final class SaveableStateHolderTest: SaveableCompositionTestCase {
@@ -31,7 +30,7 @@ final class SaveableStateHolderTest: SaveableCompositionTestCase {
         return increment
     }
 
-    private func show(_ key: String) {
+    private func show(_ key: Screens) {
         screen.value = key
         advance()
     }

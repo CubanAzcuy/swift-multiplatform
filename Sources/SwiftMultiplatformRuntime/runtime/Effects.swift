@@ -742,8 +742,8 @@ public func withFrameNanos() async -> Int64 {
 
 /// `step` in every frame until it returns something: see `FrameClock.frames`. Without a clock, about 60 times a second.
 @MainActor
-public func withFrames<R>(clock: FrameClock? = nil, _ step: @escaping @MainActor (Int64) -> R?) async -> R? {
-    if let clock = FrameClock.current ?? clock { return await clock.frames(step) }
+public func withFrames<R>(clock: FrameClock? = nil, ending: FrameRunEnding? = nil, _ step: @escaping @MainActor (Int64) -> R?) async -> R? {
+    if let clock = FrameClock.current ?? clock { return await clock.frames(ending: ending, step) }
     while !Task.isCancelled { if let r = step(await withFrameNanos()) { return r } }
     return nil
 }

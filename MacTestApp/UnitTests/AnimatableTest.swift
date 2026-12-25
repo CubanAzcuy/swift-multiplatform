@@ -26,6 +26,31 @@ private let offsetToVector = TwoWayConverter<CGPoint>(toVector: { [Float($0.x), 
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// `result.endState` is asked of the Animatable: our AnimationResult has the end value only.
 final class AnimatableTest: XCTestCase {
+    /// Not Google's: a call that is taken over returns without a frame, and a Task started in the block has the frame clock.
+    @MainActor
+    func testTakenOverRunReturnsAtOnceAndTaskInBlockHasTheClock() async {
+        let clock = FrameClock()
+        let animatable = Animatable(Float(0), converter: .float, clock: clock)
+        var returned = false
+        var inherited: FrameClock?
+        var child: Task<Void, Never>?
+        let run = Task { @MainActor in
+            await animatable.animateTo(100, animationSpec: tween(durationMillis: 500)) { _ in
+                if child == nil { child = Task { @MainActor in inherited = FrameClock.current } }
+            }
+            returned = true
+        }
+        while !clock.hasAwaiters { await Task.yield() }
+        clock.sendFrame(0)
+        await child?.value
+        XCTAssertTrue(inherited === clock)
+        animatable.stop()
+        for _ in 0..<100 where !returned { await Task.yield() }
+        XCTAssertTrue(returned, "waits for a frame that is never sent")
+        XCTAssertFalse(clock.hasAwaiters)
+        run.cancel()
+    }
+
     @MainActor
     func testAnimateDecay() async {
         let from: Float = 9
@@ -140,10 +165,6 @@ final class AnimatableTest: XCTestCase {
                         clock.trySendFrame(Int(playTimeMillis))
                     } else {
                         firstFrame = false
-                        // Google's `finally` of the first run sends this frame, as it is cancelled at once. Ours returns at the
-                        // next frame, so it is sent from here.
-                        playTimeMillis += Int64(interval)
-                        clock.trySendFrame(Int(playTimeMillis))
                     }
                 }
                 XCTAssertFalse(animatable.isRunning)
@@ -167,6 +188,9 @@ final class AnimatableTest: XCTestCase {
                     clock.trySendFrame(Int(playTimeMillis))
                 }
             }
+            // Google's `finally`: the run that was taken over returns at once, and sends the frame the other one goes on with.
+            playTimeMillis += Int64(interval)
+            clock.trySendFrame(Int(playTimeMillis))
             await interruption?.value
             XCTAssertNotNil(interruption)
         }

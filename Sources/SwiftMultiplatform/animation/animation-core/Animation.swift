@@ -236,9 +236,12 @@ public extension TwoWayConverter where T == CGSize {
                                       fromVector: { CGSize(width: CGFloat($0[0]), height: CGFloat($0[1])) }) }
 }
 public extension TwoWayConverter where T == CGRect {
+    /// Left, top, right, bottom, as Compose's. Not `minX` and the like: they turn a rect with a negative size around.
     static var rect: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.5,
-                                      toVector: { [Float($0.minX), Float($0.minY), Float($0.width), Float($0.height)] },
-                                      fromVector: { CGRect(x: CGFloat($0[0]), y: CGFloat($0[1]), width: CGFloat($0[2]), height: CGFloat($0[3])) }) }
+                                      toVector: { [Float($0.origin.x), Float($0.origin.y),
+                                                   Float($0.origin.x + $0.size.width), Float($0.origin.y + $0.size.height)] },
+                                      fromVector: { CGRect(x: CGFloat($0[0]), y: CGFloat($0[1]),
+                                                           width: CGFloat($0[2]) - CGFloat($0[0]), height: CGFloat($0[3]) - CGFloat($0[1])) }) }
 }
 public extension TwoWayConverter where T == Color {
     /// Interpolates in Oklab (perceptually even), like Compose's Color converter.
@@ -329,10 +332,26 @@ public final class Animatable<T> {
         valueState.value = converter.fromVector(clamped)
     }
 
+    /// Ends the wait of the run that goes on now, so that it returns at once, not at its next frame.
+    private var running: FrameRunEnding?
+    /// A new owner of the value (Compose's MutatorMutex): what ran before returns.
+    @MainActor private func takeOver() -> Int {
+        token += 1
+        let before = running
+        running = nil
+        before?.end?()
+        return token
+    }
+    @MainActor private func frames(_ my: Int, _ step: @escaping @MainActor (Int64) -> AnimationResult<T>?) async -> AnimationResult<T> {
+        let ending = FrameRunEnding()
+        running = ending
+        return await withFrames(clock: clock, ending: ending, step) ?? interrupted(my)
+    }
+
     /// Jumps to `target`, stopping any animation.
     @MainActor
     public func snapTo(_ target: T) {
-        token += 1
+        _ = takeOver()
         let (v, _) = clamp(converter.toVector(target))
         velocityVector = v.map { _ in 0 }
         targetValue = converter.fromVector(v)
@@ -342,7 +361,7 @@ public final class Animatable<T> {
 
     @MainActor
     public func stop() {
-        token += 1
+        _ = takeOver()
         velocityVector = velocityVector.map { _ in 0 }
         ended()
     }
@@ -375,8 +394,7 @@ public final class Animatable<T> {
     @discardableResult
     public func animateTo(_ target: T, animationSpec: AnimationSpec = .spring(), initialVelocity: T? = nil,
                           block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
-        token += 1
-        let my = token
+        let my = takeOver()
         targetValue = target
         let start = converter.toVector(valueState.untrackedValue)
         let end = converter.toVector(target)
@@ -394,7 +412,7 @@ public final class Animatable<T> {
         var current = start
         // Compose: a run that goes on from a running one has its first frame at once, at the time the other one ended on.
         if startNanos != nil, let block { block(self) }
-        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+        return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now; lastNanos = now }
             let elapsed = now - startNanos!
@@ -420,7 +438,7 @@ public final class Animatable<T> {
             }
             block?(self)
             return nil
-        } ?? interrupted(my)
+        }
     }
 
     /// `animateTo` with a FloatAnimationSpec (a spec of your own too), applied to each dimension of the value.
@@ -428,8 +446,7 @@ public final class Animatable<T> {
     @discardableResult
     public func animateTo(_ target: T, animationSpec: FloatAnimationSpec, initialVelocity: T? = nil,
                           block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
-        token += 1
-        let my = token
+        let my = takeOver()
         targetValue = target
         let start = converter.toVector(valueState.untrackedValue)
         let end = converter.toVector(target)
@@ -440,7 +457,7 @@ public final class Animatable<T> {
         if !runningState.untrackedValue { runningState.value = true }
         let motion = MotionDurationScale.Source()
         var startNanos = lastFrameNanos
-        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+        return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             lastFrameNanos = now
@@ -458,7 +475,7 @@ public final class Animatable<T> {
             block?(self)
             ended()
             return AnimationResult(endReason: hit ? .boundReached : .finished, endValue: valueState.untrackedValue)
-        } ?? interrupted(my)
+        }
     }
 
     /// Decelerates from `initialVelocity` (units per second) until it stops (Compose's animateDecay).
@@ -466,15 +483,14 @@ public final class Animatable<T> {
     @discardableResult
     public func animateDecay(_ initialVelocity: T, animationSpec: DecayAnimationSpec = exponentialDecay(),
                              block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
-        token += 1
-        let my = token
+        let my = takeOver()
         let anim = DecayAnimation(animationSpec: animationSpec, typeConverter: converter,
                                   initialValue: valueState.untrackedValue, initialVelocity: initialVelocity)
         targetValue = anim.targetValue
         if !runningState.untrackedValue { runningState.value = true }
         let motion = MotionDurationScale.Source()
         var startNanos = lastFrameNanos
-        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+        return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             lastFrameNanos = now
@@ -498,7 +514,7 @@ public final class Animatable<T> {
             }
             block?(self)
             return nil
-        } ?? interrupted(my)
+        }
     }
 }
 
@@ -717,9 +733,16 @@ final class AnimateAsStateController<T>: RememberObserver {
 /// Generic animate-as-state; returns the observable state (read `.value` in a draw/layout lambda to
 /// keep the animation out of composition, or in composition to recompose per frame).
 public func animateValueAsState<T>(_ target: T, converter: TwoWayConverter<T>, animationSpec: AnimationSpec = .spring(),
+                                   visibilityThreshold: T? = nil, label: String = "ValueAnimation",
                                    finishedListener: ((T) -> Void)? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> MutableState<T> {
     guard let c = Composer.current else { preconditionFailure("animate*AsState outside composition") }
+    // Compose: a spring takes the threshold given here.
+    var animationSpec = animationSpec
+    if let visibilityThreshold, case let .spring(dampingRatio, stiffness, own) = animationSpec,
+       let threshold = converter.toVector(visibilityThreshold).first, own != threshold {
+        animationSpec = .spring(dampingRatio: dampingRatio, stiffness: stiffness, visibilityThreshold: threshold)
+    }
     let clock = c.composition.recomposer?.frameClock
     let controller = c.rememberImpl(siteKey(file, line, column), keys: []) {
         AnimateAsStateController(initial: target, converter: converter, spec: animationSpec, clock: clock)
@@ -737,7 +760,7 @@ public func animateValueAsState<T>(_ target: T, converter: TwoWayConverter<T>, a
 /// Compose's `animateFloatAsState` (default spring: no bounce, StiffnessMedium, threshold 0.01).
 /// Returns the current value: the caller recomposes each frame while it runs.
 public func animateFloatAsState(_ target: Float, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.01),
-                                finishedListener: ((Float) -> Void)? = nil,
+                                label: String = "FloatAnimation", finishedListener: ((Float) -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Float {
     animateValueAsState(target, converter: .float, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
@@ -766,7 +789,7 @@ public func animateFloatState(_ target: Float, stiffness: Float, dampingRatio: F
 }
 
 public func animateIntAsState(_ target: Int, animationSpec: AnimationSpec = .spring(visibilityThreshold: 1),
-                              finishedListener: ((Int) -> Void)? = nil,
+                              label: String = "IntAnimation", finishedListener: ((Int) -> Void)? = nil,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Int {
     animateValueAsState(target, converter: .int, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
@@ -789,7 +812,7 @@ public func animateIntSizeAsState(_ target: IntSize, animationSpec: AnimationSpe
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's animateDpAsState (points here).
 public func animateDpAsState(_ target: CGFloat, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.1),
-                             finishedListener: ((CGFloat) -> Void)? = nil,
+                             label: String = "DpAnimation", finishedListener: ((CGFloat) -> Void)? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> CGFloat {
     animateValueAsState(target, converter: .cgFloat, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value

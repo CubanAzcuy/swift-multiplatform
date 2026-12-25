@@ -999,7 +999,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 extension ComposeView {
     /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose, layout and draw, as a frame of
     /// Compose's test does. The words for Kotlin wait in `untold`.
-    func runTestFrame(nanos: Int64, sendClock: Bool = true) {
+    func runTestFrame(nanos: Int64, sendClock: Bool = true, resume: () -> Void = {}) {
         ComposeView.select(number) {
             frameMillis = Double(nanos) / 1e6
             ComposeView.framing = self
@@ -1008,6 +1008,7 @@ extension ComposeView {
                 AndroidPrefetchScheduler.shared.doFrame(nanos)
                 MainActor.assumeIsolated { stepWheel() }
                 recomposer.frameClock.sendFrame(nanos)
+                resume()
             }
             recomposer.performRecompose(deferMovableContent: true)
             focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
@@ -1019,6 +1020,7 @@ extension ComposeView {
     }
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
     var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed || modifierLocalManager.isPending || focusOwner.isInvalidationScheduled }
+    var testNeedsDraw: Bool { needsDraw }
     var isShownForTest: Bool { ComposeView.all[number] === self }
 }
 #endif
