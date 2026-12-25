@@ -2,6 +2,9 @@ import XCTest
 @testable import SwiftMultiplatformRuntime
 
 private var shown: [String] = []
+private protocol Face {}
+private final class Drawn: Face {}
+extension Int: Face {}
 private struct Header {
     let title: String
     @Composable func Content() { shown.append(title) }
@@ -16,6 +19,18 @@ private func TwoSaved(_ first: MutableState<Bool>, _ found: @escaping (String, I
 
 /// Found by the audit of 2026-12-25; the numbers are its own.
 final class AuditFindingsTests: CompositionTestCase {
+    /// What generic code makes of an `(any P)?` lies in a box of its own inside the `Any`: read as if it were the object, it crashed.
+    func testValuesBehindAnOptionalProtocolCompare() {
+        let drawn = Drawn(), one: (any Face)? = drawn, same: (any Face)? = drawn, other: (any Face)? = Drawn()
+        XCTAssertTrue(areEqual(one as Any, same as Any))
+        XCTAssertFalse(areEqual(one as Any, other as Any))
+        XCTAssertTrue(areEqual(one as Any, drawn))
+        let five: (any Face)? = 5, alsoFive: (any Face)? = 5, six: (any Face)? = 6
+        XCTAssertTrue(areEqual(five as Any, alsoFive as Any))
+        XCTAssertFalse(areEqual(five as Any, six as Any))
+        XCTAssertTrue(areEqual(five as Any, 5))
+    }
+
     /// 001-14
     func testAMethodRunsAgainForAnotherReceiver() {
         shown = []

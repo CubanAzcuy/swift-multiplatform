@@ -33,10 +33,17 @@ func recomposeScope(_ v: Any) -> RecomposeScope? {
     return unsafeDowncast(slotObject(v), to: RecomposeScope.self)
 }
 
+/// The type an `Any` was made with. `type(of:)` answers with the type of the value behind it, also where the `Any` holds a protocol's
+/// box (what generic code makes of an `(any P)?`): the value then isn't where a shortcut would read it.
+@inline(__always)
+func storedType(_ v: Any) -> Any.Type {
+    withUnsafeBytes(of: v) { $0.load(fromByteOffset: 3 * MemoryLayout<Int>.size, as: Any.Type.self) }
+}
+
 /// The object in a slot that holds one. `as AnyObject` asks first whether the value has to be boxed, and that is slow.
 @inline(__always)
 func slotObject(_ v: Any) -> AnyObject {
-    assert(Swift.type(of: v) is AnyClass)
+    assert(storedType(v) is AnyClass)
     return withUnsafeBytes(of: v) { $0.load(as: Unmanaged<AnyObject>.self).takeUnretainedValue() }
 }
 @inline(__always)

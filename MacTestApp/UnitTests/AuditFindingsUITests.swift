@@ -208,7 +208,7 @@ final class AuditFindingsUITests: XCTestCase {
         XCTAssertNotEqual(Color.unspecified, .clear)
         XCTAssertEqual(Set([Color.unspecified, .unspecified, .red]).count, 2)
         XCTAssertEqual(Color.unspecified.toArgb(), 0)
-        XCTAssertEqual(lerp(.unspecified, .white, 1), .white)
+        XCTAssertEqual(lerp(.unspecified, .white, 1).toArgb(), Color.white.toArgb())
         XCTAssertEqual(lerp(.unspecified, .white, 0).a, 0)
         XCTAssertNil(TextStyle(color: .unspecified).color, "the content colour takes over")
         XCTAssertNil(SpanStyle(background: .unspecified).background)

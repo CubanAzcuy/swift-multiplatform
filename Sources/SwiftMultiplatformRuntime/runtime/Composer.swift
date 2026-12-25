@@ -257,8 +257,8 @@ private func fnv(integer i: Int) -> Int {
 /// otherwise "changed" (closures must go through `rememberCallback`, which gives them identity).
 public func areEqual(_ a: Any, _ b: Any) -> Bool {
     // The commonest ones, without asking the runtime for their `==`.
-    let kind = Swift.type(of: a)
-    if kind == Swift.type(of: b) {
+    let kind = storedType(a)
+    if kind == storedType(b) {
         if kind == Int.self { return inlineValue(a, Int.self) == inlineValue(b, Int.self) }
         if kind == Bool.self { return inlineValue(a, Bool.self) == inlineValue(b, Bool.self) }
         if kind == Double.self {
@@ -282,7 +282,8 @@ public func areEqual(_ a: Any, _ b: Any) -> Bool {
         return areEqual(a, y)
     }
     if type(of: a) is AnyClass && type(of: b) is AnyClass {
-        return slotObject(a) === slotObject(b)
+        if kind is AnyClass, storedType(b) is AnyClass { return slotObject(a) === slotObject(b) }
+        return (a as AnyObject) === (b as AnyObject)
     }
     return fieldsEqual(a, b)
 }
