@@ -331,7 +331,7 @@ public final class SelectionManager: SelectionStateHost {
     }
     public func clearSelection() { onRelease() }
     public func copy() {
-        if let text = getSelectedText(), text.length > 0 { clipboard?.setText(text.text) }
+        if let text = getSelectedText(), text.length > 0 { clipboard?.setText(text) }
     }
     /// The part of the root the selection shows in, nil for none.
     public func selectionBounds() -> CGRect? { getContentRect() }

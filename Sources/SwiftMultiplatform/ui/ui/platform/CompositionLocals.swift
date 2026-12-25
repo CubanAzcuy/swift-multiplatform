@@ -5,6 +5,7 @@
  */
 #if canImport(UIKit)
 import UIKit
+import UniformTypeIdentifiers
 import os
 
 // androidx.compose.ui.platform CompositionLocals, backed by UIKit. ComposeView provides them all.
@@ -135,17 +136,27 @@ struct PlatformUriHandler: UriHandler {
 struct PlatformClipboard: ClipboardManager {
     #if os(tvOS)
     // A TV has no pasteboard: what is copied stays in the app.
-    private static let kept = OSAllocatedUnfairLock(initialState: String?.none)
-    func setText(_ text: String) { Self.kept.withLock { $0 = text } }
-    func getText() -> String? { Self.kept.withLock { $0 } }
+    private static let kept = OSAllocatedUnfairLock(uncheckedState: AnnotatedString?.none)
+    func setText(_ text: String) { setText(AnnotatedString(text)) }
+    func setText(_ annotatedString: AnnotatedString) { Self.kept.withLockUnchecked { $0 = annotatedString } }
+    func getText() -> String? { getAnnotatedText()?.text }
+    func getAnnotatedText() -> AnnotatedString? { Self.kept.withLockUnchecked { $0 } }
     func hasText() -> Bool { getText() != nil }
     func getClip() -> ClipEntry? { getText().map(ClipEntry.withPlainText) }
     func setClip(_ clipEntry: ClipEntry?) {
-        guard let clipEntry else { Self.kept.withLock { $0 = nil }; return }
+        guard let clipEntry else { Self.kept.withLockUnchecked { $0 = nil }; return }
         Task { if let t = await clipEntry.getPlainText() { setText(t) } }
     }
     #else
     func setText(_ text: String) { UIPasteboard.general.string = text }
+    func setText(_ annotatedString: AnnotatedString) {
+        guard !annotatedString.spanStyles.isEmpty else { return setText(annotatedString.text) }
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: annotatedString.text,
+                                        ClipboardUtils.spansType: ClipboardUtils.data(annotatedString.clipSpans)]])
+    }
+    func getAnnotatedText() -> AnnotatedString? {
+        getText().map { AnnotatedString($0, clipSpans: UIPasteboard.general.data(forPasteboardType: ClipboardUtils.spansType).map(ClipboardUtils.spans) ?? []) }
+    }
     func getText() -> String? { UIPasteboard.general.string }
     func hasText() -> Bool { UIPasteboard.general.hasStrings }
     func getClip() -> ClipEntry? { let p = UIPasteboard.general.itemProviders; return p.isEmpty ? nil : ClipEntry(p) }

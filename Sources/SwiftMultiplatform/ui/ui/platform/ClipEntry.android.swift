@@ -35,6 +35,8 @@ public struct ClipDescription: Equatable, Sendable {
 public struct ClipData: Equatable, Sendable {
     public struct Item: Equatable, Sendable {
         public var text: String?, htmlText: String?, uri: String?
+        /// The styles of `text` (Android has them as spans in it).
+        var spans: [ClipSpan] = []
         public init(text: String? = nil, htmlText: String? = nil, uri: String? = nil) { self.text = text; self.htmlText = htmlText; self.uri = uri }
     }
     public var description: ClipDescription, items: [Item]
@@ -71,7 +73,7 @@ extension ClipData {
     // Each part of an item begins with what it is.
     var encoded: String {
         func plain(_ s: String) -> String { String(String.UnicodeScalarView(s.unicodeScalars.filter { !(0x1D...0x1F).contains($0.value) })) }
-        let list = items.map { i in [i.text.map { "T" + plain($0) }, i.htmlText.map { "H" + plain($0) }, i.uri.map { "U" + plain($0) }].compactMap { $0 }.joined(separator: "\u{1F}") }
+        let list = items.map { i in ([i.text.map { "T" + plain($0) }, i.htmlText.map { "H" + plain($0) }, i.uri.map { "U" + plain($0) }].compactMap { $0 } + i.spans.map { "S\($0.start),\($0.end),\($0.value)" }).joined(separator: "\u{1F}") }
         return [plain(description.label), description.mimeTypes.joined(separator: "\u{1F}"), list.joined(separator: "\u{1E}")].joined(separator: "\u{1D}")
     }
     init?(encoded: String) {
@@ -82,7 +84,11 @@ extension ClipData {
             var i = Item()
             for part in item.split(separator: "\u{1F}") {
                 let s = String(part.dropFirst())
-                switch part.first { case "T": i.text = s; case "H": i.htmlText = s; case "U": i.uri = s; default: break }
+                switch part.first { case "T": i.text = s; case "H": i.htmlText = s; case "U": i.uri = s
+                case "S":
+                    let p = s.split(separator: ",", maxSplits: 2, omittingEmptySubsequences: false)
+                    if p.count == 3, let from = Int(p[0]), let to = Int(p[1]) { i.spans.append(ClipSpan(start: from, end: to, value: String(p[2]))) }
+                default: break }
             }
             return i
         }

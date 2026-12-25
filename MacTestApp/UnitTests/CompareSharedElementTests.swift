@@ -45,7 +45,10 @@ final class CompareSharedElementTests: XCTestCase {
             t.mainClock.autoAdvance = false
             big.value = true
             t.mainClock.advanceTimeBy(64)
-            XCTAssertEqual(try rect(t, "to"), CGRect(x: 60, y: 100, width: 120, height: 80))
+            // In its own place, only as small as AnimatedContent's scaleIn(0.92) has it.
+            let r = try rect(t, "to")
+            XCTAssertEqual(r.midX, 120, accuracy: 0.1); XCTAssertEqual(r.midY, 140, accuracy: 0.1)
+            XCTAssertGreaterThan(r.width, 120 * 0.919)
             XCTAssertFalse(scope?.isTransitionActive ?? true)
         }
     }
@@ -252,10 +255,14 @@ final class CompareSharedElementTests: XCTestCase {
     func testAnimatableTakesAFloatAnimationSpec() throws {
         let value = Animatable(Float(0))
         try runComposeUiTest(size: size) { t in
-            try t.setContent { Box(Modifier.size(10, 10)) {} }
-            t.mainClock.autoAdvance = false
             var result: AnimationResult<Float>?
-            Task { @MainActor in result = await value.animateTo(100, animationSpec: FloatTweenSpec(duration: 160, easing: LinearEasing)) }
+            let start = mutableStateOf(false)
+            try t.setContent {
+                Box(Modifier.size(10, 10)) {}
+                if start.value { LaunchedEffect(true) { _ in result = await value.animateTo(100, animationSpec: FloatTweenSpec(duration: 160, easing: LinearEasing)) } }
+            }
+            t.mainClock.autoAdvance = false
+            start.value = true
             t.mainClock.advanceTimeBy(96)
             XCTAssertGreaterThan(value.value, 20); XCTAssertLessThan(value.value, 80)
             t.mainClock.advanceTimeBy(128)

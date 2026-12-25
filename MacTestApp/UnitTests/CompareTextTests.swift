@@ -435,3 +435,25 @@ final class CompareTextTests: XCTestCase {
         XCTAssertGreaterThan(boxes[16], boxes[0])
     }
 }
+
+extension CompareTextTests {
+    // ClipboardUtils: the styles of a copied text come back, in the words of android.os.Parcel.
+    func testACopiedTextKeepsItsStyles() {
+        XCTAssertEqual(AnnotatedString("a", spanStyles: [.init(SpanStyle(color: Color(1, 0, 0)), start: 0, end: 1)]).clipSpans,
+                       [ClipSpan(start: 0, end: 1, value: "AQAAAAAAAAAAAP//")])
+        let style = SpanStyle(color: Color(0xFF336699), fontSize: .sp(18), fontWeight: .bold, fontStyle: .italic, fontFeatureSettings: "smcp", letterSpacing: .em(0.5),
+                              baselineShift: .superscript, background: Color(0x80FF0000), textDecoration: [.underline, .lineThrough],
+                              shadow: Shadow(color: Color(0xFF000000), offset: CGPoint(x: 1, y: 2), blurRadius: 3))
+        let text = AnnotatedString("Hello world", spanStyles: [.init(style, start: 0, end: 5), .init(SpanStyle(fontWeight: .light), start: 6, end: 11)])
+        XCTAssertEqual(AnnotatedString(text.text, clipSpans: text.clipSpans), text)
+        // Cut short, unknown or out of the text: what can be read is kept.
+        XCTAssertEqual(AnnotatedString("ab", clipSpans: [ClipSpan(start: 0, end: 1, value: "AQAAAA=="), ClipSpan(start: 1, end: 9, value: "")]).spanStyles,
+                       [.init(SpanStyle(), start: 0, end: 1)])
+        let clipboard = PlatformClipboard(), before = clipboard.getClip()
+        clipboard.setText(text)
+        XCTAssertEqual(clipboard.getText(), "Hello world"); XCTAssertEqual(clipboard.getAnnotatedText(), text)
+        clipboard.setText("plain")
+        XCTAssertEqual(clipboard.getAnnotatedText(), AnnotatedString("plain"))
+        clipboard.setClip(before)
+    }
+}

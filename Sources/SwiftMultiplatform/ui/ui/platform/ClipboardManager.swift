@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The text is a String; an AnnotatedString is copied without its styles.
+// Modified for SwiftMultiplatform: translated to Swift. The text is a String; an AnnotatedString is copied with its styles, and `getAnnotatedText` reads them.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -26,13 +26,18 @@ import SwiftMultiplatformRuntime
 /// Compose's ClipboardManager: the clipboard's text at once, without waiting. `Clipboard` has everything else.
 public protocol ClipboardManager {
     func setText(_ text: String)
+    /// With its SpanStyles, for apps that read them.
+    func setText(_ annotatedString: AnnotatedString)
     func getText() -> String?
+    /// The text with the styles it was copied with.
+    func getAnnotatedText() -> AnnotatedString?
     func hasText() -> Bool
     func getClip() -> ClipEntry?
     func setClip(_ clipEntry: ClipEntry?)
 }
 public extension ClipboardManager {
     func setText(_ annotatedString: AnnotatedString) { setText(annotatedString.text) }
+    func getAnnotatedText() -> AnnotatedString? { getText().map { AnnotatedString($0) } }
     func hasText() -> Bool { getText()?.isEmpty == false }
     func getClip() -> ClipEntry? { nil }
     func setClip(_ clipEntry: ClipEntry?) {}

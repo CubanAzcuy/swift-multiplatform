@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Modified for SwiftMultiplatform: translated to Swift. Styles aren't copied.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -23,7 +23,11 @@ struct AndroidClipboardManager: ClipboardManager, Equatable {
     weak var view: ComposeView?
     static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
     func setText(_ text: String) { _ = view?.clipboard(text) }
+    func setText(_ annotatedString: AnnotatedString) {
+        if annotatedString.spanStyles.isEmpty { setText(annotatedString.text) } else { setClip(ClipboardUtils.toClipEntry(annotatedString)) }
+    }
     func getText() -> String? { view?.clipboard(nil) }
+    func getAnnotatedText() -> AnnotatedString? { getClip().flatMap(ClipboardUtils.readAnnotatedString) }
     func hasText() -> Bool { getText()?.isEmpty == false }
     func getClip() -> ClipEntry? { view?.clip(nil).flatMap(ClipData.init(encoded:)).map(ClipEntry.init) }
     func setClip(_ clipEntry: ClipEntry?) { _ = view?.clip(clipEntry?.clipData.encoded ?? "") }

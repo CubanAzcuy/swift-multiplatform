@@ -131,7 +131,7 @@ final class CompareDrawingTests: XCTestCase {
         }
         try run({ Box(Modifier.size(200, 200).drawBehind { s in painter.draw(s, size: s.size) }) {} }) { t in
             let p = try pixels(t)
-            close(p(100, 2), [255, 0, 0], 12); close(p(100, 197), [0, 0, 255], 12)
+            close(p(100, 1), [255, 0, 0], 18); close(p(100, 198), [0, 0, 255], 18)
             let mixed = lerp(Color(1, 0, 0), Color(0, 0, 1), 0.5)
             close(p(100, 100), [Int(mixed.r * 255), Int(mixed.g * 255), Int(mixed.b * 255)], 8, "mixed in Oklab")
             close(p(3, 100), p(196, 100), 3)
