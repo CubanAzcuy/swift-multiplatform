@@ -111,7 +111,7 @@ final class HeadlessFrame {
                     put("path \(color(c[i + 1]))" + (f(2) >= 0 ? " stroke \(num(f(2)))" : "") + " at \(num(f(5))),\(num(f(6))) \(n) words"); i += 8 + n
                 case Op.clipPath: put("clipPath \(c[i + 2]) words" + (c[i + 1] != 0 ? " outside" : "")); origins.append(at); depth += 1; i += 3 + Int(c[i + 2])
                 case Op.saveLayer: put("saveLayer alpha \(num(f(1)))"); origins.append(at); depth += 1; i += 2
-                case Op.gradient: put("gradient kind \(c[i + 1]) \(c[i + 3]) stops"); i += 8 + 2 * Int(c[i + 3])
+                case Op.gradient: put("gradient kind \(c[i + 1]) \(c[i + 3]) stops"); i += 8 + (c[i + 1] & 16 != 0 ? 6 : 2) * Int(c[i + 3])
                 case Op.ripple: put("ripple \(c[i + 2])x\(c[i + 3]) at \(num(f(6))),\(num(f(7))) \(color(c[i + 5]))"); i += 8
                 case Op.arc: put("arc \(num(f(5))),\(num(f(6))) \(num(f(7))),\(num(f(8))) from \(num(f(9))) by \(num(f(10))) \(color(c[i + 1]))"); i += 11
                 case Op.picture:
