@@ -1161,17 +1161,27 @@ final class CompositionTests: CompositionTestCase {
     }
 
     func testSwappingGroups() {
-        var items = [0, 1, 2, 3, 4]
+        final class Kept {}
+        var items = [0, 1, 2, 3, 4], made: [Int: Kept] = [:], order: [Int] = []
         var scope: RecomposeScope?
         compose {
             scope = currentRecomposeScope
-            for item in items { key(item) { Composable([item]) {} } }
+            for item in items {
+                key(item) {
+                    let kept = remember { Kept() }
+                    XCTAssertTrue((made[item] ?? kept) === kept, "group \(item) came along")
+                    made[item] = kept
+                    order.append(item)
+                }
+            }
         }
+        order = []
         items[2] = 3
         items[3] = 2
         scope?.invalidate()
-        // Nothing to see: the groups have no nodes. Kotlin counts the changes to the slot table.
+        // The groups have no nodes. Kotlin counts the changes to the slot table; what a group remembers shows the same.
         XCTAssertTrue(advance())
+        XCTAssertEqual(order, [0, 1, 3, 2, 4])
     }
 
     func testMovingSlotsButNotNodes() {
@@ -2261,8 +2271,10 @@ final class CompositionTests: CompositionTestCase {
                 Text("\(i)")
             }
         }
+        validate { v in for i in [1, 2, 3, 5] { v.Text("\(i)") } }
         iterations.value += 1
         expectChanges()
+        validate { v in for i in [1, 2, 3, 5, 6] { v.Text("\(i)") } }
     }
 
     func testComposableWithUnstableParameters_skipped() {

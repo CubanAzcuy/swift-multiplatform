@@ -87,49 +87,49 @@ final class NativeLookTests: XCTestCase {
     ]
 
     /// Most ink pixels (percent) that may differ visibly, by case. Lower it when a case gets better.
-    /// One per setting, in the order of `settings`.
+    /// One per setting the case is drawn in, in the order of `settings`: the two disabled ones only where a case has them.
     static let budgets: [String: [Double]] = [
-        "switch on": [5, 4, 4, 7, 4, 5, 5, 5, 5, 5, 2, 2],
-        "switch off": [1, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1],
-        "slider": [2, 3, 3, 3, 22, 2, 2, 2, 2, 2, 2, 3],
-        "segments": [5, 5, 5, 6, 5, 8, 5, 5, 5, 5, 5, 4],
-        "stepper": [2, 3, 2, 3, 3, 4, 2, 2, 2, 2, 4, 4],
-        "stepper at the end": [2, 2, 2, 3, 3, 3, 2, 2, 2, 2],
-        "button tinted": [1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1],
-        "button plain": [1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 1, 1],
-        "swiftui bordered": [2, 2, 2, 2, 2, 3, 5, 2, 1, 1, 2, 2],
-        "swiftui prominent": [3, 3, 3, 3, 3, 4, 6, 3, 2, 2, 2, 2],
-        "swiftui prominent image": [5, 4, 4, 5, 4, 6, 6, 5, 25, 5, 3, 3],
-        "page control": [11, 14, 14, 20, 20, 11, 9, 13, 13, 22],
-        "progress": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
-        "text field": [4, 4, 2, 4, 4, 4, 4, 3, 25, 3, 3, 3],
-        "text field empty": [3, 3, 2, 3, 3, 3, 4, 51, 27, 3, 2, 2],
-        "label": [1, 1, 1, 1, 1, 15, 22, 15, 31, 1],
-        "labeled content": [1, 1, 1, 1, 1, 1, 1, 1, 1, 10],
-        "progress titled": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
-        "toggle": [5, 4, 4, 6, 4, 5, 5, 12, 3, 5, 2, 2],
-        "group box": [1, 1, 1, 1, 1, 1, 2, 2, 5, 1],
-        "disclosure": [5, 5, 5, 5, 5, 6, 39, 14, 13, 9],
-        "unavailable": [13, 13, 13, 13, 13, 12, 46, 82, 100, 13],
-        "divider": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "link": [13, 13, 13, 13, 13, 5, 13, 1, 12, 14],
-        "text large title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text title 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text title 3": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text headline": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text subheadline": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text body": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text callout": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "switch on": [5, 4, 4, 7, 4, 5, 5, 5, 5, 5, 2, 2, 5, 5],
+        "switch off": [1, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "slider": [2, 3, 3, 3, 22, 2, 2, 2, 2, 2, 2, 3, 2, 2],
+        "segments": [5, 5, 5, 6, 5, 8, 5, 5, 5, 5, 5, 4, 5, 5],
+        "stepper": [2, 3, 2, 3, 3, 4, 2, 2, 2, 2, 4, 4, 2, 2],
+        "stepper at the end": [2, 2, 2, 3, 3, 3, 2, 2, 2, 2, 2, 2],
+        "button tinted": [1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 5, 8],
+        "button plain": [1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 1, 1, 1, 1],
+        "swiftui bordered": [2, 2, 2, 2, 2, 3, 5, 2, 1, 1, 2, 2, 5, 8],
+        "swiftui prominent": [3, 3, 3, 3, 3, 4, 6, 3, 2, 2, 2, 2, 7, 9],
+        "swiftui prominent image": [5, 4, 4, 5, 4, 6, 6, 5, 25, 5, 3, 3, 24, 27],
+        "page control": [11, 14, 14, 20, 20, 11, 9, 13, 13, 22, 13, 13],
+        "progress": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+        "text field": [4, 4, 2, 4, 4, 4, 4, 3, 25, 3, 3, 3, 18, 3],
+        "text field empty": [3, 3, 2, 3, 3, 3, 4, 51, 27, 3, 2, 2, 10, 16],
+        "label": [1, 1, 1, 1, 1, 15, 22, 15, 31, 1, 31, 20],
+        "labeled content": [1, 1, 1, 1, 1, 1, 1, 1, 1, 10, 46, 1],
+        "progress titled": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+        "toggle": [5, 4, 4, 6, 4, 5, 5, 12, 3, 5, 2, 2, 3, 4],
+        "group box": [1, 1, 1, 1, 1, 1, 2, 2, 5, 1, 7, 4],
+        "disclosure": [5, 5, 5, 5, 5, 6, 39, 14, 13, 9, 3, 7],
+        "unavailable": [13, 13, 13, 13, 13, 12, 46, 82, 100, 13, 99, 89],
+        "divider": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "link": [13, 13, 13, 13, 13, 5, 13, 1, 12, 14, 4, 1],
+        "text large title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 88, 1],
+        "text title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text title 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text title 3": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text headline": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text subheadline": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text body": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text callout": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         // Bold: Apple's plain list ignores the setting here.
-        "list": [0.5, 0.5, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5, 1, 0.5],
-        "list controls": [1, 1, 1, 1, 1, 2, 0.5, 1.5, 1.5, 1],
-        "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5],
-        "list plain headers": [1, 1, 1, 1, 1, 40, 1, 1, 1, 1],
-        "list plain": [1, 1, 1, 1, 1, 30, 1, 1, 1, 1],
-        "text footnote": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text caption": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "text caption 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "list": [0.5, 0.5, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5, 1, 0.5, 1, 3],
+        "list controls": [1, 1, 1, 1, 1, 2, 0.5, 1.5, 1.5, 1, 2, 3],
+        "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5, 2, 2],
+        "list plain headers": [1, 1, 1, 1, 1, 40, 1, 1, 1, 1, 1, 1],
+        "list plain": [1, 1, 1, 1, 1, 30, 1, 1, 1, 1, 1, 1],
+        "text footnote": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text caption": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "text caption 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ]
 
     /// Looked at one by one on a 2x screen: the same picture with a line of text half a pixel away.
@@ -151,7 +151,9 @@ final class NativeLookTests: XCTestCase {
         defer { window.isHidden = true }
         let root = window.rootViewController!.view!
         for (name, disables, draw) in Self.ours where only.map({ name.contains($0) }) ?? true {
-            for s in Self.settings where s.enabled || disables {
+            let drawn = Self.settings.filter { $0.enabled || disables }, limits = try XCTUnwrap(Self.budgets[name], name)
+            XCTAssertEqual(limits.count, drawn.count, "\(name): a limit for each setting")
+            for (s, budget) in zip(drawn, limits) {
                 try autoreleasepool {
                     let box = UIView(frame: CGRect(x: 0, y: 0, width: 340, height: 560))
                     box.traitOverrides.userInterfaceStyle = .light
@@ -206,16 +208,14 @@ final class NativeLookTests: XCTestCase {
                             if moved.differs < r.differs { r = moved }
                         }
                     }
-                    let nth = Self.settings.firstIndex { $0.name == s.name }!
-                    let limit = Self.budgets[name].flatMap { nth < $0.count ? $0[nth] : nil }
-                        // They were set on a 3x screen. On a 2x one half a pixel, where a text may round the other way, is more of it.
-                        .map { k < 3 ? max($0 * 1.5 + 10, Self.atTwo[name] ?? 0) : $0 }
+                    // They were set on a 3x screen. On a 2x one half a pixel, where a text may round the other way, is more of it.
+                    let limit = k < 3 ? max(budget * 1.5 + 10, Self.atTwo[name] ?? 0) : budget
                     print(String(format: "LOOK|%@|%@|%.1f|%.1f|%@|%@", name, s.name, r.differs, r.worst,
                                  Self.text(r.ours), Self.text(r.theirs)))
                     if let dir = ProcessInfo.processInfo.environment["MC_SHOTS"] {
                         try? r.picture.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/\(name) - \(s.name).png"))
                     }
-                    if let limit { XCTAssertLessThanOrEqual(r.differs, limit, "\(name), \(s.name): see MC_SHOTS") }
+                    XCTAssertLessThanOrEqual(r.differs, limit, "\(name), \(s.name): see MC_SHOTS")
                 }
             }
         }
