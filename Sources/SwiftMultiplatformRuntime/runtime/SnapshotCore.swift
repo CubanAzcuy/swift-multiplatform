@@ -223,12 +223,18 @@ enum SnapshotEngine {
         let id: Int = withLock {
             nextObserverId += 1
             snapshotObservers.append((nextObserverId, observer))
+            hasSnapshotObservers = true
             return nextObserverId
         }
-        return ApplyObserverHandle(id: id) { gone in withLock { snapshotObservers.removeAll { $0.id == gone } } }
+        return ApplyObserverHandle(id: id) { gone in withLock {
+            snapshotObservers.removeAll { $0.id == gone }
+            hasSnapshotObservers = !snapshotObservers.isEmpty
+        } }
     }
 
-    private static var observers: [SnapshotObserver] { withLock { snapshotObservers.isEmpty ? [] : snapshotObservers.map(\.observer) } }
+    /// Read without the lock, as Compose reads its list: no snapshot pays for observers that are not there.
+    nonisolated(unsafe) private static var hasSnapshotObservers = false
+    private static var observers: [SnapshotObserver] { hasSnapshotObservers ? withLock { snapshotObservers.map(\.observer) } : [] }
 
     static func takeSnapshot(parent: Snapshot?, readOnly: Bool, readObserver: ((StateObject) -> Void)?,
                              writeObserver: ((StateObject) -> Void)?) -> Snapshot {
