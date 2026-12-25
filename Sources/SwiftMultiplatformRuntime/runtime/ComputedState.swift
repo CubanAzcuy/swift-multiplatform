@@ -71,7 +71,7 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
 
     /// Compose's isInvalidFor, the other way round. A value that stands goes on being followed.
     private func stillHolds(_ previous: T) -> Bool {
-        let (value, read) = Snapshot.global { calculate() }
+        let (value, read) = calculate()            // in the snapshot of the pass that asks
         guard policy.equivalent(previous, value) else { return false }
         remember(value, read)
         return true

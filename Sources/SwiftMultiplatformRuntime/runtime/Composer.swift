@@ -935,7 +935,9 @@ public final class Composer {
                   let loc = scope.anchor?.location else { break }
             while frames[i].reader + table.sizes[frames[i].reader] <= loc { skipCurrentGroup() }
             if frames[i].reader == loc {
-                if let block = scope.block {
+                let runs = scope.stillNeedsToRun()
+                if !runs { scope.isInvalid = false }
+                if runs, let block = scope.block {
                     block()                       // re-enters its own restart group at the reader
                 } else {
                     composition.invalidScopes[ObjectIdentifier(scope)] = nil

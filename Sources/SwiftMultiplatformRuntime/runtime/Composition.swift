@@ -15,7 +15,9 @@ public final class RecomposeScope {
     weak var composition: Composition?
     var anchor: Anchor?
     var block: (() -> Void)?
-    public internal(set) var isInvalid = false
+    public internal(set) var isInvalid = false { didSet { computedCauses = nil } }
+    /// The computed states that made it invalid, while nothing else did (Compose's invalidation instances). nil: it runs.
+    private var computedCauses: Set<ObjectIdentifier>?
     /// The restart group's key (tracing names the body by it when it recomposes on its own).
     var key = 0
     /// The scope of movable content's body.
@@ -49,9 +51,23 @@ public final class RecomposeScope {
             return
         }
         c.observer?.onScopeInvalidated(self, state)
-        if isInvalid { c.noteNewInput(); return }     // already queued; may be parked after an error
+        var computed: ObjectIdentifier?
+        if computedValues != nil, let state, computedValues![state] != nil { computed = state }
+        if isInvalid {                                // already queued; may be parked after an error
+            if let computed { computedCauses?.insert(computed) } else { computedCauses = nil }
+            c.noteNewInput()
+            return
+        }
         isInvalid = true
+        if let computed { computedCauses = [computed] }
         c.scheduleInvalid(self)
+    }
+
+    /// Compose's isInvalidFor, asked when recomposition reaches the scope: false if only computed states made it invalid and
+    /// each has the value it got again.
+    func stillNeedsToRun() -> Bool {
+        guard let causes = computedCauses else { return true }
+        return !causes.allSatisfy { computedValues?[$0]?() == true }
     }
 
     /// Called on apply when the group was removed: breaks every edge so nothing keeps the scope alive.
@@ -494,10 +510,8 @@ public final class Composition {
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
-            for scope in observations.scopes(for: id) {
-                // A computed state's value is this scope's own: the same again is no change to it.
-                if let holds = scope.computedValues?[id], !isComposingConcurrently, holds() { continue }
-                if skip?.contains(ObjectIdentifier(scope)) != true { scope.invalidate(by: id) }
+            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true {
+                scope.invalidate(by: id)
             }
         }
     }
@@ -748,10 +762,9 @@ public final class PausedComposition {
             p.reads.removeAll { state, scope in
                 guard ids.contains(state), p.satisfiedReads[state]?.contains(ObjectIdentifier(scope)) != true,
                       scope.anchor?.isValid == true else { return false }
-                if !scope.isInvalid {
-                    scope.isInvalid = true
-                    composition.invalidScopes[ObjectIdentifier(scope)] = scope
-                }
+                let queued = scope.isInvalid
+                scope.isInvalid = true                       // whatever computed states say: the slice is out of date
+                if !queued { composition.invalidScopes[ObjectIdentifier(scope)] = scope }
                 if !outstanding.contains(where: { $0 === scope }) { outstanding.append(scope) }
                 isComplete = false
                 isOutdated = true
