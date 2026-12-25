@@ -130,6 +130,13 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
 #endif
     restartable(siteKey(file, line, column), inputs) {
         let mod = mod.materialized(basicTextNodeKey)
+#if os(Android)
+        if let executor = LocalBackgroundTextMeasurementExecutor.current {
+            BackgroundTextMeasurement(TextPayload(text: shown, style: style, color: drawColor, maxLines: maxLines, minLines: minLines,
+                                                  softWrap: softWrap, overflow: overflow),
+                                      last: remember(file: file, line: line, column: column) { TextPayloadHolder() }, executor)
+        }
+#endif
         emitNode(basicTextNodeKey, .text, update: { n in
             n.setModifier(mod)
             n.setText(TextPayload(text: shown, style: style, color: drawColor, colorProducer: color, maxLines: maxLines, minLines: minLines,
