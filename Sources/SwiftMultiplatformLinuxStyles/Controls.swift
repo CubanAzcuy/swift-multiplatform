@@ -579,12 +579,13 @@ public func LinuxTable(_ columns: [String], count: Int, checked: @escaping (Int)
 @Composable
 public func LinuxTooltip(_ text: String, shown: Bool = false, content: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction(), after = remember { mutableStateOf(false) }, under = remember { BelowAnchor(6) }
-    LaunchedEffect(i.hovered) { _ in
-        if !i.hovered { after.value = false; return }
+    let focused = remember { mutableStateOf(false) }
+    LaunchedEffect(i.hovered || focused.value) { _ in
+        if !(i.hovered || focused.value) { after.value = false; return }
         try? await Task.sleep(nanoseconds: 500_000_000)
         if !Task.isCancelled { after.value = true }
     }
-    Box(Modifier.empty.hoverable(i.source)) {
+    Box(Modifier.empty.hoverable(i.source).onFocusChanged { focused.value = $0.hasFocus }) {
         content()
         if after.value || shown {
             Popup(popupPositionProvider: under) {
