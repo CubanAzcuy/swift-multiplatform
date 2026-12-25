@@ -995,7 +995,7 @@ public extension Snapshot {
     }
 
     /// `d`, or one that is gone (its weak reference is nil by now), is not found by `dependencies` anymore.
-    internal static func untrack(_ d: AnyDerivedState, dependencies: [ObjectIdentifier]) {
+    internal static func untrack(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
         guard !dependencies.isEmpty else { return }
         SnapshotEngine.withLock {
             for dep in dependencies {
