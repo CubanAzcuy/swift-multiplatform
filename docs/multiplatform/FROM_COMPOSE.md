@@ -24,6 +24,8 @@ An `if` needs nothing: what is after it keeps its state when it turns on or off.
 
 **`remember` keeps anything, `rememberSaveable` only what can be written down.** Numbers, text and lists of them are fine. An open connection or a player is not: `remember` it, and save what you need to open it again.
 
+**What `rememberSaveable` keeps can start fresh after you edit the code.** Its name comes from the place in the code, so a new build in which that file changed may not find it. The same build finds it each time. Keep drafts, settings and logins in the app's storage.
+
 **A first `size` can be ignored.** The outermost element of a `ComposeView` fills the view, as in Compose. Put it in a `Box` to keep its own size.
 
 **Debug builds are slow.** Much more so than Kotlin's. Judge speed in a release build, on a device.
