@@ -52,6 +52,7 @@ public final class LazyLayoutMeasureScope {
         if let c = cache[index] { return c }
         let key = provider.getKey(index)
         let provider = self.provider
+        saved.types[key] = provider.getContentType(index)
         let placeables = scope.subcompose(key, lazyItemContent(provider, index, key, saved)).map { $0.measure(constraints) }
         cache[index] = placeables
         return placeables
@@ -63,8 +64,24 @@ public final class LazyLayoutMeasureScope {
     }
 }
 
-/// What `rememberSaveable` in the items that left holds, by key.
-private final class LazyLayoutSavedStates { var values: [AnyHashable: [Int: Any]] = [:] }
+/// What `rememberSaveable` in the items that left holds, by key, and the content type of each key that has a slot.
+private final class LazyLayoutSavedStates {
+    var values: [AnyHashable: [Int: Any]] = [:]
+    var types: [AnyHashable: AnyHashable] = [:]
+
+    /// Compose's LazyLayoutItemReusePolicy: so many slots of each content type are kept, each for items of its type.
+    func reusePolicy(_ maxPerType: Int) -> SubcomposeSlotReusePolicy {
+        SubcomposeSlotReusePolicy(getSlotsToRetain: { [self] ids in
+            var countPerType: [AnyHashable?: Int] = [:]
+            ids.removeAll { id in
+                let type = types[id], count = countPerType[type, default: 0]
+                if count >= maxPerType { types[id] = nil; return true }
+                countPerType[type] = count + 1
+                return false
+            }
+        }, areCompatible: { [self] in types[$0] == types[$1] })
+    }
+}
 
 /// Gives an item's values back to the holder when it leaves.
 private final class LazyLayoutItemState: RememberObserver {
@@ -94,13 +111,16 @@ private func lazyItemContent(_ provider: LazyLayoutItemProvider, _ index: Int, _
 private final class LazyLayoutPrefetchHost: PrefetchItemHost {
     let state: SubcomposeLayoutState
     var itemProvider: () -> LazyLayoutItemProvider
-    let saved = LazyLayoutSavedStates()
-    init(_ state: SubcomposeLayoutState, _ itemProvider: @escaping () -> LazyLayoutItemProvider) { self.state = state; self.itemProvider = itemProvider }
+    let saved: LazyLayoutSavedStates
+    init(_ state: SubcomposeLayoutState, _ saved: LazyLayoutSavedStates, _ itemProvider: @escaping () -> LazyLayoutItemProvider) {
+        self.state = state; self.saved = saved; self.itemProvider = itemProvider
+    }
     var prefetchItemCount: Int { itemProvider().itemCount }
     func prefetchKey(_ index: Int) -> AnyHashable { itemProvider().getKey(index) }
     func prefetchContentType(_ index: Int) -> AnyHashable? { itemProvider().getContentType(index) }
     func startPrecomposition(_ index: Int, _ key: AnyHashable) -> PrecomposedItem? {
         guard let host = state.host, host.present(key) == nil else { return nil }
+        saved.types[key] = itemProvider().getContentType(index)
         return Item(state, key, lazyItemContent(itemProvider(), index, key, saved))
     }
     func sizesOfPresent(_ key: AnyHashable) -> [CGSize]? { state.host?.present(key)?.root.layoutChildren.map(\.measuredSize) }
@@ -136,10 +156,11 @@ public func LazyLayout(itemProvider: @escaping () -> LazyLayoutItemProvider, _ m
                        prefetchState: LazyLayoutPrefetchState? = nil, maxSlotsToRetainForReuse: Int = 7,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        measurePolicy: @escaping (LazyLayoutMeasureScope, Constraints) -> MeasureResult) {
+    let saved = remember(file: file, line: line, column: column &+ 3) { LazyLayoutSavedStates() }
     let state = remember(file: file, line: line, column: column &+ 1) {
-        SubcomposeLayoutState(slotReusePolicy: SubcomposeSlotReusePolicy(maxSlotsToRetainForReuse: maxSlotsToRetainForReuse))
+        SubcomposeLayoutState(slotReusePolicy: saved.reusePolicy(maxSlotsToRetainForReuse))
     }
-    let prefetchHost = remember(file: file, line: line, column: column &+ 2) { LazyLayoutPrefetchHost(state, itemProvider) }
+    let prefetchHost = remember(file: file, line: line, column: column &+ 2) { LazyLayoutPrefetchHost(state, saved, itemProvider) }
     prefetchHost.itemProvider = itemProvider
     prefetchState?.host = prefetchHost
     let modifier = prefetchState.map { modifier.then(TraversablePrefetchStateModifierElement(prefetchState: $0)) } ?? modifier

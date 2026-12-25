@@ -62,3 +62,33 @@ final class CompareListsTests: XCTestCase {
         }
     }
 }
+
+private final class TypedProvider: LazyLayoutItemProvider {
+    var made: [Int] = []
+    var itemCount: Int { 100 }
+    func getContentType(_ index: Int) -> AnyHashable? { index % 2 }
+    func Item(_ index: Int, key: AnyHashable) {
+        _ = remember { made.append(index) }
+        Box(Modifier.size(100, 10).testTag("i\(index)")) {}
+    }
+}
+extension CompareListsTests {
+    // LazyLayoutItemReusePolicy: slots are kept per content type, and go to items of that type.
+    func testACustomLazyLayoutReusesSlotsByContentType() throws {
+        let provider = TypedProvider(), first = mutableStateOf(0)
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let at = first.value
+                LazyLayout(itemProvider: { provider }, Modifier.fillMaxSize()) { scope, c in
+                    let placeables = (at..<at + 20).flatMap { scope.measure($0, Constraints()) }
+                    return scope.layout(c.maxW, c.maxH) { p in for (i, x) in placeables.enumerated() { x.place(x: 0, y: CGFloat(i) * 10) } }
+                }
+            }
+            for next in [20, 40, 1] {
+                first.value = next; try t.waitForIdle()
+                try t.onNodeWithTag("i\(next)").assertExists()
+                try t.onNodeWithTag("i\(next + 19)").assertExists()
+            }
+        }
+    }
+}

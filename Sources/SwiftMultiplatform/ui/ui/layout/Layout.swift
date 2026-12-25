@@ -310,10 +310,22 @@ final class LayoutIdNode: ModifierNode, ParentDataModifierNode, LayoutIdParentDa
 
 // MARK: - SubcomposeLayout
 
-/// Compose's SubcomposeSlotReusePolicy: how many unused slots keep their nodes for reuse.
+/// Compose's SubcomposeSlotReusePolicy: which unused slots keep their nodes, and which of them another slot id may take.
 public struct SubcomposeSlotReusePolicy {
+    /// `Int.max` for a policy of one's own.
     public let maxSlotsToRetainForReuse: Int
-    public init(maxSlotsToRetainForReuse: Int) { self.maxSlotsToRetainForReuse = maxSlotsToRetainForReuse }
+    /// Takes out of the unused slot ids, newest first, those to dispose.
+    public let getSlotsToRetain: (inout [AnyHashable]) -> Void
+    public let areCompatible: (_ slotId: AnyHashable, _ reusableSlotId: AnyHashable) -> Bool
+    public init(maxSlotsToRetainForReuse: Int) {
+        self.maxSlotsToRetainForReuse = maxSlotsToRetainForReuse
+        getSlotsToRetain = { if $0.count > maxSlotsToRetainForReuse { $0.removeLast($0.count - max(0, maxSlotsToRetainForReuse)) } }
+        areCompatible = { _, _ in true }
+    }
+    public init(getSlotsToRetain: @escaping (inout [AnyHashable]) -> Void, areCompatible: @escaping (AnyHashable, AnyHashable) -> Bool) {
+        maxSlotsToRetainForReuse = .max
+        self.getSlotsToRetain = getSlotsToRetain; self.areCompatible = areCompatible
+    }
 }
 
 /// Compose's SubcomposeLayoutState: precompose slots ahead of measurement (prefetch).
@@ -391,7 +403,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     var reusePolicy = SubcomposeSlotReusePolicy(maxSlotsToRetainForReuse: 0)
     var generation = 0
     private var slots: [AnyHashable: Slot] = [:]
-    private var pool: [Slot] = []
+    /// Unused slots with the id they showed, the newest first.
+    private var pool: [(id: AnyHashable, slot: Slot)] = []
     private var usedOrder: [AnyHashable] = []
     private var lastResult: MeasureResult?
 
@@ -404,12 +417,17 @@ public final class SubcomposeHost: Equatable, RememberObserver {
 
     private func disposeAll() {
         for s in slots.values { s.composition.disposeReleasingMovableContent() }
-        for s in pool { s.composition.disposeReleasingMovableContent() }
+        for s in pool { s.slot.composition.disposeReleasingMovableContent() }
         slots.removeAll(); pool.removeAll()
     }
 
-    private func makeSlot() -> Slot {
-        if let reused = pool.popLast() { reused.recycled = true; return reused }
+    private func makeSlot(_ slotId: AnyHashable) -> Slot {
+        // The one that showed this id, else the oldest the policy lets it take.
+        if let i = pool.lastIndex(where: { $0.id == slotId }) ?? pool.lastIndex(where: { reusePolicy.areCompatible(slotId, $0.id) }) {
+            let reused = pool.remove(at: i).slot
+            reused.recycled = true
+            return reused
+        }
         let root = LayoutNode(kind: .layoutGroup)
         let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root), recomposer: recomposer,
                                parentLocals: locals)
@@ -431,7 +449,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         if let s = slots[slotId] {
             slot = s
         } else {
-            slot = makeSlot()
+            slot = makeSlot(slotId)
             slots[slotId] = slot
             slot.generation = -1
         }
@@ -462,7 +480,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     func unuse(_ slotId: AnyHashable) { usedOrder.removeAll { $0 == slotId } }
 
     func precompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> PrecomposedSlotHandle {
-        let known = slots[slotId], slot = known ?? makeSlot()
+        let known = slots[slotId], slot = known ?? makeSlot(slotId)
         slots[slotId] = slot
         // One that is shown stays when the handle lets go.
         if known == nil { slot.precomposed = true }
@@ -486,19 +504,26 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     func present(_ slotId: AnyHashable) -> (root: LayoutNode, isAhead: Bool)? { slots[slotId].map { ($0.root, $0.precomposed) } }
 
     func measure(_ c: Constraints, _ ctx: MeasureContext, node: LayoutNode) -> CGSize {
+        let before = usedOrder
         usedOrder.removeAll()
         let scope = SubcomposeMeasureScope(host: self, layoutDirection: node.layoutDirection, density: ctx.scale, ctx: ctx)
         let r = policy?(scope, c) ?? MeasureResult(width: 0, height: 0)
         lastResult = r
         // Unused slots: keep up to the reuse budget (state forgotten on reuse), dispose the rest.
-        for (id, s) in slots where !usedOrder.contains(id) && !s.precomposed {
-            slots[id] = nil
-            if pool.count < reusePolicy.maxSlotsToRetainForReuse {
-                s.composition.deactivate()      // effects end, state goes, movable content may be wanted elsewhere; the nodes stay
-                pool.append(s)
-            } else {
-                s.composition.disposeReleasingMovableContent()
+        var unused: [(id: AnyHashable, slot: Slot)] = []
+        for (id, s) in slots where !usedOrder.contains(id) && !s.precomposed { unused.append((id, s)) }
+        if !unused.isEmpty {
+            unused.sort { (before.firstIndex(of: $0.id) ?? .max) < (before.firstIndex(of: $1.id) ?? .max) }
+            var retain = (unused + pool).map(\.id)
+            reusePolicy.getSlotsToRetain(&retain)
+            let kept = Set(retain)
+            for (id, s) in unused {
+                slots[id] = nil
+                // Effects end, state goes, movable content may be wanted elsewhere; the nodes stay.
+                if kept.contains(id) { s.composition.deactivate() } else { s.composition.disposeReleasingMovableContent() }
             }
+            for old in pool where !kept.contains(old.id) { old.slot.composition.disposeReleasingMovableContent() }
+            pool = (unused + pool).filter { kept.contains($0.id) }
         }
         node.setLazyChildren(usedOrder.compactMap { slots[$0]?.root })
         return CGSize(width: r.width, height: r.height)
