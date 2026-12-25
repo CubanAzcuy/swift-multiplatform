@@ -119,7 +119,7 @@ final class CompareMaterialPaneMarginsTests: XCTestCase {
                     let p = m.measure(c)
                     return layout(p.width, p.height, rulers: { $0.provides(rulers.top, 20); $0.provides(rulers.right, 90) }) { _ in p.place(x: 0, y: 0) }
                 }.size(100, 100)) {
-                    Layout(content: {}) { _, _, _ in layout(100, 100) { s in got = margins.apply(CGRect(x: 0, y: 0, width: 100, height: 100), parent: CGSize(width: 100, height: 100), s) } }
+                    Layout(content: {}) { _, _, _ in layout(100, 100) { s in got = margins.apply(CGRect(x: 0, y: 0, width: 100, height: 100), parent: CGSize(width: 100, height: 100), .ltr, s) } }
                 }
             }
             XCTAssertEqual(got, CGRect(x: 8, y: 20, width: 82, height: 50))
