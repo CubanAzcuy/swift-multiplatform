@@ -295,7 +295,11 @@ void arrange(Text &t, float lineHeight) {
     bool wantsEmpty = raw.empty() || (t.text.back() == u'\n' && raw.back().start < t.text.size() && raw.size() < t.maxLines);
     if (wantsEmpty) {
         float top = raw.empty() ? 0 : raw.back().skBottom;
-        raw.push_back({emptyAscent, emptyDescent, 0, 0, top, top + emptyAscent + emptyDescent, t.text.size(), t.text.size(), t.text.size(), top + emptyAscent});
+        // It stands where the alignment puts a line of no width.
+        int align = t.look >> 8 & 7;
+        bool rtl = rightToLeft(t);
+        float left = align == 4 ? t.layoutWidth / 2 : align == 2 ? 0 : align == 3 || (align == 6) != rtl ? t.layoutWidth : 0;
+        raw.push_back({emptyAscent, emptyDescent, left, 0, top, top + emptyAscent + emptyDescent, t.text.size(), t.text.size(), t.text.size(), top + emptyAscent});
     }
     // calculateTargetMetrics, from the first line's fonts.
     int target = (int)std::ceil(lineHeight), ascent = 0, descent = 0, firstAscent = 0, lastDescent = 0, topPadding = 0, bottomPadding = 0;
