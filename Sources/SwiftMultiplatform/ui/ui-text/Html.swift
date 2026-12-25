@@ -267,7 +267,7 @@ private let htmlEntities: [String: String] = {
         rdquo 201D;real 211C;reg AE;rfloor 230B;rho 3C1;rlm 200F;rsaquo 203A;rsquo 2019;sbquo 201A;scaron 161;sdot 22C5;sect A7;shy AD;sigma 3C3;sigmaf 3C2;\
         sim 223C;spades 2660;sub 2282;sube 2286;sum 2211;sup 2283;sup1 B9;sup2 B2;sup3 B3;supe 2287;szlig DF;tau 3C4;there4 2234;theta 3B8;thetasym 3D1;\
         thinsp 2009;thorn FE;tilde 2DC;times D7;trade 2122;uArr 21D1;uacute FA;uarr 2191;ucirc FB;ugrave F9;uml A8;upsih 3D2;upsilon 3C5;uuml FC;weierp 2118;\
-        xi 3BE;yacute FD;yen A5;yuml FF;zeta 3B6;zwj 200D;zwnj 200C;\
+        xi 3BE;yacute FD;yen A5;yuml FF;zeta 3B6;zwj 200D;zwnj 200C;
         """
     var out: [String: String] = [:]
     for entry in table.split(separator: ";") {
