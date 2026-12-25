@@ -92,7 +92,10 @@ final class MultiDateView: UICalendarView, UICalendarSelectionMultiDateDelegate 
     required init?(coder: NSCoder) { fatalError() }
     func set(_ days: Set<DateComponents>, range: Range<Date>?, tint: UIColor, onChange: @escaping (Set<DateComponents>) -> Void) {
         self.onChange = onChange; tintColor = tint
-        if range != self.range { self.range = range; if let range { availableDateRange = DateInterval(start: range.lowerBound, end: range.upperBound) } }
+        if range != self.range {
+            self.range = range
+            availableDateRange = range.map { DateInterval(start: $0.lowerBound, end: $0.upperBound) } ?? DateInterval(start: .distantPast, end: .distantFuture)
+        }
         if Set(chosen.selectedDates.map(Self.day)) != Set(days.map(Self.day)) { chosen.setSelectedDates(Array(days), animated: window != nil) }
     }
     private static func day(_ d: DateComponents) -> [Int?] { [d.year, d.month, d.day] }

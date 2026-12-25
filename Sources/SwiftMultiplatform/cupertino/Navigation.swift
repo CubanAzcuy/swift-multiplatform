@@ -257,6 +257,8 @@ public final class NavigationController {
     let progress = Animatable(Float(1), converter: .float)
     let dragging = mutableStateOf(false)
     var width: CGFloat = 390, height: CGFloat = 800
+    /// 1, or -1 in right-to-left: pages then come from the left and the way back is to the left.
+    var direction: CGFloat = 1
     var nextId = 1
     /// The stack got shorter other than through its path.
     var onPathPop: ((_ depth: Int) -> Void)?
@@ -502,33 +504,36 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
     let nav = remember(file: file, line: line, column: column) { NavigationController() }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     nav.scope = scope
-    let shown = remember(file: file, line: line, column: column) { Ref([T]()) }
+    let shown = remember(file: file, line: line, column: column) { Ref([(value: T, page: Int)]()) }     // a link may push pages between them
     let synced = remember(file: file, line: line, column: column) { Ref(false) }
     let values = b.wrappedValue
     let syncing = remember(file: file, line: line, column: column) { Ref(SyncingPath.no) }
-    nav.onPathPop = { depth in
+    nav.onPathPop = { _ in
         guard syncing.value == .no else { return }          // the path already says what is on top
-        shown.value = Array(shown.value.prefix(depth))
+        let live = Set(nav.pages.value.map(\.id))
+        shown.value.removeAll { !live.contains($0.page) }
         if b.value.count > shown.value.count { b.wrappedValue = Array(b.value.prefix(shown.value.count)) }
     }
     SideEffect {
         MainActor.assumeIsolated {
             // Sync the page stack with the path (common prefix kept; extra values pushed; missing popped).
             var common = 0
-            while common < min(values.count, shown.value.count), values[common] == shown.value[common] { common += 1 }
-            let toPop = shown.value.count - common
+            while common < min(values.count, shown.value.count), values[common] == shown.value[common].value { common += 1 }
+            let drop = shown.value.count - common
+            // Down to the page of the first value that is gone, with the pages a link put on top.
+            let toPop = drop == 0 ? 0 : nav.pages.value.firstIndex(where: { $0.id == shown.value[common].page }).map { nav.pages.value.count - $0 } ?? 0
             // The first sync (launch, or a path restored by rememberSaveable / a deep link) builds the stack without
             // animation, as UIKit state restoration does. Of several new pages only the last one slides in.
             let animated = synced.value, added = Array(values.dropFirst(common))
+            shown.value.removeLast(drop)
             if toPop > 0 {
-                shown.value.removeLast(toPop)
                 syncing.value = .yes
                 nav.pop(toPop, animated: animated && added.isEmpty)
                 syncing.value = .no
             }
             for (i, v) in added.enumerated() {
-                shown.value.append(v)
                 nav.push(transition: transition(v), animated: animated && i == added.count - 1) { destination(v) }
+                shown.value.append((v, nav.pages.value.last?.id ?? 0))
             }
             synced.value = true
         }
@@ -610,11 +615,13 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                 return CGRect(x: r.minX, y: r.minY + y, width: r.width, height: r.height - y)
             }
             let x = r.width * (1 - CGFloat(nav.progress.asState.value))
-            return CGRect(x: r.minX + x, y: r.minY, width: r.width - x, height: r.height)
+            return CGRect(x: nav.direction < 0 ? r.minX : r.minX + x, y: r.minY, width: r.width - x, height: r.height)
         }
         covers.value[page.id] = c
         return c
     }
+    let direction: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
+    nav.direction = direction
     covers.value = covers.value.filter { id in stack.contains { $0.id == id.key } }
     // Interactive back (iOS 26: from anywhere on the page, not only the edge). On the host, which doesn't move:
     // the page itself slides under the finger. Pages' own handlers come first (child-first), and horizontal
@@ -672,10 +679,10 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                                     if !isMoving { let k = 1 - ZoomMotion.shrink * max(0, min(1, p)); $0.scaleX = k; $0.scaleY = k }
                                 } else if isMoving {
                                     guard p < 1 else { return }
-                                    if style == .push { $0.translationX = w * (1 - p) } else { $0.translationY = nav.height * (1 - p) }
+                                    if style == .push { $0.translationX = direction * w * (1 - p) } else { $0.translationY = nav.height * (1 - p) }
                                     if i > 0 { $0.shadowElevation = 16 }
                                 } else if i == stack.count - 2, style == .push {
-                                    $0.translationX = -w * CupertinoMotion.navigationParallax * p
+                                    $0.translationX = -direction * w * CupertinoMotion.navigationParallax * p
                                 }
                             }
                             .drawWithContent { s in
@@ -820,13 +827,14 @@ private func SearchScopeBar(_ page: NavigationPage, shown: Bool, top: CGFloat) {
     guard presence.isComposed, let (titles, selection) = last.value else { return }
     let dark = LocalColorScheme.current.isDark, label = LocalColorScheme.current.label, chosen = max(0, min(titles.count - 1, selection.wrappedValue)), n = CGFloat(titles.count)
     let place = animateValueAsState(Float(chosen), converter: .float, animationSpec: GlassContainerState.flow)
+    let rtl = LocalLayoutDirection.current == .rtl      // the first scope is then at the right
     CompositionLocalProvider(LocalNavigationBarGlass.provides(true), LocalBarEdgeTone.provides(page.edgeTone)) {
     Box(Modifier.fillMaxWidth().padding(start: 16, top: top, end: 16)
             .graphicsLayer { let k = CGFloat(presence.value); $0.alpha = max(0, min(1, k)); $0.scaleX = 0.92 + 0.08 * k; $0.scaleY = $0.scaleX; $0.compositingStrategy = .modulateAlpha }) {
         Row(Modifier.fillMaxWidth().height(32).glassEffect(.capsule, interactive: true, tone: nil, bar: true)
                 .drawBehind { s in
                     let w = s.size.width / n
-                    s.drawCapsule(dark ? Color(1, 1, 1, 0.16) : Color(0, 0, 0, 0.085), topLeft: CGPoint(x: 4 + CGFloat(place.value) * w, y: 4), size: CGSize(width: w - 8, height: s.size.height - 8))
+                    s.drawCapsule(dark ? Color(1, 1, 1, 0.16) : Color(0, 0, 0, 0.085), topLeft: CGPoint(x: 4 + (rtl ? n - 1 - CGFloat(place.value) : CGFloat(place.value)) * w, y: 4), size: CGSize(width: w - 8, height: s.size.height - 8))
                 }
                 .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: titles.count) }) {
             for (i, title) in titles.enumerated() {
@@ -895,6 +903,7 @@ func BottomBar(content: @escaping () -> Void) {
 public func BottomToolbar(_ content: @escaping () -> Void) {
     guard let page = declaringPage else { return }
     SideEffect { page.bottomBar.value = content; if !page.hasBottomBar.value { page.hasBottomBar.value = true } }
+    DisposableEffect(page.id) { { page.bottomBar.value = nil; page.hasBottomBar.value = false } }
 }
 
 /// The bottom toolbar made of `ToolbarItem`s: glass capsules floating 28 pt from the edges.
@@ -958,7 +967,7 @@ func SearchCloseButton(_ page: NavigationPage) {
     func shown() -> CGFloat { min(1, max(0, CGFloat(page.searchMotion.asState.value))) }
     Box(Modifier.empty.layout { measurable, _ in
             let p = measurable.measure(.fixed(width: 48, height: 48))
-            return layout(60 * shown(), 48) { _ in p.place(x: 60 * shown() - 48, y: 0) }
+            return layout(60 * shown(), 48) { _ in p.placeRelative(x: 60 * shown() - 48, y: 0) }     // the gap is towards the field
         }) {
         Box(Modifier.size(48).graphicsLayer {
                     let s = max(0, shown() * 2 - 1)
@@ -987,6 +996,10 @@ final class KeyboardToolbarCollector {
     private var entries: [(key: Int, entry: KeyboardToolbarItem)] = []
     func upsert(_ key: Int, _ entry: KeyboardToolbarItem) {
         if let i = entries.firstIndex(where: { $0.key == key }) { entries[i].entry = entry } else { entries.append((key, entry)) }
+        KeyboardToolbarItems.shared.replace(entries.map(\.entry))
+    }
+    func remove(_ key: Int) {
+        entries.removeAll { $0.key == key }
         KeyboardToolbarItems.shared.replace(entries.map(\.entry))
     }
 }
@@ -1025,6 +1038,10 @@ struct SearchExtras {
 }
 
 extension NavigationPage {
+    /// The page's search left its content.
+    func removeSearch() {
+        search.value = nil; searchExtras.value = nil; hasSearch.value = false
+    }
     func installSearch(inTabBar tabBar: TabBarSearch?, docks: Bool, extras: SearchExtras? = nil, _ bar: @escaping () -> Void) {
         if let tabBar { tabBar.content.value = bar; return }
         search.value = bar
@@ -1057,6 +1074,7 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     let wide = Pad.isWide
+    DisposableEffect(page.id) { { page.removeSearch() } }
     SideEffect {
         page.installSearch(inTabBar: tabBar, docks: placement == .automatic && (suggestions == nil || !wide),
                            extras: suggestions.map { SearchExtras(scopes: [], selection: nil, typed: { !b.wrappedValue.isEmpty }, suggestions: $0) }) {
@@ -1088,6 +1106,7 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
     let scopeSelection = scopes?.1
     let scopeTitles = scopes?.0 ?? []
     let wide = Pad.isWide
+    DisposableEffect(page.id) { { page.removeSearch() } }
     SideEffect {
         page.installSearch(inTabBar: tabBar, docks: placement == .automatic && (suggestions == nil || !wide),
                            extras: SearchExtras(scopes: scopeTitles, selection: scopeSelection,
@@ -1118,6 +1137,7 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     let scopeSelection = scopes.1.binding
     let scopeTitles = scopes.0
     let wide = Pad.isWide
+    DisposableEffect(page.id) { { page.removeSearch() } }
     SideEffect {
         page.installSearch(inTabBar: tabBar, docks: !wide || suggestions == nil,
                            extras: SearchExtras(scopes: scopeTitles, selection: scopeSelection, typed: { !b.wrappedValue.isEmpty }, suggestions: suggestions)) {
@@ -1298,7 +1318,7 @@ extension Modifier {
             MainActor.assumeIsolated {
                 let t = NavBarTransition.of(page, nav)
                 guard t.presence < 1 else { return }
-                l.translationX = -t.pageShift + (t.stays ? 0 : slide * t.titleTravel * (1 - t.presence))
+                l.translationX = (nav?.direction ?? 1) * (-t.pageShift + (t.stays ? 0 : slide * t.titleTravel * (1 - t.presence)))
                 if let alpha { l.alpha = alpha(t) }
                 else if fades { l.alpha = t.titleTravel > 0 ? t.presence * t.presence : t.presence * t.presence * t.presence }
             }
@@ -1369,6 +1389,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? min(20, barH) : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
+            let backChevron = LocalLayoutDirection.current == .rtl ? "chevron.right" : "chevron.left"
             Row(Modifier.padding(start: (mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8) + (mac && (split == nil || opens) ? max(0, macWindowButtons - (split?.onSheet == true && !inSidebar ? MacWindowSheet.margin : 0)) : 0))
                     .navBarItem(page, nav, alpha: { t in t.titleTravel > 0 ? (t.backAppears ? t.presence : 1) : 1 }),
                 spacing: 8, verticalAlignment: .center) {
@@ -1382,7 +1403,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         Box(Modifier.size(mac ? MacToolbar.item : 44).then(motion).then(mac ? Modifier.empty.macToolGlass(.circle) : Modifier.empty.glassEffect(.circle, interactive: true, tone: nil, bar: true))
                                 .then(open == nil ? Modifier.empty.clickable(cb, role: .button) : Modifier.empty.combinedClickable(indication: nil, role: .button, onLongClickLabel: "Show earlier pages", onLongClick: open, onClick: { cb() })).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
-                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : BarText.size, weight: .medium,
+                            Icon(systemName: page.presentation == .cover ? "xmark" : backChevron, contentDescription: nil, pointSize: mac ? 14 : BarText.size, weight: .medium,
                                  scale: mac ? .medium : .large, tint: GlassInk.label(colors.isDark, symbol: true))
                         }
                         }
@@ -1390,7 +1411,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         Row(Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)
                                 .semantics(mergeDescendants: true) { $0.contentDescription = backTitle ?? "Back" }
                                 .padding(vertical: 10), spacing: 4, verticalAlignment: .center) {
-                            Icon(systemName: "chevron.left", contentDescription: nil, pointSize: 20, weight: .semibold, tint: currentTint)
+                            Icon(systemName: backChevron, contentDescription: nil, pointSize: 20, weight: .semibold, tint: currentTint)
                             Text(backTitle ?? "Back", style: typography.body, color: currentTint, maxLines: 1)
                         }
                     }
@@ -1540,6 +1561,7 @@ public func ToolbarItems(leading: (() -> Void)? = nil, trailing: (() -> Void)? =
         page.leading.value = leading
         page.trailing.value = trailing
     }
+    DisposableEffect(page.id) { { page.leading.value = nil; page.trailing.value = nil } }
 }
 
 /// SwiftUI's `.navigationSubtitle(_:)`, called inside the page: a small gray line under the title.
@@ -1549,6 +1571,7 @@ public func NavigationSubtitle(_ subtitle: String) {
         if page.subtitle.value != subtitle { page.subtitle.value = subtitle }
         if page.titleCollapse.hasSubtitle.value == subtitle.isEmpty { page.titleCollapse.hasSubtitle.value = !subtitle.isEmpty }
     }
+    DisposableEffect(page.id) { { page.subtitle.value = nil; page.titleCollapse.hasSubtitle.value = false } }
 }
 
 /// UINavigationController's `hidesBarsOnSwipe` for this page (SwiftUI has no such thing): the bar leaves when the content is dragged up and comes
@@ -1566,12 +1589,14 @@ public func NavigationBarHidesOnSwipe(_ hides: Bool = true) {
 public func NavigationBarHidden(_ hidden: Bool) {
     guard let page = declaringPage else { return }
     SideEffect { if page.barHidden.value != hidden { page.barHidden.value = hidden } }
+    DisposableEffect(page.id) { { page.barHidden.value = false } }
 }
 
 /// SwiftUI's `.navigationBarBackButtonHidden(_:)`. The swipe stays; `BackHandler` can intercept both.
 public func NavigationBarBackButtonHidden(_ hidden: Bool = true) {
     guard let page = declaringPage else { return }
     SideEffect { if page.backButtonHidden.value != hidden { page.backButtonHidden.value = hidden } }
+    DisposableEffect(page.id) { { page.backButtonHidden.value = false } }
 }
 
 /// What is written on a bar's glass (SwiftUI, iOS 26.5): 243 of 255 in dark mode; in light mode symbols are 25, text is black.
@@ -1590,7 +1615,9 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     // inline (the content is never placed; see KeyboardToolbar).
     if let collector = LocalKeyboardToolbar.current {
         let entry = KeyboardToolbarItem(title: title, systemImage: systemImage, enabled: enabled, action: action)
-        SideEffect { collector.upsert(siteKey(file, line, column), entry) }
+        let key = Composer.current.map { siteKey(file, line, column) ^ Int(truncatingIfNeeded: $0.currentCompositeKeyHash) } ?? siteKey(file, line, column)
+        SideEffect { collector.upsert(key, entry) }
+        DisposableEffect(key, file: file, line: line, column: column) { { collector.remove(key) } }
         return
     }
     if let menu = LocalToolbarMenu.current {
@@ -1609,15 +1636,17 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     // On iOS 26 glass the symbols are label-colored; only prominent ones carry the tint, in their glass.
     let color = !enabled ? colors.tertiaryLabel : role == .destructive ? colors.red
         : look == .prominent ? Color(1, 1, 1) : onGlass ? GlassInk.label(colors.isDark, symbol: systemImage != nil) : currentTint
+    // A button with a symbol alone is called what the symbol is called.
+    let spoken = title ?? systemImage.map { UIImage(systemName: $0)?.accessibilityLabel ?? $0.replacingOccurrences(of: ".", with: " ") }
     let base: Modifier
     if look != .own, mac {
         // An item of a Mac's toolbar: 36 pt, lit from edge to edge while pressed.
         base = Modifier.fillMaxHeight().drawBehind { s in if cb.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
-            .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
+            .clickable(cb, enabled: enabled, role: .button).semantics { if let spoken { $0.contentDescription = spoken } }
             .then(systemImage != nil ? Modifier.width(MacToolbar.item) : Modifier.padding(horizontal: 12))
     } else if look != .own {
         base = (alone ? Modifier.height(44).glassEffect(.capsule, interactive: enabled, tone: nil, bar: true).toolbarGroupEnds(4, min: 44) : .empty)
-            .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
+            .clickable(cb, enabled: enabled, role: .button).semantics { if let spoken { $0.contentDescription = spoken } }
             .fillMaxHeight().then(look == .prominent ? Modifier.widthIn(min: 44).padding(horizontal: systemImage == nil ? 14 : 0)
                                   : Modifier.padding(horizontal: systemImage == nil ? ToolbarGroupMetrics.textPadding : ToolbarGroupMetrics.itemPadding))
     } else if LocalNavigationBarGlass.current {
@@ -1625,11 +1654,11 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
         base = Modifier.glassEffect(.rounded(percent: 50), interactive: enabled && !mac)
             .drawBehind { s in if mac, cb.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
             .clickable(cb, enabled: enabled, role: .button)
-            .semantics { if let title { $0.contentDescription = title } }
+            .semantics { if let spoken { $0.contentDescription = spoken } }
             .then(mac && systemImage != nil ? Modifier.width(MacToolbar.item) : Modifier.padding(horizontal: 12)).heightIn(min: 36)
     } else {
         base = Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, enabled: enabled, role: .button)
-            .semantics { if let title { $0.contentDescription = title } }
+            .semantics { if let spoken { $0.contentDescription = spoken } }
             .padding(vertical: 8)
     }
     Box(base, contentAlignment: .center) {

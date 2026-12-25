@@ -119,6 +119,7 @@ struct SensoryFeedbackElement: ModifierNodeElement {
     func create() -> SensoryFeedbackNode { SensoryFeedbackNode(feedback, trigger) }
     func update(_ node: SensoryFeedbackNode) {
         node.feedback = feedback
+        if node.reused { node.reused = false; node.trigger = trigger }       // a lazy row now shows another item: nothing happened
         if node.trigger != trigger { node.trigger = trigger; MainActor.assumeIsolated { feedback.perform() } }
     }
     static func == (a: Self, b: Self) -> Bool { a.feedback == b.feedback && a.trigger == b.trigger }
@@ -127,7 +128,9 @@ struct SensoryFeedbackElement: ModifierNodeElement {
 final class SensoryFeedbackNode: ModifierNode {
     var feedback: SensoryFeedback
     var trigger: AnyHashable
+    var reused = false
     init(_ f: SensoryFeedback, _ t: AnyHashable) { feedback = f; trigger = t }
+    override func onReset() { reused = true }
 }
 
 public extension Modifier {

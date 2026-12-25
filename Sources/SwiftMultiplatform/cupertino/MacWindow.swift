@@ -139,9 +139,10 @@ extension ComposeView {
             windowSheet?.remove()
             windowSheet = nil
             seesThrough = false; seesThroughState.value = false
-        } else if on {
-            // The window gets its toolbar a moment later.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.placeSheet() }
+        } else if on, !sheetRetry {
+            // The window gets its toolbar a moment later. One look ahead at a time, however often this is called.
+            sheetRetry = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.sheetRetry = false; self?.placeSheet() }
         }
     }
 }
@@ -334,7 +335,7 @@ final class MacSplit {
     let isSidebar: Bool, isThree: Bool
     /// The columns lie on the window's see-through sheet (`NavigationSplitViewStyle.window`).
     var onSheet = false
-    private let visibility: Binding<NavigationSplitViewVisibility>
+    var visibility: Binding<NavigationSplitViewVisibility>       // the caller's latest
     /// A sidebar without room of its own lies over the other two columns while this is set.
     let lies: MutableState<Bool>
     var isOver = false
@@ -370,6 +371,8 @@ func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
     let dark = LocalColorScheme.current.isDark, visible = b.wrappedValue != .detailOnly, shape = Shape.continuous(18), flat = Mac.is27, edge = Mac.rule(dark)
     let left = remember(file: file, line: line, column: column) { MacSplit(isSidebar: true, visibility: b) }
     let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b) }
+    left.visibility = b; right.visibility = b
+    let rtl = LocalLayoutDirection.current == .rtl
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: tween(durationMillis: 230, easing: EaseInOut), file: file, line: line, column: column)
     let panel = dark ? Color(25 / 255, 25 / 255, 25 / 255) : Color(250 / 255, 250 / 255, 250 / 255)
     Box(modifier.fillMaxSize().background(Mac.ground(dark))) {
@@ -380,15 +383,19 @@ func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
             CompositionLocalProvider(LocalMacSplit.provides(right)) { ColumnStack(root: detail) }
         }
         // Beside the window while hidden, with its shadow.
-        let slide = Modifier.graphicsLayer { $0.translationX = -(width + 30) * CGFloat(1 - p.value) }
+        let slide = Modifier.graphicsLayer { $0.translationX = (rtl ? 1 : -1) * (width + 30) * CGFloat(1 - p.value) }
         let side = flat
             ? Modifier.fillMaxHeight().width(width).then(slide).background(panel)
-                .drawWithContent { s in s.drawContent(); s.drawRect(edge, topLeft: CGPoint(x: s.size.width - 0.5, y: 0), size: CGSize(width: 0.5, height: s.size.height)) }
+                .drawWithContent { s in s.drawContent(); s.drawRect(edge, topLeft: CGPoint(x: rtl ? 0 : s.size.width - 0.5, y: 0), size: CGSize(width: 0.5, height: s.size.height)) }
                 .windowInsetsPadding(WindowInsets.systemBars)
             : Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars).padding(start: 8, top: 8, bottom: 8).width(width - 8).then(slide)
                 .shadow(14, shape: shape, color: Color(0, 0, 0, 0.42)).background(panel, shape: shape).clip(shape)
                 .border(0.5, dark ? Color(1, 1, 1, 0.14) : Color(1, 1, 1), shape: shape)
-        Box(side) {
+        // Once it is fully out it isn't placed, so that keys and VoiceOver can't reach it.
+        Box(Modifier.layout { m, c in
+            let q = m.measure(c)
+            return SwiftMultiplatform.layout(q.width, q.height) { _ in if p.value > 0 { q.placeRelative(x: 0, y: 0) } }
+        }.then(side)) {
             CompositionLocalProvider(LocalMacSplit.provides(left), LocalMacPageGround.provides(panel), LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0)) {
                 ColumnStack(root: sidebar)
                 Box(Modifier.fillMaxWidth().padding(top: flat ? 8 : 0, end: flat ? 8 : 5), contentAlignment: .topEnd) { MacSidebarButton(left) }
@@ -435,6 +442,7 @@ func MacSheetSplitView(visibility b: Binding<NavigationSplitViewVisibility>, wid
     let left = remember(file: file, line: line, column: column) { MacSplit(isSidebar: true, visibility: b) }
     let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b) }
     left.onSheet = true; right.onSheet = true
+    left.visibility = b; right.visibility = b
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: tween(durationMillis: 230, easing: EaseInOut), file: file, line: line, column: column)
     #if targetEnvironment(macCatalyst)
     let view = LocalView.current as? ComposeView, through = view?.seesThroughState.value == true
