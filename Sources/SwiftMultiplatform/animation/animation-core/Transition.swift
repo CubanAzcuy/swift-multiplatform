@@ -1066,6 +1066,8 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     /// The segment that was cut off when a seekable transition got another target.
     private var initialValueRun: (animation: TargetBasedAnimation<T>, run: SeekingAnimationState)?
     func setInitialValueAnimation(_ run: SeekingAnimationState) {
+        // Cut off again while it only followed an earlier segment to the same value: that one takes it there, not the new run.
+        if let going = initialValueRun, going.run.value < 1, converter.toVector(going.animation.targetValue) == converter.toVector(seekTarget) { return }
         if converter.toVector(animation.targetValue) != converter.toVector(animation.initialValue) { initialValueRun = (animation, run) }
         else { initialValueRun = (TargetBasedAnimation(animationSpec: .snap(), typeConverter: converter, initialValue: valueBox.untrackedValue,
                                                        targetValue: valueBox.untrackedValue), run) }

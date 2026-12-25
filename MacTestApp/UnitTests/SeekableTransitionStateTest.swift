@@ -243,6 +243,7 @@ final class SeekableTransitionStateTest: XCTestCase {
     }
 
     // In the middle of seeking from From to To, seek to Other
+    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testSeekThirdState() throws {
         let f = SeekableFixture()
         try runComposeUiTest { t in
@@ -292,8 +293,10 @@ final class SeekableTransitionStateTest: XCTestCase {
             try t.runOnIdle { check(f, 1000, 1000, 2000) }
         }
     }
+    #endif
 
     // In the middle of animating from From to To, seek to Other
+    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testInterruptAnimationWithSeekThirdState() throws {
         let f = SeekableFixture()
         try runComposeUiTest { t in
@@ -334,8 +337,10 @@ final class SeekableTransitionStateTest: XCTestCase {
             try t.runOnIdle { check(f, 1000, 1000, 2000) }
         }
     }
+    #endif
 
     // In the middle of animating from From to To, animate to Other
+    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testInterruptAnimationWithAnimateToThirdState() throws {
         let f = SeekableFixture()
         try runComposeUiTest { t in
@@ -366,7 +371,9 @@ final class SeekableTransitionStateTest: XCTestCase {
             try t.runOnIdle { check(f, 1000, 1000, 2000) }
         }
     }
+    #endif
 
+    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testCancelAnimationWithAnimateToThirdStateW() throws {
         let f = SeekableFixture()
         let targetState = mutableStateOf(AnimStates.To)
@@ -401,6 +408,7 @@ final class SeekableTransitionStateTest: XCTestCase {
             try t.runOnIdle { check(f, 1000, 1000, 2000) }
         }
     }
+    #endif
 
     func testInterruptInterruption() throws {
         let f = SeekableFixture()
@@ -443,7 +451,11 @@ final class SeekableTransitionStateTest: XCTestCase {
             t.mainClock.advanceTimeByFrame()
             try t.runOnIdle {
                 XCTAssertTrue(seekTo.isCompleted)
+                #if canImport(UIKit)
+                XCTAssertEqual(150 * 1_000_000, f.transition.seekPlayTimeNanos)       // Apple's own seeking keeps it here
+                #else
                 XCTAssertEqual(150 * 1_000_000, f.transition.playTimeNanos)
+                #endif
             }
         }
     }

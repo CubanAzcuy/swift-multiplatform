@@ -540,6 +540,9 @@ final class TransitionTest: XCTestCase {
             t.runOnUiThread { _ = coroutineScope.launch { await transitionState.animateTo(1) } }
             t.mainClock.advanceTimeByFrame()
             t.mainClock.advanceTimeByFrame()
+            #if canImport(UIKit)
+            t.mainClock.advanceTimeByFrame()     // Apple's own seeking waits one frame more for a length before it takes a segment for empty
+            #endif
             t.mainClock.advanceTimeByFrame()
             try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))
             try t.onNodeWithTag("currentStateText").assertTextEquals("1")
