@@ -117,6 +117,7 @@ final class TextFieldController: PlatformTextInputClient {
     var inputNode: LayoutNode? { node }
     let dropTarget = TextFieldDropTarget()
     let dropHovering = mutableStateOf(false)
+    var interactions: MutableInteractionSource?
     var inputCorrections: [String]? {
         guard let k = correction.value, k.text == state.text else { return nil }
         return Array(SpellChecker.shared.guesses(k.text, k.range).prefix(3))
@@ -255,7 +256,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits,
                    onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?,
-                   secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?,
+                   secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil,
                    file: StaticString, line: UInt, column: UInt) {
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
@@ -289,6 +290,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.focusManager = focusManager
     c.service = service
     c.dropTarget.host = c
+    c.interactions = interactionSource
     c.onValueChange = onValueChange
 
     // Display text: secure masking (reveal last typed) / output transformation.
@@ -653,7 +655,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 if !c.state.selection.collapsed { c.inputSetSelection(NSRange(location: c.state.selection.end, length: 0)) }
             }
         }
-        .focusable(enabled)
+        .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column &+ 40)
+        .then(textFieldPressGestureFilter(interactionSource))
         .then(FieldNodeElement(controller: c))
         .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         .semantics { s in
@@ -898,7 +901,7 @@ final class CaretBlink {
 extension TextFieldController: TextFieldDropHost {
     var dropNode: LayoutNode? { node }
     var dropEditable: Bool { editable }
-    var dropInteractions: MutableInteractionSource? { nil }
+    var dropInteractions: MutableInteractionSource? { interactions }
     func dropMoved(_ positionInRoot: CGPoint?) {
         dropHovering.value = positionInRoot != nil
         guard let positionInRoot else { return }
@@ -913,6 +916,28 @@ extension TextFieldController: TextFieldDropHost {
         inputReplace(NSRange(location: r.min, length: r.max - r.min), t,
                      selection: NSRange(location: r.min + (t as NSString).length, length: 0), marked: nil, typing: false)
         service?.notifyChanged(self)
+    }
+}
+#endif
+
+#if canImport(UIKit)
+/// TextFieldPressGestureFilter: a finger on the field presses its interaction source. It listens before the field's own
+/// gestures take the up.
+private func textFieldPressGestureFilter(_ interactionSource: MutableInteractionSource?) -> Modifier {
+    guard let interactionSource else { return .empty }
+    return Modifier.pointerInput(ObjectIdentifier(interactionSource)) { scope in
+        try await scope.awaitEachGesture { s in
+            let down = try await s.awaitFirstDown(requireUnconsumed: false, pass: .initial)
+            let press = PressInteraction.Press(pressPosition: down.position)
+            assumeMainActor { interactionSource.emit(press) }
+            do {
+                let up = try await s.waitForUpOrCancellation(pass: .initial)
+                assumeMainActor { interactionSource.emit(up != nil ? PressInteraction.Release(press: press) : PressInteraction.Cancel(press: press)) }
+            } catch {
+                assumeMainActor { interactionSource.emit(PressInteraction.Cancel(press: press)) }
+                throw error
+            }
+        }
     }
 }
 #endif

@@ -31,12 +31,13 @@ public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, e
                            lineLimits: TextFieldLineLimits = .Default, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
                            cursorBrush: Brush? = nil, outputTransformation: OutputTransformation? = nil,
                            decorator: TextFieldDecorator? = nil,
+                           interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
                   textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction,
                   lineLimits: lineLimits, onTextLayout: onTextLayout, cursorBrush: cursorBrush,
                   outputTransformation: outputTransformation, decorator: decorator, secure: nil, onValueChange: nil,
-                  file: file, line: line, column: column)
+                  interactionSource: interactionSource, file: file, line: line, column: column)
 }
 
 /// Compose's BasicSecureTextField: masked, no copy/cut, password autofill (isSecureTextEntry + .password).
@@ -46,12 +47,13 @@ public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .em
                                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, cursorBrush: Brush? = nil,
                                  decorator: TextFieldDecorator? = nil, textObfuscationMode: TextObfuscationMode = .Default,
                                  textObfuscationCharacter: Character = "\u{2022}",
-                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+                                 interactionSource: MutableInteractionSource? = nil,
+                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: false, inputTransformation: inputTransformation,
                   textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction,
                   lineLimits: .singleLine, onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: nil,
                   decorator: decorator, secure: (textObfuscationMode, textObfuscationCharacter), onValueChange: nil,
-                  file: file, line: line, column: column)
+                  interactionSource: interactionSource, file: file, line: line, column: column)
 }
 
 /// Legacy `BasicTextField(value: String, onValueChange:)`.
@@ -62,6 +64,7 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                            visualTransformation: VisualTransformation? = nil,
                            onTextLayout: ((TextLayoutResult) -> Void)? = nil, cursorBrush: Brush? = nil,
                            decorationBox: TextFieldDecorator? = nil,
+                           interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
     // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`).
@@ -73,7 +76,7 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                   lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: VisualOutput(visualTransformation), decorator: decorationBox,
                   secure: secure, onValueChange: { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } },
-                  file: file, line: line, column: column)
+                  interactionSource: interactionSource, file: file, line: line, column: column)
 }
 
 /// Legacy `BasicTextField(value: TextFieldValue, onValueChange:)` (selection-aware).
@@ -84,6 +87,7 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                            visualTransformation: VisualTransformation? = nil,
                            onTextLayout: ((TextLayoutResult) -> Void)? = nil, cursorBrush: Brush? = nil,
                            decorationBox: TextFieldDecorator? = nil,
+                           interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
     if (!state.text.sameCharacters(value.text) || state.selection != value.selection) && state.composition == nil {
@@ -98,7 +102,7 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                   secure: secure, onValueChange: { s in
                       let v = TextFieldValue(text: s.text, selection: s.selection, composition: s.composition)
                       if v != value { onValueChange(v) }
-                  }, file: file, line: line, column: column)
+                  }, interactionSource: interactionSource, file: file, line: line, column: column)
 }
 
 private func legacyActions(_ a: KeyboardActions, _ ime: ImeAction) -> KeyboardActionHandler? {
