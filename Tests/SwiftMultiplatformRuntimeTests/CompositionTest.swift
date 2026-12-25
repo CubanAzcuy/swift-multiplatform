@@ -405,3 +405,20 @@ class CompositionTestCase: XCTestCase {
         XCTAssertEqual(operations, applier.operations, "Expected no changes but nodes were touched", file: file, line: line)
     }
 }
+
+// MARK: virtual time
+
+extension CompositionTestCase {
+    /// Lets the tasks on the main actor run as far as they can.
+    @MainActor
+    func runTasks() async { for _ in 0..<50 { await Task.yield() } }
+
+    /// Google's `advanceTimeBy`: the frame clock is the test's time.
+    @MainActor
+    func advanceTime(by milliseconds: Int) async {
+        recomposer.frameClock.isVirtual = true
+        await runTasks()
+        recomposer.frameClock.sendFrame(recomposer.frameClock.lastFrameNanos + Int64(milliseconds) * 1_000_000)
+        await runTasks()
+    }
+}

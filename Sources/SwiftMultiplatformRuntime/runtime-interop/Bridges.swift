@@ -45,9 +45,10 @@ final class SequenceCollector<S: AsyncSequence>: RememberObserver {
     private var task: Task<Void, Never>?
     private var observation: LifecycleObservation?
 
-    init(_ sequence: S, initial: S.Element, lifecycle: Lifecycle?, minActive: Lifecycle.State) {
+    init(_ sequence: S, initial: S.Element, lifecycle: Lifecycle?, minActive: Lifecycle.State,
+         equivalent: @escaping (S.Element, S.Element) -> Bool = { areEqual($0, $1) }) {
         self.sequence = sequence
-        self.state = MutableState(initial, policy: { areEqual($0, $1) })
+        self.state = MutableState(initial, policy: equivalent)
         self.lifecycle = lifecycle
         self.minActive = minActive
     }
@@ -95,6 +96,16 @@ public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element,
     return collector.state.value
 }
 
+/// With a policy that says when an element counts as a change (Compose's `mutationPolicy`).
+public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element, policy: SnapshotMutationPolicy<S.Element>,
+                                             file: StaticString = #fileID, line: UInt = #line,
+                                             column: UInt = #column) -> S.Element {
+    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(sequence)) {
+        SequenceCollector(sequence, initial: initial, lifecycle: nil, minActive: .initialized, equivalent: policy.equivalent)
+    }
+    return collector.state.value
+}
+
 /// `collectAsStateWithLifecycle`: collects only while the host lifecycle is at least `minActiveState`
 /// (default: started, i.e. visible), cancelling the task in the background.
 public func collectAsStateWithLifecycle<S: AsyncSequence>(_ sequence: S, initial: S.Element,
@@ -117,9 +128,9 @@ final class PublisherCollector<P: Publisher>: RememberObserver where P.Failure =
     let publisher: P
     private var cancellable: AnyCancellable?
 
-    init(_ publisher: P, initial: P.Output) {
+    init(_ publisher: P, initial: P.Output, equivalent: @escaping (P.Output, P.Output) -> Bool = { areEqual($0, $1) }) {
         self.publisher = publisher
-        state = MutableState(initial, policy: { areEqual($0, $1) })
+        state = MutableState(initial, policy: equivalent)
     }
 
     func onRemembered() {
@@ -136,6 +147,15 @@ public func collectAsState<P: Publisher>(_ publisher: P, initial: P.Output,
                                          column: UInt = #column) -> P.Output where P.Failure == Never {
     let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(publisher)) {
         PublisherCollector(publisher, initial: initial)
+    }
+    return collector.state.value
+}
+
+public func collectAsState<P: Publisher>(_ publisher: P, initial: P.Output, policy: SnapshotMutationPolicy<P.Output>,
+                                         file: StaticString = #fileID, line: UInt = #line,
+                                         column: UInt = #column) -> P.Output where P.Failure == Never {
+    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(publisher)) {
+        PublisherCollector(publisher, initial: initial, equivalent: policy.equivalent)
     }
     return collector.state.value
 }
@@ -165,6 +185,11 @@ public func collectAsState<O: AnyObject, V>(_ object: O, _ keyPath: KeyPath<O, P
 public func collectAsState<T>(_ subject: CurrentValueSubject<T, Never>, file: StaticString = #fileID,
                               line: UInt = #line, column: UInt = #column) -> T {
     collectAsState(subject, initial: subject.value, file: file, line: line, column: column)
+}
+
+public func collectAsState<T>(_ subject: CurrentValueSubject<T, Never>, policy: SnapshotMutationPolicy<T>,
+                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> T {
+    collectAsState(subject, initial: subject.value, policy: policy, file: file, line: line, column: column)
 }
 
 final class ObjectWillChangeObserver: RememberObserver {
