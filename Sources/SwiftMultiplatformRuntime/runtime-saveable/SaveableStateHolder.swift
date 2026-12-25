@@ -23,6 +23,11 @@ public final class SaveableStateHolder {
     /// The registry around the holder: what it can keep, the pages' registries can.
     weak var parentSaveableStateRegistry: SaveableStateRegistry?
 
+    #if os(Android)
+    /// Gives a page's content what the platform keeps beside its saved values (Compose's SaveableStateRegistryWrapper). Set by the UI.
+    public nonisolated(unsafe) static var aroundPage: ((SaveableStateRegistry, () -> Void) -> Void)?
+    #endif
+
     public init() { savedStates = [:] }
     fileprivate init(_ savedStates: [AnyHashable: [Int: Any]]) { self.savedStates = savedStates }
 
@@ -43,7 +48,13 @@ public final class SaveableStateHolder {
                     parentSaveableStateRegistry?.canBeSaved($0) ?? SwiftMultiplatformRuntime.canBeSaved($0)
                 })
             }
-            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry), content: content)
+            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) {
+                #if os(Android)
+                if let around = SaveableStateHolder.aroundPage { around(registry, content) } else { content() }
+                #else
+                content()
+                #endif
+            }
             // After the content, so it is forgotten first: the values are still registered when they are saved.
             _ = remember(file: file, line: line, column: column &+ 1) { Shown(self, key, registry) }
         }

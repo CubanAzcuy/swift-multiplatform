@@ -48,6 +48,7 @@ extension ComposeView {
 /// ProvideAndroidCompositionLocals: what only Android has. Linux has none of it.
 func ProvideAndroidCompositionLocals(_ view: ComposeView, content: () -> Void) {
     #if os(Android)
+    SaveableStateHolder.aroundPage = saveablePageOwner
     CompositionLocalProvider(LocalContext.provides(view.javaContext ?? javaActivity()),
                              LocalSavedStateRegistryOwner.provides(view.javaSavedStateOwner),
                              LocalWindow.provides(view.javaWindow), content: content)

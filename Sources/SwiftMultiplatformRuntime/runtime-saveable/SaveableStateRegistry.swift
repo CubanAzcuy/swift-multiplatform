@@ -99,6 +99,11 @@ public let LocalSaveableStateRegistry = staticCompositionLocalOf { nil as Saveab
 /// Whether a property list can hold the value, which is what a screen's state is saved as on every platform. Nil can be saved.
 public func canBeSaved(_ value: Any) -> Bool { SavedValue.propertyList(value) != nil }
 
+#if os(Android)
+/// A value of the platform's that saves itself: a `Parcelable` Java object.
+public protocol PlatformSaveable { var isSaveable: Bool { get } }
+#endif
+
 /// Values as a property list and back: it has no nil, so that is written down.
 enum SavedValue {
     private static let nilKey = "SwiftMultiplatform.nil", nothingKey = "SwiftMultiplatform.nothing"
@@ -115,6 +120,9 @@ enum SavedValue {
         default: break
         }
         guard let v = unwrapped(value) else { return [nilKey: 1] }
+        #if os(Android)
+        if let p = v as? PlatformSaveable { return p.isSaveable ? v : nil }
+        #endif
         switch v {
         case let a as [Any]:
             var out: [Any] = []; out.reserveCapacity(a.count)
