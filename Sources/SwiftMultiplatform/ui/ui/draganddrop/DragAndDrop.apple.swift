@@ -51,6 +51,13 @@ public final class DragAndDropEvent {
     public var itemProviders: [NSItemProvider] { [] }
 #endif
     /// As on Android: the kinds of what is carried ("text/plain").
-    public func mimeTypes() -> Set<String> { Set(itemProviders.flatMap(\.registeredTypeIdentifiers).compactMap { UTType($0)?.preferredMIMEType }) }
+    public func mimeTypes() -> Set<String> {
+        var out = Set<String>()
+        for t in itemProviders.flatMap(\.registeredTypeIdentifiers).compactMap({ UTType($0) }) {
+            if let m = t.preferredMIMEType { out.insert(String(m.prefix { $0 != ";" })) }   // without ";charset=…", as Android says it
+            if t.conforms(to: .plainText) { out.insert("text/plain") }
+        }
+        return out
+    }
 }
 #endif

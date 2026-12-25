@@ -77,14 +77,17 @@ public extension Modifier {
     /// Compose's `focusProperties { canFocus = …; next = requester }`.
     func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                          _ scope: @escaping (FocusProperties) -> Void) -> Modifier {
-        then(FocusPropertiesElement(scope: memoLambda(file, line, column, scope)))
+        let box = memoLambda(file, line, column, scope)
+        return then(FocusPropertiesElement(scope: box, generation: box.generation))
     }
 }
 
 private struct FocusPropertiesElement: ModifierNodeElement {
     let scope: Lambda<(FocusProperties) -> Void>
+    /// The box stays the same when its closure is replaced; this tells, and `canFocus = false` then takes the focus away.
+    let generation: Int
     func create() -> FocusPropertiesNode { FocusPropertiesNode(scope) }
-    func update(_ node: FocusPropertiesNode) { node.focusPropertiesScope = scope }
+    func update(_ node: FocusPropertiesNode) { node.focusPropertiesScope = scope; node.invalidateFocusProperties() }
 }
 
 private final class FocusPropertiesNode: ModifierNode, FocusPropertiesModifierNode {

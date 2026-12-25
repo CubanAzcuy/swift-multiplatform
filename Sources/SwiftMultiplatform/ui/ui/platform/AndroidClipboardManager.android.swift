@@ -28,7 +28,15 @@ struct AndroidClipboardManager: ClipboardManager, Equatable {
     }
     func getText() -> String? { view?.clipboard(nil) }
     func getAnnotatedText() -> AnnotatedString? { getClip().flatMap(ClipboardUtils.readAnnotatedString) }
-    func hasText() -> Bool { getText()?.isEmpty == false }
+    /// Asks for the description only: reading the content is told to the user, and may open a provider.
+    func hasText() -> Bool {
+        #if os(Android)
+        let clipboard = javaActivity().call("getSystemService", .string("clipboard")).object
+        return clipboard?.call("getPrimaryClipDescription").object?.call("hasMimeType", .string("text/*")).bool == true
+        #else
+        return getText()?.isEmpty == false
+        #endif
+    }
     func getClip() -> ClipEntry? { view?.clip(nil).flatMap(ClipData.init(encoded:)).map(ClipEntry.init) }
     func setClip(_ clipEntry: ClipEntry?) { _ = view?.clip(clipEntry?.clipData.encoded ?? "") }
 }

@@ -352,13 +352,20 @@ final class AccessibilityBridge {
         for a in announcements { UIAccessibility.post(notification: .announcement, argument: a) }
     }
 
+    private var lastRebuild: CFTimeInterval = 0, rebuildPending = false
     /// Called after a frame whose semantics changed.
     func semanticsChanged() {
         guard UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning || dirty == false else { return }
         dirty = true
-        if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning {
-            rebuild()
-            announced = coveredNodes()
+        guard UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning, !rebuildPending else { return }
+        // At most every 100 ms, as Compose: text that changes every frame would rebuild the tree every frame.
+        rebuildPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, lastRebuild + 0.1 - CACurrentMediaTime())) { [weak self] in
+            guard let self else { return }
+            self.rebuildPending = false
+            self.lastRebuild = CACurrentMediaTime()
+            self.rebuild()
+            self.announced = self.coveredNodes()
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }

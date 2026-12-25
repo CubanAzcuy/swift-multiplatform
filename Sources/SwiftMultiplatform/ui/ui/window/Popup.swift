@@ -224,13 +224,14 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
 /// Compose's AlignmentOffsetPositionProvider: `start` and a sideways offset follow the reading direction.
 func alignmentOffsetPosition(_ alignment: Alignment, _ offset: CGPoint, anchor: CGRect, layoutDirection: LayoutDirection, content: CGSize) -> (CGFloat, CGFloat) {
     let rtl = layoutDirection == .rtl
-    let h = alignment.h.fraction(rtl: rtl), v = alignment.v.fraction
+    // Where the rule puts a point in the anchor and in the content (a rule of one's own too).
+    let a = alignment.align(.zero, anchor.size, layoutDirection), c = alignment.align(.zero, content, layoutDirection)
     #if os(Android) || os(Linux)
     func px(_ x: CGFloat) -> CGFloat { (x * PixelGrid.scale).rounded() / PixelGrid.scale }     // Compose rounds each part before adding them
     #else
     func px(_ x: CGFloat) -> CGFloat { x }
     #endif
-    return (anchor.minX + px(anchor.width * h) - px(content.width * h) + px(offset.x) * (rtl ? -1 : 1), anchor.minY + px(anchor.height * v) - px(content.height * v) + px(offset.y))
+    return (anchor.minX + px(a.x) - px(c.x) + px(offset.x) * (rtl ? -1 : 1), anchor.minY + px(a.y) - px(c.y) + px(offset.y))
 }
 
 extension LayoutNode {

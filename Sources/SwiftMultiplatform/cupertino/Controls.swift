@@ -259,7 +259,19 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                         _ = scope.launch { await trackOn.animateTo(target ? 1 : 0, animationSpec: CupertinoMotion.switchTrack) }
                         moveKnob(to: target ? 1 : 0, flight: true)
                         // A drag already ticked when it crossed; a tap ticks now.
-                        if target != was { if !moved { CupertinoHaptics.impact(.light) }; latest.value?(target) }
+                        if target != was {
+                            if !moved { CupertinoHaptics.impact(.light) }
+                            latest.value?(target)
+                            // An owner that keeps the old value: back to what `checked` says, two frames on.
+                            _ = scope.launch {
+                                _ = await withFrameNanos(); _ = await withFrameNanos()
+                                let now = latestChecked.value
+                                if now != target, !dragging.value {
+                                    moveKnob(to: now ? 1 : 0, flight: true)
+                                    await trackOn.animateTo(now ? 1 : 0, animationSpec: CupertinoMotion.switchTrack)
+                                }
+                            }
+                        }
                     }
                 }
             }

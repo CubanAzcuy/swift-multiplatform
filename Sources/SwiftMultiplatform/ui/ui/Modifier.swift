@@ -94,7 +94,7 @@ open class ModifierNode {
     public func invalidateDraw() { owner?.invalidateDraw(of: self) }
     /// Re-measure and re-place.
     public func invalidateMeasurement() { owner?.requestLayout() }
-    /// Re-place (measurement is cached by constraints, so this costs a placement pass).
+    /// Re-place. There is no placement-only pass yet: the node is measured again too.
     public func invalidatePlacement() { owner?.requestLayout() }
     /// Semantics changed: refresh the accessibility tree.
     public func invalidateSemantics() { owner?.invalidateSemantics() }
@@ -572,6 +572,8 @@ public struct AnyNodeElement: Equatable {
     let value: Any
 
     let inspect: () -> InspectorInfo
+    /// What this element marks its chain with (`composed`, glass ink): it goes where the element goes. Not part of ==.
+    var marks: Modifier.Kinds = []
 
     init<E: ModifierNodeElement>(_ e: E) {
         inspect = { var i = InspectorInfo(); e.inspectableProperties(&i); return i }
@@ -728,7 +730,7 @@ public struct Modifier: Equatable {
             case Modifier.Element.matchParentSize: self = .matchParent
             case Modifier.Element.zIndex: self = .zIndex
             case Modifier.Element.alignBy: self = .alignBy
-            case Modifier.Element.node: self = [.node, .callbacks]
+            case Modifier.Element.node(let n): self = n.marks.union([.node, .callbacks])
             case Modifier.Element.onSizeChanged, Modifier.Element.onGloballyPositioned, Modifier.Element.onPlaced: self = .callbacks
             case Modifier.Element.layout, Modifier.Element.offsetBlock, Modifier.Element.absoluteOffsetBlock, Modifier.Element.drawBehind, Modifier.Element.drawWithContent,
                  Modifier.Element.drawWithCache, Modifier.Element.graphicsLayerBlock: self = .lambdas
@@ -758,9 +760,9 @@ public struct Modifier: Equatable {
     }
 
     func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
-        var m = then(e)
-        m.kinds.insert(kind)
-        return m
+        var n = AnyNodeElement(e)
+        n.marks = kind
+        return adding(.node(n))
     }
 
     /// Has onSizeChanged / onGloballyPositioned / onPlaced / custom nodes (placement callbacks).

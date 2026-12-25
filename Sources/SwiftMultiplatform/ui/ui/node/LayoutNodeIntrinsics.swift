@@ -46,7 +46,7 @@ extension LayoutNode {
     /// Position of `line` relative to the origin of chain element `k` (k == count: the content).
     /// `layers`: also moved as the graphics layers on the way draw it, as for a line that comes up from a grandchild.
     func chainAlignmentLine(from k: Int, _ line: AlignmentLine, layers: Bool = false) -> CGFloat? {
-        askedForMore = true
+        if k == 0 { askedForMore = true }   // asked from outside; what the chain asks of itself ties no parent
         if let lines = chainLines, let at = lines.keys.filter({ $0 >= k && lines[$0]?[line] != nil }).min(), at < childOffsets.count {
             return outward(lines[at]![line]!, line, from: at, to: k, layers)
         }
@@ -125,7 +125,7 @@ extension LayoutNode {
     /// Intrinsic size of the chain from element `k` inward. `other` is the size on the other axis
     /// (height for widths, width for heights); `.infinity` when unbounded.
     func intrinsic(_ kind: IntrinsicKind, from k: Int, _ other: CGFloat, _ ctx: MeasureContext) -> CGFloat {
-        askedForMore = true
+        if k == 0 { askedForMore = true }   // asked from outside; what the chain asks of itself ties no parent
         let elems = modifier.elements
         guard k < elems.count else { return contentIntrinsic(kind, other, ctx) }
         let next = { (o: CGFloat) in self.intrinsic(kind, from: k + 1, o, ctx) }
@@ -190,9 +190,16 @@ extension LayoutNode {
                 }
             }
             return next(other)
+        case let .paddingFrom(line, before, after):
+            let inner = next(other)
+            guard line.isHorizontal != kind.isWidth else { return inner }
+            return max(0, before) + inner + max(0, after - inner)
         case let .intrinsicSize(w, h, _):
             if kind.isWidth, let w { return intrinsic(w == .min ? .minWidth : .maxWidth, from: k + 1, other, ctx) }
             if !kind.isWidth, let h { return intrinsic(h == .min ? .minHeight : .maxHeight, from: k + 1, other, ctx) }
+            // The other side is asked at the size this one takes.
+            if !kind.isWidth, let w { return next(min(intrinsic(w == .min ? .minWidth : .maxWidth, from: k + 1, .infinity, ctx), other)) }
+            if kind.isWidth, let h { return next(min(intrinsic(h == .min ? .minHeight : .maxHeight, from: k + 1, .infinity, ctx), other)) }
             return next(other)
         default:
             return next(other)
