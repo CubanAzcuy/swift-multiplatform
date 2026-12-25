@@ -37,6 +37,22 @@ private func onMain(_ f: @escaping () -> Void) {
 
 // MARK: - AsyncSequence -> State
 
+/// Shut while the app is in the background: what collects asks for no more elements then. Compose cancels and collects the flow afresh; an
+/// `AsyncStream` whose reader was cancelled has ended for good.
+final class CollectorGate {
+    var isOpen = true { didSet { if isOpen { resume() } } }
+    private var waiting: CheckedContinuation<Void, Never>?
+    private func resume() { let w = waiting; waiting = nil; w?.resume() }
+
+    @MainActor func passed() async {
+        while !isOpen, !Task.isCancelled {
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { c in if Task.isCancelled { c.resume() } else { waiting = c } }
+            } onCancel: { DispatchQueue.main.async { self.resume() } }
+        }
+    }
+}
+
 final class SequenceCollector<S: AsyncSequence>: RememberObserver {
     let state: MutableState<S.Element>
     let sequence: S
@@ -44,6 +60,7 @@ final class SequenceCollector<S: AsyncSequence>: RememberObserver {
     let minActive: Lifecycle.State
     private var task: Task<Void, Never>?
     private var observation: LifecycleObservation?
+    private let gate = CollectorGate()
 
     init(_ sequence: S, initial: S.Element, lifecycle: Lifecycle?, minActive: Lifecycle.State,
          equivalent: @escaping (S.Element, S.Element) -> Bool = { areEqual($0, $1) }) {
@@ -61,16 +78,17 @@ final class SequenceCollector<S: AsyncSequence>: RememberObserver {
     private func sync() {
         guard let lifecycle else { return }
         let active = Snapshot.withoutReadObservation { lifecycle.currentState } >= minActive
+        gate.isOpen = active
         if active && task == nil { start() }
-        if !active { task?.cancel(); task = nil }
     }
 
     private func start() {
         let seq = sequence
-        let state = self.state
+        let state = self.state, gate = self.gate
         task = Task { @MainActor in
             do {
                 for try await v in seq {
+                    await gate.passed()
                     if Task.isCancelled { break }
                     state.value = v
                 }
@@ -107,7 +125,7 @@ public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element, 
 }
 
 /// `collectAsStateWithLifecycle`: collects only while the host lifecycle is at least `minActiveState`
-/// (default: started, i.e. visible), cancelling the task in the background.
+/// (default: started, i.e. visible). In the background it waits: the next element is taken from the sequence when the app is back.
 public func collectAsStateWithLifecycle<S: AsyncSequence>(_ sequence: S, initial: S.Element,
                                                           minActiveState: Lifecycle.State = .started,
                                                           file: StaticString = #fileID, line: UInt = #line,

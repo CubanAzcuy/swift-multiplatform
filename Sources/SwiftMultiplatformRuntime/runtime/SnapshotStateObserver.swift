@@ -50,6 +50,9 @@ public final class SnapshotStateObserver {
     private var codes: [UInt] = []
     private var handle: ApplyObserverHandle?
     private var paused = 0
+    /// The blocks that run now, on any thread. A change that arrives while one runs counts for what it has read by then, as in Compose.
+    private final class Running { var reads = Set<ObjectIdentifier>(); var isStale = false }
+    private var running: [Running] = []
 
     public init(onChangedExecutor: @escaping (@escaping () -> Void) -> Void) {
         self.onChangedExecutor = onChangedExecutor
@@ -74,21 +77,29 @@ public final class SnapshotStateObserver {
                                            _ block: () -> Void) {
         let code = withUnsafeBytes(of: onValueChangedForScope) { closureCode($0.baseAddress!) }
         let key = Key(scope: ObjectIdentifier(scope), code: code)
-        var reads = Set<ObjectIdentifier>(), derived: [StateObject] = []
+        let now = Running()
+        var derived: [StateObject] = []
+        lock.lock(); running.append(now); lock.unlock()
         let before = paused
         paused = 0                      // inside withNoObservations this scope's own reads count again
         defer { paused = before }
         Snapshot.observeReads({ [weak self] state in
             guard let self, self.paused == 0 else { return }
-            if reads.insert(ObjectIdentifier(state)).inserted, state is AnyDerivedState { derived.append(state) }
+            self.lock.lock()
+            let isNew = now.reads.insert(ObjectIdentifier(state)).inserted
+            self.lock.unlock()
+            if isNew, state is AnyDerivedState { derived.append(state) }
         }, block)
         let erased: (AnyObject) -> Void = { onValueChangedForScope($0 as! T) }
         lock.lock()
+        running.removeAll { $0 === now }
+        let reads = now.reads, isStale = now.isStale
         if !codes.contains(code) { codes.append(code) }
         if let old = scopes[key] { unlink(key, old.reads) }
         scopes[key] = ScopeEntry(scope: scope, onChanged: erased, reads: reads, derived: derived)
         for r in reads { scopesByState[r, default: []].insert(key) }
         lock.unlock()
+        if isStale { onChangedExecutor { erased(scope) } }
     }
 
     /// Runs `block` without recording its reads in the enclosing `observeReads`.
@@ -134,6 +145,7 @@ public final class SnapshotStateObserver {
     private func onApplied(_ changed: Set<ObjectIdentifier>) {
         lock.lock()
         var hit = Set<Key>()
+        for r in running where !r.isStale { r.isStale = !r.reads.isDisjoint(with: changed) }
         for id in changed { if let s = scopesByState[id] { hit.formUnion(s) } }
         let targets: [(AnyObject, (AnyObject) -> Void)] = hit.compactMap { key in
             guard let e = scopes[key], let scope = e.scope else { return nil }

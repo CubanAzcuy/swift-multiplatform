@@ -31,6 +31,7 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let actionW: CGFloat = 74
     let trailingW = CGFloat(trailing.count) * actionW, leadingW = CGFloat(leading.count) * actionW
+    let latest = rememberUpdatedState((leading, trailing, allowsFullSwipe), file: file, line: line, column: column)     // for the gesture, which outlives a composition
     let snap: (CGFloat) -> Void = { target in
         _ = scope.launch { await offset.animateTo(Float(target), animationSpec: CupertinoMotion.viewSpring) }
     }
@@ -77,6 +78,7 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
                 .pointerInput("swipe-actions") { s in
                     var start: CGFloat = 0
                     try await s.detectHorizontalDragGestures(onDragStart: { _ in start = CGFloat(offset.value) }, onDragEnd: {
+                        let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * actionW, leadingW = CGFloat(leading.count) * actionW
                         let x = CGFloat(offset.value), w = width.value
                         if allowsFullSwipe, let first = trailing.first, x < -w * 0.6 { run(first); return }
                         if allowsFullSwipe, let first = leading.first, x > w * 0.6 { run(first); return }
@@ -85,6 +87,7 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
                         else { snap(0) }
                     }, onDragCancel: { snap(0) }) { change, dx in
                         change.consume()
+                        let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * actionW, leadingW = CGFloat(leading.count) * actionW
                         var x = CGFloat(offset.value) + dx
                         let maxL = allowsFullSwipe && !leading.isEmpty ? width.value : leadingW
                         let maxT = allowsFullSwipe && !trailing.isEmpty ? width.value : trailingW

@@ -197,7 +197,10 @@ final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalMo
     private func resolve() -> WindowInsets {
         let insets = (source?.insets ?? insets).settled
         let consumed = current(ModifierLocalConsumedWindowInsets)
-        provide(ModifierLocalConsumedWindowInsets, adds ? consumed.add(insets) : consumed.union(insets))
+        let given = adds ? consumed.add(insets) : consumed.union(insets)
+        let before = providedLocals[ObjectIdentifier(ModifierLocalConsumedWindowInsets)] as? WindowInsets
+        provide(ModifierLocalConsumedWindowInsets, given)
+        if let before, before != given { owner?.children.forEach(insetReadersMeasureAgain) }
         return pad ? insets.exclude(consumed) : .zero
     }
     func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
@@ -293,13 +296,12 @@ final class RecalculateWindowInsetsNode: ModifierNode, LayoutModifierNode, Modif
     }
 
     /// What pads by the insets below here measures again: they read what is consumed while measuring.
-    private func remeasureReaders() {
-        func visit(_ n: LayoutNode) {
-            if n.slots.contains(where: { s in s?.custom is InsetsPaddingNode || s?.custom is InsetsSizeNode || s?.custom is ConsumedInsetsNode }) { n.requestLayout() }
-            n.children.forEach(visit)
-        }
-        if let owner { visit(owner) }
-    }
+    private func remeasureReaders() { if let owner { insetReadersMeasureAgain(owner) } }
+}
+/// What pads by the insets in `n` and below reads what is consumed while measuring (Compose's invalidateChildConsumedInsets).
+private func insetReadersMeasureAgain(_ n: LayoutNode) {
+    if n.slots.contains(where: { s in s?.custom is InsetsPaddingNode || s?.custom is InsetsSizeNode || s?.custom is ConsumedInsetsNode }) { n.requestLayout() }
+    n.children.forEach(insetReadersMeasureAgain)
 }
 struct RecalculateWindowInsetsElement: ModifierNodeElement {
     func create() -> RecalculateWindowInsetsNode { RecalculateWindowInsetsNode() }

@@ -569,10 +569,25 @@ struct SpecEngine {
     let threshold: Float
     private let prepared: VectorizedAnimationSpec?
     private let motion = MotionDurationScale.Source()
+    /// How long it takes: worked out once, for nothing it depends on changes (Compose's TargetBasedAnimation keeps it too).
+    private let total: Int64
 
     init(spec: AnimationSpec, start: [Float], end: [Float], startVelocity: [Float], threshold: Float) {
         self.spec = spec; self.start = start; self.end = end; self.startVelocity = startVelocity; self.threshold = threshold
-        prepared = spec.prepared(threshold: threshold)
+        let prepared = spec.prepared(threshold: threshold)
+        self.prepared = prepared
+        if let prepared {
+            total = prepared.getDurationNanos(initialValue: start, targetValue: end, initialVelocity: startVelocity)
+            return
+        }
+        #if os(Android) || os(Linux)
+        if case let .spring(damping, stiffness, visibility) = spec {
+            total = VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: visibility ?? threshold)
+                .estimatedDurationNanos(start, end, startVelocity)
+            return
+        }
+        #endif
+        total = .max
     }
 
     func value(elapsedNanos rawElapsed: Int64, dt rawDt: Float, current: [Float], velocity: inout [Float]) -> (value: [Float], finished: Bool) {
@@ -585,7 +600,6 @@ struct SpecEngine {
         let elapsedNanos = scale == 1 ? rawElapsed : Int64(Double(rawElapsed) / Double(scale))
         let dt = scale == 1 ? rawDt : rawDt / scale
         if let prepared {
-            let total = prepared.getDurationNanos(initialValue: start, targetValue: end, initialVelocity: startVelocity)
             if elapsedNanos >= total { velocity = velocity.map { _ in 0 }; return (end, true) }
             velocity = prepared.getVelocityFromNanos(elapsedNanos, initialValue: start, targetValue: end, initialVelocity: startVelocity)
             return (prepared.getValueFromNanos(elapsedNanos, initialValue: start, targetValue: end, initialVelocity: startVelocity), false)
@@ -595,8 +609,6 @@ struct SpecEngine {
             let th = visibility ?? threshold
             #if os(Android) || os(Linux)
             // Compose's SpringSimulation: the closed form from where it started, at whole milliseconds, for as long as estimated.
-            let total = VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: th)
-                .estimatedDurationNanos(start, end, startVelocity)
             if elapsedNanos >= total {
                 velocity = velocity.map { _ in 0 }
                 return (end, true)

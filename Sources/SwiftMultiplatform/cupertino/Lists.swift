@@ -693,6 +693,7 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
             snap(0)
         }
     }
+    let latest = rememberUpdatedState((leading, trailing, allowsFullSwipe), file: file, line: line, column: column)     // for the gesture, which outlives a composition
     Box(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: true)).clipToBounds()
             .onSizeChanged { width.value = $0.width }
             .semantics {
@@ -735,6 +736,7 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
                         }
                     }, onDragEnd: {
                         MainActor.assumeIsolated {
+                            let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * swipeActionWidth, leadingW = CGFloat(leading.count) * swipeActionWidth
                             let x = CGFloat(offset.value)
                             if armedSide.value == -1, let first = trailing.first { run(first, direction: -1); return }
                             if armedSide.value == 1, let first = leading.first { run(first, direction: 1); return }
@@ -753,6 +755,7 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
                         change.consume()
                         let now = CACurrentMediaTime()
                         MainActor.assumeIsolated {
+                            let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * swipeActionWidth, leadingW = CGFloat(leading.count) * swipeActionWidth
                             var x = start + dx
                             let w = width.value
                             let maxT = allowsFullSwipe && !trailing.isEmpty ? w : trailingW

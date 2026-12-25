@@ -702,7 +702,7 @@ extension Modifier {
                                         settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         // A state made outside of the composition settles by this window's frames too.
         if state.clock == nil { state.clock = Composer.current?.composition.recomposer?.frameClock }
-        let ds = remember(file: file, line: line, column: column) { AnchoredDragAdapter(state) }
+        let ds = remember(ObjectIdentifier(state), file: file, line: line, column: column) { AnchoredDragAdapter(state) }
         overscrollEffect?.bounce?.clock = state.clock
         ds.overscroll = overscrollEffect
         // Whether it moves is asked when the finger lands (MovingDraggable), so the page isn't composed again for it.
@@ -728,7 +728,7 @@ extension Modifier {
 protocol MovingDraggable { var isMoving: Bool { get } }
 final class AnchoredDragAdapter<T: Hashable>: DraggableState, MovingDraggable {
     var isMoving: Bool { state.animating.untrackedValue }
-    unowned let state: AnchoredDraggableState<T>
+    let state: AnchoredDraggableState<T>
     var overscroll: OverscrollEffect?
     init(_ s: AnchoredDraggableState<T>) { state = s }
     func dispatchRawDelta(_ delta: CGFloat) {

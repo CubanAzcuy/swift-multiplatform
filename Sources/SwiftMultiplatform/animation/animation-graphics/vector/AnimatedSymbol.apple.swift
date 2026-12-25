@@ -160,8 +160,8 @@ public func rememberAnimatedVectorPainter(_ symbol: AnimatedSymbol, atEnd: Bool,
         let spec = AnimationSpec.tween(durationMillis: v.totalDuration, easing: LinearEasing)
         if v.effect.isOneShot {
             painter.progress.snapTo(0)
-            _ = await painter.progress.animateTo(1, animationSpec: spec)
-            painter.progress.snapTo(0)
+            // One that was cut off by the next must not stop that.
+            if await painter.progress.animateTo(1, animationSpec: spec).endReason == .finished { painter.progress.snapTo(0) }
         } else {
             _ = await painter.progress.animateTo(atEnd ? 1 : 0, animationSpec: spec)
         }

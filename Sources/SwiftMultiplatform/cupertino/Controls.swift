@@ -124,9 +124,10 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
     let onColor = tint ?? LocalTint.current ?? (mac ? colors.tint : colors.green)
     // iOS's On/Off Labels: a line and a ring in the track, under where the knob stands.
     let labels = LocalAccessibilityManager.current.isOnOffSwitchLabelsEnabled && !mac && !TV.isOn
+    // Outside of what may be skipped: a new callback with nothing else new must still be the one that is called.
+    let latest = rememberUpdatedState(onCheckedChange, file: file, line: line, column: column)
     restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil, mac, active, macSize, labels]) {
         let enabled = onCheckedChange != nil
-        let latest = rememberUpdatedState(onCheckedChange)
         let latestChecked = rememberUpdatedState(checked)
         let progress = remember { Animatable(Float(checked ? 1 : 0), converter: .float) }
         // Track color runs on its own short ease (UISwitch: it fades when the state commits, not with the thumb).
@@ -196,7 +197,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
             // finger (from where it touched, slop included); nothing commits until the finger lifts — then the
             // state follows the thumb's side (or toggles, for a tap), with the haptic and the track fade.
             // A quick vertical move hands the touch to the scroller; once held, it stays here (`ControlHold`).
-            m = m.pointerInput("switch") { s in
+            m = m.pointerInput("switch", travel, toOn) { s in
                 s.claimGestures(.horizontal)
                 let slop = s.viewConfiguration.touchSlop
                 try await s.awaitEachGesture { g in
@@ -408,6 +409,9 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
             // a horizontal move drags the value from where the finger touched (no jump); a quick vertical move
             // hands the touch to the scroller, but once held it stays here (`ControlHold`). The value followed the finger all along,
             // so on release only the lens condenses and editing ends.
+            // As it is when the finger lands: a range that came later counts, and a gesture that runs isn't cut off.
+            let look = rememberUpdatedState((range: range, snap: snap, span: span, rtl: rtl, toMore: toMore, mac: mac, thumb: thumb),
+                                            file: file, line: line, column: column)
             bar = bar.pointerInput("slider") { s in
                 s.claimGestures(.horizontal)
                 let slop = s.viewConfiguration.touchSlop
@@ -415,6 +419,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                     let down = try await g.awaitFirstDown(requireUnconsumed: false)
                     let hold = ControlHold(s, claims: .horizontal, down: down)
                     defer { hold.end() }
+                    let (range, snap, span, rtl, toMore, mac, thumb) = look.value
                     var startValue = 0.0, usable: CGFloat = 1, steppedTo = 0.0
                     assumeMainActor {
                         lens.press()

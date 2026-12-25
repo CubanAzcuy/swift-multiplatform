@@ -1272,7 +1272,11 @@ public extension Transition {
         #else
         anim.seekInitial = initial
         anim.seekTarget = target
-        if !isSeekable { anim.updateTarget(target, spec: spec, playTime: hostPlayTimeNanos) }
+        if !isSeekable {
+            anim.updateTarget(target, spec: spec, playTime: hostPlayTimeNanos)
+            // The scope that asks may run alone, without the one that made the transition (Compose's onChildAnimationUpdated).
+            if !anim.isFinished { SideEffect { [weak self] in self?.wake() } }
+        }
         else if currentState == targetState { anim.rest(at: target) }
         else { anim.seek(on: spec) }        // as Compose, a new segment brings its own spec
         #endif
@@ -1418,14 +1422,9 @@ public final class InfiniteTransitionAnimationState<T>: InfiniteAnimationBase, C
     }
     /// New values or spec restart the animation on the next frame.
     func update(initial: T, target: T, spec: AnimationSpec) -> Bool {
-        #if os(Android) || os(Linux)
-        let restarts = false                    // Compose: a new spec alone does not start it again
-        #else
-        let restarts = spec != animation.animationSpec
-        #endif
+        // Compose: a new spec alone does not start it again.
         guard converter.toVector(initial) != converter.toVector(animation.initialValue)
-                || converter.toVector(target) != converter.toVector(animation.targetValue)
-                || restarts else { return false }
+                || converter.toVector(target) != converter.toVector(animation.targetValue) else { return false }
         animation = TargetBasedAnimation(animationSpec: spec, typeConverter: converter, initialValue: initial, targetValue: target)
         offset = nil
         return true

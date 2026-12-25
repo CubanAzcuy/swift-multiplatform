@@ -237,6 +237,64 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    #if canImport(UIKit)
+    /// 006-27, 006-28
+    func testASwitchAndASliderActOnWhatTheyWereGivenLast() throws {
+        let second = mutableStateOf(false), most = mutableStateOf(1.0), value = mutableStateOf(0.0), runs = Runs()
+        try run { t in
+            try t.setContent {
+                let to: CGFloat = second.value ? 2 : 1
+                Column {
+                    Switch(checked: false, onCheckedChange: { _ in runs.at = to }, modifier: Modifier.testTag("switch"))
+                    Slider(value: Binding(get: { value.value }, set: { value.value = $0 }), in: 0...most.value, modifier: Modifier.width(200).testTag("slider"))
+                }
+            }
+            try t.waitForIdle()
+            second.value = true
+            most.value = 300
+            try t.waitForIdle()
+            try t.onNodeWithTag("switch").performClick()
+            XCTAssertEqual(runs.at, 2)
+            try t.onNodeWithTag("slider").performTouchInput { $0.swipe(start: CGPoint(x: 14, y: 17), end: CGPoint(x: 290, y: 17), durationMillis: 300) }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(value.value, 200)
+        }
+    }
+    #endif
+
+    /// 006-1
+    func testAskingForAnIntrinsicSizeStartsNoAnimation() throws {
+        let runs = Runs()
+        try run { t in
+            try t.setContent {
+                Row(Modifier.height(.min)) {
+                    Box(Modifier.onSizeChanged { runs.at = $0.height }.animateContentSize()) { Box(Modifier.size(20, 30)) }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 30)
+        }
+    }
+
+    /// 010-5
+    func testPaddingFollowsWhatIsConsumedAbove() throws {
+        let runs = Runs(), eaten = mutableStateOf(CGFloat(0))
+        try run { t in
+            try t.setContent {
+                Box(Modifier.size(200).consumeWindowInsets(WindowInsets(left: 0, top: eaten.value, right: 0, bottom: 0))) {
+                    Box(Modifier.size(100).windowInsetsPadding(WindowInsets(left: 0, top: 40, right: 0, bottom: 0))) {
+                        Box(Modifier.size(10).onPlaced { runs.at = $0.positionInRoot.y })
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 40, accuracy: 0.5)
+            eaten.value = 30
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 10, accuracy: 0.5)
+        }
+    }
+
     /// 031-30, 031-31
     func testReadersOfAStateAreCountedOnceAndForgotten() {
         final class Reader {}

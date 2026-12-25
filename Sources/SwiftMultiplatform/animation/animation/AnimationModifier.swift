@@ -44,6 +44,12 @@ final class SizeAnimationNode: ModifierNode, LayoutModifierNode {
     override func onDetach() { task?.cancel(); task = nil; lookaheadSize = nil; lookaheadConstraints = nil }
     override func onReset() { task?.cancel(); task = nil; anim = nil; target = nil; lookaheadSize = nil; lookaheadConstraints = nil }
 
+    // Compose's LayoutModifierNodeWithPassThroughIntrinsics: a question about sizes starts no animation.
+    func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { m.minIntrinsicWidth(height) }
+    func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { m.maxIntrinsicWidth(height) }
+    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { m.minIntrinsicHeight(width) }
+    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { m.maxIntrinsicHeight(width) }
+
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
         // Compose: the lookahead pass measures straight to the end, and the animation goes to what it found.
         if (measurable as? LayoutNode.ChainMeasurable)?.ctx.lookahead == true {

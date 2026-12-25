@@ -121,9 +121,16 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
 /// material3 adaptive's DelayedVectorizedSpringSpec.
 struct VectorizedDelayedSpringSpec: VectorizedAnimationSpec {
     let spring: VectorizedSpringSpec, delayedRatio: Float
-    private func delay(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 {
-        Int64(Double(spring.getDurationNanos(initialValue: i, targetValue: t, initialVelocity: v)) * Double(delayedRatio))
+    /// The last duration: every value and speed asks for it, and one run always asks for the same.
+    private final class Last { var of: ([Float], [Float], [Float])?; var nanos: Int64 = 0 }
+    private let last = Last()
+    private func duration(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 {
+        if let l = last.of, l == (i, t, v) { return last.nanos }
+        last.nanos = spring.getDurationNanos(initialValue: i, targetValue: t, initialVelocity: v)
+        last.of = (i, t, v)
+        return last.nanos
     }
+    private func delay(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 { Int64(Double(duration(i, t, v)) * Double(delayedRatio)) }
     func getValueFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> [Float] {
         let d = delay(i, t, v)
         return p <= d ? i : spring.getValueFromNanos(p - d, initialValue: i, targetValue: t, initialVelocity: v)
@@ -133,7 +140,7 @@ struct VectorizedDelayedSpringSpec: VectorizedAnimationSpec {
         return p <= d ? i.indices.map { $0 < v.count ? v[$0] : 0 } : spring.getVelocityFromNanos(p - d, initialValue: i, targetValue: t, initialVelocity: v)
     }
     func getDurationNanos(initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> Int64 {
-        spring.getDurationNanos(initialValue: i, targetValue: t, initialVelocity: v) + delay(i, t, v)
+        duration(i, t, v) + delay(i, t, v)
     }
 }
 
