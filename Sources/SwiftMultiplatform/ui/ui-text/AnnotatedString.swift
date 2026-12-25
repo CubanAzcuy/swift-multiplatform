@@ -372,3 +372,54 @@ public struct InlineTextContent {
         self.placeholder = placeholder; self.children = children
     }
 }
+
+/// Compose's StringAnnotation: a string annotation as an item of `AnnotatedString.annotations`.
+public struct StringAnnotation: Hashable {
+    public var value: String
+    public init(_ value: String) { self.value = value }
+}
+
+public extension AnnotatedString {
+    /// Every annotation as one list, Compose's form: the items are SpanStyle, ParagraphStyle, StringAnnotation, LinkAnnotation,
+    /// Bullet or TtsAnnotation. Grouped by kind here, each kind in the order it was added.
+    var annotations: [Range<AnyHashable>] {
+        var out = spanStyles.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
+        out += paragraphStyles.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
+        out += stringAnnotations.map { Range(AnyHashable(StringAnnotation($0.item)), start: $0.start, end: $0.end, tag: $0.tag) }
+        out += linkAnnotations.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
+        out += bulletAnnotations.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
+        out += ttsAnnotations.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
+        return out
+    }
+
+    /// Compose's `AnnotatedString(text, annotations)`.
+    init(_ text: String, annotations: [Range<AnyHashable>]) {
+        var spans: [Range<SpanStyle>] = [], paragraphs: [Range<ParagraphStyle>] = [], strings: [Range<String>] = []
+        var links: [Range<LinkAnnotation>] = [], bullets: [Range<Bullet>] = [], spoken: [Range<TtsAnnotation>] = []
+        for r in annotations {
+            switch r.item.base {
+            case let i as SpanStyle: spans.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as ParagraphStyle: paragraphs.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as StringAnnotation: strings.append(Range(i.value, start: r.start, end: r.end, tag: r.tag))
+            case let i as LinkAnnotation: links.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as Bullet: bullets.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as TtsAnnotation: spoken.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            default: preconditionFailure("\(r.item.base) is not an annotation of a text")
+            }
+        }
+        self.init(text, spanStyles: spans, paragraphStyles: paragraphs, stringAnnotations: strings, linkAnnotations: links,
+                  bulletAnnotations: bullets, ttsAnnotations: spoken)
+    }
+
+    /// Compose's `mapAnnotations`: the same text with each annotation changed.
+    func mapAnnotations(_ transform: (Range<AnyHashable>) -> Range<AnyHashable>) -> AnnotatedString {
+        flatMapAnnotations { [transform($0)] }
+    }
+
+    /// Compose's `flatMapAnnotations`: each annotation replaced by any number of them.
+    func flatMapAnnotations(_ transform: (Range<AnyHashable>) -> [Range<AnyHashable>]) -> AnnotatedString {
+        var out = AnnotatedString(text, annotations: annotations.flatMap(transform))
+        out.placeholders = placeholders
+        return out
+    }
+}

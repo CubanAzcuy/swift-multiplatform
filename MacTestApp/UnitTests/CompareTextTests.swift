@@ -663,3 +663,20 @@ extension CompareTextTests {
         XCTAssertEqual(list, LocaleList("zh-Hant-TW,de-AT"))
     }
 }
+
+extension CompareTextTests {
+    // AnnotatedString.annotations, mapAnnotations and StringAnnotation.
+    func testMixedAnnotationsList() {
+        let text = buildAnnotatedString {
+            $0.append("abc")
+            $0.addStyle(SpanStyle(fontWeight: .Bold), start: 0, end: 1)
+            $0.addStringAnnotation(tag: "t", annotation: "v", start: 1, end: 2)
+        }
+        XCTAssertEqual(text.annotations.count, 2)
+        XCTAssertEqual(text.annotations[1].item.base as? StringAnnotation, StringAnnotation("v"))
+        let moved = text.mapAnnotations { AnnotatedString.Range($0.item, start: $0.start, end: 3, tag: $0.tag) }
+        XCTAssertEqual(moved.spanStyles.first?.end, 3)
+        XCTAssertEqual(moved.getStringAnnotations(tag: "t", start: 2, end: 3).first?.item, "v")
+        XCTAssertEqual(text.flatMapAnnotations { _ in [] }.annotations.count, 0)
+    }
+}
