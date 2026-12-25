@@ -1019,6 +1019,7 @@ extension ComposeView {
     }
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
     var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed || modifierLocalManager.isPending || focusOwner.isInvalidationScheduled }
+    var testNeedsDraw: Bool { needsDraw }
     var isShownForTest: Bool { ComposeView.all[number] === self }
 }
 #endif
