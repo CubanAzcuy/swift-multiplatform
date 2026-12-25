@@ -79,7 +79,7 @@ private func indicator(_ progress: @escaping () -> Float, _ modifier: Modifier, 
                        _ file: StaticString, _ line: UInt, _ column: UInt) {
     let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
     let morphs = remember(PolygonsKey(polygons), file: file, line: line, column: column) { Morphs(polygons, circular: false) }
-    container(modifier.progressValue(coerced), containerColor, shape, file, line, column) { d in
+    container(modifier.semantics(mergeDescendants: true) { _ in }.progressValue(coerced), containerColor, shape, file, line, column) { d in
         let p = coerced(), n = morphs.sequence.count, i = min(Int(Float(n) * p), n - 1)
         morphs.draw(d, i, p == 1 && i == n - 1 ? 1 : (p * Float(n)).truncatingRemainder(dividingBy: 1), -p * 180, color)
     }

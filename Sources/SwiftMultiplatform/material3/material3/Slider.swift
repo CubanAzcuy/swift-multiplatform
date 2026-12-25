@@ -187,18 +187,18 @@ private extension PointerInputScope {
             }
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
             state.updateMinMax()
-            let x = state.isRtl ? state.totalWidth - down.position.x : down.position.x, slop = scope.viewConfiguration.touchSlop
+            let x = state.isRtl ? state.totalWidth - down.position.x : down.position.x, slop = scope.viewConfiguration.pointerSlop(down.type)
             let toStart = abs(state.rawOffsetStart - x), toEnd = abs(state.rawOffsetEnd - x)
             start = toStart != toEnd ? toStart < toEnd : state.rawOffsetStart > x
             let p = PressInteraction.Press(pressPosition: down.position)
             press = p; source().tryEmit(p)
-            var drag: PointerInputChange?, over = CGPoint.zero
-            repeat {
-                drag = try await scope.awaitPointerEvent().changes.first
-                if let d = drag?.positionChange() { over.x += d.x; over.y += d.y }
-            } while drag?.pressed == true && over.x * over.x + over.y * over.y < slop * slop
-            if let moved = drag, abs(over.x) > abs(over.y) {
-                moved.consume(); endPress(false)
+            // Compose's awaitHorizontalPointerSlopOrCancellation: only sideways movement counts.
+            var over = CGPoint.zero
+            let moved = try await scope.awaitSlop(down.id, down.type, orientation: .horizontal) { change, beyond in
+                over.x = beyond.x + copysign(slop, beyond.x); change.consume()
+            }
+            if moved != nil {
+                endPress(false)
                 if toEnd < slop, toStart < slop { start = state.isRtl ? over.x >= 0 : over.x < 0 }
                 let begun = DragInteraction.Start()
                 dragStart = begun; source().tryEmit(begun)
@@ -211,7 +211,7 @@ private extension PointerInputScope {
                 state.isDragging = false; dragStart = nil
                 finished()
                 source().tryEmit(success ? DragInteraction.Stop(start: begun) : DragInteraction.Cancel(start: begun))
-            } else if drag?.pressed == false {
+            } else if scope.currentEvent.changes.allSatisfy({ !$0.pressed && !$0.isConsumed }) {
                 endPress(true)
                 state.onDrag(start, x - (start ? state.rawOffsetStart : state.rawOffsetEnd), onValueChange)
                 finished()
