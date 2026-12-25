@@ -34,7 +34,7 @@ public struct FrameTimings {
 }
 
 /// Android's counterpart of ComposeView: same frame order, but the result is a list for Kotlin.
-public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider {
+public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider, RecomposerHost {
     /// The view that is being composed, measured, drawn or touched; after that, the last one that was.
     public static var current: ComposeView?
     /// Every view with content, by its number on Kotlin's side.
@@ -46,7 +46,30 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return all.values.first { $0.focusOwner === focus } ?? current
     }
     static let gestureDebug = false
-    public let recomposer = Recomposer()
+    /// The window's, shared by all its ComposeViews (WindowRecomposer.android.swift), or the parent context's.
+    public private(set) var recomposer: Recomposer
+    /// The window's recomposer, or this view's own where it has no window: where it composes without a parent context.
+    private var home: Recomposer
+    /// The views of `recomposer`, this one among them while it has content.
+    private var sharing: RecomposerViews?
+    /// Runs `body` with view `number` as the one Swift's calls are about. Android's side tells Kotlin too.
+    nonisolated(unsafe) static var select: (Int32, () -> Void) -> Void = { number, body in
+        let was = ComposeView.current
+        ComposeView.current = ComposeView.all[number]
+        defer { ComposeView.current = was }
+        body()
+    }
+    /// The view whose frame or measure is running: it needs no further frame for what that composes.
+    private static weak var framing: ComposeView?
+    /// Set while a view starts: the recomposer of its window or parent, and the context the view tree names.
+    nonisolated(unsafe) static var parentRecomposer: Recomposer?
+    nonisolated(unsafe) static var parentViewContext: CompositionContext?
+
+    func frameWanted() { requestFrame() }
+    func compose(_ body: () -> Void) {
+        if ComposeView.current === self { body() } else { ComposeView.select(number, body) }
+        if ComposeView.framing !== self { requestFrame() }      // another view's frame or the window's composed it
+    }
     public let lifecycle = Lifecycle()
     public let viewModelStore: ViewModelStore
     /// Compose's RootMeasurePolicy: what is at the top is measured with the window's constraints, the least size too.
@@ -188,6 +211,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public init(_ window: AndroidWindow, number: Int32 = 1, store: Int32 = 0, saved: [UInt8], content: @escaping () -> Void) {
         self.number = number; storeNumber = store
         parameterSnapshotType = Modifier.self
+        let parent = ComposeView.parentRecomposer ?? Recomposer()
+        ComposeView.parentRecomposer = nil
+        home = parent; recomposer = parent
         viewModelStore = ComposeView.viewModelStores[store] ?? ViewModelStore()
         if store != 0 { ComposeView.viewModelStores[store] = viewModelStore }
         let retaining = ComposeView.retainedValues[store] ?? LifecycleRetainedValuesStoreOwner()
@@ -215,27 +241,40 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         InputModeManager.shared.onChange = { mode in ComposeView.all.values.forEach { $0.focusOwner.inputModeChanged(mode) } }
         overlayClosed = { let view = ComposeView.current; Task { @MainActor in view?.focusOwner.restoreBeneath() } }
-        recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
         self.content = content
         let around = ComposeView.parentLocals
         ComposeView.parentLocals = nil
         parentLocalsHere = around
+        parentContext = ComposeView.parentViewContext.map(FollowedCompositionContext.init)
+        ComposeView.parentViewContext = nil
         createComposition()
     }
 
     private var content: () -> Void = {}
     /// What is provided around the `AndroidView` this view is in.
     private var parentLocalsHere: MutableState<CompositionLocalContext>?
-    private var parentContext: CompositionContext?
+    private var parentContext: FollowedCompositionContext?
+
+    /// Joins the views of `r`; their frames and the recomposer's requests go by them.
+    private func share(_ r: Recomposer) {
+        if sharing != nil, r === recomposer { return }
+        sharing?.leave(self)
+        recomposer = r
+        sharing = RecomposerViews.of(r)
+        sharing?.join(self)
+    }
 
     private func createComposition() {
+        share(parentContext?.context.recomposer ?? home)
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
+        // Compose's compositeKeyHashCode: the saveable keys below go on from where the parent context was taken.
+        if let parentContext { comp.parentKeyHash = parentContext.context.compositeKeyHash }
         let focus: FocusManager = focusOwner, insets = windowInsets, content = content
-        let parent = parentLocalsHere, given = parentContext
+        let parent = parentLocalsHere, given = parentContext?.values
         comp.setContent { [unowned self] in
             if let given {
-                CompositionLocalProvider(given.compositionLocalContext) { self.hostContent(focus, insets, content) }
+                CompositionLocalProvider(given.value) { self.hostContent(focus, insets, content) }
             } else if let parent {
                 CompositionLocalProvider(parent.value) { self.hostContent(focus, insets, content) }
             } else {
@@ -245,10 +284,29 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
 
     /// Compose's `setParentCompositionContext`: the content sees what is provided where `parent` was taken (with
-    /// `rememberCompositionContext()`), and is composed again. It goes on with this view's own recomposer.
+    /// `rememberCompositionContext()`), also after that changes there, and recomposes with the parent's recomposer. Another
+    /// context composes the content again; the same one again does nothing.
     public func setParentCompositionContext(_ parent: CompositionContext?) {
-        parentContext = parent
+        if let parent, parentContext?.isFor(parent) == true { return }
+        if parent == nil, parentContext == nil { return }
+        parentContext = parent.map(FollowedCompositionContext.init)
         guard composition != nil else { return }
+        ComposeView.select(number) { composeAgain() }
+    }
+
+    /// The view is in another window: its content starts anew with that window's recomposer, unless a parent context decides.
+    func joinWindow(_ window: Recomposer) {
+        guard window !== home else { return }
+        home = window
+        parentLocalsHere = nil
+        guard composition != nil, parentContext?.context.recomposer == nil else { return }
+        composeAgain()
+    }
+
+    /// The view left its window and keeps its content, or is back (RecomposerViews.setDetached).
+    func setDetached(_ isDetached: Bool) { sharing?.setDetached(self, isDetached) }
+
+    private func composeAgain() {
         composition?.dispose(); composition = nil
         recomposer.finishMovableContent()
         detachRemovedNodes()
@@ -298,6 +356,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func measure(minW: Int32, maxW: Int32, minH: Int32, maxH: Int32) -> (Int32, Int32) {
         let c = Constraints(minW: points(minW), maxW: points(maxW), minH: points(minH), maxH: points(maxH))
         wrapping = c.minW == c.maxW && c.minH == c.maxH ? nil : c
+        ComposeView.framing = self
+        defer { ComposeView.framing = nil }
         recomposer.performRecompose(deferMovableContent: true)
         focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
@@ -375,6 +435,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         composition?.dispose(); composition = nil
         recomposer.finishMovableContent()      // what lazy items let go of has nowhere to arrive now
         detachRemovedNodes()
+        sharing?.leave(self); sharing = nil
 #if os(Android)   // Android only
         ViewFactoryHolder.releaseKept()
 #endif
@@ -608,8 +669,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         AndroidPrefetchScheduler.shared.doFrame(nanos)
         frameMillis = Double(nanos) / 1e6
+        ComposeView.framing = self
+        defer { ComposeView.framing = nil }
         MainActor.assumeIsolated { stepWheel() }
-        recomposer.frameClock.sendFrame(nanos)
+        sharing?.viewFrame(nanos)       // nothing where the window's clock sends the frames
         recomposer.performRecompose(deferMovableContent: true)
         focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
@@ -623,7 +686,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         LayoutNode.movedSinceFrame = false
         if rate.bitPattern != frameRate.bitPattern { frameRate = rate; preferFrameRate(rate) }
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
-        if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork { requestFrame() }
+        // With the window's clock, it asks for the next frame itself: one view's animation doesn't draw the others.
+        if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork, sharing?.usesClock != true { requestFrame() }
         let overlays = overlayNodes, windows = windowMotions.step(overlays, frameMillis)
         if windows.moving { needsDraw = true; requestFrame() }
         guard needsDraw, let root = rootNode.isolationLayer else { return nil }

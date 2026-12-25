@@ -512,7 +512,8 @@ public func CompositionLocalProvider(_ values: ProvidedValue..., file: StaticStr
 /// Provides every local captured in `context` (e.g. from another composition).
 public func CompositionLocalProvider(_ context: CompositionLocalContext, file: StaticString = #fileID,
                                      line: UInt = #line, column: UInt = #column, content: () -> Void) {
-    let values = context.map.map { ProvidedValue(id: $0.key, value: $0.value, kind: .value, canOverride: true,
+    // Not the mark of the static locals above where it was taken: the provider makes its own when these values change.
+    let values = context.map.filter { $0.key != staticLocalsStampKey }.map { ProvidedValue(id: $0.key, value: $0.value, kind: .value, canOverride: true,
                                                  equivalent: { a, b in areEqual(a, b) }) }
     let c = composer()
     c.startProviders(siteKey(file, line, column), values)
@@ -946,6 +947,8 @@ public struct CompositionContext {
     public weak var recomposer: Recomposer?
     /// Compose's compositeKeyHashCode: where the context was taken. A subcomposition's key hashes go on from it.
     public var compositeKeyHash = 0
+    /// What the place it was taken at provides now; nil for a context that was made otherwise.
+    package var live: CompositionContextValues?
 
     /// Runs `action` once, when the next frame is over; nil without a recomposer, which has no frames.
     @discardableResult
@@ -954,10 +957,50 @@ public struct CompositionContext {
     }
 }
 
+/// What a remembered `CompositionContext` provides now, and who is composed from it. A change of a `compositionLocalOf`
+/// value reaches its readers by itself; another map (a `staticCompositionLocalOf` or computed value) is told to them.
+package final class CompositionContextValues {
+    package fileprivate(set) var locals: LocalMap = [:]
+    private var listeners: [Int: () -> Void] = [:]
+    private var last = 0
+
+    /// `onChange` runs after the composition that provides other static values; returns what `remove` takes.
+    package func add(_ onChange: @escaping () -> Void) -> Int { last += 1; listeners[last] = onChange; return last }
+    package func remove(_ id: Int) { listeners[id] = nil }
+    fileprivate var hasListeners: Bool { !listeners.isEmpty }
+    fileprivate func changed() { for id in listeners.keys.sorted() { listeners[id]?() } }
+}
+
+/// What `context` provides, as state, for a composition made apart from it: it follows the place the context was taken at.
+package final class FollowedCompositionContext {
+    package let context: CompositionContext
+    package let values: MutableState<CompositionLocalContext>
+    private var listener = 0
+
+    package init(_ context: CompositionContext) {
+        self.context = context
+        let values = mutableStateOf(CompositionLocalContext(map: context.live?.locals ?? context.locals))
+        self.values = values
+        if let live = context.live {
+            listener = live.add { [unowned live] in values.value = CompositionLocalContext(map: live.locals) }
+        }
+    }
+    /// The context of the same place: nothing to compose again.
+    package func isFor(_ other: CompositionContext) -> Bool { context.live != nil && context.live === other.live }
+    deinit { context.live?.remove(listener) }
+}
+
 /// The context at this point of the composition, for creating subcompositions.
 public func rememberCompositionContext() -> CompositionContext {
     let c = composer()
-    return CompositionContext(locals: c.currentLocals, recomposer: c.composition.recomposer, compositeKeyHash: c.currentCompositeKeyHash)
+    let live = remember { CompositionContextValues() }
+    let locals = c.currentLocals
+    let changed = live.hasListeners && staticLocalsStamp(live.locals) !== staticLocalsStamp(locals)
+    live.locals = locals
+    if changed { SideEffect { live.changed() } }
+    var context = CompositionContext(locals: locals, recomposer: c.composition.recomposer, compositeKeyHash: c.currentCompositeKeyHash)
+    context.live = live
+    return context
 }
 
 public extension Composition {

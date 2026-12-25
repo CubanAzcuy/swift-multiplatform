@@ -278,6 +278,11 @@ private final class StaticLocalsStamp {
     init(_ parent: StaticLocalsStamp?) { self.parent = parent }
 }
 
+var staticLocalsStampKey: ObjectIdentifier { StaticLocalsStamp.key }
+
+/// Another object than before: a static or computed value in the map is another.
+func staticLocalsStamp(_ locals: LocalMap) -> AnyObject? { locals[StaticLocalsStamp.key] as? StaticLocalsStamp }
+
 /// One recorded slot-table edit (Compose's ChangeList operations). Positions are implicit: the
 /// SlotWriter replays them in the composer's traversal order, so each op applies at the writer's
 /// cursor or to the group it has entered.

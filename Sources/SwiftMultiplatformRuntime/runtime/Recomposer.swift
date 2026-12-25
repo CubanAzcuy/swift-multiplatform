@@ -194,6 +194,10 @@ public final class Recomposer {
     /// Host hook: wake the display link. Capture the host weakly.
     public var onFrameRequested: (() -> Void)?
     private var applyHandle: ApplyObserverHandle?
+    /// The views that share this recomposer (WindowRecomposer.swift in the UI module).
+    package var views: AnyObject?
+    /// Runs around each composition's recomposition while views share the recomposer: each one's view is the current one.
+    package var around: ((Composition, () -> Void) -> Void)?
 
     public init() {
         applyHandle = Snapshot.registerApplyObserver { [weak self] changed in
@@ -345,7 +349,7 @@ public final class Recomposer {
                 if movableStore.insertMoved() { didWork = true; continue }
                 break
             }
-            trace("Recomposer:recompose") { movableStore.holdingInserts { for c in dirty { c.recompose() } } }
+            trace("Recomposer:recompose") { movableStore.holdingInserts { for c in dirty { if let around { around(c) { c.recompose() } } else { c.recompose() } } } }
             didWork = true
         }
         if !deferMovableContent, finishMovableContent() { didWork = true }

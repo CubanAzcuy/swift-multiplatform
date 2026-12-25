@@ -130,11 +130,14 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             wake()
         }
     }
-    private var parentContext: CompositionContext?
+    private var parentContext: FollowedCompositionContext?
     /// Compose's `setParentCompositionContext`: the content sees what is provided where `parent` was taken (with
-    /// `rememberCompositionContext()`), and is composed again. It goes on with this view's own recomposer.
+    /// `rememberCompositionContext()`), also after that changes there. Another context composes the content again; the
+    /// same one again does nothing. The view keeps its own recomposer.
     public func setParentCompositionContext(_ parent: CompositionContext?) {
-        parentContext = parent
+        if let parent, parentContext?.isFor(parent) == true { return }
+        if parent == nil, parentContext == nil { return }
+        parentContext = parent.map(FollowedCompositionContext.init)
         guard composition != nil else { return }
         composition?.dispose(); composition = nil
         recomposer.finishMovableContent()
@@ -468,7 +471,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let viewLocal = LocalView.providesComputed { [weak self] _ in self }
         let lifecycleOwnerLocal = LocalLifecycleOwner.providesComputed { [weak self] _ in self }
         let viewModelStoreOwnerLocal = LocalViewModelStoreOwner.providesComputed { [weak self] _ in self }
-        let parent = parentContext
+        let parent = parentContext?.values
         let body = { [weak self] in
             let scheme = colors.value
             let pv = platform.value
@@ -494,7 +497,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             ) { _ = version.value; self?.content() }
         }
         comp.setContent {
-            if let parent { CompositionLocalProvider(parent.compositionLocalContext) { body() } } else { body() }
+            if let parent { CompositionLocalProvider(parent.value) { body() } } else { body() }
         }
     }
 

@@ -166,8 +166,42 @@ private func readWindow() -> AndroidWindow {
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }
 
+/// Before `start` or `rejoin`: the view is in an `AndroidView` (`view`) of the ComposeView `owner`.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_parentComposition")
-public func parentComposition(_ e: JNIEnvironment, _ cls: jclass, _ view: jint) { ComposeView.parentLocals = ViewFactoryHolder.all[view]?.value?.locals }
+public func parentComposition(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ owner: jint) {
+    ComposeView.parentLocals = ViewFactoryHolder.all[view]?.value?.locals
+    ComposeView.parentRecomposer = ComposeView.all[owner]?.recomposer
+}
+/// Before `start` or `rejoin`: what the view tree names as the parent, a window's recomposer (over 0) or a context set from
+/// Swift (under 0).
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_treeComposition")
+public func treeComposition(_ e: JNIEnvironment, _ cls: jclass, _ number: jint) {
+    env = e
+    if bridge == nil { pendingTreeComposition = number; return }      // the first view: `start` has no tables yet
+    useTreeComposition(number)
+}
+nonisolated(unsafe) private var pendingTreeComposition: jint = 0
+private func useTreeComposition(_ number: jint) {
+    if number > 0 { ComposeView.parentRecomposer = ComposeView.windowRecomposer(number) }
+    else if let context = ComposeView.viewContexts[number] { ComposeView.parentViewContext = context }
+}
+/// The view is in another window than the one it composed for.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_rejoin")
+public func rejoin(_ e: JNIEnvironment, _ cls: jclass) {
+    if let window = ComposeView.parentRecomposer { host?.joinWindow(window) }
+    ComposeView.parentRecomposer = nil; ComposeView.parentViewContext = nil
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_detached")
+public func detached(_ e: JNIEnvironment, _ cls: jclass, _ on: jboolean) { host?.setDetached(on != 0) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_tick")
+public func tick(_ e: JNIEnvironment, _ cls: jclass, _ number: jint, _ nanos: jlong) {
+    env = e
+    MainActor.assumeIsolated { ComposeView.tick(number, nanos) }
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_pauseRecomposer")
+public func pauseRecomposer(_ e: JNIEnvironment, _ cls: jclass, _ number: jint, _ paused: jboolean) { ComposeView.pauseRecomposer(number, paused != 0) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_cancelRecomposer")
+public func cancelRecomposer(_ e: JNIEnvironment, _ cls: jclass, _ number: jint) { ComposeView.cancelRecomposer(number) }
 
 /// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_start")
@@ -205,7 +239,11 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         measureText = measure
         connectBitmaps(e, cls)
         appMain()
+        let tickID = jni.pointee.GetStaticMethodID!(e, cls, "requestTick", "(I)V")
+        ComposeView.requestTick = { n in jni.pointee.CallStaticVoidMethodA!(env, bridge, tickID, [jvalue(i: n)]) }
+        ComposeView.select = { n, body in on(n, body) }
     }
+    if pendingTreeComposition != 0 { useTreeComposition(pendingTreeComposition); pendingTreeComposition = 0 }
     var bytes: [UInt8] = []
     if let saved {
         let n = jni.pointee.GetArrayLength!(e, saved)
