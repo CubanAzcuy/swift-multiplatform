@@ -91,7 +91,7 @@ extension TextStyle {
             && localeList == o.localeList && lineGap == o.lineGap
             && letterSpacing == o.letterSpacing && baselineShift == o.baselineShift && paragraph == o.paragraph
             && background == o.background && textDecoration == o.textDecoration && shadow == o.shadow      // kept in the layout's spans
-            && textGeometricTransform == o.textGeometricTransform
+            && textGeometricTransform == o.textGeometricTransform && fontSynthesis == o.fontSynthesis
     }
     /// Equality of what a whole style only changes in the drawing.
     func drawEquals(_ o: TextStyle) -> Bool { color == o.color && brush == o.brush && alpha == o.alpha && drawStyle == o.drawStyle }
