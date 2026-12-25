@@ -155,10 +155,14 @@ private func readWindow() -> AndroidWindow {
     window.fontWeightAdjustment = weightAdjustment
     window.animatorDurationScale = Float(bitPattern: UInt32(bitPattern: w[t + 8]))
     window.configurationWords = (0..<13).map { w[t + 9 + $0] }
+    window.padding = (0..<4).map { CGFloat(w[t + 22 + $0]) / d }
     return window
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }
+
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_parentComposition")
+public func parentComposition(_ e: JNIEnvironment, _ cls: jclass, _ view: jint) { ComposeView.parentLocals = ViewFactoryHolder.all[view]?.value?.locals }
 
 /// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_start")

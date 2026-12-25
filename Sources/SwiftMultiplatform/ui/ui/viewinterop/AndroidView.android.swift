@@ -41,8 +41,10 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         let saveKey = c.currentCompositeKeyHash &* 31 &+ site &+ 2
         let direction = LocalLayoutDirection.current, lifecycle = LocalLifecycle.current, pinnable = LocalPinnableContainer.current
         let savedStateOwner = LocalSavedStateRegistryOwner.current
+        // For a ComposeView inside the view: it composes with what is provided here (the parent composition of WindowRecomposer).
+        let locals = c.localsUnchanged ? nil : currentCompositionLocalContext
         let holder = c.rememberImpl(site &+ 1, keys: []) {
-            ViewFactoryHolder(site, saveKey, registry, factory, context, lifecycle: lifecycle, savedStateOwner: savedStateOwner)
+            ViewFactoryHolder(site, saveKey, registry, factory, context, lifecycle: lifecycle, savedStateOwner: savedStateOwner, locals: currentCompositionLocalContext)
         }
         // The view finds the lifecycle of this place in the content, a navigation entry's for example (setViewTreeLifecycleOwner).
         DisposableEffect(holder.id, ObjectIdentifier(lifecycle)) {
@@ -61,6 +63,7 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
             holder.reusable = pinnable != nil
             holder.setLayoutDirection(direction)
             holder.update = update
+            if let locals { holder.locals.value = locals }
         }
         Box(modifier.then(InteropGroupElement(id: holder.id)).focusTarget().then(InteropFocusElement(holder: holder, pinnable: pinnable)).nestedScroll(NoOpScrollConnection.shared, dispatcher: holder.dispatcher)
             .then(AndroidViewElement(id: holder.id, holder: holder)).then(AndroidViewLayoutElement(id: holder.id))
@@ -98,9 +101,12 @@ final class ViewFactoryHolder: RememberObserver {
     var update: (JavaObject) -> Void = { _ in } { didSet { runUpdate() } }
     weak var node: AndroidViewNode?
     weak var focusNode: InteropFocusNode?
+    let locals: MutableState<CompositionLocalContext>
 
     init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject,
-         lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil) {
+         lifecycle: Lifecycle? = nil, savedStateOwner: JavaObject? = nil,
+         locals: CompositionLocalContext) {
+        self.locals = mutableStateOf(locals)
         ViewFactoryHolder.last += 1
         id = ViewFactoryHolder.last
         self.site = site; self.saveKey = saveKey; self.registry = registry

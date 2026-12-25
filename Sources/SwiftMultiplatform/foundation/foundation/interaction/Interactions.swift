@@ -441,6 +441,25 @@ final class FocusEmitter: RememberObserver {
     }
 }
 
+#if os(Android)
+/// Tells a running autofill session that a toggle changed (AndroidAutofillManager.onSemanticsChanged's toggle values).
+struct ToggleAutofillElement: ModifierNodeElement {
+    let value: Bool?
+    func create() -> ToggleAutofillNode { let n = ToggleAutofillNode(); n.value = value; return n }
+    func update(_ node: ToggleAutofillNode) {
+        guard node.value != value else { return }
+        let before = node.value
+        node.value = value
+        if before != nil, let value, let owner = node.owner { (owner.rootOwner as? ComposeView)?.ime(.autofillToggled, Int(owner.semanticsId), value ? 1 : 0) }
+    }
+}
+final class ToggleAutofillNode: ModifierNode {
+    var value: Bool?
+    override var shouldAutoInvalidate: Bool { false }
+    override func onReset() { value = nil }
+}
+#endif
+
 // MARK: - clickable family
 
 /// Default `clickable { }` indication, created lazily as in Compose 1.7: composition only remembers
@@ -794,6 +813,9 @@ public extension Modifier {
         }
             .clickable(interactionSource: interactionSource, indication: indication, enabled: enabled, role: role,
                        file: file, line: line, column: column) { onValueChange(!value) }
+            #if os(Android)
+            .then(ToggleAutofillElement(value: value))
+            #endif
     }
 
     /// Compose's `triStateToggleable(state, …, onClick)`.
@@ -817,6 +839,9 @@ public extension Modifier {
         }
             .clickable(interactionSource: interactionSource, indication: indication, enabled: enabled, role: role,
                        file: file, line: line, column: column, onClick: onClick)
+            #if os(Android)
+            .then(ToggleAutofillElement(value: state == .indeterminate ? nil : state == .on))
+            #endif
     }
 
     /// Compose's `selectable(selected, …, onClick)`.

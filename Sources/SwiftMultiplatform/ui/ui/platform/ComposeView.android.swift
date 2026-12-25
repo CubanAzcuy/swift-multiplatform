@@ -198,6 +198,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         rootNode.owner = self; rootNode.isolate(); rootNode.windowRulers = RulerSource(rootNode, 0); rootNode.windowRulers?.update(WindowInsetsRulersProvider.result(windowInsets))
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
+        applyPadding(window.padding)
         // requestOwnerFocus: the Android view has the focus while something in it does, so another view lets go of its own.
         focusOwner.onFocusGained = { [unowned self] in ime(.focusView) }
         focusOwner.leaveView = { [unowned self] direction in
@@ -213,27 +214,41 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
         let focus: FocusManager = focusOwner, insets = windowInsets
+        let parent = ComposeView.parentLocals
+        ComposeView.parentLocals = nil
         comp.setContent { [unowned self] in
-            let v = self.platformState.value
-            CompositionLocalProvider(
-                LocalDensity.provides(v.density), LocalViewConfiguration.provides(v.viewConfiguration), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
-                LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
-                LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
-                LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
-                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
-                LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value),
-                LocalHostDefaultProvider.provides(ViewTreeHostDefaultProvider(view: self.number))
-            ) {
-                CompositionLocalProvider(
-                    LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
-                    LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)), LocalClipboard.provides(AndroidClipboard(manager: AndroidClipboardManager(view: self))),
-                    LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
-                    LocalTextToolbar.provides(self.textToolbar),
-                    LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
-                    LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
-                    LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
-                ) { ProvideAndroidCompositionLocals(self, content: content) }
+            if let parent {
+                CompositionLocalProvider(parent.value) { self.hostContent(focus, insets, content) }
+            } else {
+                self.hostContent(focus, insets, content)
             }
+        }
+    }
+
+    /// Set while a view inside an `AndroidView` starts: what is provided around that AndroidView.
+    nonisolated(unsafe) static var parentLocals: MutableState<CompositionLocalContext>?
+
+    /// The content inside what every view provides itself.
+    private func hostContent(_ focus: FocusManager, _ insets: WindowInsetsHolder, _ content: @escaping () -> Void) {
+        let v = self.platformState.value
+        CompositionLocalProvider(
+            LocalDensity.provides(v.density), LocalViewConfiguration.provides(v.viewConfiguration), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
+            LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
+            LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
+            LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
+            LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
+            LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value),
+            LocalHostDefaultProvider.provides(ViewTreeHostDefaultProvider(view: self.number))
+        ) {
+            CompositionLocalProvider(
+                LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
+                LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)), LocalClipboard.provides(AndroidClipboard(manager: AndroidClipboardManager(view: self))),
+                LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
+                LocalTextToolbar.provides(self.textToolbar),
+                LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
+                LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
+                LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
+            ) { ProvideAndroidCompositionLocals(self, content: content) }
         }
     }
 
@@ -248,6 +263,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         needsLayout = true; needsDraw = true
         requestFrame()
         return (Int32((wrapped.width * scale).rounded()), Int32((wrapped.height * scale).rounded()))
+    }
+    private var padding: [CGFloat] = [0, 0, 0, 0]
+    /// The content is inside the view's padding, as AbstractComposeView lays its child out. Says whether it changed.
+    @discardableResult private func applyPadding(_ p: [CGFloat]) -> Bool {
+        guard p != padding else { return false }
+        padding = p
+        let h = p[0] + p[2], v = p[1] + p[3]
+        rootNode.setModifier(p == [0, 0, 0, 0] ? .empty : Modifier.empty.layout { m, c in
+            let inner = m.measure(Constraints(minW: max(0, c.minW - h), maxW: max(0, c.maxW - h), minH: max(0, c.minH - v), maxH: max(0, c.maxH - v)))
+            return MeasureResult(width: min(max(inner.width + h, c.minW), c.maxW), height: min(max(inner.height + v, c.minH), c.maxH),
+                                 contentOffset: CGPoint(x: p[0], y: p[1]))
+        })
+        return true
     }
     private func points(_ px: Int32) -> CGFloat { px < 0 ? .infinity : CGFloat(px) / scale }
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
@@ -265,7 +293,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // LocalWindowInfo's containerSize is the window's, also for a view that is only a part of it (LazyWindowInfo).
         if let size = rectWindow.size, size != .zero { values.windowInfo.containerSize = size }
         if platformState.value != values { platformState.value = values }
-        if resized { needsLayout = true; needsDraw = true }
+        if applyPadding(window.padding) || resized { needsLayout = true; needsDraw = true }
         requestFrame()
     }
     private var fontWeightAdjustment = 0

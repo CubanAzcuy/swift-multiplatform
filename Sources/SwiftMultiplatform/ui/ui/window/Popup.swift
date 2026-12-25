@@ -27,6 +27,8 @@ public struct PopupProperties: Equatable {
     public var excludeFromSystemGesture = true
     /// Android: the window is at most as wide as the platform's own popups, not the screen.
     public var usePlatformDefaultWidth = false
+    /// Android: the WindowManager.LayoutParams type of the popup's window (TYPE_APPLICATION_SUB_PANEL).
+    public var windowType = 1002
     /// Android 12: how far what is behind the popup is blurred, where the popup has a window of its own; NaN is none.
     public var blurBehindRadius = CGFloat.nan
     /// How dark it gets behind the popup, where it has a window of its own; NaN leaves it.
@@ -35,16 +37,16 @@ public struct PopupProperties: Equatable {
         func same<T: FloatingPoint>(_ x: T, _ y: T) -> Bool { x == y || x.isNaN && y.isNaN }
         return a.focusable == b.focusable && a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside
             && a.clippingEnabled == b.clippingEnabled && a.securePolicy == b.securePolicy && a.notTouchModal == b.notTouchModal
-            && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
+            && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
             && same(a.blurBehindRadius, b.blurBehindRadius) && same(a.scrimAlpha, b.scrimAlpha)
     }
     /// Compose's Android constructor, with what only a window there has.
     public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, securePolicy: SecureFlagPolicy = .inherit,
                 excludeFromSystemGesture: Bool, clippingEnabled: Bool = true, usePlatformDefaultWidth: Bool = false,
-                blurBehindRadius: CGFloat = .nan, scrimAlpha: Float = .nan) {
+                blurBehindRadius: CGFloat = .nan, scrimAlpha: Float = .nan, windowType: Int = 1002) {
         self.init(focusable: focusable, dismissOnBackPress: dismissOnBackPress, dismissOnClickOutside: dismissOnClickOutside, clippingEnabled: clippingEnabled, securePolicy: securePolicy)
         self.excludeFromSystemGesture = excludeFromSystemGesture; self.usePlatformDefaultWidth = usePlatformDefaultWidth
-        self.blurBehindRadius = blurBehindRadius; self.scrimAlpha = scrimAlpha
+        self.blurBehindRadius = blurBehindRadius; self.scrimAlpha = scrimAlpha; self.windowType = windowType
     }
     #endif
     public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true,
@@ -68,6 +70,13 @@ public struct DialogProperties: Equatable {
     public var scrimAlpha: Float
     /// Clips the window's content.
     public var windowShape: Shape?
+    #if os(Android) || os(Linux)
+    /// Android: the WindowManager.LayoutParams type of the dialog's window (TYPE_APPLICATION).
+    public var windowType = 2
+    public static func == (a: DialogProperties, b: DialogProperties) -> Bool { a.windowType == b.windowType && a.sameEverywhere(as: b) }
+    #else
+    public static func == (a: DialogProperties, b: DialogProperties) -> Bool { a.sameEverywhere(as: b) }
+    #endif
     public init(dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, usePlatformDefaultWidth: Bool = true,
                 securePolicy: SecureFlagPolicy = .inherit, decorFitsSystemWindows: Bool = true, windowTitle: String = "", scrimAlpha: Float = .nan,
                 windowShape: Shape? = nil) {
@@ -76,8 +85,9 @@ public struct DialogProperties: Equatable {
         self.dismissOnBackPress = dismissOnBackPress; self.dismissOnClickOutside = dismissOnClickOutside
         self.usePlatformDefaultWidth = usePlatformDefaultWidth
     }
-    public static func == (a: DialogProperties, b: DialogProperties) -> Bool {
-        a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
+    private func sameEverywhere(as b: DialogProperties) -> Bool {
+        let a = self
+        return a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
             && a.securePolicy == b.securePolicy && a.decorFitsSystemWindows == b.decorFitsSystemWindows && a.windowTitle == b.windowTitle
             && (a.scrimAlpha == b.scrimAlpha || a.scrimAlpha.isNaN && b.scrimAlpha.isNaN) && a.windowShape == b.windowShape
     }
