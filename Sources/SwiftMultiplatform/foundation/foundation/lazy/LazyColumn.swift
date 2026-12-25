@@ -62,6 +62,12 @@ public final class LazyListState: Scrollable, TakesTurns {
     var index: Int
     var offset: CGFloat
     var anchorKey: AnyHashable?
+    /// Pagers: the item whose key is followed through data changes is the current page (Compose's PagerScrollPosition), this many
+    /// after the first one; `anchorItem` says which it is.
+    var anchorShift = 0
+    var anchorItem: (() -> Int)?
+    /// Heard by the scrolling of what is inside, before the list's own (a pager's pageNestedScrollConnection).
+    var innerConnection: NestedScrollConnection?
     /// Staggered grids: the first item of each lane and how far it is scrolled past (LazyStaggeredGridScrollPosition), saved so that
     /// the lanes come back.
     var laneAnchors: (indices: [Int], offsets: [Double])?
@@ -158,6 +164,8 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// Spring-animated scroll by `delta` points. Suspends until settled.
     @MainActor
     public func animateScrollBy(_ delta: CGFloat) async {
+        await awaitFirstLayout()
+        if Task.isCancelled { return }
         stopFling()
         await animateScroll(self, by: delta, clock: clock)
     }
@@ -245,6 +253,7 @@ public final class LazyListState: Scrollable, TakesTurns {
         self.index = max(0, index)
         offset = scrollOffset
         anchorKey = nil
+        anchorShift = 0
         laneAnchors = nil
         pendingScroll = 0
         node?.requestLayout()
@@ -1096,7 +1105,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let delta = state.pendingScroll
         guard delta != 0, measuredWith == c, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
               visibleProvider === provider, let shown = visible.first, let last = visible.last, !hasSpareSpace,
-              let first = visible.first(where: { $0.index == state.index }), first.slot.key == state.anchorKey else { return false }
+              let first = visible.first(where: { $0.index == state.index }), state.anchorShift != 0 || first.slot.key == state.anchorKey else { return false }
         for p in visible where p.slot.generation != generation || p.slot.root.needsMeasure { return false }
         func size(_ p: Placed) -> CGFloat { vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width }
         let offset = state.offset + delta
@@ -1176,7 +1185,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
 
         var line = lineOf(min(max(state.index, 0), max(0, provider.count - 1)))
-        if let k = state.anchorKey, let found = provider.index(of: k, near: state.index) { line = lineOf(found) }
+        if let k = state.anchorKey, let found = provider.index(of: k, near: state.index + state.anchorShift) {
+            line = lineOf(min(max(found - state.anchorShift, 0), max(0, provider.count - 1)))
+        }
         line = min(max(line, 0), n - 1)
         let scrolled = state.pendingScroll
         var offset = state.offset + scrolled
@@ -1556,7 +1567,16 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
+        // A pager's current page is known once the layout says how long a page is.
+        if let item = state.anchorItem, provider.count > 0 {
+            let current = min(max(item(), 0), provider.count - 1)
+            state.anchorKey = provider.key(current)
+            state.anchorShift = current - index
+        }
         state.laidOut()
+        #if os(Android) || os(Linux)
+        viewportMeasured(state)
+        #endif
         visible = animated.fading + placed + animated.leaving + beyondPlaced      // what fades out is under the rest
         visibleProvider = provider
         state.node?.setLazyChildren(visible.map { $0.slot.root })
@@ -1565,6 +1585,19 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             for (k, s) in active where s.pass != pass { active[k] = nil; recycle(s) }
         }
     }
+
+    #if os(Android) || os(Linux)
+    private var reportedSize: CGSize = .zero
+    private func viewportMeasured(_ state: LazyListState) {
+        let previous = reportedSize, size = lastSize
+        reportedSize = size
+        guard vertical ? size.height < previous.height : size.width < previous.width, let node = state.node else { return }
+        assumeMainActor {
+            ContentInViewScrolls.viewportShrank(state.onScreen, at: node, vertical: vertical, reverse: state.isMirrored, from: previous, to: size,
+                                                viewport: { [weak node] in node?.contentRect ?? .zero })
+        }
+    }
+    #endif
 
     /// Keeps the item whose root this is composed until the result is called; nil when it is none of ours.
     func pin(_ root: LayoutNode) -> (() -> Void)? {
@@ -1679,7 +1712,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         let clock = recomposer?.frameClock
         let oldProvider = tracker.previousProvider
-        func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs }
+        func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.itemAnimationSpecs }
         func size(_ slot: Slot) -> CGFloat { vertical ? slot.root.measuredSize.height : slot.root.measuredSize.width }
         // Without new data an item may still move, when one before it changes its size. A staggered grid's estimates move items too.
         if providerChanged || (anchored && !staggered) {
@@ -1760,7 +1793,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         for (key, _) in tracker.last where !shown.contains(key) {
             guard let slot = active[key], slot.pass != pass, let new = provider.index(of: key),
                   new != tracker.previousProvider?.index(of: key),
-                  let spec = slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs.placement else { continue }
+                  let spec = slot.root.itemAnimationSpecs?.placement else { continue }
             if new < (state?.index ?? 0) { toStart.append((key, new, slot, spec)) } else { toEnd.append((key, new, slot, spec)) }
         }
         let viewport = vertical ? lastSize.height : lastSize.width

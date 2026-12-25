@@ -273,6 +273,24 @@ enum BringIntoViewScrolls {
 enum ContentInViewScrolls {
     private static var nodes: [ObjectIdentifier: (node: ContentInViewNode, task: Task<Void, Never>?)] = [:]
 
+    #if os(Android) || os(Linux)
+    /// A scroll container got smaller: the focused element inside it stays in view if it was.
+    static func viewportShrank(_ state: Scrollable, at node: LayoutNode, vertical: Bool, reverse: Bool, from previous: CGSize, to size: CGSize,
+                               viewport: @escaping () -> CGRect) {
+        guard let view = node.rootOwner as? ComposeView, let focused = view.focusOwner.focused, var n = focused.owner else { return }
+        while n !== node { guard let p = n.parent, !n.isOverlay else { return }; n = p }
+        let step = BringIntoViewStep(state: state, delta: 0, vertical: vertical,
+                                     spec: LocalBringIntoViewSpec.value(in: node.compositionLocals), viewport: viewport)
+        let content = self.node(for: step), clock = view.recomposer.frameClock
+        content.onRemeasured(previous, size, reverse: reverse, focused: { [weak focused] in
+            guard let focused, focused.isAttached else { return nil }
+            let v = viewport()
+            return focused.focusRect.offsetBy(dx: -v.minX, dy: -v.minY)
+        }, launch: { scroll(content, state, clock) })
+        if !content.isAnimationRunning, nodes[state.scrollKey]?.node === content { nodes[state.scrollKey] = nil }
+    }
+    #endif
+
     static func node(for step: BringIntoViewStep) -> ContentInViewNode {
         let key = step.state.scrollKey
         if let entry = nodes[key], entry.task?.isCancelled != true { return entry.node }
@@ -282,21 +300,24 @@ enum ContentInViewScrolls {
         return node
     }
 
+    private static func scroll(_ node: ContentInViewNode, _ state: Scrollable, _ clock: FrameClock?) {
+        let key = state.scrollKey
+        let task = BringIntoViewScrolls.start(state) {
+            defer { if nodes[key]?.node === node { nodes[key] = nil } }
+            state.stopFling()
+            let mutex = (state as? TakesTurns)?.scrollMutex ?? MutatorMutex()
+            guard let clock, let turn = mutex.take(.default) else { return node.giveUp() }
+            codeScrolls.insert(ObjectIdentifier(state))
+            state.setScrollInProgress(true)
+            defer { codeScrolls.remove(ObjectIdentifier(state)); state.setScrollInProgress(false); mutex.end(turn) }
+            await node.animate({ await clock.awaitFrame() }, scroll: { state.dispatchRawDelta($0) }, isOver: { turn.isOver })
+        }
+        if nodes[key]?.node === node { nodes[key] = (node, task) }
+    }
+
     static func bringChildIntoView(_ localRect: @escaping () -> CGRect?, in node: ContentInViewNode, _ step: BringIntoViewStep, _ clock: FrameClock?) async {
         let state = step.state, key = state.scrollKey
-        await node.bringChildIntoView(localRect) {
-            let task = BringIntoViewScrolls.start(state) {
-                defer { if nodes[key]?.node === node { nodes[key] = nil } }
-                state.stopFling()
-                let mutex = (state as? TakesTurns)?.scrollMutex ?? MutatorMutex()
-                guard let clock, let turn = mutex.take(.default) else { return node.giveUp() }
-                codeScrolls.insert(ObjectIdentifier(state))
-                state.setScrollInProgress(true)
-                defer { codeScrolls.remove(ObjectIdentifier(state)); state.setScrollInProgress(false); mutex.end(turn) }
-                await node.animate({ await clock.awaitFrame() }, scroll: { state.dispatchRawDelta($0) }, isOver: { turn.isOver })
-            }
-            if nodes[key]?.node === node { nodes[key] = (node, task) }
-        }
+        await node.bringChildIntoView(localRect) { scroll(node, state, clock) }
         if !node.isAnimationRunning, nodes[key]?.node === node { nodes[key] = nil }
     }
 }

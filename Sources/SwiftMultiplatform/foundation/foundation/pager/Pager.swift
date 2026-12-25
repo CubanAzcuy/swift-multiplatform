@@ -146,6 +146,8 @@ public final class PagerState {
     @MainActor
     public func animateScrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0,
                                     animationSpec: AnimationSpec = PagerState.defaultScrollSpec) async {
+        await listState.awaitFirstLayout()
+        if Task.isCancelled { return }
         let target = clamp(page)
         let stride = pageStride
         guard stride > 0 else { scrollToPage(target, pageOffsetFraction: pageOffsetFraction); return }
@@ -276,9 +278,11 @@ public func HorizontalPager(state: PagerState, _ modifier: Modifier = .empty, co
                             verticalAlignment: VAlign = .center, flingBehavior: FlingBehavior? = nil,
                             userScrollEnabled: Bool = true, reverseLayout: Bool = false, key: ((Int) -> AnyHashable)? = nil,
                             snapPosition: SnapPosition = SnapPositionStart(),
+                            pageNestedScrollConnection: NestedScrollConnection? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             pageContent: @escaping (Int) -> Void) {
     state.snapPosition = snapPosition
+    attachNestedScroll(state, pageNestedScrollConnection)
     pagerImpl(state, modifier, vertical: false, contentPadding, pageSize, pageSpacing, verticalAlignment.offset,
               flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
 }
@@ -288,12 +292,62 @@ public func VerticalPager(state: PagerState, _ modifier: Modifier = .empty, cont
                           horizontalAlignment: HAlign = .center, flingBehavior: FlingBehavior? = nil,
                           userScrollEnabled: Bool = true, reverseLayout: Bool = false, key: ((Int) -> AnyHashable)? = nil,
                             snapPosition: SnapPosition = SnapPositionStart(),
+                          pageNestedScrollConnection: NestedScrollConnection? = nil,
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                           pageContent: @escaping (Int) -> Void) {
     state.snapPosition = snapPosition
+    attachNestedScroll(state, pageNestedScrollConnection)
     pagerImpl(state, modifier, vertical: true, contentPadding, pageSize, pageSpacing, horizontalAlignment.offset,
               flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
 }
+
+/// The connection sits between the pages and the pager's own scrolling. Apple's platforms have none of their own: there what a
+/// scrollable inside leaves goes on to the pager and past it, as on UIKit.
+private func attachNestedScroll(_ state: PagerState, _ connection: NestedScrollConnection?) {
+    #if os(Android) || os(Linux)
+    if let connection { state.listState.innerConnection = connection }
+    else if !(state.listState.innerConnection is DefaultPagerNestedScrollConnection) {
+        state.listState.innerConnection = DefaultPagerNestedScrollConnection(state)
+    }
+    #else
+    state.listState.innerConnection = connection
+    #endif
+}
+
+#if os(Android) || os(Linux)
+/// Compose's DefaultPagerNestedScrollConnection: a pager between two pages is finished first by a drag on what is inside it, and
+/// what is left of a fling inside stops at the pager.
+final class DefaultPagerNestedScrollConnection: NestedScrollConnection {
+    private weak var state: PagerState?
+    init(_ state: PagerState) { self.state = state }
+    private func main(_ p: CGPoint, _ vertical: Bool) -> CGFloat { vertical ? p.y : p.x }
+
+    func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
+        guard source == .userInput, let state else { return .zero }
+        let info = state.listState.layoutInfoState.untrackedValue
+        let vertical = info.orientation == .vertical, mirrored = state.listState.isMirrored
+        guard let size = info.visibleItemsInfo.first?.size else { return .zero }
+        let position = state.pagePositionNow, fraction = position - position.rounded()
+        let delta = main(available, vertical)
+        guard abs(fraction) > 1e-6, delta != 0 else { return .zero }
+        // In the finger's direction.
+        let shown = mirrored ? -fraction : fraction
+        let offset = shown * size, next = offset + (size + info.mainAxisItemSpacing) * (shown > 0 ? -1 : 1)
+        let coerced = min(max(delta, min(offset, next)), max(offset, next))
+        let consumed = -state.listState.onScreen.dispatchRawDelta(-coerced)
+        return vertical ? CGPoint(x: available.x, y: consumed) : CGPoint(x: consumed, y: available.y)
+    }
+    func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
+        guard let state, source != .userInput else { return .zero }
+        return state.listState.layoutInfoState.untrackedValue.orientation == .vertical ? CGPoint(x: 0, y: available.y)
+                                                                                    : CGPoint(x: available.x, y: 0)
+    }
+    @MainActor func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
+        guard let state else { return .Zero }
+        return state.listState.layoutInfoState.untrackedValue.orientation == .vertical ? Velocity(0, available.y) : Velocity(available.x, 0)
+    }
+}
+#endif
 
 private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool, _ padding: EdgeInsets, _ pageSize: PageSize,
                        _ spacing: CGFloat, _ crossAlign: @escaping (CGFloat) -> CGFloat, _ fling: FlingBehavior?,
@@ -308,6 +362,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     #endif
     let count = state.pageCount
     state.listState.beyondBoundsPages = beyond
+    state.listState.anchorItem = { [weak state] in state.map { Int($0.pagePositionNow.rounded()) } ?? 0 }
     if state.initialFraction != 0 || state.pageStride == 0 {
         // A fraction of a page asked for before a page had a size.
         state.listState.beforeMeasure = { [weak state] viewport in

@@ -22,9 +22,11 @@ struct AnimateItemElement: ModifierNodeElement {
     func update(_ node: LazyItemAnimationNode) { node.specs = self }
 }
 
-final class LazyItemAnimationNode: ModifierNode {
+/// The item's parent data, as Compose's LazyLayoutAnimationSpecsNode: only a root of the item's content is heard.
+final class LazyItemAnimationNode: ModifierNode, ParentDataModifierNode {
     var specs: AnimateItemElement
     init(_ s: AnimateItemElement) { specs = s }
+    func modifyParentData(_ parentData: Any?) -> Any? { self }
 }
 
 public extension Modifier {
@@ -37,11 +39,9 @@ public extension Modifier {
 }
 
 extension LayoutNode {
-    /// A modifier node of type T on this node or a descendant (up to `depth` levels).
-    func findModifierNode<T: ModifierNode>(_ t: T.Type, depth: Int) -> T? {
-        for k in slots.indices { if let n = slots[k]?.custom?.firstNode(T.self) { return n } }
-        guard depth > 0 else { return nil }
-        for c in children { if let n = c.findModifierNode(t, depth: depth - 1) { return n } }
+    /// `animateItem` of an item whose content's roots are this node's children.
+    var itemAnimationSpecs: AnimateItemElement? {
+        for c in layoutChildren { if let n = c.parentDataValue as? LazyItemAnimationNode { return n.specs } }
         return nil
     }
 }
