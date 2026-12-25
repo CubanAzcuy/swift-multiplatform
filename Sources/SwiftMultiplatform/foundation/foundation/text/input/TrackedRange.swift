@@ -25,32 +25,32 @@ import SwiftMultiplatformRuntime
 
 /// A style added with `addStyle(_:range:expandPolicy:)`, which moves with the text. Good inside the edit that made it.
 public final class TrackedRange<T: Hashable> {
-    let buffer: TextStyleBuffer
-    let id: Int
-    init(_ buffer: TextStyleBuffer, _ id: Int) { self.buffer = buffer; self.id = id }
+    let buffer: TextFieldStyleBuffer
+    let handle: IntervalHandle
+    init(_ buffer: TextFieldStyleBuffer, _ handle: IntervalHandle) { self.buffer = buffer; self.handle = handle }
 
     /// False once its text is deleted or `removeStyle` took it.
-    public var isValid: Bool { buffer.entry(id) != nil }
+    public var isValid: Bool { buffer.isValid(handle) }
     /// Zero when it is not valid. Setting one that is not valid, or an empty or reversed range, does nothing.
     public var textRange: TextRange {
-        get { buffer.entry(id).map { TextRange($0.start, $0.end) } ?? TextRange(0) }
-        set { if newValue.start < newValue.end { buffer.change(id) { $0.start = newValue.start; $0.end = newValue.end } } }
+        get { buffer.entry(handle).map { TextRange($0.start, $0.end) } ?? TextRange(0) }
+        set { if newValue.start < newValue.end { buffer.setRange(handle, newValue.start, newValue.end) } }
     }
     public var expandPolicy: ExpandPolicy {
-        get { buffer.entry(id).map { ExpandPolicy($0.startExpands, $0.endExpands) } ?? .InsideOnly }
-        set { buffer.change(id) { $0.startExpands = newValue.startExpands; $0.endExpands = newValue.endExpands } }
+        get { buffer.entry(handle).map { ExpandPolicy($0.startExpands, $0.endExpands) } ?? .InsideOnly }
+        set { buffer.setExpandPolicy(handle, newValue.startExpands, newValue.endExpands) }
     }
 }
 public extension TrackedRange where T == SpanStyle {
     var spanStyle: SpanStyle {
-        get { buffer.entry(id)?.item as? SpanStyle ?? SpanStyle() }
-        set { buffer.change(id) { $0.item = AnyHashable(newValue) } }
+        get { buffer.entry(handle)?.item as? SpanStyle ?? SpanStyle() }
+        set { buffer.setItem(handle, AnyHashable(newValue)) }
     }
 }
 public extension TrackedRange where T == ParagraphStyle {
     var paragraphStyle: ParagraphStyle {
-        get { buffer.entry(id)?.item as? ParagraphStyle ?? ParagraphStyle() }
-        set { buffer.change(id) { $0.item = AnyHashable(newValue) } }
+        get { buffer.entry(handle)?.item as? ParagraphStyle ?? ParagraphStyle() }
+        set { buffer.setItem(handle, AnyHashable(newValue)) }
     }
 }
 

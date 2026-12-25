@@ -25,10 +25,10 @@ import SwiftMultiplatformRuntime
 
 /// The styles of a TextFieldState's text (`TextFieldState.textStyles`).
 public struct TextFieldTextStyles: Equatable {
-    let buffer: TextStyleBuffer?
+    let buffer: TextFieldStyleBuffer?
     let length: Int
-    private func inRange(_ range: TextRange) -> [TextStyleBuffer.Entry] {
-        buffer?.entries(min(max(0, range.min), length), min(max(0, range.max), length)) ?? []
+    private func inRange(_ range: TextRange) -> [TextFieldStyleBuffer.Entry] {
+        buffer?.getStyles(min(max(0, range.min), length), min(max(0, range.max), length)) ?? []
     }
     public func getSpanStyles(_ range: TextRange) -> [AnnotatedString.Range<SpanStyle>] {
         inRange(range).compactMap { e in (e.item as? SpanStyle).map { AnnotatedString.Range($0, start: e.start, end: e.end) } }
@@ -36,6 +36,13 @@ public struct TextFieldTextStyles: Equatable {
     public func getParagraphStyles(_ range: TextRange) -> [AnnotatedString.Range<ParagraphStyle>] {
         inRange(range).compactMap { e in (e.item as? ParagraphStyle).map { AnnotatedString.Range($0, start: e.start, end: e.end) } }
     }
-    public static func == (a: Self, b: Self) -> Bool { a.length == b.length && (a.buffer?.all ?? []) == (b.buffer?.all ?? []) }
+    public static func == (a: Self, b: Self) -> Bool {
+        #if os(Android) || os(Linux)
+        a.length == b.length && a.buffer == b.buffer
+        #else
+        // By the ranges in the text: where the last edit was is not a change of the styles.
+        a.length == b.length && (a.buffer?.getAllStyles() ?? []) == (b.buffer?.getAllStyles() ?? [])
+        #endif
+    }
 }
 #endif

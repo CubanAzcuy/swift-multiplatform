@@ -49,8 +49,8 @@ public final class TextFieldState {
     public var composition: TextRange? { compositionState.value }
     /// The styles added with `TextFieldBuffer.addStyle`.
     public var textStyles: TextFieldTextStyles { stylesState.value }
-    var styleBuffer: TextStyleBuffer? { stylesState.value.buffer }
-    fileprivate func setStyles(_ buffer: TextStyleBuffer?, _ length: Int) {
+    var styleBuffer: TextFieldStyleBuffer? { stylesState.value.buffer }
+    fileprivate func setStyles(_ buffer: TextFieldStyleBuffer?, _ length: Int) {
         let new = TextFieldTextStyles(buffer: buffer.flatMap { $0.isEmpty ? nil : $0 }, length: length)
         if stylesState.value != new { stylesState.value = new }
     }
@@ -116,7 +116,7 @@ public final class TextFieldState {
         if !b.hasStyles, let now = styleBuffer {
             let moved = now.copy()
             for e in b.edits { moved.replaceText(e.start, e.start + e.old, e.new) }
-            for e in b.textStyleBuffer?.all ?? [] { moved.add(e.item, e.start, e.end, ExpandPolicy(e.startExpands, e.endExpands)) }
+            for e in b.textStyleBuffer?.getAllStyles() ?? [] { moved.addStyle(e.item, Interval(e.start, e.end, e.startExpands, e.endExpands)) }
             styles = moved
         }
         _ = try? Snapshot.withMutableSnapshot {
@@ -212,10 +212,10 @@ public final class TextFieldBuffer {
         originalText = text; originalSelection = selection
     }
     /// The styles, when the edit has any; `hasStyles` when they started as the state's.
-    private(set) var textStyleBuffer: TextStyleBuffer?
+    private(set) var textStyleBuffer: TextFieldStyleBuffer?
     private(set) var hasStyles = false
-    private var originalStyles: TextStyleBuffer?
-    func seedStyles(_ styles: TextStyleBuffer?) {
+    private var originalStyles: TextFieldStyleBuffer?
+    func seedStyles(_ styles: TextFieldStyleBuffer?) {
         textStyleBuffer = styles?.copy(); originalStyles = styles; hasStyles = true
     }
 
@@ -289,21 +289,21 @@ public final class TextFieldBuffer {
     private func add<T: Hashable>(_ style: T, _ range: TextRange, _ policy: ExpandPolicy) -> TrackedRange<T> {
         precondition(range.start >= 0 && range.start <= range.end && range.end <= length, "Expected \(range) to be a range of the text, not reversed.")
         let styles = ownStyles()
-        return TrackedRange(styles, styles.add(AnyHashable(style), range.start, range.end, policy))
+        return TrackedRange(styles, styles.addStyle(AnyHashable(style), Interval(range.start, range.end, policy.startExpands, policy.endExpands)))
     }
-    private func ownStyles() -> TextStyleBuffer {
+    private func ownStyles() -> TextFieldStyleBuffer {
         if let textStyleBuffer { return textStyleBuffer }
-        let s = TextStyleBuffer(); textStyleBuffer = s; return s
+        let s = TextFieldStyleBuffer(); textStyleBuffer = s; return s
     }
     public func getSpanStyles(_ range: TextRange) -> [TrackedRange<SpanStyle>] { tracked(range) }
     public func getParagraphStyles(_ range: TextRange) -> [TrackedRange<ParagraphStyle>] { tracked(range) }
     private func tracked<T: Hashable>(_ range: TextRange) -> [TrackedRange<T>] {
         guard let s = textStyleBuffer else { return [] }
-        return s.entries(min(max(0, range.min), length), min(max(0, range.max), length)).filter { $0.item.base is T }.map { TrackedRange(s, $0.id) }
+        return s.getStyles(min(max(0, range.min), length), min(max(0, range.max), length)).filter { $0.item.base is T }.map { TrackedRange(s, $0.handle) }
     }
     @discardableResult
     public func removeStyle<T>(_ trackedRange: TrackedRange<T>) -> Bool {
-        trackedRange.buffer === textStyleBuffer && trackedRange.buffer.remove(trackedRange.id)
+        trackedRange.buffer === textStyleBuffer && trackedRange.buffer.removeStyle(trackedRange.handle)
     }
 
     /// The text with its styles, for showing.
@@ -421,7 +421,7 @@ extension TextFieldState: RestorableValue {
         textState.value = t
         selectionState.value = TextRange(start, end)
         compositionState.value = nil
-        if a.count > 4, let styles = a[4] as? [Any], !styles.isEmpty { setStyles(TextStyleBuffer(saved: styles), len) }
+        if a.count > 4, let styles = a[4] as? [Any], !styles.isEmpty { setStyles(TextFieldStyleBuffer(saved: styles), len) }
     }
 }
 
