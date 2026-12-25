@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Compose's PaneScaffoldScope modifiers are plain Modifier extensions; paneMargins takes fixed margins only (no window rulers).
+// Modified for SwiftMultiplatform: translated to Swift. Compose's PaneScaffoldScope modifiers are plain Modifier extensions.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -28,7 +28,7 @@ struct PaneScaffoldParentData {
     var preferredWidthInProportion: Float = .nan
     var preferredHeight: Dp = .nan
     var preferredHeightInProportion: Float = .nan
-    var paneMargins: EdgeInsets?
+    var paneMargins: PaneMarginsImpl?
     var isAnimatedPane = false
     var boundsAnimationSpec = PaneMotionDefaults.AnimationSpec
     var minTouchTargetSize: Dp = .nan
@@ -53,8 +53,26 @@ public extension Modifier {
         precondition(proportion >= 0 && proportion <= 1, "invalid height proportion")
         return then(PreferredHeightElement(dp: .nan, proportion: proportion))
     }
-    /// Keeps a pane at least this far from the scaffold's edges.
-    func paneMargins(_ fixedMargins: EdgeInsets) -> Modifier { then(PaneMarginsElement(margins: fixedMargins)) }
+    /// Keeps a pane at least this far from the scaffold's edges, and inside every one of `insets` (window insets' rulers).
+    func paneMargins(_ fixedMargins: EdgeInsets, _ insets: RectRulers...) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
+    func paneMargins(_ insets: RectRulers...) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: EdgeInsets(), rulers: insets))) }
+}
+
+/// Compose's PaneMarginsImpl: how far a pane's sides stay from the scaffold's.
+struct PaneMarginsImpl: Equatable {
+    let fixed: EdgeInsets, rulers: [RectRulers]
+    static func == (a: Self, b: Self) -> Bool { a.fixed == b.fixed && a.rulers.count == b.rulers.count && zip(a.rulers, b.rulers).allSatisfy { $0 === $1 } }
+    /// The pane's bounds in a scaffold of `parent`'s size. `scope` is the scaffold's placement, where the rulers are read.
+    func apply(_ b: CGRect, parent: CGSize, _ scope: PlacementScope?) -> CGRect {
+        func read(_ ruler: Ruler, _ without: CGFloat) -> CGFloat { scope?.current(ruler, without) ?? without }
+        var left = max(b.minX, fixed.left), top = max(b.minY, fixed.top)
+        var right = min(b.maxX, parent.width - fixed.right), bottom = min(b.maxY, parent.height - fixed.bottom)
+        for r in rulers {
+            left = max(left, read(r.left, 0)); top = max(top, read(r.top, 0))
+            right = min(right, read(r.right, .greatestFiniteMagnitude)); bottom = min(bottom, read(r.bottom, .greatestFiniteMagnitude))
+        }
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
 }
 
 private final class PaneParentDataNode: ModifierNode, ParentDataModifierNode {
@@ -82,7 +100,7 @@ private struct PreferredHeightElement: ModifierNodeElement {
     func update(_ node: PaneParentDataNode) { node.change = apply; node.invalidateParentData() }
 }
 private struct PaneMarginsElement: ModifierNodeElement {
-    let margins: EdgeInsets
+    let margins: PaneMarginsImpl
     func apply(_ d: inout PaneScaffoldParentData) { d.paneMargins = margins }
     func create() -> PaneParentDataNode { PaneParentDataNode(apply) }
     func update(_ node: PaneParentDataNode) { node.change = apply; node.invalidateParentData() }

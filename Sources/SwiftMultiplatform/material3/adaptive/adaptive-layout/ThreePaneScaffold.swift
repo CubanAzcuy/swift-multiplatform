@@ -361,11 +361,8 @@ private struct ThreePaneContentMeasure {
     }
 
     private func measureAndPlace(_ pane: PaneMeasurable, _ scaffoldBounds: CGRect) {
-        if var b = pane.measuredBounds, let margins = pane.data.paneMargins {
-            let left = max(b.minX, margins.left), top = max(b.minY, margins.top)
-            let right = min(b.maxX, scaffoldBounds.width - margins.right), bottom = min(b.maxY, scaffoldBounds.height - margins.bottom)
-            b = CGRect(x: left, y: top, width: right - left, height: bottom - top)
-            pane.measuredBounds = b
+        if let b = pane.measuredBounds, let margins = pane.data.paneMargins {
+            pane.measuredBounds = margins.apply(b, parent: scaffoldBounds.size, PlacementScope.current)
         }
         var bounds = pane.measuredBounds ?? .zero
         if pane.data.isAnimatedPane && pane.value != .Hidden {
