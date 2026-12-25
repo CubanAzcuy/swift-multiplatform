@@ -34,3 +34,25 @@ final class CallSiteKeyTests: XCTestCase {
         XCTAssertEqual(recorded, first)
     }
 }
+
+/// Keys that are the same in the next launch, as Kotlin's enums and data classes are.
+final class StableKeyPartsTests: XCTestCase {
+    enum Tab: Hashable { case home, search(String), pair(Int, Tab2) }
+    enum Tab2: Hashable { case one, two }
+    struct Route: Hashable { var id: Int, tab: Tab, note: String? }
+    final class Thing: Hashable {
+        static func == (a: Thing, b: Thing) -> Bool { a === b }
+        func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
+    }
+    struct Holder: Hashable { var thing: Thing }
+
+    func testEnumsAndStructsHaveAKeyFromTheirParts() {
+        XCTAssertEqual(stableKeyString(Tab.home), "e:Tab:home")
+        XCTAssertNotNil(stableKeyString(Route(id: 1, tab: .pair(2, .two), note: nil)))
+        XCTAssertNil(stableKeyString(Holder(thing: Thing())))
+        let keys: [AnyHashable] = [Tab.home, Tab.search("a"), Tab.search("b"), Tab.pair(1, .one), Tab.pair(1, .two), Tab2.one,
+                                   Route(id: 1, tab: .home, note: nil), Route(id: 1, tab: .home, note: ""), Route(id: 1, tab: .home, note: "x")]
+        XCTAssertEqual(Set(keys.map(stableHash)).count, keys.count)
+        XCTAssertEqual(stableHash(Tab.search("a")), stableHash(Tab.search("a")))
+    }
+}

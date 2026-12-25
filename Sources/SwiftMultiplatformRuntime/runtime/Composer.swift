@@ -182,14 +182,46 @@ public func stableKeyString(_ k: AnyHashable) -> String? {
     case let a as [AnyHashable]:
         let parts = a.map(stableKeyString)
         return parts.contains(where: { $0 == nil }) ? nil : "[" + parts.map { $0! }.joined(separator: ",") + "]"
-    default: return nil
+    default: return stableKeyParts(k.base)
     }
 }
+
+/// An enum's case and what it holds, or a struct's fields: like the hash of a Kotlin enum's name or a data class. nil with an object
+/// inside: that is another one in the next launch.
+private func stableKeyParts(_ value: Any) -> String? {
+    let m = Mirror(reflecting: value)
+    var out = "\(type(of: value)):"
+    switch m.displayStyle {
+    case .enum: if m.children.isEmpty { return "e:" + out + "\(value)" }
+    case .struct: if m.children.isEmpty { return nil }
+    case .optional, .tuple, .collection: break
+    default: return nil
+    }
+    for c in m.children {
+        let part = (c.value as? any Hashable).map { stableKeyString(AnyHashable($0)) } ?? stableKeyParts(c.value)
+        guard let part else { return nil }
+        out += "\(c.label ?? ""):\(part.utf8.count):\(part),"
+    }
+    return "p:" + out
+}
+/// Reading a value's parts is slow, and the same keys come again on every pass.
+nonisolated(unsafe) private var knownKeyHashes: [AnyHashable: Int] = [:]
+private let knownKeyHashesLock = UnfairLock()
 
 /// Hash of an object key that is the same on every launch for the types `stableKeyString` knows
 /// (Swift's `hashValue` is randomly seeded per process, which would break restored saved state).
 public func stableHash(_ k: AnyHashable) -> Int {
-    guard let s = stableKeyString(k) else { return k.hashValue }
+    let parts: Bool
+    switch k.base {
+    case is String, is any FixedWidthInteger, is UUID, is Bool, is Double, is StableKeyConvertible, is any RawRepresentable: parts = false
+    default: parts = true
+    }
+    if parts, let h = knownKeyHashesLock.withLock({ knownKeyHashes[k] }) { return h }
+    let h = stableKeyString(k).map(fnv) ?? k.hashValue
+    if parts { knownKeyHashesLock.withLock { if knownKeyHashes.count > 4096 { knownKeyHashes.removeAll() }; knownKeyHashes[k] = h } }
+    return h
+}
+private func fnv(_ s: String) -> Int {
     var h: UInt64 = 0xcbf2_9ce4_8422_2325
     for b in s.utf8 { h ^= UInt64(b); h = h &* 0x100_0000_01b3 }
     return Int(truncatingIfNeeded: h)

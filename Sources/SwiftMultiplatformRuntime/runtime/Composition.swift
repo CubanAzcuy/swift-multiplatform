@@ -484,8 +484,8 @@ public final class Composition {
     }
 
     func onStatesChanged(_ ids: Set<ObjectIdentifier>) {
-        changedDuringPass?.formUnion(ids)
-        paused?.statesChanged(ids)
+        // Between the slices of a paused composition the change is dealt with at once: the next slice sees the new values.
+        if paused?.statesChanged(ids) != true { changedDuringPass?.formUnion(ids) }
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
@@ -733,8 +733,9 @@ public final class PausedComposition {
     private var snapshotConflict = false
 
     /// Compose's markIncomplete: what was composed from a state that changes meanwhile is composed again, before apply.
-    func statesChanged(_ ids: Set<ObjectIdentifier>) {
-        guard !isResolved, !isResuming else { return }
+    /// False while a slice runs: `catchUp` looks at what changed then.
+    func statesChanged(_ ids: Set<ObjectIdentifier>) -> Bool {
+        guard !isResolved, !isResuming else { return false }
         for i in slices.indices {
             let p = slices[i]
             p.reads.removeAll { state, scope in
@@ -750,6 +751,7 @@ public final class PausedComposition {
                 return true
             }
         }
+        return true
     }
 
     init(composition: Composition, content: @escaping () -> Void, reuse: Bool) {

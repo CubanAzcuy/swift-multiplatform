@@ -47,8 +47,11 @@ final class CompareRuntimeTests: XCTestCase {
     func testASaveableStateListIsRestored() {
         let registry = SaveableStateRegistry()
         var list: SnapshotStateList<String>?
+        let content = { (r: SaveableStateRegistry) in
+            CompositionLocalProvider(LocalSaveableStateRegistry.provides(r)) { list = rememberSaveable { mutableStateListOf("a") } }
+        }
         comp.setContent {
-            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) { list = rememberSaveable { mutableStateListOf("a") } }
+            content(registry)
         }
         list!.add("b")
         let saved = registry.performSavePropertyList()
@@ -56,7 +59,7 @@ final class CompareRuntimeTests: XCTestCase {
         let again = SaveableStateRegistry(propertyList: saved)
         let other = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
         other.setContent {
-            CompositionLocalProvider(LocalSaveableStateRegistry.provides(again)) { list = rememberSaveable { mutableStateListOf("a") } }
+            content(again)
         }
         XCTAssertEqual(list!.toList(), ["a", "b"])
         other.dispose()
