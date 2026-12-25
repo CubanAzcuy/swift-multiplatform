@@ -425,7 +425,7 @@ func flowPlace(_ layout: (CGFloat, CGFloat, @escaping (PlacementScope) -> Void) 
             let offs = main.arrange(mainSize, line.map(\.main), own ? placement.layoutDirection : .ltr)
             for (i, it) in line.enumerated() {
                 let cp = crossOffsets[li] + (it.lineAt.map { lineBefore[li] - $0 }
-                    ?? (LayoutNode.PlatformAlignBy.atStart && it.alignsBy ? 0 : it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)))
+                    ?? (it.alignsBy ? 0 : it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)))
                 if own { it.p.place(x: offs[i], y: cp) } else if horizontal { it.p.placeRelative(x: offs[i], y: cp) } else { it.p.placeRelative(x: cp, y: offs[i]) }
             }
         }
@@ -632,14 +632,8 @@ struct FlowMeasurePolicy: MultiContentMeasurePolicy {
     }
 }
 
-/// Compose breaks lines with the spacing rounded up to whole pixels; Apple keeps the spacing as given (tuned on devices).
-func flowSpacing(_ a: Arrangement) -> CGFloat {
-    #if os(Android) || os(Linux)
-    PixelGrid.ceil(a.spacing)
-    #else
-    a.spacing
-    #endif
-}
+/// Compose breaks lines with the spacing rounded up to whole pixels.
+func flowSpacing(_ a: Arrangement) -> CGFloat { a.exact ? a.spacing : PixelGrid.ceil(a.spacing) }
 
 func flowMeasure(_ scope: MeasureScope, _ measurables: [[any Measurable]], _ constraints: Constraints,
                  horizontal: Bool, mainArrangement: Arrangement, crossArrangement: Arrangement,

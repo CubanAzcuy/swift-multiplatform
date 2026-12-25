@@ -264,7 +264,7 @@ func TitleMenuButton(_ page: NavigationPage, title: String) {
         let colors = LocalColorScheme.current
         // The button is only as high as its title, so the menu opens there.
         Menu(items: page.titleMenu.value, modifier: .empty, enabled: true, buttonPadding: -11.5, inBar: true, file: #fileID, line: #line, column: #column) {
-            Row(Modifier.height(44).semantics(mergeDescendants: true) { $0.contentDescription = "\(title), Actions Menu" }, spacing: 7.5, verticalAlignment: .center) {
+            Row(Modifier.height(44).semantics(mergeDescendants: true) { $0.contentDescription = "\(title), Actions Menu" }, horizontalArrangement: .exactly(7.5), verticalAlignment: .center) {
                 Text(title, modifier: Modifier.widthIn(max: 240), style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
                 Box(Modifier.size(17.5).background(colors.secondaryFill, shape: .circle), contentAlignment: .center) {
                     Icon(systemName: "chevron.down", contentDescription: nil, modifier: Modifier.offset(y: 0.5), pointSize: 9, weight: .bold, tint: colors.secondaryLabel)

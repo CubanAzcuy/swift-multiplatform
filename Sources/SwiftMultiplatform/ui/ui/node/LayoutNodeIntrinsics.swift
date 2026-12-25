@@ -209,31 +209,16 @@ extension LayoutNode {
         func child(_ ch: LayoutNode, _ kk: IntrinsicKind, _ o: CGFloat) -> CGFloat { ch.intrinsic(kk, from: 0, o, ctx) }
         // Compose's `intrinsicMainAxisSize`: weighted children share by weight, so each gets room for the most demanding one.
         func mainAxis(_ spacing: CGFloat) -> CGFloat {
-            #if os(Android) || os(Linux)
-            // Whole pixels, rounded where Kotlin rounds; the spacing too.
-            let spacing = PixelGrid.dimension(spacing)
-            #endif
             var fixed: CGFloat = 0, unit: CGFloat = 0, total: CGFloat = 0
             for ch in list {
                 let size = child(ch, kind, other), w = CGFloat(ch.modifier.weight)
-                #if os(Android) || os(Linux)
+                // Whole pixels, rounded where Kotlin rounds.
                 if w > 0 { total += w; unit = max(unit, PixelGrid.round(size / w)) } else { fixed += size }
-                #else
-                if w > 0 { total += w; unit = max(unit, size / w) } else { fixed += size }
-                #endif
             }
-            #if os(Android) || os(Linux)
-            let shared = PixelGrid.round(unit * total)
-            #else
-            let shared = (unit * total).rounded(.up)
-            #endif
-            return shared + fixed + spacing * CGFloat(max(0, list.count - 1))
+            return PixelGrid.round(unit * total) + fixed + spacing * CGFloat(max(0, list.count - 1))
         }
         // RowColumnImpl.intrinsicCrossAxisSize: each gets the length it would have, the weighted ones their share of what is left.
         func crossAxis(_ spacing: CGFloat, _ main: IntrinsicKind) -> CGFloat {
-            #if os(Android) || os(Linux)
-            let spacing = PixelGrid.dimension(spacing)
-            #endif
             var fixed = min(spacing * CGFloat(max(0, list.count - 1)), other), most: CGFloat = 0, total: CGFloat = 0
             for ch in list {
                 let w = CGFloat(ch.modifier.weight)
@@ -243,11 +228,7 @@ extension LayoutNode {
                 most = max(most, child(ch, kind, length))
             }
             guard total > 0 else { return most }
-            #if os(Android) || os(Linux)
             let unit = other.isFinite ? PixelGrid.round(max(other - fixed, 0) / total) : .infinity
-            #else
-            let unit = other.isFinite ? max(other - fixed, 0) / total : .infinity
-            #endif
             for ch in list where ch.modifier.weight > 0 {
                 most = max(most, child(ch, kind, unit.isFinite ? PixelGrid.round(unit * CGFloat(ch.modifier.weight)) : .infinity))
             }

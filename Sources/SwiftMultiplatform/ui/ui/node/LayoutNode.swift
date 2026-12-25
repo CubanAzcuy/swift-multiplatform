@@ -1502,9 +1502,9 @@ public final class LayoutNode {
             }
             return s
         case .row(let arrangement, _):
-            return measureStack(c, ctx, horizontal: true, spacing: PixelGrid.dimension(arrangement.spacing))
+            return measureStack(c, ctx, horizontal: true, spacing: arrangement.pixelSpacing)
         case .column(let arrangement, _):
-            return measureStack(c, ctx, horizontal: false, spacing: PixelGrid.dimension(arrangement.spacing))
+            return measureStack(c, ctx, horizontal: false, spacing: arrangement.pixelSpacing)
         case .lazyColumn:
             return lazyHost?.measure(c, ctx) ?? .zero
         }
@@ -1516,7 +1516,6 @@ public final class LayoutNode {
         let crossMax = horizontal ? c.maxH : c.maxW
         var cross: CGFloat = 0
         var totalWeight: CGFloat = 0
-        #if os(Android) || os(Linux)
         // As Compose's RowColumnMeasurePolicy: a child gets what the ones before it left, and the gap after it only what is left then.
         var used: CGFloat = 0, gap: CGFloat = 0, weightCount = 0
         for ch in children {
@@ -1529,18 +1528,6 @@ public final class LayoutNode {
             cross = max(cross, horizontal ? s.height : s.width)
         }
         if weightCount == 0 { used -= gap } else { used += spacing * CGFloat(weightCount - 1) }
-        #else
-        var used = spacing * CGFloat(max(0, children.count - 1))
-        for ch in children {
-            let w = ch.modifier.weight
-            if w > 0 { totalWeight += w; continue }
-            let avail = mainMax.isFinite ? max(0, mainMax - used) : .infinity
-            let cc = horizontal ? Constraints(maxW: avail, maxH: crossMax) : Constraints(maxW: crossMax, maxH: avail)
-            let s = ch.measure(cc, ctx)
-            used += horizontal ? s.width : s.height
-            cross = max(cross, horizontal ? s.height : s.width)
-        }
-        #endif
         if totalWeight > 0 {
             // With no maximum, the minimum is what there is to share (RowColumnMeasurePolicy's targetSpace).
             let target = mainMax.isFinite ? mainMax : (horizontal ? c.minW : c.minH)
@@ -1555,11 +1542,7 @@ public final class LayoutNode {
                 let s = ch.measure(cc, ctx)
                 cross = max(cross, horizontal ? s.height : s.width); taken += horizontal ? s.width : s.height
             }
-            #if os(Android) || os(Linux)
             used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
-            #else
-            used = mainMax.isFinite ? mainMax : max(used, target)
-            #endif
         }
         if hasAlignByChild, let (above, below) = baselineExtent(children, horizontal: horizontal) { cross = max(cross, above + below) }
         return horizontal ? CGSize(width: used, height: cross) : CGSize(width: cross, height: used)
@@ -1948,7 +1931,7 @@ public final class LayoutNode {
                 let y: CGFloat
                 if let line = ch.modifier.alignByLine, let (above, _) = extent, let b = ch.alignmentLinePosition(line) {
                     y = above - b
-                } else if PlatformAlignBy.atStart, ch.modifier.alignByLine != nil {
+                } else if ch.modifier.alignByLine != nil {      // a child without the line is at the top, as Compose's
                     y = 0
                 } else {
                     let v = ch.modifier.parentAlignment?.v ?? va
@@ -1963,22 +1946,13 @@ public final class LayoutNode {
                 if let line = ch.modifier.alignByLine, let (before, _) = extent, let x = ch.alignmentLinePosition(line) {
                     return CGPoint(x: mirror(before - x, ch.measured.width), y: ys[i])
                 }
-                if PlatformAlignBy.atStart, ch.modifier.alignByLine != nil { return CGPoint(x: 0, y: ys[i]) }
+                if ch.modifier.alignByLine != nil { return CGPoint(x: 0, y: ys[i]) }
                 let h = ch.modifier.parentAlignment?.h ?? ha
                 return CGPoint(x: h.align(ch.measured.width, size.width, layoutDirection), y: ys[i])
             }
         default:
             return list.map { $0.frame.origin.applying(.init(translationX: -contentRect.minX, y: -contentRect.minY)) }
         }
-    }
-
-    /// Compose puts an `alignBy` child that lacks the line at 0; Apple keeps the container's alignment.
-    enum PlatformAlignBy {
-        #if os(Android) || os(Linux)
-        static let atStart = true
-        #else
-        static let atStart = false
-        #endif
     }
 
     /// For a Row or Column with `alignBy` children: the largest distance before and after the shared line.
