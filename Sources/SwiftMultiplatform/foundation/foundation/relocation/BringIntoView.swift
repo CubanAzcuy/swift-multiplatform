@@ -91,14 +91,22 @@ final class BringIntoViewRequesterNode: ModifierNode {
         var out: [BringIntoViewStep] = []
 
         var x: LayoutNode? = node
-        func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool, spec: BringIntoViewSpec? = nil) {
+        func add(_ state: Scrollable, _ live: @escaping (CGRect) -> CGRect, vertical: Bool, spec: BringIntoViewSpec? = nil) {
+            let asked = target
+            let viewport = live(asked)
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
             if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
             let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
             let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
-            let distance = (spec ?? LocalBringIntoViewSpec.value(in: (x ?? node).compositionLocals)).calculateScrollDistance(offset: offset - free, size: size + 2 * free, containerSize: length)
-            var step = BringIntoViewStep(state: state, delta: distance)
+            let spec = spec ?? LocalBringIntoViewSpec.value(in: (x ?? node).compositionLocals)
+            let distance = spec.calculateScrollDistance(offset: offset - free, size: size + 2 * free, containerSize: length)
+            var step = BringIntoViewStep(state: state, delta: distance, vertical: vertical, spec: spec) { [weak view] in
+                var v = live(asked)
+                let top = view.map { $0.bounds.height - $0.windowInsets.keyboardTarget } ?? .infinity
+                if vertical, top - v.minY > 0 { v.size.height = min(v.height, top - v.minY) }
+                return v
+            }
             #if os(tvOS)
             // With a remote only the focus scrolls: what listens around the container (the tab bar) hears of it here.
             if vertical, let at = x {
@@ -119,20 +127,24 @@ final class BringIntoViewRequesterNode: ModifierNode {
             // The element's own node: only containers outside it in the chain, and not its own lazy content.
             let own = n === node
             if !own, case .lazyColumn = n.kind, let host = n.lazyHost, let state = host.state, !host.isPager {
-                var viewport = n.contentRect
-                // What a pinned header covers doesn't count (LazyLayoutBringIntoViewSpec).
-                if host.vertical, host.stickingSize > 0, target.minY - viewport.minY < viewport.height {
-                    viewport.size.height = max(0, viewport.height - host.stickingSize)
-                    if !state.reverseLayout { viewport.origin.y += host.stickingSize }
-                }
-                add(state.onScreen, viewport, vertical: host.vertical)
+                add(state.onScreen, { [weak n, weak host] target in
+                    guard let n, let host else { return .zero }
+                    var viewport = n.contentRect
+                    // What a pinned header covers doesn't count (LazyLayoutBringIntoViewSpec).
+                    if host.vertical, host.stickingSize > 0, target.minY - viewport.minY < viewport.height {
+                        viewport.size.height = max(0, viewport.height - host.stickingSize)
+                        if host.state?.reverseLayout == false { viewport.origin.y += host.stickingSize }
+                    }
+                    return viewport
+                }, vertical: host.vertical)
             }
             let elements = n.modifier.elements
             for k in (0..<(own ? element.index : elements.count)).reversed() {
-                if case let .scroll(state, vertical) = elements[k] { add(state.onScreen, n.elementRect(k), vertical: vertical); continue }
+                let rect: (CGRect) -> CGRect = { [weak n] _ in n?.elementRect(k) ?? .zero }
+                if case let .scroll(state, vertical) = elements[k] { add(state.onScreen, rect, vertical: vertical); continue }
                 guard case .node = elements[k] else { continue }
                 for m in (n.slots[k]?.custom?.flattened ?? []).reversed() {
-                    if let s = m as? ScrollableModifierNode, s.enabled { add(s.target, n.elementRect(k), vertical: s.vertical, spec: s.bringIntoViewSpec) }
+                    if let s = m as? ScrollableModifierNode, s.enabled { add(s.target, rect, vertical: s.vertical, spec: s.bringIntoViewSpec) }
                     else if let b = m as? BringIntoViewModifierNode { other?(b); return out }
                 }
             }
@@ -143,6 +155,35 @@ final class BringIntoViewRequesterNode: ModifierNode {
             #endif
         }
         return out
+    }
+
+    /// Android and Linux: every container keeps what it is asked for in view with its own ContentInViewNode, aimed again each frame.
+    @MainActor
+    private func aim(_ steps: [BringIntoViewStep], _ rect: CGRect?) -> [Task<Void, Never>] {
+        var bounds: () -> CGRect? = { [weak self] in
+            guard let frame = self?.element?.frame else { return nil }
+            return rect.map { $0.offsetBy(dx: frame.minX, dy: frame.minY) } ?? frame
+        }
+        let clock = self.clock, margin = self.margin
+        return steps.map { step in
+            let inner = bounds
+            let node = ContentInViewScrolls.node(for: step)
+            let local: () -> CGRect? = {
+                guard let r = inner() else { return nil }
+                let v = step.viewport()
+                let out = r.offsetBy(dx: -v.minX, dy: -v.minY)
+                guard step.vertical else { return out }
+                let free = max(0, min(margin * v.height, (v.height - out.height) / 2))
+                return out.insetBy(dx: 0, dy: -free)
+            }
+            // What the container around this one is asked for: where this will be.
+            bounds = {
+                guard let r = inner(), let asked = local() else { return nil }
+                let offset = node.relocationOffset(asked)
+                return r.offsetBy(dx: -offset.x, dy: -offset.y)
+            }
+            return Task { @MainActor in await ContentInViewScrolls.bringChildIntoView(local, in: node, step, clock) }
+        }
     }
 
     /// Runs the scrolls together. While the keyboard moves they follow it, then one more pass corrects.
@@ -159,7 +200,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
                 let child = node.chainCoordinates(at.index)
                 other = Task { @MainActor in await b.bringIntoView(child) { rect ?? CGRect(origin: .zero, size: child.size) } }
             }
-            var tasks = steps.map { step in
+            let follow: (BringIntoViewStep) -> Task<Void, Never> = { step in
                 BringIntoViewScrolls.start(step.state) {
                     step.state.stopFling()
                     let follow = FollowingScroll(step.state, scrolled: step.scrolled) { [weak self] in self?.keyboardMoving == true }
@@ -173,6 +214,11 @@ final class BringIntoViewRequesterNode: ModifierNode {
                     }
                 }
             }
+            #if os(Android) || os(Linux)
+            var tasks = moving ? steps.map(follow) : aim(steps, rect)
+            #else
+            var tasks = steps.map(follow)
+            #endif
             if let other { tasks.append(other) }
             await withTaskCancellationHandler { [tasks] in
                 for t in tasks { await t.value }
@@ -188,6 +234,10 @@ final class BringIntoViewRequesterNode: ModifierNode {
 struct BringIntoViewStep {
     let state: Scrollable
     let delta: CGFloat
+    let vertical: Bool
+    let spec: BringIntoViewSpec
+    /// What is visible of the container now, in root coordinates.
+    let viewport: () -> CGRect
     var scrolled: ((CGFloat) -> Void)?
     /// How much of `delta` the container can scroll now.
     var reachable: CGFloat {
@@ -216,6 +266,39 @@ enum BringIntoViewScrolls {
     }
 
     static func cancel(_ state: Scrollable) { running.removeValue(forKey: state.scrollKey)?.cancel() }
+}
+
+/// The ContentInViewNode of each container that is bringing something into view.
+@MainActor
+enum ContentInViewScrolls {
+    private static var nodes: [ObjectIdentifier: (node: ContentInViewNode, task: Task<Void, Never>?)] = [:]
+
+    static func node(for step: BringIntoViewStep) -> ContentInViewNode {
+        let key = step.state.scrollKey
+        if let entry = nodes[key], entry.task?.isCancelled != true { return entry.node }
+        let viewport = step.viewport
+        let node = ContentInViewNode(vertical: step.vertical, spec: step.spec) { viewport().size }
+        nodes[key] = (node, nil)
+        return node
+    }
+
+    static func bringChildIntoView(_ localRect: @escaping () -> CGRect?, in node: ContentInViewNode, _ step: BringIntoViewStep, _ clock: FrameClock?) async {
+        let state = step.state, key = state.scrollKey
+        await node.bringChildIntoView(localRect) {
+            let task = BringIntoViewScrolls.start(state) {
+                defer { if nodes[key]?.node === node { nodes[key] = nil } }
+                state.stopFling()
+                let mutex = (state as? TakesTurns)?.scrollMutex ?? MutatorMutex()
+                guard let clock, let turn = mutex.take(.default) else { return node.giveUp() }
+                codeScrolls.insert(ObjectIdentifier(state))
+                state.setScrollInProgress(true)
+                defer { codeScrolls.remove(ObjectIdentifier(state)); state.setScrollInProgress(false); mutex.end(turn) }
+                await node.animate({ await clock.awaitFrame() }, scroll: { state.dispatchRawDelta($0) }, isOver: { turn.isOver })
+            }
+            if nodes[key]?.node === node { nodes[key] = (node, task) }
+        }
+        if !node.isAnimationRunning, nodes[key]?.node === node { nodes[key] = nil }
+    }
 }
 
 /// Drives a scrollable in screen direction. While the keyboard moves, distance the container has no room

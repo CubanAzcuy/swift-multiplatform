@@ -27,8 +27,11 @@ import SwiftMultiplatformRuntime
 public protocol BringIntoViewSpec {
     /// How far to scroll; 0 stays. `offset`: where the item begins, from the container's start; `size`: the item's; `containerSize`: what is visible of the container.
     func calculateScrollDistance(offset: CGFloat, size: CGFloat, containerSize: CGFloat) -> CGFloat
+    /// How a scroll toward the item moves (Android and Linux).
+    var scrollAnimationSpec: AnimationSpec { get }
 }
 public extension BringIntoViewSpec {
+    var scrollAnimationSpec: AnimationSpec { .spring() }
     /// The least scroll that shows the whole item.
     func calculateScrollDistance(offset: CGFloat, size: CGFloat, containerSize: CGFloat) -> CGFloat {
         let trailing = offset + size
