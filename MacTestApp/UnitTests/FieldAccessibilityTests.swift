@@ -36,5 +36,31 @@ final class FieldAccessibilityTests: XCTestCase {
         run()
         XCTAssertFalse((view.accessibilityElements?.first) is TextInputHostView)
     }
+
+    /// TtsAnnotation: a text read as part of a button is spelled out too, not only a text by itself.
+    func testAMergedTextKeepsItsSpokenForm() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let builder = AnnotatedString.Builder("Code ")
+        builder.pushTtsAnnotation(VerbatimTtsAnnotation("1 2")); builder.append("12"); builder.pop()
+        let code = builder.toAnnotatedString()
+        let view = try XCTUnwrap(ComposeView(frame: window.bounds) {
+            Column(Modifier.clickable {}) {
+                Text("Call")
+                Text(code)
+            }
+        })
+        window.rootViewController!.view.addSubview(view)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3)); _ = view.captureImage()
+        let element = try XCTUnwrap((view.accessibilityElements as? [NSObject])?.first)
+        let label = try XCTUnwrap(element.accessibilityAttributedLabel)
+        XCTAssertEqual(label.string, "Call, Code 1 2")
+        XCTAssertNotNil(label.attribute(.accessibilitySpeechSpellOut, at: 11, effectiveRange: nil))
+        XCTAssertNil(label.attribute(.accessibilitySpeechSpellOut, at: 0, effectiveRange: nil))
+    }
 }
 #endif

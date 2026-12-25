@@ -28,9 +28,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         accessibilityContainerType = .none
         isAccessibilityElement = !c.isEmptyForAccessibility || !node.children.isEmpty && c.contentDescription != nil
         accessibilityLabel = label(c)
-        if let spoken = node.layoutNode?.text.map(\.text), !spoken.ttsAnnotations.isEmpty, accessibilityLabel == spoken.text {
-            accessibilityAttributedLabel = spoken.spokenLabel()
-        }
+        if let spoken = spokenLabel(c) { accessibilityAttributedLabel = spoken }
         accessibilityValue = value(c)
         accessibilityTraits = traits(c)
         accessibilityIdentifier = c.testTag
@@ -52,6 +50,17 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         // A field is named by its placeholder, filled or not.
         else if parts.isEmpty, let p = c.textPlaceholder ?? c.hintText { parts.append(p) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// The same label where one of its texts, its own or a merged child's, has a TtsAnnotation.
+    private func spokenLabel(_ c: SemanticsPropertyReceiver) -> NSAttributedString? {
+        guard c.editableText == nil, let texts = c.getOrNull(SemanticsProperties.Text), texts.contains(where: { !$0.ttsAnnotations.isEmpty }) else { return nil }
+        let out = NSMutableAttributedString(string: c.contentDescription ?? "")
+        for t in texts {
+            if out.length > 0 { out.append(NSAttributedString(string: ", ")) }
+            out.append(t.spokenLabel())
+        }
+        return out
     }
 
     private func value(_ c: SemanticsPropertyReceiver) -> String? {
