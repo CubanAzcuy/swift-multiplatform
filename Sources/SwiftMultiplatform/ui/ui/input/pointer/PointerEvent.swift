@@ -239,6 +239,8 @@ final class PointerTarget {
     let index: Int
     let kind: Kind
     var pressed = false
+    /// Whether the mouse that is held was over it at the last event (HitPathTracker's `wasIn`).
+    var wasIn = true
     /// Held, but the pointer went off it: on Apple's systems it is pressed again when it comes back, as their buttons are. In
     /// Compose leaving ends it for good.
     private var left = false
@@ -252,10 +254,24 @@ final class PointerTarget {
     }
     /// Identity of the handler (stable across pointers' hit paths).
     let key: TargetKey
+    /// Stands at the root of the dispatcher's tree; it has no handler.
+    static var none: PointerTarget { PointerTarget(root: ()) }
+    private init(root: Void) { index = -1; kind = .tap(Lambda { _ in }); key = TargetKey(object: ObjectIdentifier(PointerTarget.self), index: -1) }
 
     var identity: ObjectIdentifier {
         if case .node(let n) = kind { return ObjectIdentifier(n) }
         return ObjectIdentifier(self)
+    }
+
+    /// Still in the content: what has left gets no more events.
+    var isAttached: Bool {
+        if case .node(let n) = kind { return n.isAttached }
+        guard let n = layoutNode, n.rootOwner != nil, n.modifier.elements.indices.contains(index) else { return false }
+        switch (kind, n.modifier.elements[index]) {
+        case let (.clickable(cb, _), .clickable(now, _, _, _)): return cb === now
+        case (.tap, .onTap), (.interop, .pointerInteropFilter): return true
+        default: return false
+        }
     }
 
     func localPoint(_ p: CGPoint) -> CGPoint {
@@ -712,6 +728,7 @@ final class PointerInputDispatcher {
             if t == nil {
                 guard i.pressed else { continue }
                 t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position, finger: i.type == .touch, pen: i.type == .stylus || i.type == .eraser))
+                listen(t!.path)
             }
             guard var state = t else { continue }
             let c = PointerInputChange(id: i.id, uptimeMillis: uptime, position: i.position, pressed: i.pressed,
@@ -750,38 +767,81 @@ final class PointerInputDispatcher {
         return consumed
     }
 
-    private func dispatch(_ changes: [PointerInputChange], type: PointerEventType, platform: PlatformTouchEvent?, buttons: PointerButtons) {
-        // Union of paths, outermost first; each handler sees only the pointers that hit it.
-        // Group by the handler itself, not the PointerTarget object: each pointer's hit path has its own
-        // target objects, so two fingers on one node must still arrive as one two-pointer event (pinch).
-        var order: [PointerTarget] = []
-        var seen = Set<TargetKey>()
-        var pointersFor: [TargetKey: Set<PointerId>] = [:]
-        for c in changes {
-            for t in tracked[c.id]?.path ?? [] {
-                let id = t.key
-                if seen.insert(id).inserted { order.append(t) }
-                pointersFor[id, default: []].insert(c.id)
+    /// A handler in the tree of the pointers' hit paths (HitPathTracker's Node): paths that begin with the same handlers share them.
+    private final class HitNode {
+        let target: PointerTarget
+        var ids: Set<PointerId> = []
+        var children: [HitNode] = []
+        /// What the event is to this handler: a held mouse that comes or goes is an Enter or Exit.
+        var type: PointerEventType = .move
+        init(_ target: PointerTarget) { self.target = target }
+    }
+
+    private func hitTree(_ changes: [PointerInputChange]) -> HitNode {
+        let root = HitNode(PointerTarget.none)
+        // In the order the pointers came, as Compose's tree grows.
+        for c in changes.sorted(by: { $0.id.value < $1.id.value }) {
+            var parent = root
+            for t in tracked[c.id]?.path ?? [] where t.isAttached {
+                let node = parent.children.first { $0.target.key == t.key } ?? {
+                    let n = HitNode(t); parent.children.append(n); return n
+                }()
+                node.ids.insert(c.id)
+                parent = node
             }
         }
-        func event(for t: PointerTarget) -> PointerEvent {
-            let ids = pointersFor[t.key] ?? []
-            return PointerEvent(changes: changes.filter { ids.contains($0.id) }, type: type, platformEvent: platform, buttons: buttons)
+        return root
+    }
+
+    private func dispatch(_ changes: [PointerInputChange], type: PointerEventType, platform: PlatformTouchEvent?, buttons: PointerButtons) {
+        let root = hitTree(changes)
+        let traced = ComposeView.gestureDebug && type == .move
+        func event(_ node: HitNode) -> PointerEvent {
+            PointerEvent(changes: changes.filter { node.ids.contains($0.id) }, type: node.type, platformEvent: platform, buttons: buttons)
         }
-        guard ComposeView.gestureDebug, type == .move else {
-            for t in order { t.dispatch(event(for: t), .initial) }
-            for t in order.reversed() { t.dispatch(event(for: t), .main) }
-            for t in order { t.dispatch(event(for: t), .final) }
-            return
-        }
-        func traced(_ t: PointerTarget, _ pass: PointerEventPass) {
+        func send(_ node: HitNode, _ pass: PointerEventPass) {
+            guard traced else { return node.target.dispatch(event(node), pass) }
             let before = changes.map(\.isConsumed)
-            t.dispatch(event(for: t), pass)
-            if changes.map(\.isConsumed) != before { NSLog("MCGESTURE consumed by %@ in %@", "\(t.kind)", "\(pass)") }
+            node.target.dispatch(event(node), pass)
+            if changes.map(\.isConsumed) != before { NSLog("MCGESTURE consumed by %@ in %@", "\(node.target.kind)", "\(pass)") }
         }
-        for t in order { traced(t, .initial) }
-        for t in order.reversed() { traced(t, .main) }
-        for t in order { traced(t, .final) }
+        // Initial on the way down and Main on the way back, one branch after the other; then Final the same way down.
+        func main(_ node: HitNode) {
+            node.type = type
+            // A mouse is one pointer that hovers and presses: held and dragged off a handler it has left it (Node.buildCache).
+            if let c = changes.first(where: { $0.type == .mouse && node.ids.contains($0.id) }) {
+                let t = node.target
+                let isIn = !c.local(t.localPoint).isOutOfBounds(t.bounds)
+                if isIn != t.wasIn, type == .move {
+                    node.type = isIn ? .enter : .exit
+                    if isIn { if !hoverPath.contains(where: { $0.identity == t.identity }) { hoverPath.append(t) } }
+                    else { hoverPath.removeAll { $0.identity == t.identity } }
+                }
+                t.wasIn = isIn
+            }
+            send(node, .initial)
+            if node.target.isAttached { for child in node.children where child.target.isAttached { main(child) } }
+            if node.target.isAttached { send(node, .main) }
+        }
+        func final(_ node: HitNode) {
+            send(node, .final)
+            if node.target.isAttached { for child in node.children where child.target.isAttached { final(child) } }
+        }
+        dispatching = true
+        for child in root.children where child.target.isAttached { main(child) }
+        for child in root.children where child.target.isAttached { final(child) }
+        dispatching = false
+        // What left is taken off the paths and told.
+        if !removed.isEmpty {
+            let gone = removed
+            removed = []
+            gone.forEach(remove)
+        }
+        for id in Array(tracked.keys) {
+            guard let path = tracked[id]?.path else { continue }
+            for t in path where !t.isAttached { t.cancel() }
+            tracked[id]?.path = path.filter(\.isAttached)
+        }
     }
 
     /// Scroll wheel / trackpad: a Scroll event to the handlers under the pointer. True if consumed.
@@ -822,10 +882,34 @@ final class PointerInputDispatcher {
             #endif
             t.dispatch(e, .initial); t.dispatch(e, .main); t.dispatch(e, .final)
         }
-        for t in hoverPath where new[t.identity] == nil { send(t, .exit) }
+        for t in hoverPath where new[t.identity] == nil && t.isAttached { send(t, .exit) }
         for t in newPath { send(t, old[t.identity] == nil ? .enter : .move) }
+        listen(newPath)
         hoverPath = newPath
         hoverPosition = pos
+    }
+
+    /// A node on a path has left the content: it is told that the gesture is over and hears no more of it
+    /// (HitPathTracker.removePointerInputModifierNode). During a dispatch it is taken off afterwards.
+    private func remove(_ node: ModifierNode) {
+        if dispatching { removed.append(node); return }
+        var gone: PointerTarget?
+        func matches(_ t: PointerTarget) -> Bool {
+            guard case .node(let n) = t.kind, n === node else { return false }
+            gone = t
+            return true
+        }
+        for id in Array(tracked.keys) { tracked[id]?.path.removeAll(where: matches) }
+        hoverPath.removeAll(where: matches)
+        gone?.cancel()
+    }
+    private var dispatching = false
+    private var removed: [ModifierNode] = []
+    private func listen(_ path: [PointerTarget]) {
+        for case let .node(n) in path.map(\.kind) {
+            guard let node = n as? ModifierNode else { continue }
+            node.detachedListener = { [weak self, unowned node] in self?.remove(node) }
+        }
     }
 
     /// The host took the gesture (scrolling) or the system cancelled touches.
