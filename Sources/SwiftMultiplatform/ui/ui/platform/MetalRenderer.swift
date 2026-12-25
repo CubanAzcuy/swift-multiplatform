@@ -194,7 +194,14 @@ final class InstanceBufferPool {
     func recycle(_ b: MTLBuffer?) {
         guard let b else { return }
         let cls = b.length
-        guard cls == Self.sizeClass(cls), freeBytes + cls <= Self.maxFreeBytes else { return }
+        guard cls == Self.sizeClass(cls) else { return }
+        // Full of sizes nobody asks for any more: they make room (a command buffer keeps the ones it still reads).
+        if freeBytes + cls > Self.maxFreeBytes {
+            for other in free.keys where other != cls {
+                while freeBytes + cls > Self.maxFreeBytes, free[other]?.popLast() != nil { freeBytes -= other }
+            }
+        }
+        guard freeBytes + cls <= Self.maxFreeBytes else { return }
         pending.append(b)
         freeBytes += cls
     }
@@ -249,7 +256,7 @@ final class OffscreenTexturePool {
             return t
         }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: w, height: h, mipmapped: false)
-        d.usage = [.renderTarget, .shaderRead, .shaderWrite]
+        d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .private
         let t = device.makeTexture(descriptor: d)
         t?.label = "RenderNode.offscreen"
@@ -1043,7 +1050,17 @@ public final class MetalRenderer {
         case .shift: pso = fxp.builtin("fxShift", f)
         case let .shader(s, _, _, _, brush): pso = fxp.runtime(s, f, brush: brush)
         }
-        guard let pso else { return }
+        guard let pso else {
+            // A RuntimeShader that does not compile: the content goes on as it is (a brush draws nothing), never an unwritten texture.
+            guard case let .shader(_, _, _, _, brush) = fx.kind else { return }
+            if !brush { encodeEffect(EffectPass(kind: .shift(.zero), src: fx.src, dst: fx.dst), cb); return }
+            let clear = MTLRenderPassDescriptor()
+            clear.colorAttachments[0].texture = fx.dst
+            clear.colorAttachments[0].loadAction = .clear
+            clear.colorAttachments[0].storeAction = .store
+            cb.makeRenderCommandEncoder(descriptor: clear)?.endEncoding()
+            return
+        }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = fx.dst
         pass.colorAttachments[0].loadAction = .dontCare          // the triangle covers every pixel

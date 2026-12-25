@@ -897,7 +897,7 @@ public struct TextStyle: Hashable {
     public func bold() -> TextStyle { copy(fontWeight: role.weight >= .semiBold ? .heavy : .semiBold) }
     public func italic() -> TextStyle { copy(italic: true) }
 
-    public static let Default = TextStyle(size: defaultSize)
+    public static let Default = TextStyle()      // nothing given: merging it changes nothing
     /// SpanStyle.kt's DefaultFontSize; on Apple's systems the body text's.
     #if os(Android) || os(Linux)
     static let defaultSize: CGFloat = 14

@@ -38,7 +38,7 @@ final class LargeContentViewerBridge: NSObject, UILargeContentViewerInteractionD
 
     func largeContentViewerInteraction(_ interaction: UILargeContentViewerInteraction, didEndOn item: UILargeContentViewerItem?,
                                        at point: CGPoint) {
-        guard let item = item as? LargeContentItem, item.node.shownBounds.contains(point) else { return }
+        guard let item = item as? LargeContentItem, !item.node.config.isDisabled, item.node.shownBounds.contains(point) else { return }
         let node = item.node
         _ = node.config.onClick?.action?()
     }
@@ -56,12 +56,20 @@ extension ComposeView {
             for c in n.children.reversed() { if let f = find(c) { return f } }
             return n.config.largeContent != nil && n.shownBounds.contains(point) ? n : nil
         }
-        for r in semanticsRoots.reversed() {
-            guard let n = find(r), let content = n.config.largeContent else { continue }
-            let title = n.config.text.isEmpty ? n.config.contentDescription : n.config.text.joined(separator: " ")
-            return LargeContentItem(content, title: title, node: n)
+        func item(_ roots: [SemanticsNode]) -> LargeContentItem? {
+            for r in roots.reversed() {
+                guard let n = find(r), let content = n.config.largeContent else { continue }
+                let title = n.config.text.isEmpty ? n.config.contentDescription : n.config.text.joined(separator: " ")
+                return LargeContentItem(content, title: title, node: n)
+            }
+            return nil
         }
-        return nil
+        // What lies over the content first; nothing behind a focusable popup or dialog is reached.
+        for o in overlayNodes.reversed() {
+            if let found = item(o.semanticsNodes()) { return found }
+            if o.overlay?.focusable == true { return nil }
+        }
+        return item(semanticsRoots)
     }
 }
 #endif

@@ -555,7 +555,8 @@ final class FrameBuilder {
             case let .blur(rx, ry, edge):
                 var sx = Float(RenderEffect.sigma(forRadius: rx)) * pxPerPt
                 var sy = Float(RenderEffect.sigma(forRadius: ry)) * pxPerPt
-                if i == lastReal {
+                // Also before a colour filter or offset, which look the same at any size.
+                if list[(i + 1)...].allSatisfy({ if case .offset = $0 { return true }; if case .colorFilter = $0 { return true }; return false }) {
                     while max(sx, sy) > 10, src.width > 8, src.height > 8 {
                         add(.downsample, w: (src.width + 1) / 2, h: (src.height + 1) / 2)
                         sx /= 2; sy /= 2; pxPerPt /= 2

@@ -409,31 +409,43 @@ public struct StampShape: Equatable {
     public static func == (a: StampShape, b: StampShape) -> Bool { a.path === b.path && a.path.generationID == b.path.generationID }
 }
 
-/// Rounds every polyline corner with a tangent arc (curves are flattened first).
+/// Skia's corner path effect: each corner is cut back `radius` along both sides, at most half a side, and joined by a
+/// quadratic through the corner (curves are flattened first).
 private func roundCorners(_ path: CGPath, _ radius: CGFloat) -> CGPath {
     guard radius > 0 else { return path }
     let out = CGMutablePath()
     for sub in flatten(path) {
         var pts = sub.points
+        if sub.closed, pts.first == pts.last { pts.removeLast() }
         guard pts.count >= 3 else {
             if let f = pts.first { out.move(to: f); pts.dropFirst().forEach { out.addLine(to: $0) } }
             continue
         }
         if sub.closed {
-            if pts.first == pts.last { pts.removeLast() }
-            let start = CGPoint(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2)
-            out.move(to: start)
+            out.move(to: toward(pts[0], pts[1], radius))
             for i in 1...pts.count {
-                out.addArc(tangent1End: pts[i % pts.count], tangent2End: pts[(i + 1) % pts.count], radius: radius)
+                let c = pts[i % pts.count]
+                out.addLine(to: toward(c, pts[(i - 1) % pts.count], radius))
+                out.addQuadCurve(to: toward(c, pts[(i + 1) % pts.count], radius), control: c)
             }
             out.closeSubpath()
         } else {
             out.move(to: pts[0])
-            for i in 1..<(pts.count - 1) { out.addArc(tangent1End: pts[i], tangent2End: pts[i + 1], radius: radius) }
+            for i in 1..<(pts.count - 1) {
+                out.addLine(to: toward(pts[i], pts[i - 1], radius))
+                out.addQuadCurve(to: toward(pts[i], pts[i + 1], radius), control: pts[i])
+            }
             out.addLine(to: pts[pts.count - 1])
         }
     }
     return out
+}
+
+/// The point `radius` from `a` on the way to `b`, no further than half the way.
+private func toward(_ a: CGPoint, _ b: CGPoint, _ radius: CGFloat) -> CGPoint {
+    let d = hypot(b.x - a.x, b.y - a.y)
+    let k = d > 0 ? min(radius / d, 0.5) : 0
+    return CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k)
 }
 
 private func stamp(_ path: CGPath, _ shape: CGPath, _ advance: CGFloat, _ phase: CGFloat,
@@ -441,8 +453,9 @@ private func stamp(_ path: CGPath, _ shape: CGPath, _ advance: CGFloat, _ phase:
     let out = CGMutablePath()
     guard advance > 0 else { return out }
     let m = PathMeasure(path)
-    var first = phase.truncatingRemainder(dividingBy: advance)
-    if first < 0 { first += advance }
+    // Skia's 1D path effect: a positive phase moves the stamps back along the path.
+    var first = phase < 0 ? (-phase).truncatingRemainder(dividingBy: advance) : advance - phase.truncatingRemainder(dividingBy: advance)
+    if first >= advance { first = 0 }
     repeat {        // every contour, as on Android
         var d = first
         while d <= m.length {
@@ -494,7 +507,8 @@ func flatten(_ path: CGPath, tolerance: CGFloat = 0.25) -> [FlatSubpath] {
     var subs: [FlatSubpath] = []
     var cur = FlatSubpath(points: [], closed: false)
     var p0 = CGPoint.zero
-    func steps(_ chord: CGFloat) -> Int { max(2, min(256, Int((chord / max(tolerance, 0.01)).squareRoot() * 2))) }
+    // A NaN or infinite point must not trap the conversion.
+    func steps(_ chord: CGFloat) -> Int { let n = (chord / max(tolerance, 0.01)).squareRoot() * 2; return n.isFinite ? max(2, Int(min(n, 256))) : 2 }
     path.applyWithBlock { e in
         let pts = e.pointee.points
         switch e.pointee.type {

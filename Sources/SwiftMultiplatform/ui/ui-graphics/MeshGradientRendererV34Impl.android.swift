@@ -33,7 +33,7 @@ final class MeshGradientRendererV34Impl: BaseShaderMeshGradientRenderer {
     private var fallback: DefaultMeshGradientRenderer?
 
     override init() { id = Self.nextID; Self.nextID += 1; super.init() }
-    deinit { if sent { Freed.meshes.append(id) } }
+    deinit { if sent { Freed.lock.lock(); Freed.meshes.append(id); Freed.lock.unlock() } }
 
     override func drawFallbackIfNeeded(_ scope: DrawScope, _ config: MeshGradientConfig) -> Bool {
         if scope.recorder.sink == nil { return false }

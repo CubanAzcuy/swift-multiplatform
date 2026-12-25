@@ -139,12 +139,18 @@ final class TextInputHostView: UIView, UITextInput {
 
     /// The field changed its text or selection on its own (programmatic edit, undo): tell the IME.
     func clientDidChange() {
+        if let options = client?.inputOptions, isFirstResponder {
+            // Another keyboard type or return key on the focused field: the keyboard is asked again.
+            if let shownOptions, shownOptions != options { reloadInputViews() }
+            shownOptions = options
+        }
         guard !isApplying else { return }
         report()
     }
 
     private var reported: (text: String, selection: NSRange)?
     private var announced = false, reporting = false
+    private var shownOptions: KeyboardOptions?
 
     /// Before the field moves its own cursor or selection. The keyboard finishes a pending autocorrection now and
     /// collapses the selection: told only afterwards, it collapsed the new one, and a word selected by a double-tap was
@@ -230,9 +236,12 @@ final class TextInputHostView: UIView, UITextInput {
     }
 
     func replace(_ range: UITextRange, withText s: String) {
-        guard let r = range as? TextRng else { return }
-        let a = clamp(r.a), b = clamp(r.b)
-        apply(NSRange(location: a, length: b - a), s, selection: NSRange(location: a + (s as NSString).length, length: 0), marked: nil, typing: false)
+        guard let r = range as? TextRng, let client else { return }
+        let a = clamp(r.a), b = clamp(r.b), n = (s as NSString).length
+        // A correction of an earlier word leaves the caret where it is, moved by the change of length.
+        var selection = client.inputSelection
+        if selection.location >= b { selection.location += n - (b - a) } else { selection = NSRange(location: a + n, length: 0) }
+        apply(NSRange(location: a, length: b - a), s, selection: selection, marked: nil, typing: false)
     }
 
     var selectedTextRange: UITextRange? {
@@ -459,6 +468,7 @@ final class TextInputHostView: UIView, UITextInput {
         copy(sender)
         let r = c.inputSelection
         apply(r, "", selection: NSRange(location: r.location, length: 0), marked: nil, typing: false)
+        reported = nil      // the keyboard did not make this change: it is told
         clientDidChangeForced()
     }
     override func paste(_ sender: Any?) {
@@ -493,6 +503,7 @@ final class TextInputHostView: UIView, UITextInput {
         if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
         let r = c.inputSelection
         apply(r, s2, selection: NSRange(location: r.location + (s2 as NSString).length, length: 0), marked: nil, typing: false)
+        reported = nil
         clientDidChangeForced()
     }
     override func selectAll(_ sender: Any?) { client?.inputSetSelection(NSRange(location: 0, length: len)); clientDidChangeForced() }
@@ -549,7 +560,8 @@ final class TextInputHostView: UIView, UITextInput {
                 c.inputSetSelection(NSRange(location: p.o, length: 0))
             }
         } else {
-            let anch = anchor ?? (sel.length == 0 ? a : (d == .left || d == .up ? b : a))
+            // An anchor left from before the selection was changed another way is none.
+            let anch = anchor.flatMap { $0 == a || $0 == b ? $0 : nil } ?? (sel.length == 0 ? a : (d == .left || d == .up ? b : a))
             anchor = anch
             let focus = anch == a ? b : a
             guard let p = position(from: TextPos(focus), in: d, offset: 1) as? TextPos else { return }

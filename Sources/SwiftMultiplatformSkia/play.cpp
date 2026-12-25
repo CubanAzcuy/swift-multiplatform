@@ -256,9 +256,11 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
                 auto srgb = SkColorSpace::MakeSRGB();
                 SkPoint pts[2] = {{g(i + 4), g(i + 5)}, {g(i + 6), g(i + 7)}};
                 SkTileMode tile = (SkTileMode)c[i + 2];
-                if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), srgb, stops.data(), count, tile));
-                else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), srgb, stops.data(), count, tile));
-                else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), srgb, stops.data(), count));
+                // As hwui: stops blend premultiplied, so a fade to clear keeps its colour.
+                auto premul = SkGradientShader::kInterpolateColorsInPremul_Flag;
+                if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), srgb, stops.data(), count, tile, premul));
+                else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), srgb, stops.data(), count, tile, premul));
+                else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), srgb, stops.data(), count, premul));
                 if (!shaderMatrix.isIdentity() && paint.getShader()) paint.setShader(paint.getShader()->makeWithLocalMatrix(shaderMatrix));
             }
             shaderMatrix = SkMatrix::I();

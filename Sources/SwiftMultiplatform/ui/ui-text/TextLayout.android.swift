@@ -133,7 +133,7 @@ final class TextHandle {
     var parts: [(result: TextLayoutResult, start: Int, top: CGFloat)] = []
     /// The spans' brushes that are RuntimeShaders.
     var shaders: [Brush] = []
-    init(_ id: Int32) { self.id = id }; deinit { if id > 0 { Freed.texts.append(id) } }
+    init(_ id: Int32) { self.id = id }; deinit { if id > 0 { Freed.lock.lock(); Freed.texts.append(id); Freed.lock.unlock() } }
 }
 
 /// One paragraph laid out by Android's StaticLayout. Pixels.
@@ -538,7 +538,7 @@ public final class TextLayouter {
         return length == 0 ? [(0, 0)] : Array(zip(cuts, cuts.dropFirst()))
     }
     private func paragraphPiece(_ input: TextLayoutInput, _ ranges: [AnnotatedString.Range<ParagraphStyle>], _ a: Int, _ b: Int,
-                                _ width: (CGFloat, CGFloat), _ maxLines: Int) -> TextLayoutInput {
+                                _ width: (CGFloat, CGFloat), _ maxLines: Int, _ maxH: CGFloat = .infinity) -> TextLayoutInput {
         var style = input.style
         for r in ranges where r.start <= a && r.end >= b { style = style.merge(r.item) }
         let cut = input.text.subSequence(a, b)
@@ -546,7 +546,7 @@ public final class TextLayouter {
                                    bulletAnnotations: cut.bulletAnnotations)
         part.placeholders = cut.placeholders
         var i = TextLayoutInput(text: part, style: style, maxLines: maxLines, softWrap: input.softWrap, overflow: input.overflow,
-                                constraints: Constraints(minW: width.0, maxW: width.1, minH: 0, maxH: .infinity), layoutDirection: input.layoutDirection)
+                                constraints: Constraints(minW: width.0, maxW: width.1, minH: 0, maxH: maxH), layoutDirection: input.layoutDirection)
         i.fontScale = input.fontScale
         return i
     }
@@ -555,8 +555,8 @@ public final class TextLayouter {
     private func paragraphs(_ input: TextLayoutInput) -> TextLayoutResult {
         let length = input.text.length
         let ranges = paragraphRanges(input.text)
-        func piece(_ a: Int, _ b: Int, _ width: (CGFloat, CGFloat), _ maxLines: Int) -> TextLayoutInput {
-            paragraphPiece(input, ranges, a, b, width, maxLines)
+        func piece(_ a: Int, _ b: Int, _ width: (CGFloat, CGFloat), _ maxLines: Int, _ maxH: CGFloat = .infinity) -> TextLayoutInput {
+            paragraphPiece(input, ranges, a, b, width, maxLines, maxH)
         }
         let pieces = paragraphPieces(length, ranges)
         let widest = pieces.map { layout(piece($0.0, $0.1, (0, .infinity), .max)).size.width }.max() ?? 0
@@ -566,7 +566,9 @@ public final class TextLayouter {
         var top: CGFloat = 0, exceeded = false
         for (n, (a, b)) in pieces.enumerated() {
             if lines.count >= input.maxLines { exceeded = true; break }
-            let r = layout(piece(a, b, (width, width), input.maxLines - lines.count))
+            // Each gets the height that is left (MultiParagraph), so an ellipsis cuts there.
+            let left = input.constraints.maxH.isFinite ? max(0, input.constraints.maxH - top.rounded(.up)) : .infinity
+            let r = layout(piece(a, b, (width, width), input.maxLines - lines.count, left))
             parts.append((r, a, top))
             lines += r.lines.map { l in
                 LayoutLine(start: l.start + a, end: l.end + a, visibleEnd: l.visibleEnd + a, base: a, x: l.x, width: l.width, top: l.top + top,

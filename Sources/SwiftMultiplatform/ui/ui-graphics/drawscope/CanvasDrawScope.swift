@@ -62,6 +62,7 @@ public final class CanvasDrawScope: DrawScope {
             .concatenating(CGAffineTransform(translationX: at.x, y: at.y)).concatenating(before)
         recorder = r; origin = at; self.size = size; ownDensity = density.density; ownDirection = layoutDirection; canvasState = nil
         block(self)
+        if let canvasState { GraphicsCanvas(self, canvasState).finish() }   // saves left open end here
         r.transform = before
         (recorder, origin, self.size, ownDensity, ownDirection, canvasState) = was
     }

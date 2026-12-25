@@ -85,10 +85,12 @@ extension LayoutNode {
             if let s = host.state {
                 let vertical = host.vertical, count = host.itemCount
                 c.scrollMirrored = s.isMirrored
-                c.scrollBy { dx, dy in s.scrollBy(vertical ? dy : dx); return true }
-                c.scrollToIndex { i in
-                    guard i >= 0, i < count else { return false }
-                    s.scrollToItem(i); return true
+                if host.userScrollEnabled {      // switched off, services can't move it either
+                    c.scrollBy { dx, dy in s.scrollBy(vertical ? dy : dx); return true }
+                    c.scrollToIndex { i in
+                        guard i >= 0, i < count else { return false }
+                        s.scrollToItem(i); return true
+                    }
                 }
                 c.indexForKey = { [weak host] in host?.indexForKey($0) ?? -1 }
             }

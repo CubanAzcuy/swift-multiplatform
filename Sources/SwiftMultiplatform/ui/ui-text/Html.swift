@@ -254,7 +254,7 @@ private struct HtmlReader {
     }
 
     private mutating func end(_ name: String) {
-        if name == "ul" { commitBullet(); bulletIndentation -= 1; return }
+        if name == "ul" { if bulletIndentation > 0 { commitBullet(); bulletIndentation -= 1 }; return }      // a stray one closes nothing
         if name == "li" { commitBullet(); return }
         guard let i = open.lastIndex(where: { $0.tag == name }) else { return }
         guard isBlock(name) || holdsBlocks(name) else { close(i); return }
@@ -377,8 +377,8 @@ private func htmlFontFamily(_ face: String) -> FontFamily {
 /// Android's Html colours: the names, #rrggbb and plain numbers; always opaque.
 private func htmlColor(_ s: String) -> Color? {
     let names: [String: Int] = [
-        "black": 0x000000, "darkgray": 0xA9A9A9, "darkgrey": 0xA9A9A9, "gray": 0x808080, "grey": 0x808080, "lightgray": 0xD3D3D3,
-        "lightgrey": 0xD3D3D3, "white": 0xFFFFFF, "red": 0xFF0000, "green": 0x008000, "blue": 0x0000FF, "yellow": 0xFFFF00,
+        "black": 0x000000, "darkgray": 0x444444, "darkgrey": 0x444444, "gray": 0x888888, "grey": 0x888888, "lightgray": 0xCCCCCC,
+        "lightgrey": 0xCCCCCC, "white": 0xFFFFFF, "red": 0xFF0000, "green": 0x00FF00, "blue": 0x0000FF, "yellow": 0xFFFF00,
         "cyan": 0x00FFFF, "magenta": 0xFF00FF, "aqua": 0x00FFFF, "fuchsia": 0xFF00FF, "lime": 0x00FF00, "maroon": 0x800000,
         "navy": 0x000080, "olive": 0x808000, "purple": 0x800080, "silver": 0xC0C0C0, "teal": 0x008080,
     ]

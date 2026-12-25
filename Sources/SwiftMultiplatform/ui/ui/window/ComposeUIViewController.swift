@@ -81,7 +81,9 @@ public struct ComposeViewRepresentable: UIViewRepresentable {
         return view ?? UIView()
     }
 
-    public func updateUIView(_ uiView: UIView, context: Context) {}
+    public func updateUIView(_ uiView: UIView, context: Context) {
+        (uiView as? ComposeView)?.setContent(content)       // SwiftUI's state may be what changed
+    }
 
     @available(iOS 16.0, *)
     public func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {

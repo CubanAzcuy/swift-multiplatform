@@ -499,11 +499,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     // Things only Android can do. Set by the calls between Swift and Kotlin.
     public var openUri: (String) -> Void = { _ in }
 
-    func onLayoutRequested() { needsLayout = true; requestFrame() }
-    func onDrawRequested() { needsDraw = true; requestFrame() }
+    /// Inside `frame` nothing is asked for: what it leaves dirty is asked for once, at its end.
+    private var inFrame = false
+    private func invalidated() { if !inFrame { requestFrame() } }
+    func onLayoutRequested() { needsLayout = true; invalidated() }
+    func onDrawRequested() { needsDraw = true; invalidated() }
     private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
     private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
-    func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(node); needsLayout = true; requestFrame() }
+    func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(node); needsLayout = true; invalidated() }
     func onSemanticsChanged() {}
     /// Until the changes of this frame are in: movable content may still be put in somewhere else.
     private var removedNodes: [LayoutNode] = []
@@ -710,7 +713,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         AndroidPrefetchScheduler.shared.doFrame(nanos)
         frameMillis = Double(nanos) / 1e6
         ComposeView.framing = self
-        defer { ComposeView.framing = nil }
+        inFrame = true
+        defer {
+            ComposeView.framing = nil
+            inFrame = false
+            if needsLayout || needsDraw && rootNode.isolationLayer != nil { requestFrame() }
+        }
         MainActor.assumeIsolated { stepWheel() }
         if !manualFrames { sharing?.viewFrame(nanos) }       // nothing where the window's clock sends the frames
         recomposer.performRecompose(deferMovableContent: true)

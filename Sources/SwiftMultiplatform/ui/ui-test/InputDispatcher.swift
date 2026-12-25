@@ -185,7 +185,9 @@ extension InjectionContext {
                 MainActor.assumeIsolated { chain.dispatchDrag(d) }
             } else {
                 sendPointer(pressed: true)
+                #if !(os(Android) || os(Linux))      // there a mouse drag selects and does not scroll, also in the view
                 drag.maybeStartPan(0, in: view)
+                #endif
             }
         }
         test.pump()

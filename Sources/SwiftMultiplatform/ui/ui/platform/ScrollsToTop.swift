@@ -65,7 +65,8 @@ extension LayoutNode {
     func primaryVerticalScrollable() -> Scrollable? {
         var best: (Scrollable, CGFloat)?
         func visit(_ n: LayoutNode) {
-            let area = n.frame.width * n.frame.height
+            let shows = n.shownRect(n.frame, clipBounds: true).intersection(frame)      // a page beside the screen is none
+            let area = shows.isNull ? 0 : shows.width * shows.height
             if case .lazyColumn = n.kind, let h = n.lazyHost, h.vertical, h.userScrollEnabled, let st = h.state {
                 if area > (best?.1 ?? 0) { best = (st, area) }
             }
@@ -89,6 +90,10 @@ extension ComposeView {
     }
 
     @objc func scrollMainContainerToTop() {
+        for o in overlayNodes.reversed() {
+            if let s = o.primaryVerticalScrollable() { s.animateToTop(); return }
+            if o.overlay?.focusable == true { return }       // a sheet or dialog: the page behind it stays
+        }
         rootNode.primaryVerticalScrollable()?.animateToTop()
     }
 }

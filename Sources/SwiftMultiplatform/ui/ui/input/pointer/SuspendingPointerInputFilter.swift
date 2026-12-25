@@ -204,6 +204,10 @@ public final class PointerInputScope {
 
     /// Runs `block` with access to the event stream (Compose's `awaitPointerEventScope`).
     public func awaitPointerEventScope<R>(_ block: (AwaitPointerEventScope) async throws -> R) async throws -> R {
+        try Task.checkCancellation()      // a removed node's handler ends here, before it looks at the node
+        let node = self.node
+        node.openScopes += 1; node.scopeHasRun = true
+        defer { node.openScopes -= 1; if node.openScopes == 0 { node.dropBuffered() } }
         let scope = AwaitPointerEventScope(node: node)
         return try await block(scope)
     }
@@ -272,12 +276,18 @@ public final class AwaitPointerEventScope {
     public func awaitPointerEvent(_ pass: PointerEventPass = .main) async throws -> PointerEvent {
         try Task.checkCancellation()
         let deadline = self.deadline
-        let node = self.node
-        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<PointerEvent, Error>) in
-            let id = node.addAwaiter(pass, cont)
-            if let deadline {
-                PointerTimeoutClock.schedule(deadline) { node.timeOut(id) }
+        nonisolated(unsafe) let node = self.node
+        let id = node.newAwaiterID()
+        // Cancelling the task wakes it at once, as `suspendCancellableCoroutine` does.
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<PointerEvent, Error>) in
+                node.addAwaiter(id, pass, cont)
+                if let deadline {
+                    PointerTimeoutClock.schedule(deadline) { node.timeOut(id) }
+                }
             }
+        } onCancel: {
+            PointerInputExecutor.shared.push { node.cancelAwaiter(id) }
         }
     }
 
@@ -353,18 +363,26 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     private var lastReceivedOrder = -1
     private static func passIndex(_ p: PointerEventPass) -> Int { p == .initial ? 0 : p == .main ? 1 : 2 }
 
-    func addAwaiter(_ pass: PointerEventPass, _ cont: CheckedContinuation<PointerEvent, Error>) -> Int {
-        nextAwaiter += 1
+    var openScopes = 0, scopeHasRun = false
+    func dropBuffered() { buffered.removeAll() }
+    func newAwaiterID() -> Int { nextAwaiter += 1; return nextAwaiter }
+
+    func addAwaiter(_ id: Int, _ pass: PointerEventPass, _ cont: CheckedContinuation<PointerEvent, Error>) {
         buffered.removeAll { $0.order <= lastReceivedOrder }
         if let i = buffered.firstIndex(where: { $0.pass == pass }) {
             let b = buffered.remove(at: i)
             lastReceivedOrder = b.order
             currentEvent = b.event
             cont.resume(returning: b.event)
-            return nextAwaiter
+            return
         }
-        awaiters.append((nextAwaiter, pass, cont))
-        return nextAwaiter
+        awaiters.append((id, pass, cont))
+    }
+
+    func cancelAwaiter(_ id: Int) {
+        guard let i = awaiters.firstIndex(where: { $0.id == id }) else { return }
+        awaiters.remove(at: i).cont.resume(throwing: CancellationError())
+        PointerInputExecutor.shared.drain()
     }
 
     func timeOut(_ id: Int) {
@@ -404,6 +422,8 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         let order = eventNumber * 3 + Self.passIndex(pass)
         let ready = awaiters.filter { $0.pass == pass }
         guard !ready.isEmpty else {
+            // Out of every scope nothing waits for events, and none are kept for the next one.
+            if scopeHasRun && openScopes == 0 { return }
             // The handler is mid-gesture but not awaiting this pass right now: keep the event for its
             // next await (only during a gesture, and bounded, so idle handlers don't see stale input).
             if job != nil, !lastPointers.isEmpty || event.changes.contains(where: { $0.changedToUpIgnoreConsumed }) {
@@ -438,6 +458,8 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     public func resetPointerInputHandler() {
         job?.cancel()
         job = nil
+        clearClaims()      // the next handler declares its own
+        scopeHasRun = false
         buffered.removeAll()
         let pending = awaiters
         awaiters.removeAll()

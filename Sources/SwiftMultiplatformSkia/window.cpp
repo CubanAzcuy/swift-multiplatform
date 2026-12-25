@@ -92,6 +92,36 @@ int32_t androidKey(SDL_Keycode k) {
         case SDLK_END: return 123;
         case SDLK_INSERT: return 124;
         case SDLK_AC_BACK: return 4;
+        case SDLK_LSHIFT: return 59;
+        case SDLK_RSHIFT: return 60;
+        case SDLK_LCTRL: return 113;
+        case SDLK_RCTRL: return 114;
+        case SDLK_LALT: return 57;
+        case SDLK_RALT: return 58;
+        case SDLK_LGUI: return 117;
+        case SDLK_RGUI: return 118;
+        case SDLK_CAPSLOCK: return 115;
+        case SDLK_KP_0: return 144;
+        case SDLK_KP_1: return 145;
+        case SDLK_KP_2: return 146;
+        case SDLK_KP_3: return 147;
+        case SDLK_KP_4: return 148;
+        case SDLK_KP_5: return 149;
+        case SDLK_KP_6: return 150;
+        case SDLK_KP_7: return 151;
+        case SDLK_KP_8: return 152;
+        case SDLK_KP_9: return 153;
+        case SDLK_KP_DIVIDE: return 154;
+        case SDLK_KP_MULTIPLY: return 155;
+        case SDLK_KP_MINUS: return 156;
+        case SDLK_KP_PLUS: return 157;
+        case SDLK_KP_PERIOD: return 158;
+        case SDLK_GRAVE: return 68;
+        case SDLK_LEFTBRACKET: return 71;
+        case SDLK_RIGHTBRACKET: return 72;
+        case SDLK_BACKSLASH: return 73;
+        case SDLK_SEMICOLON: return 74;
+        case SDLK_APOSTROPHE: return 75;
         default: return 0;
     }
 }

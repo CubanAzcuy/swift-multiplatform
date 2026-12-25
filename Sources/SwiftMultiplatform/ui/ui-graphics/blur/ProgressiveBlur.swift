@@ -157,7 +157,7 @@ public struct ProgressiveBlurEffect: Equatable {
             v.map { ProgressiveBlurMask(maxRadius: $0.0, source: .linear(a, b), intensities: $0.1, positions: $0.2) }
         }
         func radial(_ v: (CGFloat, [Float], [Float])?, _ center: CGPoint?, _ fallOff: CGFloat?) -> ProgressiveBlurMask? {
-            let c = center ?? CGPoint(x: size.width / 2, y: size.height / 2)
+            let c = center.flatMap { $0.x.isNaN || $0.y.isNaN ? nil : $0 } ?? CGPoint(x: size.width / 2, y: size.height / 2)
             let r = fallOff.flatMap { $0.isFinite ? $0 : nil } ?? min(size.width, size.height) / 2
             return v.map { ProgressiveBlurMask(maxRadius: $0.0, source: .radial(c, r), intensities: $0.1, positions: $0.2) }
         }
@@ -186,8 +186,10 @@ public struct ProgressiveBlurEffect: Equatable {
         switch m.source {
         case let .linear(a, b): h.combine(0); h.combine(a.x); h.combine(a.y); h.combine(b.x); h.combine(b.y)
         case let .radial(c, r): h.combine(1); h.combine(c.x); h.combine(c.y); h.combine(r)
-        case let .brush(b):
-            h.combine(2); h.combine(b.from); h.combine(b.to); h.combine(b.tileMode.rawValue)
+        case let .brush(unplaced):
+            // As placed in the layer: a turned brush, a composite or an app's own differs only there.
+            let b = unplaced.placed(in: CGRect(origin: .zero, size: size))
+            h.combine(2); h.combine(b.kind); h.combine(b.from); h.combine(b.to); h.combine(b.tileMode.rawValue)
             h.combine(b.start.a); h.combine(b.end.a)
             for s in b.stops ?? [] { h.combine(s.offset); h.combine(s.color.a) }
             if let s = b.shader { h.combine(ObjectIdentifier(s)); h.combine(s.uniformBytes) }

@@ -1093,19 +1093,26 @@ final class PointerInputDispatcher {
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(newPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let pos = p ?? hoverPosition
-        func send(_ t: PointerTarget, _ type: PointerEventType) {
-            let c = PointerInputChange(id: PointerId(value: id), uptimeMillis: uptime, position: pos, pressed: false,
-                                       pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
-                                       previousPressed: false, type: pointer)
+        // One change for the whole path, so that a handler sees what another consumed.
+        let c = PointerInputChange(id: PointerId(value: id), uptimeMillis: uptime, position: pos, pressed: false,
+                                   pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
+                                   previousPressed: false, type: pointer)
+        func event(_ type: PointerEventType) -> PointerEvent {
             #if os(Android) || os(Linux)
             let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime, toolType: pointer == .stylus ? PlatformTouchEvent.TOOL_TYPE_STYLUS : pointer == .eraser ? PlatformTouchEvent.TOOL_TYPE_ERASER : PlatformTouchEvent.TOOL_TYPE_MOUSE))
             #else
             let e = PointerEvent(changes: [c], type: type)
             #endif
-            t.dispatch(e, .initial); t.dispatch(e, .main); t.dispatch(e, .final)
+            return e
         }
-        for t in hoverPath where new[t.identity] == nil && t.isAttached { send(t, .exit) }
-        for t in newPath { send(t, old[t.identity] == nil ? .enter : .move) }
+        // Initial down the whole path, Main back up, then Final (HitPathTracker).
+        func run(_ sends: [(PointerTarget, PointerEvent)]) {
+            for (t, e) in sends where t.isAttached { t.dispatch(e, .initial) }
+            for (t, e) in sends.reversed() where t.isAttached { t.dispatch(e, .main) }
+            for (t, e) in sends where t.isAttached { t.dispatch(e, .final) }
+        }
+        run(hoverPath.filter { new[$0.identity] == nil }.map { ($0, event(.exit)) })
+        run(newPath.map { ($0, event(old[$0.identity] == nil ? .enter : .move)) })
         listen(newPath)
         hoverPath = newPath
         hoverPosition = pos

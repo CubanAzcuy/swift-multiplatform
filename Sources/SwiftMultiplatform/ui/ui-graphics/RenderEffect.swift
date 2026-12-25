@@ -220,7 +220,7 @@ public final class RuntimeShader: Equatable {
         if let i = uniforms.firstIndex(where: { $0.name == name }) { uniforms[i].value = value } else { uniforms.append((name, value)) }
         version &+= 1
     }
-    deinit { if sent { Freed.shaders.append(id) } }
+    deinit { if sent { Freed.lock.lock(); Freed.shaders.append(id); Freed.lock.unlock() } }
     private static var explained = false
     /// Once: why nothing is drawn.
     func explain() {
@@ -314,6 +314,9 @@ public final class RuntimeShader: Equatable {
         #if os(Android) || os(Linux)      // Metal shader source: unused
         return ([:], 0)
         #else
+        // Comments go first: one inside the struct would be read as a field.
+        let src = src.replacingOccurrences(of: "//[^\n]*", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "(?s)/\\*.*?\\*/", with: " ", options: .regularExpression)
         guard let start = src.range(of: "struct Uniforms"),
               let open = src[start.upperBound...].firstIndex(of: "{"),
               let close = src[open...].firstIndex(of: "}") else { return ([:], 0) }

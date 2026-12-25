@@ -124,6 +124,8 @@ public class DrawScope {
     func drawInnerStroke(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: brush.placed(in: area), radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), stroke: width)
     }
+    /// Compose's default `size` of a draw call: what is left of the scope beyond `topLeft`.
+    private func rest(_ topLeft: CGPoint) -> CGSize { CGSize(width: size.width - topLeft.x, height: size.height - topLeft.y) }
     private func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
         CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)
     }
@@ -140,8 +142,8 @@ public class DrawScope {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         faded(alpha, colorFilter) {
-            if !style.isSimple { drawCGPath(CGPath(rect: CGRect(origin: topLeft, size: size ?? self.size), transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return }
-            addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: 0, stroke: style.strokeWidth)
+            if !style.isSimple { drawCGPath(CGPath(rect: CGRect(origin: topLeft, size: size ?? rest(topLeft)), transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return }
+            addRect(layerRect(topLeft, size ?? rest(topLeft)), brush: brush, radius: 0, stroke: style.strokeWidth)
         }
     }
 
@@ -150,7 +152,7 @@ public class DrawScope {
     /// Falls back to a frosted fill where no backdrop can be read (inside an offscreen layer or a stencil clip).
     public func drawGlass(_ spec: GlassSpec, topLeft: CGPoint = .zero, size: CGSize? = nil) {
         var g = LiquidGlass.apply(to: spec)
-        g.rect = layerRect(topLeft, size ?? self.size)
+        g.rect = layerRect(topLeft, size ?? rest(topLeft))
         for i in g.more.indices { g.more[i].rect = layerRect(g.more[i].rect.origin, g.more[i].rect.size) }
         recorder.addGlass(g)
     }
@@ -200,10 +202,10 @@ public class DrawScope {
         defer { recorder.blendMode = savedBlend }
         faded(alpha, colorFilter) {
             if !style.isSimple {
-                let r = CGRect(origin: topLeft, size: size ?? self.size), c = max(0, min(cornerRadius, r.width / 2, r.height / 2))
+                let r = CGRect(origin: topLeft, size: size ?? rest(topLeft)), c = max(0, min(cornerRadius, r.width / 2, r.height / 2))
                 drawCGPath(CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return
             }
-            addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
+            addRect(layerRect(topLeft, size ?? rest(topLeft)), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
         }
     }
 
@@ -253,12 +255,8 @@ public class DrawScope {
         }
         let dx = end.x - start.x, dy = end.y - start.y
         let length = (dx * dx + dy * dy).squareRoot()
-        #if os(Android) || os(Linux)
         let w = strokeWidth > 0 ? strokeWidth : 1 / recorder.scale      // Android's hairline, one pixel
-        #else
-        let w = max(strokeWidth, 0)
-        #endif
-        guard w > 0, length > 0 || cap != .butt else { return }
+        guard length > 0 || cap != .butt else { return }
         let extend = cap == .butt ? 0 : w / 2
         let radius = cap == .round ? Float(w / 2) : 0
         let along = CGAffineTransform(translationX: origin.x + start.x, y: origin.y + start.y).rotated(by: length > 0 ? atan2(dy, dx) : 0)
@@ -362,7 +360,7 @@ public class DrawScope {
                          style: DrawStyle = .fill, colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        let r = CGRect(origin: topLeft, size: size ?? self.size)
+        let r = CGRect(origin: topLeft, size: size ?? rest(topLeft))
         faded(1, colorFilter) {
             if r.width == r.height, style.isSimple {   // circle: exact SDF
                 let b = brush.multipliedAlpha(Float(alpha))
@@ -386,7 +384,7 @@ public class DrawScope {
                         topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        let r = CGRect(origin: topLeft, size: size ?? self.size)
+        let r = CGRect(origin: topLeft, size: size ?? rest(topLeft))
         let sweep = max(-360, min(360, sweepAngle))
         #if os(Android) || os(Linux)
         // Android's own arc: it draws nothing for no angle, not even the caps.
@@ -525,18 +523,16 @@ public class DrawScope {
     // MARK: Clipping
 
     /// Compose's `clipRect(left, top, right, bottom, clipOp) { }`. The rect is mapped through the
-    /// current transform (rotated clips use their bounding box). `ClipOp.difference` is not supported
-    /// and draws unclipped.
+    /// current transform. Turned, skewed or cut out, it is clipped as a path.
     public func clipRect(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat? = nil, bottom: CGFloat? = nil,
                          clipOp: ClipOp = .intersect, _ block: () -> Void) {
-        #if os(Android) || os(Linux)
-        if clipOp == .difference {
+        // The box of a turned rectangle would show its corners.
+        if clipOp == .difference || turned {
             let p = Path()
             p.addRect(CGRect(x: left, y: top, width: (right ?? size.width) - left, height: (bottom ?? size.height) - top))
-            clipPath(p, clipOp: .difference, block); return
+            if let end = beginClipPath(p, clipOp: clipOp) { block(); end(); return }
+            if clipOp == .difference { block(); return }   // not recording a layer: a box cannot cut out
         }
-        #endif
-        guard clipOp == .intersect else { block(); return }
         let r = CGRect(x: origin.x + left, y: origin.y + top,
                        width: (right ?? size.width) - left, height: (bottom ?? size.height) - top)
         let b = r.applying(recorder.transform)
@@ -552,13 +548,20 @@ public class DrawScope {
         recorder.clip = saved
     }
 
+    /// Whether the transform turns or skews: a rectangle is then no rectangle on the layer (a quarter turn still is).
+    var turned: Bool {
+        let t = recorder.transform
+        return (abs(t.b) > 1e-6 || abs(t.c) > 1e-6) && (abs(t.a) > 1e-6 || abs(t.d) > 1e-6)
+    }
+
     /// Compose's `clipPath(path, clipOp) { }`: exact, antialiased. The block is recorded into a child layer
     /// that is composited through the path's coverage mask (`ClipOp.difference` uses bounds minus path).
     /// The path follows the current transform, as in Compose.
     public func clipPath(_ path: Path, clipOp: ClipOp = .intersect, _ block: () -> Void) {
         guard let end = beginClipPath(path, clipOp: clipOp) else {
+            guard clipOp == .intersect else { block(); return }
             let b = path.getBounds()   // not recording a layer (no owner): bounds clip
-            clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY, clipOp: clipOp, block)
+            clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY, block)
             return
         }
         block()
@@ -610,7 +613,12 @@ public class DrawScope {
     }
 #if os(Android) || os(Linux)
     func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
-        recorder.beginLayer(alpha: alpha, blendMode: blendMode)
+        let r = recorder, end = r.beginLayer(alpha: alpha, blendMode: blendMode)
+        guard let colorFilter else { return end }
+        // The player's layer takes no filter: it goes on what is recorded inside.
+        let was = r.colorFilter
+        r.colorFilter = colorFilter.inside(was)
+        return { end(); r.colorFilter = was }
     }
 #else
 
@@ -769,6 +777,7 @@ extension DrawStyle {
     }
     /// Strokes the SDF rect path can draw exactly (plain width, no caps/joins/effects that matter).
     var isSimple: Bool {
+        if case .stroke(let w) = self { return w > 0 }      // width 0 is a hairline, which the quad reads as a fill
         if case .styled(let s) = self { return s.pathEffect == nil && s.join == .miter && s.width > 0 }
         return true
     }
@@ -850,9 +859,9 @@ public struct DrawTransform {
 
     public mutating func clipRect(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat? = nil, bottom: CGFloat? = nil,
                                   clipOp: ClipOp = .intersect) {
-        if clipOp == .difference {
+        if clipOp == .difference || scope.turned {
             let p = Path(); p.addRect(CGRect(left: left, top: top, right: right ?? size.width, bottom: bottom ?? size.height))
-            clipPath(p, clipOp: .difference); return
+            clipPath(p, clipOp: clipOp); return
         }
         var new = recorder.clip
         scope.clipRect(left: left, top: top, right: right, bottom: bottom) { new = recorder.clip }
@@ -860,7 +869,12 @@ public struct DrawTransform {
     }
     public mutating func clipPath(_ path: Path, clipOp: ClipOp = .intersect) {
         if let end = scope.beginClipPath(path, clipOp: clipOp) { ends.append(end) }
-        else { let b = path.getBounds(); clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY, clipOp: clipOp) }
+        else if clipOp == .intersect {   // not recording a layer: bounds clip
+            let b = path.getBounds()
+            var new = recorder.clip
+            scope.clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY) { new = recorder.clip }
+            recorder.clip = new
+        }
     }
 }
 

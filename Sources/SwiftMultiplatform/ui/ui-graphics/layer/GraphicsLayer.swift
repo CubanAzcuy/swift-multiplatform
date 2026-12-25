@@ -70,10 +70,12 @@ public final class GraphicsLayer {
     // The outline a shadow falls from and `clip` cuts to.
     private var shape: Shape = .rectangle
     public func setRectOutline(topLeft: CGPoint = .zero, size: CGSize? = nil) {
+        let size = size.flatMap { $0.width.isNaN ? nil : $0 }      // Size.Unspecified: the layer's own
         if topLeft == .zero, size == nil { shape = .rectangle; update(); return }
         setPathOutline { own in let p = Path(); p.addRect(CGRect(origin: topLeft, size: size ?? own)); return p }
     }
     public func setRoundRectOutline(topLeft: CGPoint = .zero, size: CGSize? = nil, cornerRadius: CGFloat = 0) {
+        let size = size.flatMap { $0.width.isNaN ? nil : $0 }
         if topLeft == .zero, size == nil { shape = RoundedCornerShape(cornerRadius); update(); return }
         setPathOutline { own in
             let p = Path(); p.addRoundRect(CGRect(origin: topLeft, size: size ?? own), cornerRadius: cornerRadius); return p
@@ -89,7 +91,7 @@ public final class GraphicsLayer {
         var p = GraphicsLayerScope()
         p.alpha = alpha; p.scaleX = scaleX; p.scaleY = scaleY; p.rotationX = rotationX; p.rotationY = rotationY; p.rotationZ = rotationZ
         p.translationX = translationX; p.translationY = translationY; p.cameraDistance = cameraDistance
-        if let v = pivotOffset, size.width > 0, size.height > 0 { p.transformOrigin = TransformOrigin(v.x / size.width, v.y / size.height) }
+        if let v = pivotOffset, !v.x.isNaN, !v.y.isNaN, size.width > 0, size.height > 0 { p.transformOrigin = TransformOrigin(v.x / size.width, v.y / size.height) }
         p.clip = clip; p.shape = shape
         p.shadowElevation = shadowElevation; p.ambientShadowColor = ambientShadowColor; p.spotShadowColor = spotShadowColor
         p.compositingStrategy = compositingStrategy
@@ -129,7 +131,7 @@ public final class GraphicsLayer {
         guard !isReleased else { return }
         self.size = size
         waiting = block
-        render.node?.requestDraw()
+        render.node?.invalidateDrawContent()      // the node that draws the layer draws again, and records it
     }
 
     /// Compose's `record(density, layoutDirection, size, block)`: what `block` sees as the two, whatever the window says.
@@ -164,7 +166,8 @@ public final class GraphicsLayer {
     @MainActor
     public func toImageBitmap() async -> ImageBitmap? {
         await Task.yield()          // a frame that is due draws first
-        guard isRecorded, size.width > 0, size.height > 0, let owner = render.node?.rootOwner else { return nil }
+        // A recording still waiting is no picture yet; the one before it is not to be handed out.
+        guard waiting == nil, isRecorded, size.width > 0, size.height > 0, let owner = render.node?.rootOwner else { return nil }
 #if os(Android) || os(Linux)
         guard let view = owner as? ComposeView else { return nil }
         for _ in 0..<10 where render.pending != nil { view.onDrawRequested(); try? await Task.sleep(nanoseconds: 16_000_000) }

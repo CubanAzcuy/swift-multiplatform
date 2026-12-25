@@ -206,7 +206,7 @@ extension BlendMode {
     /// A tint in this mode is a colour matrix, which the picture's own shader applies.
     var isMatrixTint: Bool {
         switch self {
-        case .src, .dst, .srcIn, .dstIn, .srcAtop, .modulate, .multiply: return true
+        case .src, .dst, .srcIn, .dstIn, .srcAtop, .modulate: return true
         default: return false
         }
     }
@@ -236,6 +236,7 @@ extension BlendMode {
         case .dstAtop: return porterDuff(1 - da, sa)
         case .xor: return porterDuff(1 - da, 1 - sa)
         case .plus: return porterDuff(1, 1)
+        case .multiply: return separable { $0 * $1 }
         case .screen: return separable { $0 + $1 - $0 * $1 }
         case .darken: return separable { min($0, $1) }
         case .lighten: return separable { max($0, $1) }
