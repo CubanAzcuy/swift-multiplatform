@@ -311,8 +311,13 @@ public struct LocaleList: Hashable {
         self.tags = tags.flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
     }
     public init(tags: [String]) { self.tags = tags }
+    /// The user's languages, the preferred one first.
     public static var current: LocaleList {
-        LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
+#if canImport(UIKit)
+        let preferred = Locale.preferredLanguages
+        if !preferred.isEmpty { return LocaleList(tags: preferred) }
+#endif
+        return LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
     }
 }
 

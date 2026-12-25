@@ -476,6 +476,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let windowFocused = LocalWindowInfo.current.isWindowFocused, blinks = LocalCursorBlinkEnabled.current
                 LaunchedEffect(focused.value, raw, state.selection, windowFocused, blinks, file: file, line: line, column: column) { _ in
                     blink.value = true
+                    // As the decorator node: in a window without focus the cursor's handle and the menu go.
+                    if !windowFocused { c.ui.showCursorHandle = false; c.ui.toolbar = .none }
                     while focused.value && windowFocused && blinks { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
                 }
                 // The cursor stays visible: when it moves, and when the keyboard comes up over it.
