@@ -196,3 +196,144 @@ extension CompareListsTests {
         XCTAssertTrue(ScrollableDefaults.reverseDirection(layoutDirection: .rtl, orientation: .vertical, reverseScrolling: false))
     }
 }
+
+private final class Model: ObservableObject { @Published var rows = 2 }
+extension CompareListsTests {
+    // LazyListIntervalContent is derived state: the block runs again for what it read or captured, not on every composition.
+    func testAListBlockRunsOnlyWhenWhatItReadChanges() throws {
+        let other = mutableStateOf(0), count = mutableStateOf(2), model = Model()
+        var runs = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                _ = other.value
+                observedObject(model)
+                LazyColumn(Modifier.fillMaxSize()) { list in
+                    runs += 1
+                    list.items(count: count.value + model.rows) { i in Box(Modifier.size(100, 10).testTag("r\(i)")) {} }
+                }
+            }
+            XCTAssertEqual(runs, 1)
+            other.value = 1; try t.waitForIdle()
+            XCTAssertEqual(runs, 1)
+            count.value = 3; try t.waitForIdle()
+            XCTAssertEqual(runs, 2)
+            try t.onNodeWithTag("r4").assertExists()
+            model.rows = 4; try t.waitForIdle()
+            try t.onNodeWithTag("r6").assertExists()
+        }
+    }
+}
+
+extension CompareListsTests {
+    // LazyListState.interactionSource: a finger's drag is told there.
+    func testAListTellsItsDrags() throws {
+        let state = LazyListState()
+        var dragged = false
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                dragged = dragged || state.interactionSource.collectIsDraggedAsState().value
+                LazyColumn(Modifier.fillMaxSize().testTag("list"), state: state) { list in
+                    list.items(count: 100) { _ in Box(Modifier.size(100, 40)) {} }
+                }
+            }
+            try t.onNodeWithTag("list").performTouchInput { $0.swipeUp() }
+            try t.waitForIdle()
+            XCTAssertTrue(dragged)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // animateItem is parent data of the item's roots: one that wraps them hides it, more layouts inside don't count.
+    func testAnimateItemIsReadFromARootOfTheItem() throws {
+        let state = LazyListState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyColumn(Modifier.fillMaxSize(), state: state) { list in
+                    list.item { Box(Modifier.animateItem().size(100, 40).testTag("root")) {} }
+                    list.item { Box { Box(Modifier.animateItem().size(100, 40).testTag("inner")) {} } }
+                }
+            }
+            XCTAssertNotNil(try t.onNodeWithTag("root").fetchSemanticsNode().node.layoutNode?.parentDataValue as? LazyItemAnimationNode)
+            XCTAssertNil(try t.onNodeWithTag("inner").fetchSemanticsNode().node.layoutNode?.parent?.parentDataValue as? LazyItemAnimationNode)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // AwaitFirstLayoutModifier: `scroll { }` on a list that isn't laid out yet waits for it.
+    func testAScrollWaitsForTheFirstLayout() throws {
+        let state = LazyListState()
+        var ran = false
+        wait {
+            let scroll = Task { @MainActor in await state.scroll { _ in ran = true } }
+            await Task.yield()
+            XCTAssertFalse(ran)
+            state.laidOut()
+            await scroll.value
+            XCTAssertTrue(ran)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // PagerScrollPosition: the current page is followed by its key, also while it isn't the first one composed.
+    func testAPagerFollowsItsCurrentPageThroughDataChanges() throws {
+        let pages = mutableStateOf([0, 1, 2, 3]), state = PagerState(currentPage: 2, currentPageOffsetFraction: -0.25) { pages.value.count }
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let list = pages.value
+                HorizontalPager(state: state, Modifier.fillMaxSize(), key: { list[$0] }) { i in Box(Modifier.fillMaxSize().testTag("p\(list[i])")) {} }
+            }
+            XCTAssertEqual(state.currentPage, 2)
+            pages.value = [9, 0, 1, 2, 3]; try t.waitForIdle()
+            XCTAssertEqual(state.currentPage, 3)
+            XCTAssertEqual(state.currentPageOffsetFraction, -0.25, accuracy: 0.01)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // SubcomposeLayoutState.createPausedPrecomposition: nothing is there before apply, and a layout finds it ready.
+    func testASlotIsComposedAheadInSlices() throws {
+        let state = SubcomposeLayoutState(slotReusePolicy: SubcomposeSlotReusePolicy(maxSlotsToRetainForReuse: 1)), shown = mutableStateOf(false)
+        var made = 0
+        let content = { _ = remember { made += 1 }; Box(Modifier.size(10, 10).testTag("ahead")) {} }
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                let on = shown.value
+                SubcomposeLayout(Modifier.fillMaxSize(), state: state) { scope, c in
+                    let placeables = on ? scope.subcompose("a", content).map { $0.measure(Constraints()) } : []
+                    return scope.layout(c.maxW, c.maxH) { p in placeables.forEach { $0.place(x: 0, y: 0) } }
+                }
+            }
+            let paused = try XCTUnwrap(state.createPausedPrecomposition("a", content: content))
+            while !paused.resume({ true }) {}
+            XCTAssertEqual(made, 0)
+            let handle = paused.apply()
+            XCTAssertEqual(made, 1)
+            XCTAssertEqual(handle.placeablesCount, 1)
+            shown.value = true; try t.waitForIdle()
+            try t.onNodeWithTag("ahead").assertExists()
+            XCTAssertEqual(made, 1)
+        }
+    }
+}
+
+extension CompareListsTests {
+    // ContentInViewNode.onRemeasured: only a focused child that was in view and is clipped now starts a scroll.
+    func testAShrunkViewportFollowsTheFocusedChild() {
+        var size = CGSize(width: 100, height: 200), starts = 0
+        let node = ContentInViewNode(vertical: true, spec: DefaultBringIntoViewSpec()) { size }
+        func shrink(to height: CGFloat, childAt y: CGFloat) {
+            let previous = size
+            size.height = height
+            node.onRemeasured(previous, size, reverse: false, focused: { CGRect(x: 0, y: y, width: 100, height: 20) }, launch: { starts += 1 })
+            node.giveUp()
+        }
+        shrink(to: 150, childAt: 10)
+        XCTAssertEqual(starts, 0)
+        shrink(to: 100, childAt: 120)
+        XCTAssertEqual(starts, 1)
+    }
+}

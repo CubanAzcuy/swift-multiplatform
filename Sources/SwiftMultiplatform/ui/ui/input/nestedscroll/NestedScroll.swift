@@ -201,6 +201,8 @@ extension LayoutNode {
         var out: [ScrollChainEntry] = []
         if before == nil, case .lazyColumn = kind, let host = lazyHost, vertical == nil || vertical == host.vertical,
            host.userScrollEnabled, let st = host.state {
+            // Before the list itself: it doesn't hear the list's own scrolling, which starts the chain.
+            if let c = st.innerConnection { out.append(.connection(c)) }
             out.append(.scrollable(st.onScreen, vertical: host.vertical))
         }
         var inside = before != nil

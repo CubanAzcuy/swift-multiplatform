@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Scroll containers are no modifier nodes here: one of these is made for a container while something in it
-// asks to be seen (BringIntoView.swift), on Android and Linux. It works in screen direction, so there is no reverseDirection. A shrunk viewport is not tracked.
+// asks to be seen (BringIntoView.swift), on Android and Linux. It works in screen direction, so there is no reverseDirection; a reversed layout says so when its viewport shrinks.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -34,6 +34,9 @@ final class ContentInViewNode {
     private let viewportSize: () -> CGSize
     private let bringIntoViewRequests = BringIntoViewRequestPriorityQueue()
     private(set) var isAnimationRunning = false
+
+    private var trackingFocusedChild = false
+    private var focusedRect: (() -> CGRect?)?
 
     init(vertical: Bool, spec: BringIntoViewSpec, viewportSize: @escaping () -> CGSize) {
         self.vertical = vertical; self.spec = spec; self.viewportSize = viewportSize
@@ -67,33 +70,53 @@ final class ContentInViewNode {
         }
     }
 
+    /// Compose's onRemeasured: a focused child that was in view and that a shrunk viewport clips is kept in view. `focused` is its
+    /// rect in the viewport; `reverse`: the content is anchored at the far end.
+    func onRemeasured(_ previous: CGSize, _ size: CGSize, reverse: Bool, focused: @escaping () -> CGRect?, launch: () -> Void) {
+        let old = vertical ? previous.height : previous.width, new = vertical ? size.height : size.width
+        guard new < old, !isAnimationRunning, !trackingFocusedChild, let rect = focused() else { return }
+        let shift = reverse ? old - new : 0
+        guard isMaxVisible(rect, in: previous), !isMaxVisible(shifted(rect, shift), in: size) else { return }
+        trackingFocusedChild = true
+        focusedRect = focused
+        adjustment = shift
+        isAnimationRunning = true
+        launch()
+    }
+    private var adjustment: CGFloat = 0
+    private func shifted(_ rect: CGRect, _ by: CGFloat) -> CGRect { rect.offsetBy(dx: vertical ? 0 : -by, dy: vertical ? -by : 0) }
+
     /// Nothing will scroll (a finger has the container).
     func giveUp() {
         bringIntoViewRequests.cancelAndRemoveAll()
         isAnimationRunning = false
+        trackingFocusedChild = false
     }
 
     /// The animation: `scroll` moves the container forward and returns how far it went.
     func animate(_ awaitFrame: () async -> Int64, scroll: (CGFloat) -> CGFloat, isOver: () -> Bool = { false }) async {
         let animationState = UpdatableAnimationState(spec.scrollAnimationSpec)
         var cancelled = false
-        animationState.value = Float(calculateScrollDelta())
+        animationState.value = Float(calculateScrollDelta(adjustment))
+        adjustment = 0
         await animationState.animateToZero(awaitFrame, beforeFrame: { delta in
             guard !cancelled, !isOver() else { cancelled = true; animationState.value = 0; return }
             // Not all of it was consumed: the container is at its end.
             if abs(scroll(CGFloat(delta))) < abs(CGFloat(delta)) - 0.01 { cancelled = true }
         }, afterFrame: {
             if cancelled { animationState.value = 0; return }
-            bringIntoViewRequests.resumeAndRemoveWhile { $0.map(isMaxVisible) ?? true }
+            bringIntoViewRequests.resumeAndRemoveWhile { $0.map { isMaxVisible($0) } ?? true }
+            if trackingFocusedChild, focusedRect?().map({ isMaxVisible($0) }) == true { trackingFocusedChild = false }
             animationState.value = Float(calculateScrollDelta())
         })
         if cancelled || Task.isCancelled || isOver() { bringIntoViewRequests.cancelAndRemoveAll() } else { bringIntoViewRequests.resumeAndRemoveAll() }
         isAnimationRunning = false
+        trackingFocusedChild = false
     }
 
-    private func calculateScrollDelta() -> CGFloat {
-        guard let rect = findBringIntoViewRequest() else { return 0 }
-        let offset = relocationOffset(rect)
+    private func calculateScrollDelta(_ adjustment: CGFloat = 0) -> CGFloat {
+        guard let rect = findBringIntoViewRequest() ?? (trackingFocusedChild ? focusedRect?() : nil) else { return 0 }
+        let offset = relocationOffset(shifted(rect, adjustment))
         return vertical ? offset.y : offset.x
     }
 
@@ -110,13 +133,13 @@ final class ContentInViewNode {
         return found
     }
 
-    private func isMaxVisible(_ rect: CGRect) -> Bool {
-        let offset = relocationOffset(rect)
+    private func isMaxVisible(_ rect: CGRect, in size: CGSize? = nil) -> Bool {
+        let offset = relocationOffset(rect, in: size)
         return abs(offset.x) <= MinScrollThreshold && abs(offset.y) <= MinScrollThreshold
     }
 
-    func relocationOffset(_ childBounds: CGRect) -> CGPoint {
-        let size = viewportSize()
+    func relocationOffset(_ childBounds: CGRect, in containerSize: CGSize? = nil) -> CGPoint {
+        let size = containerSize ?? viewportSize()
         return vertical
             ? CGPoint(x: 0, y: spec.calculateScrollDistance(offset: childBounds.minY, size: childBounds.height, containerSize: size.height))
             : CGPoint(x: spec.calculateScrollDistance(offset: childBounds.minX, size: childBounds.width, containerSize: size.width), y: 0)

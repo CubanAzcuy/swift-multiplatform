@@ -125,6 +125,42 @@ private final class LazyLayoutPrefetchHost: PrefetchItemHost {
     }
     func sizesOfPresent(_ key: AnyHashable) -> [CGSize]? { state.host?.present(key)?.root.layoutChildren.map(\.measuredSize) }
 
+    #if os(Android) || os(Linux)
+    /// Composed over several frames (Compose's pausable precomposition).
+    private final class Item: PrecomposedItem {
+        private let state: SubcomposeLayoutState, key: AnyHashable
+        private var content: (() -> Void)?
+        private var paused: PausedPrecomposition?
+        private var handle: PrecomposedSlotHandle?
+        private(set) var root = LayoutNode(kind: .layoutGroup)
+        init(_ state: SubcomposeLayoutState, _ key: AnyHashable, _ content: @escaping () -> Void) { self.state = state; self.key = key; self.content = content }
+        var isComposed: Bool { content == nil && paused?.isComplete ?? true }
+        var isApplied: Bool { content == nil && paused == nil }
+        var hasNestedLazy: Bool { true }
+        /// It is laid out by now.
+        var isOver: Bool { isApplied && state.host?.present(key)?.isAhead != true }
+        func compose(_ shouldPause: @escaping () -> Bool) {
+            if let content {
+                self.content = nil
+                paused = state.createPausedPrecomposition(key, content: content)
+                if let r = state.host?.present(key)?.root { root = r }
+            }
+            var pauses = false
+            while let paused, !paused.isComplete, !pauses { paused.resume { pauses = shouldPause(); return pauses } }
+        }
+        func apply() {
+            handle = paused?.apply() ?? handle
+            paused = nil
+        }
+        func premeasure(_ c: Constraints) -> [CGSize] {
+            guard let handle else { return [] }
+            return (0..<handle.placeablesCount).map { handle.premeasure($0, c); return handle.getSize($0) }
+        }
+        func dispose() {
+            if let paused { paused.cancel(); self.paused = nil } else { handle?.dispose() }
+        }
+    }
+    #else
     private final class Item: PrecomposedItem {
         private let state: SubcomposeLayoutState, key: AnyHashable
         private var content: (() -> Void)?
@@ -149,6 +185,7 @@ private final class LazyLayoutPrefetchHost: PrefetchItemHost {
         }
         func dispose() { handle?.dispose() }
     }
+    #endif
 }
 
 /// Compose's `LazyLayout(itemProvider, modifier, prefetchState, measurePolicy)`.

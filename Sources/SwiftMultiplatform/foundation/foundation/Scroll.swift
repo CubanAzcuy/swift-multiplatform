@@ -80,6 +80,8 @@ public extension Scrollable {
     /// priority does (a finger).
     @MainActor
     func scroll(_ scrollPriority: MutatePriority = .default, _ block: @escaping @MainActor (ScrollScope) async -> Void) async {
+        // A lazy list not laid out yet has nothing to scroll (Compose's AwaitFirstLayoutModifier).
+        await ((self as? MirroredScrollable)?.base as? LazyListState ?? self as? LazyListState)?.awaitFirstLayout()
         let mutex = (self as? TakesTurns)?.scrollMutex ?? MutatorMutex()
         await mutex.mutate(scrollPriority) { [self] in
             setScrollInProgress(true)
@@ -232,6 +234,9 @@ public final class ScrollState: Scrollable, TakesTurns {
     /// Set by `verticalScroll/horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
     var scrollEnabled = true
     var flingBehavior: FlingBehavior?
+    /// What a finger drags the content with (Compose's interactionSource).
+    let internalInteractionSource = MutableInteractionSource()
+    public var interactionSource: InteractionSource { internalInteractionSource }
     var reverseScrolling = false
     /// iOS rubber band, applied in placement.
     var overscroll: IOSOverscrollEffect { ends.bounce }
@@ -318,11 +323,28 @@ public final class ScrollState: Scrollable, TakesTurns {
 
     func setMax(_ m: CGFloat, viewport: CGFloat = 0) {
         let changed = limit != m || viewportSize != viewport
+        #if os(Android) || os(Linux)
+        if viewport < viewportSize { shrunk(to: viewport) }
+        #endif
         limit = m
         viewportSize = viewport
         if changed { sizeChanges.value = sizeChanges.untrackedValue &+ 1 }
         if valueState.untrackedValue > m { valueState.value = m }
     }
+
+    #if os(Android) || os(Linux)
+    private func shrunk(to viewport: CGFloat) {
+        let previous = viewportSize
+        guard let node, let k = node.modifier.elements.firstIndex(where: {
+            if case let .scroll(state, _) = $0 { return state === self } else { return false }
+        }), case let .scroll(_, vertical) = node.modifier.elements[k] else { return }
+        let size = { (length: CGFloat) in vertical ? CGSize(width: 0, height: length) : CGSize(width: length, height: 0) }
+        assumeMainActor {
+            ContentInViewScrolls.viewportShrank(onScreen, at: node, vertical: vertical, reverse: isMirrored, from: size(previous), to: size(viewport),
+                                                viewport: { [weak node] in node?.elementRect(k) ?? .zero })
+        }
+    }
+    #endif
 
     private static func findClock(_ n: LayoutNode) -> FrameClock? {
         var x: LayoutNode? = n

@@ -62,6 +62,12 @@ public final class LazyListState: Scrollable, TakesTurns {
     var index: Int
     var offset: CGFloat
     var anchorKey: AnyHashable?
+    /// Pagers: the item whose key is followed through data changes is the current page (Compose's PagerScrollPosition), this many
+    /// after the first one; `anchorItem` says which it is.
+    var anchorShift = 0
+    var anchorItem: (() -> Int)?
+    /// Heard by the scrolling of what is inside, before the list's own (a pager's pageNestedScrollConnection).
+    var innerConnection: NestedScrollConnection?
     /// Staggered grids: the first item of each lane and how far it is scrolled past (LazyStaggeredGridScrollPosition), saved so that
     /// the lanes come back.
     var laneAnchors: (indices: [Int], offsets: [Double])?
@@ -76,6 +82,9 @@ public final class LazyListState: Scrollable, TakesTurns {
     public var canScrollForward: Bool { listCanForward }
     public var canScrollBackward: Bool { listCanBackward }
     private let lastScrolled = LastScrolled()
+    /// What a finger drags the list with (Compose's interactionSource: DragInteraction.Start/Stop/Cancel).
+    let internalInteractionSource = MutableInteractionSource()
+    public var interactionSource: InteractionSource { internalInteractionSource }
     public var lastScrolledForward: Bool { lastScrolled.forward.value }
     public var lastScrolledBackward: Bool { lastScrolled.backward.value }
     /// The first item is at the bottom or the right.
@@ -155,6 +164,8 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// Spring-animated scroll by `delta` points. Suspends until settled.
     @MainActor
     public func animateScrollBy(_ delta: CGFloat) async {
+        await awaitFirstLayout()
+        if Task.isCancelled { return }
         stopFling()
         await animateScroll(self, by: delta, clock: clock)
     }
@@ -208,6 +219,27 @@ public final class LazyListState: Scrollable, TakesTurns {
         node?.requestLayout()
     }
 
+    #if os(Android) || os(Linux)
+    /// Compose's onScroll: what reaches past an end is not taken, so that it goes on to a nested parent or the overscroll effect in
+    /// the same step. The end is known once the first or the last item is in the last layout.
+    public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
+        guard delta != 0, delta > 0 ? listCanForward : listCanBackward else { return 0 }
+        var used = delta
+        if delta < 0 {
+            if index == 0 { used = max(delta, min(0, -(offset + pendingScroll))) }
+        } else {
+            let info = layoutInfoState.untrackedValue
+            if info.visibleItemsInfo.last?.index == info.totalItemsCount - 1 {
+                var end: CGFloat = 0
+                for item in info.visibleItemsInfo { end = max(end, item.offset + item.size) }
+                used = min(delta, max(0, end - (info.viewportEndOffset - info.afterContentPadding) - pendingScroll))
+            }
+        }
+        if used != 0 { scrollBy(used) }
+        return used
+    }
+    #endif
+
     /// Ends a fling or an animation; does nothing while a finger scrolls.
     public func scrollToItem(_ index: Int, scrollOffset: CGFloat = 0) {
         guard let turn = scrollMutex.take(.default) else { return }
@@ -221,6 +253,7 @@ public final class LazyListState: Scrollable, TakesTurns {
         self.index = max(0, index)
         offset = scrollOffset
         anchorKey = nil
+        anchorShift = 0
         laneAnchors = nil
         pendingScroll = 0
         node?.requestLayout()
@@ -736,12 +769,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// Called from the LazyColumn node's update during apply.
     func update(provider: LazyItemProvider, locals: LocalMap, localsUnchanged: Bool, spacing: CGFloat, padding: EdgeInsets,
                 horizontalAlignment: HAlign, userScrollEnabled: Bool, state: LazyListState, cacheWindow: LazyLayoutCacheWindow?, node: LayoutNode) {
-        #if os(Android) || os(Linux)
         // The same items with the same captures: the ones on screen stay as they are.
-        let same = localsUnchanged && generation > 0 && self.provider.isSame(as: provider)
-        #else
-        let same = false
-        #endif
+        let same = localsUnchanged && generation > 0 && (self.provider === provider || self.provider.isSame(as: provider))
         if !same {
             self.provider = provider
             self.locals = locals
@@ -1076,7 +1105,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let delta = state.pendingScroll
         guard delta != 0, measuredWith == c, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
               visibleProvider === provider, let shown = visible.first, let last = visible.last, !hasSpareSpace,
-              let first = visible.first(where: { $0.index == state.index }), first.slot.key == state.anchorKey else { return false }
+              let first = visible.first(where: { $0.index == state.index }), state.anchorShift != 0 || first.slot.key == state.anchorKey else { return false }
         for p in visible where p.slot.generation != generation || p.slot.root.needsMeasure { return false }
         func size(_ p: Placed) -> CGFloat { vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width }
         let offset = state.offset + delta
@@ -1156,7 +1185,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
 
         var line = lineOf(min(max(state.index, 0), max(0, provider.count - 1)))
-        if let k = state.anchorKey, let found = provider.index(of: k, near: state.index) { line = lineOf(found) }
+        if let k = state.anchorKey, let found = provider.index(of: k, near: state.index + state.anchorShift) {
+            line = lineOf(min(max(found - state.anchorShift, 0), max(0, provider.count - 1)))
+        }
         line = min(max(line, 0), n - 1)
         let scrolled = state.pendingScroll
         var offset = state.offset + scrolled
@@ -1536,7 +1567,16 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
+        // A pager's current page is known once the layout says how long a page is.
+        if let item = state.anchorItem, provider.count > 0 {
+            let current = min(max(item(), 0), provider.count - 1)
+            state.anchorKey = provider.key(current)
+            state.anchorShift = current - index
+        }
         state.laidOut()
+        #if os(Android) || os(Linux)
+        viewportMeasured(state)
+        #endif
         visible = animated.fading + placed + animated.leaving + beyondPlaced      // what fades out is under the rest
         visibleProvider = provider
         state.node?.setLazyChildren(visible.map { $0.slot.root })
@@ -1545,6 +1585,19 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             for (k, s) in active where s.pass != pass { active[k] = nil; recycle(s) }
         }
     }
+
+    #if os(Android) || os(Linux)
+    private var reportedSize: CGSize = .zero
+    private func viewportMeasured(_ state: LazyListState) {
+        let previous = reportedSize, size = lastSize
+        reportedSize = size
+        guard vertical ? size.height < previous.height : size.width < previous.width, let node = state.node else { return }
+        assumeMainActor {
+            ContentInViewScrolls.viewportShrank(state.onScreen, at: node, vertical: vertical, reverse: state.isMirrored, from: previous, to: size,
+                                                viewport: { [weak node] in node?.contentRect ?? .zero })
+        }
+    }
+    #endif
 
     /// Keeps the item whose root this is composed until the result is called; nil when it is none of ours.
     func pin(_ root: LayoutNode) -> (() -> Void)? {
@@ -1659,7 +1712,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         let clock = recomposer?.frameClock
         let oldProvider = tracker.previousProvider
-        func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs }
+        func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.itemAnimationSpecs }
         func size(_ slot: Slot) -> CGFloat { vertical ? slot.root.measuredSize.height : slot.root.measuredSize.width }
         // Without new data an item may still move, when one before it changes its size. A staggered grid's estimates move items too.
         if providerChanged || (anchored && !staggered) {
@@ -1740,7 +1793,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         for (key, _) in tracker.last where !shown.contains(key) {
             guard let slot = active[key], slot.pass != pass, let new = provider.index(of: key),
                   new != tracker.previousProvider?.index(of: key),
-                  let spec = slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs.placement else { continue }
+                  let spec = slot.root.itemAnimationSpecs?.placement else { continue }
             if new < (state?.index ?? 0) { toStart.append((key, new, slot, spec)) } else { toEnd.append((key, new, slot, spec)) }
         }
         let viewport = vertical ? lastSize.height : lastSize.width
@@ -2057,7 +2110,7 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                        cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                       content: (LazyListScope) -> Void) {
+                       content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          crossAlign: horizontalAlignment.offset, arrangement: verticalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
@@ -2070,7 +2123,7 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        userScrollEnabled: Bool = true,
                        cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                       content: (LazyListScope) -> Void) {
+                       content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: spacing, crossAlign: horizontalAlignment.offset, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
@@ -2082,7 +2135,7 @@ public func LazyRow(_ modifier: Modifier = .empty, state: LazyListState? = nil,
                     flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                     cacheWindow: LazyLayoutCacheWindow? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                    content: (LazyListScope) -> Void) {
+                    content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          crossAlign: verticalAlignment.offset, arrangement: horizontalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
@@ -2095,7 +2148,7 @@ public func LazyVerticalGrid(columns: GridCells, _ modifier: Modifier = .empty, 
                              flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                              cacheWindow: LazyLayoutCacheWindow? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                             content: (LazyGridScope) -> Void) {
+                             content: @escaping (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          cells: columns, crossSpacing: horizontalArrangement.spacing, arrangement: verticalArrangement,
                                          crossArrangement: horizontalArrangement, cacheWindow: cacheWindow),
@@ -2109,7 +2162,7 @@ public func LazyHorizontalGrid(rows: GridCells, _ modifier: Modifier = .empty, s
                                flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                cacheWindow: LazyLayoutCacheWindow? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                               content: (LazyGridScope) -> Void) {
+                               content: @escaping (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          cells: rows, crossSpacing: verticalArrangement.spacing, arrangement: horizontalArrangement,
                                          crossArrangement: verticalArrangement, cacheWindow: cacheWindow),
@@ -2128,7 +2181,7 @@ public func LazyVerticalStaggeredGrid(columns: StaggeredGridCells, _ modifier: M
                                       flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                       cacheWindow: LazyLayoutCacheWindow? = nil,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                      content: (LazyStaggeredGridScope) -> Void) {
+                                      content: @escaping (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalItemSpacing, cells: columns,
                          crossSpacing: horizontalArrangement.spacing, crossArrangement: horizontalArrangement)
     cfg.staggered = true; cfg.cacheWindow = cacheWindow
@@ -2142,7 +2195,7 @@ public func LazyHorizontalStaggeredGrid(rows: StaggeredGridCells, _ modifier: Mo
                                         flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                         cacheWindow: LazyLayoutCacheWindow? = nil,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                        content: (LazyStaggeredGridScope) -> Void) {
+                                        content: @escaping (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalItemSpacing, cells: rows,
                          crossSpacing: verticalArrangement.spacing, crossArrangement: verticalArrangement)
     cfg.staggered = true; cfg.cacheWindow = cacheWindow
@@ -2182,7 +2235,7 @@ struct LazyConfig {
 func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfig,
               _ contentPadding: EdgeInsets, _ userScrollEnabled: Bool, _ flingBehavior: FlingBehavior?,
               _ file: StaticString, _ line: UInt, _ column: UInt,
-              _ content: (LazyListScope) -> Void) {
+              _ content: @escaping (LazyListScope) -> Void) {
     guard let c = Composer.current else { preconditionFailure("Lazy layout outside composition") }
     let key = siteKey(file, line, column)
     let listState = state ?? rememberLazyListState(file: file, line: line, column: column &+ 1)
@@ -2191,10 +2244,9 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     let host = c.rememberImpl(key &+ 2, keys: []) { LazyListHost(recomposer: recomposer) }
     LazyListHost.composedCount &+= 1           // lets a parent's prefetch see it contains a lazy layout
     host.connect(parent: LocalSaveableStateRegistry.current, key: c.currentCompositeKeyHash &* 31 &+ key)
-    let scope = LazyListScope()
-    content(scope)
-    let provider = LazyItemProvider(scope.intervals)
     let locals = c.currentLocals, localsUnchanged = c.localsUnchanged
+    let intervalContent = c.rememberImpl(key &+ 3, keys: []) { LazyListItemProviderState() }
+    let provider = intervalContent.provider(content, localsUnchanged: localsUnchanged, scope: c.currentRecomposeScope)
     let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
