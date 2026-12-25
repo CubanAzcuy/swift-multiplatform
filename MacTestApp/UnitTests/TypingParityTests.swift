@@ -5,6 +5,7 @@ import XCTest
 /// The iOS half of the typing comparison (Android's is Platforms/Android/MiniApp/bench/.../Typing.kt): a keyboard's
 /// calls go to a real UITextView and to our field, and text, selection and marked text must agree after every one.
 final class TypingParityTests: XCTestCase {
+#if canImport(UIKit)
     private enum Op: CustomStringConvertible {
         case insert(String), backspace, mark(String, NSRange), unmark, select(Int, Int), replace(Int, Int, String)
         var description: String {
@@ -18,6 +19,7 @@ final class TypingParityTests: XCTestCase {
             }
         }
     }
+#endif
     /// SplitMix64: the same steps in every run.
     private struct Steps: RandomNumberGenerator {
         var s: UInt64
@@ -29,6 +31,7 @@ final class TypingParityTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     private func range(_ i: UITextInput, _ a: Int, _ b: Int) -> UITextRange? {
         guard let s = i.position(from: i.beginningOfDocument, offset: a), let e = i.position(from: i.beginningOfDocument, offset: b) else { return nil }
         return i.textRange(from: s, to: e)
@@ -102,5 +105,6 @@ final class TypingParityTests: XCTestCase {
             XCTAssertEqual(different, 0, "\(different) of 400 steps differ:\n" + log.joined(separator: "\n"))
         }
     }
+#endif
 }
 #endif

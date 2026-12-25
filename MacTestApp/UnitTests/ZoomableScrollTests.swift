@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import SwiftMultiplatform
 @testable import SwiftMultiplatformRuntime
 
@@ -16,11 +20,13 @@ private func ZoomContent(_ state: ZoomableState, _ tag: String) {
     }
 }
 
+#if canImport(UIKit)
 private final class ZoomDelegate: NSObject, UIScrollViewDelegate {
     let view: UIView
     init(_ view: UIView) { self.view = view }
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { view }
 }
+#endif
 
 @MainActor
 final class ZoomableScrollTests: XCTestCase {
@@ -130,6 +136,7 @@ final class ZoomableScrollTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     /// A fling while zoomed in decays at 0.998/ms, bounces cleanly at the content bounds, and never
     /// recomposes the zoomed content (everything runs in the draw phase).
     func testPanFlingDecayAndBounceWithoutRecomposition() throws {
@@ -211,4 +218,5 @@ final class ZoomableScrollTests: XCTestCase {
             }
         }
     }
+#endif
 }

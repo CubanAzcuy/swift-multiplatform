@@ -12,6 +12,7 @@ private struct Names: PreviewParameterProvider {
 
 @Preview(parameter: Names.self) @Composable private func hostedName(name: String) { Text(name) }
 
+#if canImport(UIKit)
 /// What a preview's content sees.
 private struct Seen: Equatable {
     var inspection = false, night = false, system = false, schemeDark = false, rtl = false
@@ -28,10 +29,12 @@ private struct Seen: Equatable {
                     horizontal: c.horizontalSizeClass, label: LocalColorScheme.current.label, content: LocalContentColor.current)
     }
 }
+#endif
 
 final class PreviewHostTests: XCTestCase {
     let size = CGSize(width: 390, height: 844)
 
+#if canImport(UIKit)
     /// What is seen before the host, inside it and after it.
     @MainActor private func see(_ settings: PreviewSettings) throws -> (before: Seen, inside: Seen, after: Seen) {
         var before = Seen(), inside = Seen(), after = Seen()
@@ -47,7 +50,9 @@ final class PreviewHostTests: XCTestCase {
         }
         return (before, inside, after)
     }
+#endif
 
+#if canImport(UIKit)
     @MainActor func testPlainPreviewOnlyTurnsOnInspectionMode() throws {
         let (before, inside, after) = try see(PreviewSettings())
         XCTAssertFalse(before.inspection); XCTAssertTrue(inside.inspection)
@@ -55,7 +60,9 @@ final class PreviewHostTests: XCTestCase {
         XCTAssertEqual(inside, expected)
         XCTAssertEqual(before, after)
     }
+#endif
 
+#if canImport(UIKit)
     @MainActor func testEverySettingReachesTheContent() throws {
         let (before, inside, after) = try see(PreviewSettings(locale: "ar-rXB", fontScale: 1.5, uiMode: .UI_MODE_NIGHT_YES, device: "spec:width=1280dp,height=800dp,dpi=240"))
         XCTAssertEqual(before, after)
@@ -71,6 +78,7 @@ final class PreviewHostTests: XCTestCase {
         XCTAssertEqual(MultiPreviews.PreviewFontScale.map { previewContentSizeCategory($0.fontScale) },
                        [.small, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityMedium, .accessibilityLarge])
     }
+#endif
 
     /// The bounds of the tagged nodes of a preview.
     @MainActor private func bounds(_ settings: PreviewSettings, _ tags: [String], content: @escaping () -> Void) throws -> [CGRect] {
@@ -116,6 +124,7 @@ final class PreviewHostTests: XCTestCase {
         XCTAssertEqual(try bounds(PreviewSettings(widthDp: 1280, heightDp: 900), ["x"], content: fill)[0], CGRect(x: 0, y: 0, width: 1280, height: 900))
     }
 
+#if canImport(UIKit)
     /// The colour in the middle of an empty 100 × 100 preview, and next to it.
     @MainActor private func colours(_ settings: PreviewSettings) throws -> (inside: [Int], outside: [Int]) {
         var inside: [Int] = [], outside: [Int] = []
@@ -136,11 +145,13 @@ final class PreviewHostTests: XCTestCase {
         }
         return (inside, outside)
     }
+#endif
 
     private func assert(_ colour: [Int], _ expected: [Int], file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(zip(colour, expected).allSatisfy { abs($0 - $1) <= 8 } && colour.count == 3, "\(colour) instead of \(expected)", file: file, line: line)
     }
 
+#if canImport(UIKit)
     @MainActor func testBackground() throws {
         #if targetEnvironment(macCatalyst)
         let darkGround = [30, 30, 30]
@@ -155,7 +166,9 @@ final class PreviewHostTests: XCTestCase {
         assert(try colours(PreviewSettings(showBackground: true, uiMode: .UI_MODE_NIGHT_YES)).inside, darkGround)
         assert(try colours(PreviewSettings(backgroundColor: 0xFFFF0000)).inside, none.outside)
     }
+#endif
 
+#if canImport(UIKit)
     @MainActor func testMacroDefinitions() throws {
         let greeting = __preview_hostedGreeting()
         XCTAssertEqual(greeting.previews.map(\.name), ["Hello", "Light", "Dark"])
@@ -168,4 +181,5 @@ final class PreviewHostTests: XCTestCase {
             try t.onNodeWithText("Ada").assertDoesNotExist()
         }
     }
+#endif
 }

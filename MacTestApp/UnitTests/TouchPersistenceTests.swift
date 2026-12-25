@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import SwiftMultiplatform
 
 // T17: pressed pointers survive across `performTouchInput` blocks (Compose's MultiModalInjectionScope
@@ -58,6 +62,7 @@ final class TouchPersistenceTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testLatencyHarnessRecordsAndResetsSamples() {
         let h = LatencyHarness.shared
         h.reset()
@@ -76,4 +81,5 @@ final class TouchPersistenceTests: XCTestCase {
         XCTAssertEqual(h.pendingLabel, "second")
         h.reset()
     }
+#endif
 }

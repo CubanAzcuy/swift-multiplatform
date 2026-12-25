@@ -18,8 +18,11 @@ final class TextFieldGestureTests: XCTestCase {
             try body(t, try XCTUnwrap(state), node)
         }
     }
+#if canImport(UIKit)
     private func text(_ s: TextFieldState) -> String { (s.text as NSString).substring(with: NSRange(location: s.selection.min, length: s.selection.length)) }
+#endif
 
+#if canImport(UIKit)
     func testDoubleTapInAFocusedFieldSelectsTheWord() throws {
         for gap: Int64 in [40, 90, 200] {
             try field { t, s, node in
@@ -85,7 +88,9 @@ final class TextFieldGestureTests: XCTestCase {
             XCTAssertEqual(self.text(s), s.text)
         }
     }
+#endif
 
+#if canImport(UIKit)
     /// Prints how long UIKit's text views want a press.
     func testNativePressDurations() throws {
         let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
@@ -101,4 +106,5 @@ final class TextFieldGestureTests: XCTestCase {
         }
         dump(v, "view"); dump(f, "field")
     }
+#endif
 }

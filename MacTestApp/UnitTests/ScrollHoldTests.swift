@@ -5,6 +5,7 @@ import XCTest
 /// A finger on a page that is still moving stops it at once, as UIScrollView.
 @MainActor
 final class ScrollHoldTests: XCTestCase {
+#if canImport(UIKit)
     private func page(start: CGFloat = 0, _ body: (ComposeView, ScrollState) throws -> Void) throws {
         let state = ScrollState()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 400))
@@ -19,9 +20,11 @@ final class ScrollHoldTests: XCTestCase {
         run(0.05)
         try body(view, state)
     }
+#endif
     private func run(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
     private let p = CGPoint(x: 100, y: 200)
 
+#if canImport(UIKit)
     func testTouchStopsAFling() throws {
         try page { view, state in
             view.performScrollDrag(at: p, delta: -100, releaseVelocity: -3000)
@@ -75,6 +78,7 @@ final class ScrollHoldTests: XCTestCase {
             }
         }
     }
+#endif
     /// UIScrollView, iOS 26 (testThrownOutOfAPullNative): milliseconds after letting go → points past the edge.
     func testPastTheEdgeFollowsUIScrollView() {
         let out: [(CGFloat, CGFloat)] = [(17, -86), (34, -99), (51, -105), (67, -106.5), (101, -100.5), (150, -81), (201, -60), (251, -42.5), (301, -29), (401, -13)]
@@ -85,11 +89,13 @@ final class ScrollHoldTests: XCTestCase {
         let back: [(CGFloat, CGFloat)] = [(17, -28), (34, -17), (50, -9), (67, -3)]
         for (ms, y) in back { XCTAssertEqual(IOSOverscrollEffect.pastEdge(-42.5, 560, ms / 1000).x, y, accuracy: 1.2) }
     }
+#if canImport(UIKit)
     func testATouchOnAPageAtRestHoldsNothing() throws {
         try page(start: 400) { view, _ in
             view.holdMovingScroll(at: p)
             XCTAssertNil(view.heldScroll)
         }
     }
+#endif
 }
 #endif

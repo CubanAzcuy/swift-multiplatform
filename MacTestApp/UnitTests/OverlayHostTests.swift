@@ -5,6 +5,7 @@ import XCTest
 /// the native views, and touches on them go to Compose; without interop views nothing changes.
 @MainActor
 final class OverlayHostTests: XCTestCase {
+#if canImport(UIKit)
     func testPopupGoesAboveNativeView() throws {
         let show = mutableStateOf(false)
         var native: UIView?
@@ -57,4 +58,5 @@ final class OverlayHostTests: XCTestCase {
             XCTAssertNil(view.overlayHost)
         }
     }
+#endif
 }

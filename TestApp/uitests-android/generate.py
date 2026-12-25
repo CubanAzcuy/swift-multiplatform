@@ -69,7 +69,7 @@ def holds(condition):
     c = re.sub(r'canImport\((\w+)\)', lambda m: str(m.group(1) not in ('UIKit', 'AppKit', 'SwiftUI', 'Metal', 'QuartzCore', 'CoreGraphics', 'CoreText', 'ImageIO')), condition)
     c = re.sub(r'os\((\w+)\)', lambda m: str(m.group(1) == 'Android'), c)
     c = re.sub(r'targetEnvironment\(\w+\)', 'False', c)
-    c = c.replace('&&', ' and ').replace('||', ' or ').replace('!', ' not ').replace('DEBUG', 'False')
+    c = c.replace('&&', ' and ').replace('||', ' or ').replace('!', ' not ').replace('DEBUG', 'True')
     return bool(eval(c, {'__builtins__': {}}, {}))
 
 

@@ -1,10 +1,15 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 /// GraphicsLayer: a picture that is kept (Compose's AndroidGraphicsLayerTest, in short).
 @MainActor
 final class GraphicsLayerTests: XCTestCase {
+#if canImport(UIKit)
     private func pixel(_ cg: CGImage, _ x: CGFloat, _ y: CGFloat, scale: CGFloat) -> SIMD4<Double> {
         var d = [UInt8](repeating: 0, count: 4)
         let c = CGContext(data: &d, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -15,6 +20,7 @@ final class GraphicsLayerTests: XCTestCase {
         let i = try t.onNodeWithTag("all").captureToImage()
         return pixel(try XCTUnwrap(i.cgImage), x, y, scale: i.scale)
     }
+#endif
     private let red = SIMD4<Double>(1, 0, 0, 1), green = SIMD4<Double>(0, 1, 0, 1), blue = SIMD4<Double>(0, 0, 1, 1), white = SIMD4<Double>(1, 1, 1, 1)
     private func same(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ m: String = "", line: UInt = #line) {
         for i in 0..<4 { XCTAssertEqual(a[i], b[i], accuracy: 0.03, "\(m) \(a)", line: line) }
@@ -26,6 +32,7 @@ final class GraphicsLayerTests: XCTestCase {
         return try XCTUnwrap(out)
     }
 
+#if canImport(UIKit)
     /// Content, with a layer of its own in it, recorded by one element and drawn by another, moved and turned.
     func testDrawnElsewhere() throws {
         let where_ = mutableStateOf(CGFloat(0))
@@ -51,8 +58,10 @@ final class GraphicsLayerTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(recordings, n)
         }
     }
+#endif
     private func color(_ c: SIMD4<Double>) -> Color { Color(Float(c.x), Float(c.y), Float(c.z)) }
 
+#if canImport(UIKit)
     /// What was recorded stays, whatever the state says later; only another recording changes it.
     func testKeepsWhatWasRecorded() throws {
         let now = mutableStateOf(red), tick = mutableStateOf(0)
@@ -102,7 +111,9 @@ final class GraphicsLayerTests: XCTestCase {
             same(try at(t, 25, 50), white); same(try at(t, 75, 50), red)
         }
     }
+#endif
 
+#if canImport(UIKit)
     /// Its own pixels, clear around them, though the window behind is white.
     func testToImageBitmap() throws {
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
@@ -119,7 +130,9 @@ final class GraphicsLayerTests: XCTestCase {
             layer.release(); XCTAssertTrue(layer.isReleased)
         }
     }
+#endif
 
+#if canImport(UIKit)
     /// Recorded where nothing is drawn; made when it is first drawn.
     func testRecordedOutsideOfDrawing() throws {
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
@@ -154,4 +167,5 @@ final class GraphicsLayerTests: XCTestCase {
             same(try at(t, 50, 15), red, "scrolled"); same(try at(t, 150, 30), red, "the copy stays"); same(try at(t, 150, 10), white)
         }
     }
+#endif
 }

@@ -6,10 +6,13 @@ private final class MovableLog {
     var made = 0, disposed = 0, effects = 0, launched = 0, cancelled = 0, views = 0, released = 0
     var focus: [Bool] = []
     var counters: [MutableState<Int>] = []
+#if canImport(UIKit)
     var view: UIView?
+#endif
     let requester = FocusRequester()
 }
 
+#if canImport(UIKit)
 /// Something like a player: state, effects, a native view and a focusable node.
 private func player(_ log: MovableLog, _ name: String = "player") -> MovableContent<Void> {
     movableContentOf {
@@ -36,11 +39,13 @@ private func player(_ log: MovableLog, _ name: String = "player") -> MovableCont
         }
     }
 }
+#endif
 
 /// `movableContentOf` across compositions: page, lazy items and SubcomposeLayout slots.
 final class MovableContentLazyTests: XCTestCase {
     private let size = CGSize(width: 390, height: 844)
 
+#if canImport(UIKit)
     private func assertKept(_ log: MovableLog, _ step: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual([log.made, log.effects, log.disposed, log.views, log.released], [1, 1, 0, 1, 0],
                        "made, effects, disposed, views, released: \(step)", file: file, line: line)
@@ -263,6 +268,7 @@ final class MovableContentLazyTests: XCTestCase {
             try t.onNodeWithTag("outer").assertDoesNotExist()
         }
     }
+#endif
 
     /// A slot kept for reuse gives its nodes to the next one, not its state, and its effects end when it leaves (as a lazy list's rows).
     @MainActor func testAPooledSlotKeepsNoStateForAnotherId() throws {

@@ -4,6 +4,7 @@ import XCTest
 /// AnimatedImageVector (SF Symbol effects) via rememberAnimatedVectorPainter.
 @MainActor
 final class AnimatedImageVectorTests: XCTestCase {
+#if canImport(UIKit)
     /// Bright pixels in the capture (the symbol is drawn white on black).
     private func ink(_ img: UIImage) -> Int {
         guard let cg = img.cgImage else { return 0 }
@@ -30,7 +31,9 @@ final class AnimatedImageVectorTests: XCTestCase {
             try body(t, atEnd) { self.ink(try t.onNodeWithTag("root").captureToImage()) }
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testBounceSquashesThenReturns() throws {
         try run(.symbol("heart.fill", effect: .bounce, pointSize: 60)) { t, atEnd, ink in
             let rest = try ink()
@@ -60,4 +63,5 @@ final class AnimatedImageVectorTests: XCTestCase {
             XCTAssertEqual(Double(try ink()), Double(start), accuracy: Double(start) * 0.02, "and back")
         }
     }
+#endif
 }

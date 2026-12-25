@@ -4,6 +4,7 @@ import XCTest
 /// DrawScope.drawIntoCanvas / drawContext.canvas: Compose's imperative Canvas + Paint.
 @MainActor
 final class GraphicsCanvasTests: XCTestCase {
+#if canImport(UIKit)
     private func render(_ draw: @escaping (DrawScope) -> Void) throws -> UIImage {
         var img: UIImage?
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
@@ -16,9 +17,11 @@ final class GraphicsCanvasTests: XCTestCase {
         }
         return try XCTUnwrap(img)
     }
+#endif
 
     private func paint(_ c: Color, alpha: CGFloat = 1) -> Paint { let p = Paint(); p.color = c; p.alpha = alpha; return p }
 
+#if canImport(UIKit)
     func testSaveRestoreTranslateRotate() throws {
         let img = try render { s in
             s.drawIntoCanvas { c in
@@ -85,7 +88,9 @@ final class GraphicsCanvasTests: XCTestCase {
         }
         XCTAssertEqual(try XCTUnwrap(pixel(img, 100, 100)).r, 0.5, accuracy: 0.05)
     }
+#endif
 
+#if canImport(UIKit)
     private func pixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
         guard let cg = img.cgImage else { return nil }
         var data = [UInt8](repeating: 0, count: 4)
@@ -95,4 +100,5 @@ final class GraphicsCanvasTests: XCTestCase {
         ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
         return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
     }
+#endif
 }
