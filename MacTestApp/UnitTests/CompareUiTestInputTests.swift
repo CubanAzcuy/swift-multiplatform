@@ -1,0 +1,253 @@
+import XCTest
+import UIKit
+@testable import SwiftMultiplatform
+
+/// Compose 1.13.1's ui-test input: the injection scopes beside touch.
+@MainActor
+final class CompareUiTestInputTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { content() }
+            try check(t)
+        }
+    }
+
+    // InputDispatcher: what is not down cannot move or lift.
+    func testAPointerThatIsNotDownFails() throws {
+        try run({ Box(Modifier.size(50, 50).testTag("b")) {} }) { t in
+            let b = t.onNodeWithTag("b")
+            XCTAssertThrowsError(try b.performTouchInput { $0.up() })
+            XCTAssertThrowsError(try b.performTouchInput { $0.moveTo(.zero) })
+            XCTAssertThrowsError(try b.performTouchInput { $0.cancel() })
+            XCTAssertThrowsError(try b.performMouseInput { $0.release() })
+            XCTAssertThrowsError(try b.performKeyInput { $0.keyUp(.A) })
+            try b.performTouchInput { $0.down(.zero) }
+            XCTAssertThrowsError(try b.performTouchInput { $0.down(.zero) })
+            let before = t.mainClock.currentTime
+            try b.performTouchInput { $0.cancel(delayMillis: 40) }
+            XCTAssertEqual(t.mainClock.currentTime - before, 40)
+        }
+    }
+
+    func testAMouseClicksHoversAndScrolls() throws {
+        var clicks = 0, types: [PointerEventType] = [], secondary = false
+        let state = LazyListState()
+        try run({
+            Column {
+                Box(Modifier.size(100, 50).testTag("b").clickable { clicks += 1 }.pointerInput(1) { s in
+                    try await s.awaitPointerEventScope { a in
+                        while true {
+                            let e = try await a.awaitPointerEvent()
+                            types.append(e.type)
+                            if e.buttons.isSecondaryPressed { secondary = true }
+                        }
+                    }
+                }) {}
+                LazyColumn(Modifier.size(100, 200).testTag("list"), state: state) { s in s.items(count: 50) { i in Text("Item \(i)", modifier: Modifier.height(40)) } }
+            }
+        }) { t in
+            let b = t.onNodeWithTag("b")
+            try b.performMouseInput { $0.moveTo($0.center) }
+            XCTAssertEqual(types, [.enter])
+            try b.performMouseInput { $0.click() }
+            try t.waitForIdle()
+            XCTAssertEqual(clicks, 1)
+            try b.performMouseInput { $0.rightClick() }
+            try t.waitForIdle()
+            XCTAssertTrue(secondary)
+            XCTAssertEqual(clicks, 1, "a right click is not a click")
+            types = []
+            try b.performMouseInput { $0.exit() }
+            XCTAssertEqual(types, [.exit])
+            try t.onNodeWithTag("list").performMouseInput { $0.moveTo($0.center); $0.scroll(120) }
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 3)
+            try t.onNodeWithTag("list").performMouseInput { $0.scroll(-120) }
+            try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 0)
+        }
+    }
+
+    func testATrackpadClicks() throws {
+        var clicks = 0
+        try run({ Box(Modifier.size(100, 50).testTag("b").clickable { clicks += 1 }) {} }) { t in
+            try t.onNodeWithTag("b").performTrackpadInput { $0.click() }
+            try t.waitForIdle()
+            XCTAssertEqual(clicks, 1)
+        }
+    }
+
+    func testKeysReachTheFocusAndTheTextField() throws {
+        let state = TextFieldState(initialText: "")
+        var keys: [Key] = [], shortcut = 0
+        try run({
+            Column {
+                BasicTextField(state: state, modifier: Modifier.testTag("f").onPreviewKeyEvent { e in
+                    if e.type == .keyDown { keys.append(e.key) }
+                    return false
+                })
+                Box(Modifier.size(10, 10).keyboardShortcut("s") { shortcut += 1 }) {}
+            }
+        }) { t in
+            let f = t.onNodeWithTag("f")
+            try f.requestFocus()
+            try f.performKeyInput { k in
+                k.pressKey(.H)
+                k.withKeyDown(.ShiftLeft) { XCTAssertTrue(k.isShiftDown); k.pressKey(.I) }
+                k.pressKey(.X)
+                k.pressKey(.Backspace)
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(state.text, "hI")
+            XCTAssertEqual(keys, [.H, .ShiftLeft, .I, .X, .Backspace])
+            try f.performKeyInput { k in k.withKeyDown(.MetaLeft) { k.pressKey(.S) } }
+            XCTAssertEqual(shortcut, 1)
+            XCTAssertEqual(state.text, "hI")
+            XCTAssertTrue(try f.performKeyPress(KeyEvent(key: .A, type: .keyDown, characters: "a")))
+            try t.waitForIdle()
+            XCTAssertEqual(state.text, "hIa")
+        }
+    }
+
+    func testRotaryAndMultiModal() throws {
+        var turned: Float = 0, clicks = 0
+        let focus = FocusRequester()
+        try run({
+            Box(Modifier.size(100, 100).testTag("r").onRotaryScrollEvent { e in turned += e.verticalScrollPixels; return true }
+                .focusRequester(focus).focusable()) {
+                Box(Modifier.size(40, 40).clickable { clicks += 1 }) {}
+            }
+        }) { t in
+            try t.runOnIdle { _ = focus.requestFocus() }
+            try t.onNodeWithTag("r").performRotaryScrollInput { $0.rotateToScrollVertically(25) }
+            XCTAssertEqual(turned, 25)
+            try t.onNodeWithTag("r").performMultiModalInput { m in
+                m.rotary { $0.rotateToScrollVertically(5) }
+                m.touch { $0.click(CGPoint(x: 10, y: 10)) }
+                m.mouse { $0.click(CGPoint(x: 10, y: 10)) }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(turned, 30)
+            XCTAssertEqual(clicks, 2)
+        }
+    }
+}
+
+/// Compose 1.13.1's DeviceConfigurationOverride.
+@MainActor
+final class CompareUiTestOverrideTests: XCTestCase {
+    func testOverrides() throws {
+        var direction = LayoutDirection.ltr, night = false, scale: CGFloat = 1, round = false, top: CGFloat = 0, width: CGFloat = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                DeviceConfigurationOverride.LayoutDirection(.rtl).then(.DarkMode(true)).then(.FontScale(2)).then(.RoundScreen(true))
+                    .then(.WindowInsets(WindowInsets(top: 33))).Override {
+                        direction = LocalLayoutDirection.current
+                        night = LocalConfiguration.current.isNightMode
+                        scale = LocalDensity.current.fontScale
+                        round = LocalConfiguration.current.isScreenRound
+                        top = WindowInsets.safeDrawing.top
+                    }
+                DeviceConfigurationOverride.WindowSize(CGSize(width: 600, height: 800)).Override {
+                    width = LocalWindowInfo.current.containerSize.width
+                    Box(Modifier.fillMaxSize().testTag("forced")) {}
+                }
+            }
+            XCTAssertEqual(direction, .rtl)
+            XCTAssertTrue(night && round)
+            XCTAssertEqual(scale, 2)
+            XCTAssertEqual(top, 33)
+            XCTAssertEqual(width, 600)
+            try t.onNodeWithTag("forced").assertIsDisplayed().assertWidthIsEqualTo(600).assertHeightIsEqualTo(800)
+        }
+    }
+}
+
+/// Compose 1.13.1's test configuration, suspending body and frame clock.
+@MainActor
+final class CompareUiTestConfigTests: XCTestCase {
+    private final class Handler: TestFailureHandler {
+        var context: FailureContext?
+        func onTestFailed(_ context: FailureContext) throws { self.context = context }
+    }
+
+    func testAFailureKeepsAPictureAndTheHierarchy() throws {
+        let handler = Handler()
+        let config = ComposeUiTestConfig(failurePolicy: TestFailurePolicy(screenshotCaptureMode: .Enabled, uiHierarchyCaptureMode: .Enabled,
+                                                                           failureHandlers: [handler]))
+        XCTAssertThrowsError(try runComposeUiTest(config, size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent { Text("here") }
+            try t.onNodeWithText("not here").assertExists()
+        })
+        let artifacts = try XCTUnwrap(handler.context?.artifacts)
+        XCTAssertEqual(artifacts.map(\.type), [.screenshot, .uiHierarchy])
+        XCTAssertTrue(try String(contentsOf: artifacts[1].url, encoding: .utf8).contains("here"))
+    }
+
+    func testASuspendingBody() async throws {
+        let shown = mutableStateOf(0)
+        try await runSuspendingComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                let v = animateFloatAsState(Float(shown.value), animationSpec: .tween(durationMillis: 100))
+                Text("\(Int(v))", modifier: Modifier.testTag("v"))
+            }
+            shown.value = 5
+            try await t.awaitIdle()
+            try t.onNodeWithTag("v").assertTextEquals("5")
+        }
+    }
+
+    func testAFrameClockOfItsOwn() async {
+        let clock = TestMonotonicFrameClock()
+        let times = await clock.run { () -> [Int64] in [await withFrameNanos(), await withFrameNanos()] }
+        XCTAssertEqual(times, [16_000_000, 32_000_000])
+    }
+}
+
+/// Compose 1.13.1's finders, matchers and tree dump.
+@MainActor
+final class CompareUiTestSemanticsTests: XCTestCase {
+    func testKeysListsAndTheDump() throws {
+        var clicked = 0
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                Column(Modifier.testTag("c").semantics(mergeDescendants: true) { _ in }) {
+                    Box(Modifier.size(10, 10).semantics { $0.contentDescription = "a, b" }) {}
+                    Box(Modifier.size(10, 10).semantics { $0.contentDescription = "c" }) {}
+                }
+                Box(Modifier.size(20, 20).testTag("k").clickable { clicked += 1 }) {}
+            }
+            let c = t.onNodeWithTag("c")
+            try c.assertContentDescriptionEquals("c", "a, b")
+            XCTAssertThrowsError(try c.assertContentDescriptionEquals("a", "b", "c"))
+            try c.assert(keyIsDefined(SemanticsProperties.ContentDescription)).assert(keyNotDefined(SemanticsActions.OnClick))
+            try t.onNodeWithTag("k").performSemanticsAction(SemanticsActions.OnClick)
+            XCTAssertEqual(clicked, 1)
+            let dump = try t.onRoot().printToString()
+            XCTAssertTrue(dump.contains("ContentDescription = '[a, b, c]'"), dump)
+            XCTAssertTrue(dump.contains("Tag: 'k'"), dump)
+            XCTAssertTrue(dump.contains("Actions = [OnClick"), dump)
+        }
+    }
+
+    // ComposeRootRegistry: a second view on screen is searched too.
+    func testAnotherViewOnScreen() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent { Text("one") }
+            let other = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 100, height: 100), content: { Text("two") }))
+            let window = UIWindow(frame: CGRect(x: -10_000, y: 0, width: 100, height: 100))
+            window.addSubview(other)
+            defer { other.disposeComposition(); other.removeFromSuperview() }
+            try t.onNodeWithText("two").assertExists()
+            try t.onAllNodes(isRoot()).assertCountEquals(2)
+        }
+    }
+}
+
+@MainActor
+final class CompareUiTestTraceTests: XCTestCase {
+    func testTraceReturnsWhatTheBlockDoes() {
+        XCTAssertEqual(trace("section") { 3 }, 3)
+        traceValue("counter", 1)
+    }
+}

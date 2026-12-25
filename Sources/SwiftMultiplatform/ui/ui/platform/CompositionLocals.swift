@@ -39,6 +39,8 @@ public struct Configuration: Equatable {
     public var contentSizeCategory: UIContentSizeCategory = .large
     /// Compose's `fontWeightAdjustment`: 200 with Bold Text, else 0. Text gets it by itself.
     public var fontWeightAdjustment = 0
+    /// Compose's `isScreenRound`: no Apple screen here is round; a test can say otherwise.
+    public var isScreenRound = false
 }
 
 private let scaledSizeCache = NSCache<NSString, NSNumber>()

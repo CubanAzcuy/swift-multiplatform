@@ -21,9 +21,35 @@ final class PersistentTouchState {
     var panRejected = false
     var tracker = VelocityTracker()
     var lastMove: Int64 = 0
+    /// Where the pointers were in the last event.
+    var sent: [Int: CGPoint] = [:]
+
+    /// What ComposeView.gestureRecognizerShouldBegin + onPan(.began) do for a real pan.
+    func maybeStartPan(_ id: Int, in view: ComposeView) {
+        guard chain == nil, !panRejected, let start = downAt[id], let p = pointers[id] else { return }
+        let t = CGPoint(x: p.x - start.x, y: p.y - start.y)
+        guard hypot(t.x, t.y) >= TouchInjectionScope.touchSlop else { return }
+        let d = view.pointerDispatcher
+        if d.consumedMovement { panRejected = true; return }
+        let horizontal = abs(t.x) > abs(t.y)
+        let root = view.rootNode, n = pointers.count
+        if MainActor.assumeIsolated({ d.claimsPan(at: start, translation: t, horizontal: horizontal, touches: n, root: root) }) {
+            panRejected = true; return
+        }
+        vertical = !horizontal
+        var entries = view.rootNode.scrollChain(at: start, vertical: vertical)
+        if entries.isEmpty { vertical.toggle(); entries = view.rootNode.scrollChain(at: start, vertical: vertical) }
+        let vert = vertical, clock = view.recomposer.frameClock
+        guard let c = MainActor.assumeIsolated({ ScrollChain(entries: entries, vertical: vert, clock: clock) }) else { panRejected = true; return }
+        d.cancelAll()        // UIKit cancels the view's touches when the pan recognizes
+        MainActor.assumeIsolated { c.begin() }
+        chain = c
+        // The pan's translation starts at recognition: the slop distance isn't scrolled.
+    }
 
     func reset() {
         pointers.removeAll()
+        sent.removeAll()
         downAt.removeAll()
         chain = nil
         vertical = true
@@ -32,44 +58,26 @@ final class PersistentTouchState {
     }
 }
 
-public final class TouchInjectionScope {
-    let test: ComposeUiTest
-    let view: ComposeView
+public final class TouchInjectionScope: InjectionScope {
+    let context: InjectionContext
     /// The node's bounds in the view.
-    public let visibleBounds: CGRect
+    public var visibleBounds: CGRect { context.bounds }
     /// Compose's default time between injected move events.
     public static let eventPeriodMillis: Int64 = 16
     /// UIPanGestureRecognizer's recognition distance (points).
     public static let touchSlop: CGFloat = 10
 
-    var state: PersistentTouchState { test.touchState }
+    var test: ComposeUiTest { context.test }
+    var view: ComposeView { context.view }
+    var state: PersistentTouchState { test.input.touch }
 
-    init(test: ComposeUiTest, view: ComposeView, bounds: CGRect) {
-        self.test = test; self.view = view; visibleBounds = bounds
-    }
+    init(_ context: InjectionContext) { self.context = context }
 
-    // Geometry (local points)
-    public var width: CGFloat { visibleBounds.width }
-    public var height: CGFloat { visibleBounds.height }
-    public var left: CGFloat { 0 }
-    public var top: CGFloat { 0 }
-    public var right: CGFloat { width == 0 ? 0 : width - 1 }
-    public var bottom: CGFloat { height == 0 ? 0 : height - 1 }
-    public var center: CGPoint { CGPoint(x: width / 2, y: height / 2) }
-    public var centerX: CGFloat { width / 2 }
-    public var centerY: CGFloat { height / 2 }
-    public var topLeft: CGPoint { .zero }
-    public var topCenter: CGPoint { CGPoint(x: centerX, y: 0) }
-    public var topRight: CGPoint { CGPoint(x: right, y: 0) }
-    public var centerLeft: CGPoint { CGPoint(x: 0, y: centerY) }
-    public var centerRight: CGPoint { CGPoint(x: right, y: centerY) }
-    public var bottomLeft: CGPoint { CGPoint(x: 0, y: bottom) }
-    public var bottomCenter: CGPoint { CGPoint(x: centerX, y: bottom) }
-    public var bottomRight: CGPoint { CGPoint(x: right, y: bottom) }
-    public func percentOffset(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: width * x, y: height * y) }
+    public var visibleSize: CGSize { visibleBounds.size }
+    public var viewConfiguration: ViewConfiguration { context.viewConfiguration }
 
-    private func toRoot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + visibleBounds.minX, y: p.y + visibleBounds.minY) }
-    private var uptime: Int64 { test.mainClock.currentTime }
+    private func toRoot(_ p: CGPoint) -> CGPoint { context.toRoot(p) }
+    private var uptime: Int64 { context.uptime }
 
     private func send() {
         // Timeouts (long press, control hold) count from this event: the clock may lag after an idle wait.
@@ -77,10 +85,16 @@ public final class TouchInjectionScope {
         let inputs = state.pointers.map { PointerInputDispatcher.Input(id: PointerId(value: -100 - $0.key), position: $0.value, pressed: true,
                                                            pressure: 1, type: .touch, altitude: nil, azimuth: nil) }
         view.pointerDispatcher.process(inputs, uptime: uptime, platform: nil)
+        state.sent = state.pointers
     }
 
     // Low-level
+    /// Where the pointer is, in the node's coordinates; nil while it is not down.
+    public func currentPosition(_ pointerId: Int = 0) -> CGPoint? { state.pointers[pointerId].map(context.toLocal) }
+
     public func down(_ pointerId: Int = 0, _ position: CGPoint) {
+        guard test.input.check(state.pointers[pointerId] == nil, "Cannot send DOWN event, a gesture is already in progress for pointer \(pointerId)") else { return }
+        context.endCursorForTouch()
         let p = toRoot(position)
         if state.pointers.isEmpty { state.tracker = VelocityTracker(); state.chain = nil; state.panRejected = false }
         state.pointers[pointerId] = p
@@ -91,31 +105,55 @@ public final class TouchInjectionScope {
     }
     public func down(_ position: CGPoint) { down(0, position) }
 
-    public func moveTo(_ pointerId: Int = 0, _ position: CGPoint, delayMillis: Int64 = eventPeriodMillis) {
+    /// Moves the pointer without sending an event; `move` sends it.
+    public func updatePointerTo(_ pointerId: Int = 0, _ position: CGPoint) {
+        guard test.input.check(!state.pointers.isEmpty, "Cannot move pointers, no gesture is in progress"),
+              test.input.check(state.pointers[pointerId] != nil, "Cannot move pointer \(pointerId), it is not active in the current gesture") else { return }
+        state.pointers[pointerId] = toRoot(position)
+    }
+    public func updatePointerTo(_ position: CGPoint) { updatePointerTo(0, position) }
+    public func updatePointerBy(_ pointerId: Int = 0, _ delta: CGPoint) {
+        let cur = currentPosition(pointerId) ?? .zero
+        updatePointerTo(pointerId, CGPoint(x: cur.x + delta.x, y: cur.y + delta.y))
+    }
+    public func updatePointerBy(_ delta: CGPoint) { updatePointerBy(0, delta) }
+
+    /// Sends one move event with every pointer where it now is.
+    public func move(delayMillis: Int64 = eventPeriodMillis) {
+        guard test.input.check(!state.pointers.isEmpty, "Cannot send MOVE event, no gesture is in progress") else { return }
         test.mainClock.advanceTimeBy(delayMillis, ignoreFrameDuration: true)
-        let p = toRoot(position)
-        let old = state.pointers[pointerId] ?? p
-        state.pointers[pointerId] = p
+        let moved = state.pointers.keys.filter { state.pointers[$0] != state.sent[$0] }
+        let id = moved.min() ?? state.pointers.keys.min()!
+        let p = state.pointers[id]!, old = state.sent[id] ?? p
         state.tracker.addPosition(timeMillis: Double(uptime), position: p); state.lastMove = uptime
         if let c = state.chain {
             let d = -(state.vertical ? p.y - old.y : p.x - old.x)
             MainActor.assumeIsolated { c.dispatchDrag(d) }
+            state.sent = state.pointers
             test.pump()
             return
         }
         send()
-        maybeStartPan(pointerId)
+        state.maybeStartPan(id, in: view)
         test.pump()
+    }
+
+    public func moveTo(_ pointerId: Int = 0, _ position: CGPoint, delayMillis: Int64 = eventPeriodMillis) {
+        guard test.input.check(state.pointers[pointerId] != nil, state.pointers.isEmpty ? "Cannot move pointers, no gesture is in progress"
+            : "Cannot move pointer \(pointerId), it is not active in the current gesture") else { return }
+        updatePointerTo(pointerId, position)
+        move(delayMillis: delayMillis)
     }
     public func moveTo(_ position: CGPoint, delayMillis: Int64 = eventPeriodMillis) { moveTo(0, position, delayMillis: delayMillis) }
     public func moveBy(_ pointerId: Int = 0, _ delta: CGPoint, delayMillis: Int64 = eventPeriodMillis) {
-        guard let cur = state.pointers[pointerId] else { return }
-        moveTo(pointerId, CGPoint(x: cur.x - visibleBounds.minX + delta.x, y: cur.y - visibleBounds.minY + delta.y), delayMillis: delayMillis)
+        let cur = currentPosition(pointerId) ?? .zero
+        moveTo(pointerId, CGPoint(x: cur.x + delta.x, y: cur.y + delta.y), delayMillis: delayMillis)
     }
     public func moveBy(_ delta: CGPoint, delayMillis: Int64 = eventPeriodMillis) { moveBy(0, delta, delayMillis: delayMillis) }
 
     public func up(_ pointerId: Int = 0) {
-        guard let p = state.pointers[pointerId] else { return }
+        guard test.input.check(state.pointers[pointerId] != nil, state.pointers.isEmpty ? "Cannot send UP event, no gesture is in progress"
+            : "Cannot send UP event for pointer \(pointerId), it is not active in the current gesture"), let p = state.pointers[pointerId] else { return }
         if let c = state.chain, state.pointers.count == 1 {
             // A finger that rested before it lifted throws nothing.
             if uptime - state.lastMove > 40 { state.tracker.addPosition(timeMillis: Double(uptime), position: p) }
@@ -124,6 +162,7 @@ public final class TouchInjectionScope {
             MainActor.assumeIsolated { c.release(velocity: r) }
             state.chain = nil
             state.pointers.removeValue(forKey: pointerId)
+            state.sent.removeValue(forKey: pointerId)
             test.pump()
             return
         }
@@ -131,59 +170,30 @@ public final class TouchInjectionScope {
                                               type: .touch, altitude: nil, azimuth: nil)]
         view.pointerDispatcher.process(inputs, uptime: uptime, platform: nil)
         state.pointers.removeValue(forKey: pointerId)
+        state.sent.removeValue(forKey: pointerId)
         test.pump()
     }
-    public func cancel() {
-        view.pointerDispatcher.cancelAll()
-        if let c = state.chain { MainActor.assumeIsolated { c.release(velocity: 0) } }
-        state.chain = nil
-        state.pointers.removeAll()
+    public func cancel(delayMillis: Int64 = eventPeriodMillis) {
+        guard test.input.check(!state.pointers.isEmpty, "Cannot send CANCEL event, no gesture is in progress") else { return }
+        context.advanceEventTime(delayMillis)
+        context.cancelTouch()
     }
-    public func advanceEventTime(_ millis: Int64 = eventPeriodMillis) {
-        test.mainClock.advanceTimeBy(millis, ignoreFrameDuration: true)
-        PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
-        test.pump()
-    }
-
-    /// What ComposeView.gestureRecognizerShouldBegin + onPan(.began) do for a real pan.
-    private func maybeStartPan(_ id: Int) {
-        guard state.chain == nil, !state.panRejected, let start = state.downAt[id], let p = state.pointers[id] else { return }
-        let t = CGPoint(x: p.x - start.x, y: p.y - start.y)
-        guard hypot(t.x, t.y) >= Self.touchSlop else { return }
-        let d = view.pointerDispatcher
-        if d.consumedMovement { state.panRejected = true; return }
-        let horizontal = abs(t.x) > abs(t.y)
-        let root = view.rootNode, n = state.pointers.count
-        if MainActor.assumeIsolated({ d.claimsPan(at: start, translation: t, horizontal: horizontal, touches: n, root: root) }) {
-            state.panRejected = true; return
-        }
-        state.vertical = !horizontal
-        var entries = view.rootNode.scrollChain(at: start, vertical: state.vertical)
-        if entries.isEmpty { state.vertical.toggle(); entries = view.rootNode.scrollChain(at: start, vertical: state.vertical) }
-        let vert = state.vertical, clock = view.recomposer.frameClock
-        guard let c = MainActor.assumeIsolated({ ScrollChain(entries: entries, vertical: vert, clock: clock) }) else { state.panRejected = true; return }
-        d.cancelAll()        // UIKit cancels the view's touches when the pan recognizes
-        MainActor.assumeIsolated { c.begin() }
-        state.chain = c
-        // The pan's translation starts at recognition: the slop distance isn't scrolled.
-    }
+    public func advanceEventTime(_ millis: Int64 = eventPeriodMillis) { context.advanceEventTime(millis) }
 
     // Gestures
-    /// Moves nothing, but lets time go by and sends an event.
-    public func move(delayMillis: Int64 = eventPeriodMillis) {
-        for (id, p) in state.pointers { moveTo(id, CGPoint(x: p.x - visibleBounds.minX, y: p.y - visibleBounds.minY), delayMillis: delayMillis); break }
-    }
     public func click(_ position: CGPoint? = nil) {
         down(position ?? center)
         move()
         up()
     }
-    public func longClick(_ position: CGPoint? = nil, durationMillis: Int64 = ViewConfiguration().longPressTimeoutMillis + 100) {
-        precondition(durationMillis >= ViewConfiguration().longPressTimeoutMillis, "A long click lasts at least \(ViewConfiguration().longPressTimeoutMillis) ms")
+    public func longClick(_ position: CGPoint? = nil, durationMillis: Int64? = nil) {
+        let durationMillis = durationMillis ?? viewConfiguration.longPressTimeoutMillis + 100
+        precondition(durationMillis >= viewConfiguration.longPressTimeoutMillis, "A long click lasts at least \(viewConfiguration.longPressTimeoutMillis) ms")
         swipe(start: position ?? center, end: position ?? center, durationMillis: durationMillis)
     }
-    public func doubleClick(_ position: CGPoint? = nil, delayMillis: Int64 = (ViewConfiguration().doubleTapMinTimeMillis + ViewConfiguration().doubleTapTimeoutMillis) / 2) {
-        precondition(delayMillis >= ViewConfiguration().doubleTapMinTimeMillis && delayMillis < ViewConfiguration().doubleTapTimeoutMillis, "The time between the clicks of a double click")
+    public func doubleClick(_ position: CGPoint? = nil, delayMillis: Int64? = nil) {
+        let delayMillis = delayMillis ?? (viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2
+        precondition(delayMillis >= viewConfiguration.doubleTapMinTimeMillis && delayMillis < viewConfiguration.doubleTapTimeoutMillis, "The time between the clicks of a double click")
         click(position); advanceEventTime(delayMillis); click(position)
     }
     /// Linear swipe from `start` to `end` over `durationMillis`, a move event every frame.

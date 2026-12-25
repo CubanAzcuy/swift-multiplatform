@@ -73,8 +73,8 @@ final class WindowInsetsHolder {
     /// Keyboard is fully shown (Compose's `WindowInsets.isImeVisible`).
     let imeVisible: MutableState<Bool>
     /// `parent`: a holder for part of the window, with safe areas of its own and the window's keyboard.
-    init(sharing parent: WindowInsetsHolder? = nil) {
-        imeAnimation = parent?.imeAnimation ?? Animatable(Float(0), converter: .float)
+    init(sharing parent: WindowInsetsHolder? = nil, imeHeight: CGFloat = 0) {
+        imeAnimation = parent?.imeAnimation ?? Animatable(Float(imeHeight), converter: .float)
         imeTarget = parent?.imeTarget ?? mutableStateOf(CGFloat(0))
         imeVisible = parent?.imeVisible ?? mutableStateOf(false)
     }

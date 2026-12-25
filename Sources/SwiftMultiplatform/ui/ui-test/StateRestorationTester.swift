@@ -5,6 +5,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift; the values go through a property list, as they do when the app saves them.
 #if canImport(UIKit)
+import Foundation
 import SwiftMultiplatformRuntime
 
 /// Tests that `rememberSaveable` state comes back after the content is saved, taken down and made again.
@@ -35,12 +36,21 @@ public final class StateRestorationTester {
     public func emulateSaveAndRestore() throws {
         precondition(isSet, "setContent should be called first!")
         try composeTest.waitForIdle()
-        let saved = registry.performSavePropertyList()
+        let saved = try roundTrip(registry.performSavePropertyList())
         shouldEmitChildren.value = false
         try composeTest.waitForIdle()
         registry = SaveableStateRegistry(propertyList: saved)
         shouldEmitChildren.value = true
         try composeTest.waitForIdle()
+    }
+
+    /// Through bytes and back, as state goes to the system and returns; Compose's limit for what may be saved is 1 MB.
+    private func roundTrip(_ saved: [String: Any]) throws -> [String: Any] {
+        let bytes = try PropertyListSerialization.data(fromPropertyList: saved, format: .binary, options: 0)
+        guard bytes.count <= 1024 * 1024 else {
+            throw ComposeTestAssertionError("Saved state exceeds maximum size (1 MB): \(bytes.count) bytes.")
+        }
+        return try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] ?? [:]
     }
 }
 #endif
