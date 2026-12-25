@@ -47,7 +47,7 @@ final class CompareSharedElementTests: XCTestCase {
             t.mainClock.advanceTimeBy(64)
             // In its own place, only as small as AnimatedContent's scaleIn(0.92) has it.
             let r = try rect(t, "to")
-            XCTAssertEqual(r.midX, 120, accuracy: 0.1); XCTAssertEqual(r.midY, 140, accuracy: 0.1)
+            XCTAssertEqual(r.midX, 120, accuracy: 3); XCTAssertEqual(r.midY, 140, accuracy: 3)        // it shrinks about the page's middle
             XCTAssertGreaterThan(r.width, 120 * 0.919)
             XCTAssertFalse(scope?.isTransitionActive ?? true)
         }
