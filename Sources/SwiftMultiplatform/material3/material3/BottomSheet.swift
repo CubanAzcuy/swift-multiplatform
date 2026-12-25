@@ -19,10 +19,11 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// A sheet at the bottom of whatever it is in, which can be dragged. ModalBottomSheet puts it over the whole screen.
-public func BottomSheet(modifier: Modifier = .empty, state: SheetState, onDismissRequest: @escaping () -> Void = {}, maxWidth: CGFloat = BottomSheetDefaults.SheetMaxWidth, gesturesEnabled: Bool = true,
+public func BottomSheet(modifier: Modifier = .empty, state sheetState: SheetState? = nil, onDismissRequest: @escaping () -> Void = {}, maxWidth: CGFloat = BottomSheetDefaults.SheetMaxWidth, gesturesEnabled: Bool = true,
                         backHandlerEnabled: Bool = true, dragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, contentWindowInsets: WindowInsets? = nil, shape: Shape? = nil, containerColor: Color? = nil,
                         contentColor: Color? = nil, tonalElevation: CGFloat = 1, shadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    restartable(siteKey(file, line, column), [modifier, state, SameClosure(f: onDismissRequest), maxWidth, gesturesEnabled, backHandlerEnabled, SameClosure(f: dragHandle), contentWindowInsets as Any, shape as Any, containerColor as Any, contentColor as Any, tonalElevation, shadowElevation, SameClosure(f: content)]) {
+    restartable(siteKey(file, line, column), [modifier, sheetState as Any, SameClosure(f: onDismissRequest), maxWidth, gesturesEnabled, backHandlerEnabled, SameClosure(f: dragHandle), contentWindowInsets as Any, shape as Any, containerColor as Any, contentColor as Any, tonalElevation, shadowElevation, SameClosure(f: content)]) {
+        let own = rememberBottomSheetState(initialValue: .hidden, file: file, line: line, column: column), state = sheetState ?? own
         BottomSheetImpl(modifier, state, onDismissRequest, maxWidth, gesturesEnabled, backHandlerEnabled, dragHandle, contentWindowInsets ?? BottomSheetDefaults.standardWindowInsets, topInsetFollowsSheet: false, shape, containerColor,
                         contentColor, tonalElevation, shadowElevation, file, line, column, content)
     }
@@ -48,8 +49,9 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
         }
     }
     let nested = remember(ObjectIdentifier(state), file: file, line: line, column: column) { ConsumeSwipeWithinBottomSheetBounds(state) }
+    let maximumVelocity = LocalViewConfiguration.current.maximumFlingVelocity
     let fling: @MainActor (CGFloat) async -> CGFloat = { v in
-        var safe = min(max(v, -MaximumFlingVelocity), MaximumFlingVelocity)
+        var safe = min(max(v, -maximumVelocity), maximumVelocity)
         // Near the bottom a fast swipe is slowed down, so the sheet doesn't shoot past the edge.
         if safe > 0, anchored.anchors.hasAnchorFor(.hidden) {
             let left = max(0, anchored.anchors.positionOf(.hidden) - state.requireOffset()), zone = BottomSheetDefaults.BoundaryDampeningZone
@@ -120,7 +122,6 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
         }
     }
 }
-let MaximumFlingVelocity: CGFloat = 8000
 
 private let PredictiveBackMaxScaleXDistance: CGFloat = 48, PredictiveBackMaxScaleYDistance: CGFloat = 24
 

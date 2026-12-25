@@ -27,6 +27,13 @@ final class PredictiveBackScaleState {
     let scaleAnimatable = Animatable(Float(1), converter: .float, clock: nil)
     var scale: Float { scaleAnimatable.value }
     static let PredictiveBackMinScale: Float = 0.95
+
+    /// Where a point of the scaffold is drawn while a predictive back gesture has it scaled about its centre.
+    func convert(_ offset: CGPoint, scaffoldSize: CGSize, isPredictiveBackInProgress: Bool) -> CGPoint {
+        if !isPredictiveBackInProgress { return offset }
+        let s = CGFloat(scaleAnimatable.value), px = scaffoldSize.width / 2, py = scaffoldSize.height / 2
+        return CGPoint(x: (px + (offset.x - px) * s).rounded(), y: (py + (offset.y - py) * s).rounded())
+    }
 }
 
 /// A decay curve: 1 at fraction 0, then ever closer to the smallest scale.

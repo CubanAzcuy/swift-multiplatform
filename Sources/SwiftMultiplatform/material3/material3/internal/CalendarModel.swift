@@ -141,6 +141,10 @@ struct CalendarModel {
             while i < pattern.endIndex && pattern[i] == c { n += 1; i = pattern.index(after: i) }
             switch c {
             case "y": out += d.year.toLocalString(minDigits: n, locale: locale)
+            case "M" where n >= 3: out += (n >= 4 ? locale.months : locale.shortMonths)[d.month - 1]
+            case "E":
+                let names = n >= 4 ? locale.weekdays : locale.shortWeekdays
+                out += names[dayOfWeek(epochDay: d.utcTimeMillis.floorDiv(millisecondsIn24Hours)) - 1]
             case "M": out += d.month.toLocalString(minDigits: n, locale: locale)
             case "d": out += d.dayOfMonth.toLocalString(minDigits: n, locale: locale)
             default: out += String(repeating: c, count: n)

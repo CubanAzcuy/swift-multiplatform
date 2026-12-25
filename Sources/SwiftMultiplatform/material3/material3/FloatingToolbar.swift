@@ -80,10 +80,18 @@ public enum FloatingToolbarDefaults {
     public static func exitAlwaysScrollBehavior(exitDirection: FloatingToolbarExitDirection, state: FloatingToolbarState? = nil, snapAnimationSpec: AnimationSpec? = nil,
                                                 flingAnimationSpec: DecayAnimationSpec? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> FloatingToolbarScrollBehavior {
         let own = rememberFloatingToolbarState(file: file, line: line, column: column), s = state ?? own
-        return remember(exitDirection, ObjectIdentifier(s), file: file, line: line, column: column) {
-            FloatingToolbarScrollBehavior(exitDirection, s, snapAnimationSpec ?? MotionSchemeKeyTokens.defaultEffects, flingAnimationSpec ?? splineBasedDecay())
+        let snap = snapAnimationSpec ?? MotionSchemeKeyTokens.defaultEffects, fling = flingAnimationSpec ?? splineBasedDecay()
+        let behavior = remember(exitDirection, ObjectIdentifier(s), file: file, line: line, column: column) {
+            FloatingToolbarScrollBehavior(exitDirection, s, snap, fling)
         }
+        behavior.snapAnimationSpec = snap; behavior.flingAnimationSpec = fling
+        return behavior
     }
+
+    public static func horizontalEnterTransition(expandFrom: HAlign) -> EnterTransition { expandHorizontally(animationSpec: animationSpec(), expandFrom: expandFrom) }
+    public static func verticalEnterTransition(expandFrom: VAlign) -> EnterTransition { expandVertically(animationSpec: animationSpec(), expandFrom: expandFrom) }
+    public static func horizontalExitTransition(shrinkTowards: HAlign) -> ExitTransition { shrinkHorizontally(animationSpec: animationSpec(), shrinkTowards: shrinkTowards) }
+    public static func verticalExitTransition(shrinkTowards: VAlign) -> ExitTransition { shrinkVertically(animationSpec: animationSpec(), shrinkTowards: shrinkTowards) }
 
     public static func standardFloatingToolbarColors(toolbarContainerColor: Color? = nil, toolbarContentColor: Color? = nil, fabContainerColor: Color? = nil, fabContentColor: Color? = nil) -> FloatingToolbarColors {
         let c = LocalMaterialColorScheme.current, box = FloatingToolbarTokens.standardContainerColor(c)
@@ -145,18 +153,21 @@ private final class ScrollExpansion: NestedScrollConnection {
     }
 }
 
-public func rememberFloatingToolbarState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> FloatingToolbarState {
+public func rememberFloatingToolbarState(initialOffsetLimit: CGFloat = -.greatestFiniteMagnitude, initialOffset: CGFloat = 0, initialContentOffset: CGFloat = 0,
+                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> FloatingToolbarState {
     rememberSaveable(saver: Saver<FloatingToolbarState, [Double]>(
         save: { [Double($0.offsetLimit), Double($0.offset), Double($0.contentOffset)] },
         restore: { FloatingToolbarState(initialOffsetLimit: CGFloat($0[0]), initialOffset: CGFloat($0[1]), initialContentOffset: CGFloat($0[2])) }),
-        file: file, line: line, column: column) { FloatingToolbarState() }
+        file: file, line: line, column: column) {
+            FloatingToolbarState(initialOffsetLimit: initialOffsetLimit, initialOffset: initialOffset, initialContentOffset: initialContentOffset)
+        }
 }
 public final class FloatingToolbarState {
-    private let shift: MutableState<CGFloat>, content: MutableState<CGFloat>
+    private let limit: MutableState<CGFloat>, shift: MutableState<CGFloat>, content: MutableState<CGFloat>
     /// How far the toolbar can leave, as a negative number.
-    public var offsetLimit: CGFloat
+    public var offsetLimit: CGFloat { get { limit.value } set { limit.value = newValue } }
     public init(initialOffsetLimit: CGFloat = -.greatestFiniteMagnitude, initialOffset: CGFloat = 0, initialContentOffset: CGFloat = 0) {
-        offsetLimit = initialOffsetLimit; shift = mutableStateOf(initialOffset); content = mutableStateOf(initialContentOffset)
+        limit = mutableStateOf(initialOffsetLimit); shift = mutableStateOf(initialOffset); content = mutableStateOf(initialContentOffset)
     }
     /// How far the toolbar has left: 0 in place, `offsetLimit` gone.
     public var offset: CGFloat { get { shift.value } set { shift.value = min(max(newValue, offsetLimit), 0) } }
@@ -166,7 +177,8 @@ public final class FloatingToolbarState {
 
 /// Give it to the toolbar, and to `nestedScroll` around the scrolling content.
 public final class FloatingToolbarScrollBehavior: NestedScrollConnection {
-    public let exitDirection: FloatingToolbarExitDirection, state: FloatingToolbarState, snapAnimationSpec: AnimationSpec, flingAnimationSpec: DecayAnimationSpec
+    public let exitDirection: FloatingToolbarExitDirection, state: FloatingToolbarState
+    public internal(set) var snapAnimationSpec: AnimationSpec, flingAnimationSpec: DecayAnimationSpec
     private lazy var drag = DefaultDraggableState { [unowned self] d in
         switch exitDirection {
         case .start: state.offset += rtl ? -d : d
@@ -203,6 +215,10 @@ public final class FloatingToolbarScrollBehavior: NestedScrollConnection {
             await AnimationState(Float(state.offset)).animateTo(state.collapsedFraction < 0.5 ? 0 : Float(state.offsetLimit), animationSpec: snapAnimationSpec) { state.offset = CGFloat($0.value) }
         }
         return Velocity(0, remaining)
+    }
+    /// Puts the behaviour on a component of your own. Call it while composing.
+    public func floatingScrollBehaviorModifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        modifier(rememberCoroutineScope(file: file, line: line, column: column), LocalLayoutDirection.current == .rtl, file: file, line: line, column: column)
     }
     /// Moves the toolbar, lets it be dragged and finds out how far it can go.
     func modifier(_ scope: TaskScope, _ rtl: Bool, file: StaticString, line: UInt, column: UInt) -> Modifier {

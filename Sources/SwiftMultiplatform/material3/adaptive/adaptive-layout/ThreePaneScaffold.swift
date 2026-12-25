@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; bounds are in dp. There is no lookahead pass: the measure pass works out each pane's target bounds and places it on the way there. Not here yet: ThreePaneScaffoldOverride and drag-to-resize.
+// Modified for SwiftMultiplatform: translated to Swift; bounds are in dp. There is no lookahead pass: the measure pass works out each pane's target bounds and places it on the way there. ThreePaneScaffoldOverride is here too.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -60,48 +60,83 @@ func ThreePaneScaffold(modifier: Modifier, scaffoldDirective: PaneScaffoldDirect
     let scaffoldScope = remember { ThreePaneScaffoldScope(shared) }
     let scaffoldValue = scaffoldState.targetState
 
-    CollectPredictiveBackScale(scaffoldState, motionDataProvider.predictiveBackScaleState)
-
-    let measureState = remember { ThreePaneScaffoldMeasureState() }
-    let pane = { (role: ThreePaneScaffoldRole, content: ((ThreePaneScaffoldPaneScope) -> Void)?) -> () -> Void in
-        {
-            guard let content else { return }
-            content(rememberThreePaneScaffoldPaneScope(role, scaffoldScope, paneMotions[role], scaffoldValue.isInteractable(role)))
-        }
+    let pane = { (role: ThreePaneScaffoldRole, content: @escaping (ThreePaneScaffoldPaneScope) -> Void) -> () -> Void in
+        { content(rememberThreePaneScaffoldPaneScope(role, scaffoldScope, paneMotions[role], scaffoldValue.isInteractable(role))) }
     }
-    let scaleState = motionDataProvider.predictiveBackScaleState
-    Layout(modifier.graphicsLayer { layer in
-               let scale = CGFloat(scaleState.scale)
-               layer.scaleX = scale; layer.scaleY = scale
-           },
-           contents: [
-               pane(.Primary, primaryPane),
-               pane(.Secondary, secondaryPane),
-               pane(.Tertiary, tertiaryPane),
-               { paneExpansionDragHandle?(scaffoldScope, expansionState) },
-               // A default scrim when no AnimatedPane is being used.
-               { [scaffoldValue.primary, scaffoldValue.secondary, scaffoldValue.tertiary].compactMap(\.scrim).first?() },
-           ]) { scope, measurables, constraints in
-        let size = CGSize(width: constraints.maxWidth, height: constraints.maxHeight)
-        // Read while measuring, so every step of a transition measures again.
-        let fraction: Float = scaffoldState.currentState != scaffoldState.targetState ? scaffoldState.progressFraction : 1
-        let policy = ThreePaneContentMeasure(directive: scaffoldDirective, value: scaffoldValue, expansion: expansionState,
-                                             order: ltrPaneOrder, motion: motionDataProvider, state: measureState,
-                                             fraction: fraction, layoutDirection: scope.layoutDirection)
-        motionDataProvider.scaffoldSize = size
-        expansionState.onMeasured(size.width, scope.layoutDirection)
-        let dragging = expansionState.currentDraggingOffset, unspecified = expansionState.isUnspecified()
-        let firstWidth = expansionState.firstPaneWidth, proportion = expansionState.firstPaneProportion
-        let settling = expansionState.isDraggingOrSettling
-        return scope.layout(size.width, size.height) { placement in
-            policy.place(placement, measurables, size, expansion: (dragging, unspecified, firstWidth, proportion, settling))
-        }
-    }
+    LocalThreePaneScaffoldOverride.current.ThreePaneScaffold(ThreePaneScaffoldOverrideScope(
+        modifier: modifier, scaffoldDirective: scaffoldDirective, scaffoldState: scaffoldState, paneOrder: paneOrder,
+        primaryPane: pane(.Primary, primaryPane), secondaryPane: pane(.Secondary, secondaryPane),
+        tertiaryPane: tertiaryPane.map { pane(.Tertiary, $0) }, paneExpansionState: expansionState,
+        paneExpansionDragHandle: paneExpansionDragHandle.map { handle in { handle(scaffoldScope, $0) } },
+        motionDataProvider: motionDataProvider))
 
     if scaffoldDirective.shouldAutoFocusCurrentDestination {
         let destination = scaffoldValue.currentDestination
         LaunchedEffect(AnyHashable(destination?.rawValue ?? -1)) { _ in
             if let destination { shared.focusRequesters[destination]?.requestFocus() }
+        }
+    }
+}
+
+/// Replaces how a three pane scaffold lays its slots out, for those below `LocalThreePaneScaffoldOverride`.
+public protocol ThreePaneScaffoldOverride {
+    func ThreePaneScaffold(_ scope: ThreePaneScaffoldOverrideScope)
+}
+
+/// What a `ThreePaneScaffoldOverride` is given.
+public struct ThreePaneScaffoldOverrideScope {
+    public let modifier: Modifier
+    public let scaffoldDirective: PaneScaffoldDirective
+    public let scaffoldState: any ThreePaneScaffoldState
+    public let paneOrder: ThreePaneScaffoldHorizontalOrder
+    public let primaryPane: () -> Void
+    public let secondaryPane: () -> Void
+    public let tertiaryPane: (() -> Void)?
+    public let paneExpansionState: PaneExpansionState
+    public let paneExpansionDragHandle: ((PaneExpansionState) -> Void)?
+    let motionDataProvider: ThreePaneScaffoldMotionDataProvider
+}
+
+public let LocalThreePaneScaffoldOverride = compositionLocalOf { DefaultThreePaneScaffoldOverride() as any ThreePaneScaffoldOverride }
+
+private struct DefaultThreePaneScaffoldOverride: ThreePaneScaffoldOverride {
+    func ThreePaneScaffold(_ scope: ThreePaneScaffoldOverrideScope) {
+        let ltrPaneOrder = scope.paneOrder.toLtrOrder(LocalLayoutDirection.current)
+        let scaffoldState = scope.scaffoldState, scaffoldValue = scope.scaffoldState.targetState
+        let scaffoldDirective = scope.scaffoldDirective, expansionState = scope.paneExpansionState
+        let motionDataProvider = scope.motionDataProvider
+
+        CollectPredictiveBackScale(scaffoldState, motionDataProvider.predictiveBackScaleState)
+
+        let measureState = remember { ThreePaneScaffoldMeasureState() }
+        let scaleState = motionDataProvider.predictiveBackScaleState
+        Layout(scope.modifier.graphicsLayer { layer in
+                   let scale = CGFloat(scaleState.scale)
+                   layer.scaleX = scale; layer.scaleY = scale
+               },
+               contents: [
+                   scope.primaryPane,
+                   scope.secondaryPane,
+                   scope.tertiaryPane ?? {},
+                   { scope.paneExpansionDragHandle?(expansionState) },
+                   // A default scrim when no AnimatedPane is being used. Compose looks at the first role only.
+                   { scaffoldValue.primary.scrim?() },
+               ]) { scope, measurables, constraints in
+            let size = CGSize(width: constraints.maxWidth, height: constraints.maxHeight)
+            // Read while measuring, so every step of a transition and of a resize measures again.
+            let fraction: Float = scaffoldState.currentState != scaffoldState.targetState ? scaffoldState.progressFraction : 1
+            _ = [scaffoldValue.primary, scaffoldValue.secondary, scaffoldValue.tertiary].compactMap { $0.dragToResizeState?.size }
+            let policy = ThreePaneContentMeasure(directive: scaffoldDirective, value: scaffoldValue, expansion: expansionState,
+                                                 order: ltrPaneOrder, motion: motionDataProvider, state: measureState,
+                                                 fraction: fraction, layoutDirection: scope.layoutDirection)
+            motionDataProvider.scaffoldSize = size
+            expansionState.onMeasured(size.width, scope.layoutDirection)
+            let dragging = expansionState.currentDraggingOffset, unspecified = expansionState.isUnspecified()
+            let firstWidth = expansionState.firstPaneWidth, proportion = expansionState.firstPaneProportion
+            let settling = expansionState.isDraggingOrSettling
+            return scope.layout(size.width, size.height) { placement in
+                policy.place(placement, measurables, size, expansion: (dragging, unspecified, firstWidth, proportion, settling))
+            }
         }
     }
 }
@@ -115,6 +150,7 @@ final class ThreePaneScaffoldMeasureState {
 private enum ThreePaneScaffoldDefaults {
     static let PrimaryPanePriority = 10, SecondaryPanePriority = 5, TertiaryPanePriority = 1
     static let LevitatedPaneZIndex: CGFloat = 1
+    static let MinPaneWidth: Dp = 48, MinPaneHeight: Dp = 48
     static let HiddenPaneZIndexOffset: CGFloat = -0.1
 }
 
@@ -273,16 +309,24 @@ private struct ThreePaneContentMeasure {
 
         // Levitated panes.
         for pane in levitated {
-            let paneSize = CGSize(width: min(pane.measuringWidth, outer.width), height: min(pane.measuringHeight, outer.height))
+            var paneSize = CGSize(width: min(pane.measuringWidth, outer.width), height: min(pane.measuringHeight, outer.height))
             var alignment = Alignment.center
-            if case let .levitated(a, _) = pane.value { alignment = a }
+            if case let .levitated(a, _, drag) = pane.value {
+                alignment = a
+                if let drag {
+                    paneSize = CGSize(
+                        width: drag.getDraggedWidth(measuringWidth: paneSize.width, defaultMinWidth: ThreePaneScaffoldDefaults.MinPaneWidth, scaffoldWidth: outer.width),
+                        height: drag.getDraggedHeight(measuringHeight: paneSize.height, defaultMinHeight: ThreePaneScaffoldDefaults.MinPaneHeight, scaffoldHeight: outer.height))
+                }
+            }
             pane.measuredBounds = CGRect(origin: alignment.align(paneSize, outer.size, layoutDirection), size: paneSize)
         }
 
         for pane in expanded + reflowed + levitated { record(pane) }
 
         // Hidden panes keep the place they had, so the exit animation draws there.
-        for pane in hidden where pane.data.isAnimatedPane {
+        for pane in hidden {
+            if !pane.data.isAnimatedPane { break }      // as Compose: the first other pane ends the loop
             let measured = motion[pane.role]
             pane.measuredBounds = CGRect(origin: measured.targetPosition, size: measured.targetSize)
             pane.zIndex = measured.zIndex + ThreePaneScaffoldDefaults.HiddenPaneZIndexOffset
@@ -332,6 +376,10 @@ private struct ThreePaneContentMeasure {
             let animating = motion[pane.role].motion == .AnimateBounds
             bounds = tracker.updateAndGetCurrentBounds(animating ? fraction : 1)
             state.bounds[pane.role] = tracker
+            if animating && fraction != 1 {
+                bounds.origin = motion.predictiveBackScaleState.convert(bounds.origin, scaffoldSize: scaffoldBounds.size,
+                    isPredictiveBackInProgress: motion.scaffoldState?.isPredictiveBackInProgress == true)
+            }
         }
         pane.measurable.measure(Constraints.fixed(width: max(bounds.width, 0), height: max(bounds.height, 0)))
             .place(x: bounds.minX, y: bounds.minY, zIndex: pane.zIndex)
@@ -359,16 +407,18 @@ private struct ThreePaneContentMeasure {
 
     private func measureAndPlacePanesInPartition(_ bounds: CGRect, _ horizontalSpacerSize: CGFloat, _ expanded: PaneMeasurable,
                                                  _ reflowed: [PaneMeasurable]) {
-        var under: PaneMeasurable?
-        if let first = reflowed.first, case let .reflowed(anchor) = first.value, anchor == expanded.role { under = first }
-        if let under {
+        let under = reflowed.first
+        if let under, case let .reflowed(anchor) = under.value, anchor == expanded.role {
             let available = bounds.height - horizontalSpacerSize
             expanded.measuringHeight = max(available - under.measuringHeight, (available / 2).rounded(.down))
             under.measuringHeight = available - expanded.measuringHeight
-            let top = bounds.minY + expanded.measuringHeight + horizontalSpacerSize
-            under.measuredBounds = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top)
         } else {
             expanded.measuringHeight = bounds.height
+        }
+        // As Compose, every partition places the reflowed pane, so the last one wins.
+        if let under {
+            let top = bounds.minY + expanded.measuringHeight + horizontalSpacerSize
+            under.measuredBounds = CGRect(x: bounds.minX, y: top, width: bounds.width, height: max(bounds.maxY - top, 0))
         }
         expanded.measuredBounds = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: expanded.measuringHeight)
     }
@@ -384,14 +434,12 @@ private struct ThreePaneContentMeasure {
 private func CollectPredictiveBackScale(_ state: any ThreePaneScaffoldState, _ scaleState: PredictiveBackScaleState) {
     LaunchedEffect(AnyHashable(ObjectIdentifier(state))) { _ in
         var previous: Float = 0
-        var animating: Task<Void, Never>?
         for await value in snapshotFlow({ state.progressFraction }) where value != previous {
             previous = value
-            animating?.cancel()
             if state.isPredictiveBackInProgress {
                 scaleState.scaleAnimatable.snapTo(convertStateProgressToPredictiveBackScale(value))
             } else {
-                animating = Task { @MainActor in _ = await scaleState.scaleAnimatable.animateTo(1) }
+                _ = await scaleState.scaleAnimatable.animateTo(1)
             }
         }
     }

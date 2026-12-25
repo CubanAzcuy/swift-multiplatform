@@ -22,11 +22,13 @@ import SwiftMultiplatformRuntime
 func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping () -> Void, state: TooltipState, modifier: Modifier, onDismissRequest: (() -> Void)?, focusable: Bool, enableUserInput: Bool, hasAction: Bool,
                      file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let scope = rememberCoroutineScope(file: file, line: line, column: column), focused = remember(file: file, line: line, column: column) { mutableStateOf(false) }, parent = LocalParentSemantics.current
-    let focusable = focusable || hasAction && LocalAccessibilityManager.current.isVoiceOverRunning
+    // Tab from the anchor of a tooltip with an action makes the popup focusable, so that the keyboard reaches the action.
+    let keyboard = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+    let focusable = focusable || keyboard.value || hasAction && LocalAccessibilityManager.current.isVoiceOverRunning
     let consumed = remember(file: file, line: line, column: column) { Ref(false) }
     Box(file: file, line: line, column: column) {
         if state.isVisible {
-            Popup(popupPositionProvider: positionProvider, onDismissRequest: { if let onDismissRequest { onDismissRequest() } else if state.isVisible { state.dismiss() } }, properties: PopupProperties(focusable: focusable, clippingEnabled: false)) {
+            Popup(popupPositionProvider: positionProvider, onDismissRequest: { if let onDismissRequest { onDismissRequest() } else if state.isVisible { state.dismiss(); keyboard.value = false } }, properties: PopupProperties(focusable: focusable, clippingEnabled: false)) {
                 Box(Modifier.empty.semantics { $0.liveRegion = .assertive; $0.paneTitle = composeString("m3c_tooltip_pane_description", "Tooltip") }, content: tooltip)
             }
         }
@@ -35,7 +37,9 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
             let keys = modifier.tooltipGestures(state).onFocusChanged { f in
                 if f.isFocused { focused.value = true; scope.launch { await state.show(.preventUserInput) } } else if focused.value, state.isVisible { focused.value = false; state.dismiss() }
             }.onPreviewKeyEvent { e in
-                guard state.isVisible, e.key == .Escape else { return false }
+                if !state.isVisible { keyboard.value = false; return false }
+                if hasAction, e.type == .keyDown, e.key == .Tab { keyboard.value = true; return true }
+                guard e.key == .Escape else { return false }
                 focused.value = false; state.dismiss()
                 return true
             }

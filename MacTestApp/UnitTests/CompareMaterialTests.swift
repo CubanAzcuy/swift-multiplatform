@@ -46,3 +46,65 @@ final class CompareMaterialColorTests: XCTestCase {
         XCTAssertLessThan(back >> 8 & 255, 6)
     }
 }
+
+final class CompareMaterialDragToResizeTests: XCTestCase {
+    func testBottomDockedPaneGrowsWhenDraggedUpAndStopsAtTheEnds() {
+        let s = DragToResizeState(.Bottom, .ltr)
+        XCTAssertEqual(s.getDraggedHeight(measuringHeight: 300, defaultMinHeight: 48, scaffoldHeight: 800), 300)
+        s.dispatchRawDelta(-100)
+        XCTAssertEqual(s.size, 400)
+        s.dispatchRawDelta(-1000)
+        XCTAssertEqual(s.size, 800)
+        XCTAssertEqual(s.nextState, .Collapsed)
+        s.dispatchRawDelta(2000)
+        XCTAssertEqual(s.size, 48)
+        XCTAssertEqual(s.nextState, .Default)
+    }
+
+    func testStartEdgeIsTheRightSideInRtl() {
+        let s = DragToResizeState(.Start, .rtl)
+        _ = s.getDraggedWidth(measuringWidth: 200, defaultMinWidth: 48, scaffoldWidth: 500)
+        s.dispatchRawDelta(-20)
+        XCTAssertEqual(s.size, 220)
+    }
+
+    func testDragStateIsPartOfTheStrategy() {
+        let a = DragToResizeState(.Bottom, .ltr)
+        XCTAssertEqual(AdaptStrategy.Levitate(dragToResizeState: a), .Levitate(dragToResizeState: a))
+        XCTAssertNotEqual(AdaptStrategy.Levitate(dragToResizeState: a), .Levitate(dragToResizeState: DragToResizeState(.Bottom, .ltr)))
+    }
+}
+
+final class CompareMaterialFlowOverflowTests: XCTestCase {
+    @MainActor func testExpandIndicatorTakesTheRoomOfTheLastItem() throws {
+        var counted = 0
+        var scope: FlowRowOverflowScope?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                FlowRow(Modifier.empty.width(100), maxLines: 1, overflow: .expandIndicator { s in
+                    scope = s
+                    Box(Modifier.empty.size(30)) {}
+                }) {
+                    for _ in 0..<10 { Box(Modifier.empty.size(30)) {} }
+                }
+            }
+            try t.waitForIdle()
+            counted = scope?.totalItemCount ?? 0
+        }
+        XCTAssertEqual(counted, 10)
+        XCTAssertEqual(scope?.shownItemCount, 2)
+    }
+}
+
+final class CompareMaterialCornerSizeTests: XCTestCase {
+    func testEachCornerHasItsOwnSize() {
+        let size = CGSize(width: 100, height: 40)
+        XCTAssertEqual(CornerSize(percent: 50).toPx(shapeSize: size, density: 2), 20)
+        XCTAssertEqual(CornerSize(size: 8).toPx(shapeSize: size, density: 2), 16)
+        XCTAssertEqual(ZeroCornerSize.toPx(shapeSize: size, density: 2), 0)
+        let shape = RoundedCornerShape(topStart: CornerSize(percent: 25), topEnd: CornerSize(size: 4), bottomEnd: ZeroCornerSize,
+                                       bottomStart: CornerSize(size: 10))
+        XCTAssertEqual(shape.radii(for: size), SIMD4<Float>(10, 4, 0, 10))
+        XCTAssertEqual(shape.radii(for: size, .rtl), SIMD4<Float>(4, 10, 10, 0))
+    }
+}

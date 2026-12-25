@@ -190,6 +190,42 @@ public struct TimePickerColors: Equatable {
         periodSelectorSelectedContainerColor, periodSelectorContainerColor, periodSelectorSelectedContentColor, periodSelectorContentColor,
         timeSelectorSelectedContainerColor, timeSelectorContainerColor, timeSelectorSelectedContentColor, timeSelectorContentColor: Color
 
+    public init(clockDialColor: Color, selectorColor: Color, containerColor: Color, periodSelectorBorderColor: Color, clockDialSelectedContentColor: Color, clockDialContentColor: Color, periodSelectorSelectedContainerColor: Color, periodSelectorContainerColor: Color, periodSelectorSelectedContentColor: Color, periodSelectorContentColor: Color, timeSelectorSelectedContainerColor: Color, timeSelectorContainerColor: Color, timeSelectorSelectedContentColor: Color, timeSelectorContentColor: Color) {
+        self.clockDialColor = clockDialColor
+        self.selectorColor = selectorColor
+        self.containerColor = containerColor
+        self.periodSelectorBorderColor = periodSelectorBorderColor
+        self.clockDialSelectedContentColor = clockDialSelectedContentColor
+        self.clockDialContentColor = clockDialContentColor
+        self.periodSelectorSelectedContainerColor = periodSelectorSelectedContainerColor
+        self.periodSelectorContainerColor = periodSelectorContainerColor
+        self.periodSelectorSelectedContentColor = periodSelectorSelectedContentColor
+        self.periodSelectorContentColor = periodSelectorContentColor
+        self.timeSelectorSelectedContainerColor = timeSelectorSelectedContainerColor
+        self.timeSelectorContainerColor = timeSelectorContainerColor
+        self.timeSelectorSelectedContentColor = timeSelectorSelectedContentColor
+        self.timeSelectorContentColor = timeSelectorContentColor
+    }
+
+    public func copy(clockDialColor: Color? = nil, selectorColor: Color? = nil, containerColor: Color? = nil, periodSelectorBorderColor: Color? = nil, clockDialSelectedContentColor: Color? = nil, clockDialContentColor: Color? = nil, periodSelectorSelectedContainerColor: Color? = nil, periodSelectorContainerColor: Color? = nil, periodSelectorSelectedContentColor: Color? = nil, periodSelectorContentColor: Color? = nil, timeSelectorSelectedContainerColor: Color? = nil, timeSelectorContainerColor: Color? = nil, timeSelectorSelectedContentColor: Color? = nil, timeSelectorContentColor: Color? = nil) -> TimePickerColors {
+        var c = self
+        c.clockDialColor = clockDialColor ?? c.clockDialColor
+        c.selectorColor = selectorColor ?? c.selectorColor
+        c.containerColor = containerColor ?? c.containerColor
+        c.periodSelectorBorderColor = periodSelectorBorderColor ?? c.periodSelectorBorderColor
+        c.clockDialSelectedContentColor = clockDialSelectedContentColor ?? c.clockDialSelectedContentColor
+        c.clockDialContentColor = clockDialContentColor ?? c.clockDialContentColor
+        c.periodSelectorSelectedContainerColor = periodSelectorSelectedContainerColor ?? c.periodSelectorSelectedContainerColor
+        c.periodSelectorContainerColor = periodSelectorContainerColor ?? c.periodSelectorContainerColor
+        c.periodSelectorSelectedContentColor = periodSelectorSelectedContentColor ?? c.periodSelectorSelectedContentColor
+        c.periodSelectorContentColor = periodSelectorContentColor ?? c.periodSelectorContentColor
+        c.timeSelectorSelectedContainerColor = timeSelectorSelectedContainerColor ?? c.timeSelectorSelectedContainerColor
+        c.timeSelectorContainerColor = timeSelectorContainerColor ?? c.timeSelectorContainerColor
+        c.timeSelectorSelectedContentColor = timeSelectorSelectedContentColor ?? c.timeSelectorSelectedContentColor
+        c.timeSelectorContentColor = timeSelectorContentColor ?? c.timeSelectorContentColor
+        return c
+    }
+
     func clockDialContentColor(selected: Bool) -> Color { selected ? clockDialSelectedContentColor : clockDialContentColor }
 
     /// The colours the selectors and the AM/PM toggle take when a clock dial's colours are what there is.
@@ -207,6 +243,28 @@ public struct TimeInputColors {
     public var containerColor, periodSelectorBorderColor, periodSelectorSelectedContainerColor, periodSelectorContainerColor,
         periodSelectorSelectedContentColor, periodSelectorContentColor: Color
     public var timeTextFieldColors: TextFieldColors
+
+    public init(containerColor: Color, periodSelectorBorderColor: Color, periodSelectorSelectedContainerColor: Color, periodSelectorContainerColor: Color, periodSelectorSelectedContentColor: Color, periodSelectorContentColor: Color, timeTextFieldColors: TextFieldColors) {
+        self.containerColor = containerColor
+        self.periodSelectorBorderColor = periodSelectorBorderColor
+        self.periodSelectorSelectedContainerColor = periodSelectorSelectedContainerColor
+        self.periodSelectorContainerColor = periodSelectorContainerColor
+        self.periodSelectorSelectedContentColor = periodSelectorSelectedContentColor
+        self.periodSelectorContentColor = periodSelectorContentColor
+        self.timeTextFieldColors = timeTextFieldColors
+    }
+
+    public func copy(containerColor: Color? = nil, periodSelectorBorderColor: Color? = nil, periodSelectorSelectedContainerColor: Color? = nil, periodSelectorContainerColor: Color? = nil, periodSelectorSelectedContentColor: Color? = nil, periodSelectorContentColor: Color? = nil, timeTextFieldColors: TextFieldColors? = nil) -> TimeInputColors {
+        var c = self
+        c.containerColor = containerColor ?? c.containerColor
+        c.periodSelectorBorderColor = periodSelectorBorderColor ?? c.periodSelectorBorderColor
+        c.periodSelectorSelectedContainerColor = periodSelectorSelectedContainerColor ?? c.periodSelectorSelectedContainerColor
+        c.periodSelectorContainerColor = periodSelectorContainerColor ?? c.periodSelectorContainerColor
+        c.periodSelectorSelectedContentColor = periodSelectorSelectedContentColor ?? c.periodSelectorSelectedContentColor
+        c.periodSelectorContentColor = periodSelectorContentColor ?? c.periodSelectorContentColor
+        c.timeTextFieldColors = timeTextFieldColors ?? c.timeTextFieldColors
+        return c
+    }
 
     func timeSelectorContainerColor(_ selected: Bool) -> Color { timeTextFieldColors.container(true, false, selected) }
     func timeSelectorContentColor(_ selected: Bool) -> Color { timeTextFieldColors.text(true, false, selected) }
@@ -774,7 +832,7 @@ private func ClockFace(modifier: Modifier, state: AnalogTimePickerState, colors:
             }
         })
     }.pointerInput(ObjectIdentifier(state), 1) { input in
-        try await input.detectTapGestures(onTap: { at in
+        try await input.detectTapGestures(onPress: { _, _ in focusManager.clearFocus() }, onTap: { at in
             focusManager.clearFocus()
             scope.launch {
                 let center = CGPoint(x: state.currentDiameter / 2, y: state.currentDiameter / 2)
@@ -883,8 +941,8 @@ private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: 
         .size(minimumInteractiveSize, minimumInteractiveSize)
         .onKeyEvent(file: file, line: line, column: column) { event in
             if event.type == .keyDown {
-                if event.key == .DirectionDown || event.key == .DirectionRight { focusManager.moveFocus(.next); return true }
-                if event.key == .DirectionUp || event.key == .DirectionLeft { focusManager.moveFocus(.previous); return true }
+                if [Key.DirectionDown, .DirectionRight, .NumPadDirectionDown, .NumPadDirectionRight].contains(event.key) { focusManager.moveFocus(.next); return true }
+                if [Key.DirectionUp, .DirectionLeft, .NumPadDirectionUp, .NumPadDirectionLeft].contains(event.key) { focusManager.moveFocus(.previous); return true }
                 if event.key == .Tab {
                     if event.isShiftPressed {
                         state.isDialFocusable = false
@@ -900,7 +958,7 @@ private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: 
                     return true
                 }
             }
-            if event.type == .keyUp && (event.key == .Enter || event.key == .NumPadEnter || event.key == .Spacebar) { onClockTextClick(false); return true }
+            if event.type == .keyUp && [Key.DirectionCenter, .Enter, .NumPadEnter, .Spacebar].contains(event.key) { onClockTextClick(false); return true }
             return false
         }
         .focusProperties(file: file, line: line, column: column) { $0.canFocus = isActiveScreen && state.isDialFocusable && inputModeManager.inputMode != .touch }

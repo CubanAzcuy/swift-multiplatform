@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. A new seek or animation cancels the one before (Compose's MutatorMutex).
+// Modified for SwiftMultiplatform: translated to Swift. A new seek or animation cancels the one before and waits for it to end (Compose's MutatorMutex).
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -44,8 +44,12 @@ public final class MutableThreePaneScaffoldState: ThreePaneScaffoldState {
     public var isPredictiveBackInProgress: Bool { predictiveBack.value }
 
     @MainActor private func mutate(_ block: @escaping @MainActor () async -> Void) async {
-        running?.cancel()
-        let task = Task { @MainActor in await block() }
+        let before = running
+        before?.cancel()
+        let task = Task { @MainActor in
+            await before?.value
+            if !Task.isCancelled { await block() }
+        }
         running = task
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
@@ -70,7 +74,7 @@ public final class MutableThreePaneScaffoldState: ThreePaneScaffoldState {
         await mutate { [self] in
             setPredictiveBack(isPredictiveBackInProgress)
             await transitionState.animateTo(targetState, animationSpec: animationSpec)
-            if !Task.isCancelled { setPredictiveBack(false) }
+            setPredictiveBack(false)
         }
     }
 }

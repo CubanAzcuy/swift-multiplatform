@@ -26,10 +26,31 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier
     }
 }
 
+/// With your own strokes for the mark and the box's outline.
+public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, checkmarkStroke: DrawStyle, outlineStroke: DrawStyle, modifier: Modifier = .empty,
+                     enabled: Bool = true, colors: CheckboxColors? = nil, interactionSource: MutableInteractionSource? = nil,
+                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    TriStateCheckbox(state: checked ? .on : .off, onClick: onCheckedChange.map { f in { f(!checked) } }, checkmarkStroke: checkmarkStroke,
+                     outlineStroke: outlineStroke, modifier: modifier, enabled: enabled, colors: colors, interactionSource: interactionSource,
+                     file: file, line: line, column: column)
+}
+
+public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, checkmarkStroke: DrawStyle, outlineStroke: DrawStyle, modifier: Modifier = .empty,
+                             enabled: Bool = true, colors: CheckboxColors? = nil, interactionSource: MutableInteractionSource? = nil,
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    CheckboxImpl(state, onClick, checkmarkStroke, outlineStroke, modifier, enabled, colors, interactionSource, file, line, column)
+}
+
 /// A checkbox for a group: on, off, or a dash when only some of the group are on.
 public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: CheckboxColors? = nil,
                              interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    restartable(siteKey(file, line, column), [state, SameClosure(f: onClick), modifier, enabled, colors as Any, interactionSource as Any]) {
+    CheckboxImpl(state, onClick, nil, nil, modifier, enabled, colors, interactionSource, file, line, column)
+}
+
+private func CheckboxImpl(_ state: ToggleableState, _ onClick: (() -> Void)?, _ checkmarkStroke: DrawStyle?, _ outlineStroke: DrawStyle?,
+                          _ modifier: Modifier, _ enabled: Bool, _ colors: CheckboxColors?, _ interactionSource: MutableInteractionSource?,
+                          _ file: StaticString, _ line: UInt, _ column: UInt) {
+    restartable(siteKey(file, line, column), [state, SameClosure(f: onClick), checkmarkStroke as Any, outlineStroke as Any, modifier, enabled, colors as Any, interactionSource as Any]) {
         let c = colors ?? CheckboxDefaults.colors()
         var m = modifier
         if let onClick {
@@ -48,15 +69,17 @@ public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, mod
         let mark = animated(state == .off ? c.uncheckedCheckmarkColor : c.checkedCheckmarkColor, 2, always: true)
         let box = animated(c.box(enabled, state), 3), border = animated(c.border(enabled, state), 4)
         let paths = remember(file: file, line: line, column: column) { CheckDrawingCache() }
-        let px = PixelGrid.scale, stroke = (CheckboxDefaults.StrokeWidth * px).rounded(.down) / px
+        let px = PixelGrid.scale, width = (CheckboxDefaults.StrokeWidth * px).rounded(.down) / px
+        let outline = outlineStroke ?? .stroke(width: width), checkmark = checkmarkStroke ?? .styled(StrokeStyle(width: width, cap: .square))
+        let stroke = outline.strokeStyle?.width ?? 0
         Canvas(m.padding(2).wrapContentSize(.center).requiredSize(20), file: file, line: line, column: column) { s in
             let fill = enabled ? box.value : c.box(false, state), edge = enabled ? border.value : c.border(false, state), w = s.size.width, radius: CGFloat = 2
             if fill == edge { s.drawRoundRect(fill, size: CGSize(width: w, height: w), cornerRadius: radius) } else {
                 s.drawRoundRect(fill, topLeft: CGPoint(x: stroke, y: stroke), size: CGSize(width: w - stroke * 2, height: w - stroke * 2), cornerRadius: max(0, radius - stroke))
-                s.drawRoundRect(edge, topLeft: CGPoint(x: stroke / 2, y: stroke / 2), size: CGSize(width: w - stroke, height: w - stroke), cornerRadius: radius - stroke / 2, style: .stroke(width: stroke))
+                s.drawRoundRect(edge, topLeft: CGPoint(x: stroke / 2, y: stroke / 2), size: CGSize(width: w - stroke, height: w - stroke), cornerRadius: radius - stroke / 2, style: outline)
             }
             paths.build(width: w, fraction: CGFloat(drawn.value), dash: CGFloat(dash.value))
-            s.drawPath(paths.pathToDraw, color: mark.value, style: .styled(StrokeStyle(width: stroke, cap: .square)))
+            s.drawPath(paths.pathToDraw, color: mark.value, style: checkmark)
         }
     }
 }
@@ -78,6 +101,31 @@ public struct CheckboxColors: Equatable {
     public var checkedCheckmarkColor, uncheckedCheckmarkColor, checkedBoxColor, uncheckedBoxColor,
         disabledCheckedBoxColor, disabledUncheckedBoxColor, disabledIndeterminateBoxColor, checkedBorderColor,
         uncheckedBorderColor, disabledBorderColor, disabledUncheckedBorderColor, disabledIndeterminateBorderColor: Color
+    /// Compose draws it only with `isCheckboxStylingFixEnabled`, which is off by default.
+    public var disabledCheckmarkColor: Color = .clear
+
+    /// The colours given replace these.
+    public func copy(checkedCheckmarkColor: Color? = nil, uncheckedCheckmarkColor: Color? = nil, disabledCheckmarkColor: Color? = nil,
+                     checkedBoxColor: Color? = nil, uncheckedBoxColor: Color? = nil, disabledCheckedBoxColor: Color? = nil,
+                     disabledUncheckedBoxColor: Color? = nil, disabledIndeterminateBoxColor: Color? = nil, checkedBorderColor: Color? = nil,
+                     uncheckedBorderColor: Color? = nil, disabledBorderColor: Color? = nil, disabledUncheckedBorderColor: Color? = nil,
+                     disabledIndeterminateBorderColor: Color? = nil) -> CheckboxColors {
+        var c = self
+        c.checkedCheckmarkColor = checkedCheckmarkColor ?? c.checkedCheckmarkColor
+        c.uncheckedCheckmarkColor = uncheckedCheckmarkColor ?? c.uncheckedCheckmarkColor
+        c.disabledCheckmarkColor = disabledCheckmarkColor ?? c.disabledCheckmarkColor
+        c.checkedBoxColor = checkedBoxColor ?? c.checkedBoxColor
+        c.uncheckedBoxColor = uncheckedBoxColor ?? c.uncheckedBoxColor
+        c.disabledCheckedBoxColor = disabledCheckedBoxColor ?? c.disabledCheckedBoxColor
+        c.disabledUncheckedBoxColor = disabledUncheckedBoxColor ?? c.disabledUncheckedBoxColor
+        c.disabledIndeterminateBoxColor = disabledIndeterminateBoxColor ?? c.disabledIndeterminateBoxColor
+        c.checkedBorderColor = checkedBorderColor ?? c.checkedBorderColor
+        c.uncheckedBorderColor = uncheckedBorderColor ?? c.uncheckedBorderColor
+        c.disabledBorderColor = disabledBorderColor ?? c.disabledBorderColor
+        c.disabledUncheckedBorderColor = disabledUncheckedBorderColor ?? c.disabledUncheckedBorderColor
+        c.disabledIndeterminateBorderColor = disabledIndeterminateBorderColor ?? c.disabledIndeterminateBorderColor
+        return c
+    }
     func box(_ enabled: Bool, _ s: ToggleableState) -> Color {
         if enabled { return s == .off ? uncheckedBoxColor : checkedBoxColor }
         return s == .on ? disabledCheckedBoxColor : s == .off ? disabledUncheckedBoxColor : disabledIndeterminateBoxColor
@@ -93,7 +141,7 @@ public enum CheckboxDefaults {
     public static func colors(checkedColor: Color? = nil, uncheckedColor: Color? = nil, checkmarkColor: Color? = nil, disabledCheckedColor: Color? = nil, disabledUncheckedColor: Color? = nil,
                               disabledIndeterminateColor: Color? = nil) -> CheckboxColors {
         let c = LocalMaterialColorScheme.current
-        return CheckboxColors(checkedCheckmarkColor: checkmarkColor ?? CheckboxTokens.selectedIconColor(c),
+        var colors = CheckboxColors(checkedCheckmarkColor: checkmarkColor ?? CheckboxTokens.selectedIconColor(c),
                               uncheckedCheckmarkColor: .clear,
                               checkedBoxColor: checkedColor ?? CheckboxTokens.selectedContainerColor(c),
                               uncheckedBoxColor: .clear,
@@ -105,6 +153,8 @@ public enum CheckboxDefaults {
                               disabledBorderColor: disabledCheckedColor ?? CheckboxTokens.selectedDisabledContainerColor(c).copy(alpha: CheckboxTokens.selectedDisabledContainerOpacity),
                               disabledUncheckedBorderColor: disabledUncheckedColor ?? CheckboxTokens.unselectedDisabledOutlineColor(c).copy(alpha: CheckboxTokens.unselectedDisabledContainerOpacity),
                               disabledIndeterminateBorderColor: disabledIndeterminateColor ?? CheckboxTokens.selectedDisabledContainerColor(c).copy(alpha: CheckboxTokens.selectedDisabledContainerOpacity))
+        colors.disabledCheckmarkColor = checkmarkColor ?? CheckboxTokens.selectedDisabledIconColor(c)
+        return colors
     }
 }
 #endif

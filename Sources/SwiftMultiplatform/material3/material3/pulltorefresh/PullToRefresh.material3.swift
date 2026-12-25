@@ -30,9 +30,9 @@ public func PullToRefreshBox(isRefreshing: Bool, onRefresh: @escaping () -> Void
                                    file: file, line: line, column: column, onRefresh: onRefresh),
             contentAlignment: contentAlignment, file: file, line: line, column: column) {
             content()
-            Box(Modifier.empty.align(.topCenter)) {
-                if let indicator { indicator(state, isRefreshing) } else { PullToRefreshDefaults.Indicator(state, isRefreshing: isRefreshing) }
-            }
+            // A custom indicator places itself in the box.
+            if let indicator { indicator(state, isRefreshing) }
+            else { PullToRefreshDefaults.Indicator(state, isRefreshing: isRefreshing, modifier: Modifier.empty.align(.topCenter)) }
         }
     }
 }
@@ -55,7 +55,8 @@ final class PullToRefreshModifierNode: NestedScrollConnection {
 
     init(_ state: PullToRefreshState, isRefreshing: Bool, threshold: CGFloat) {
         self.state = state; self.isRefreshing = isRefreshing; self.threshold = threshold
-        if isRefreshing { MainActor.assumeIsolated { state.anim.snapTo(1) }; verticalOffset = threshold }
+        MainActor.assumeIsolated { state.anim.snapTo(isRefreshing ? 1 : 0) }
+        if isRefreshing { verticalOffset = threshold }
     }
 
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
@@ -171,7 +172,7 @@ public enum PullToRefreshDefaults {
         restartable(siteKey(file, line, column), [state, isRefreshing, modifier, containerColor as Any, color as Any, maxDistance]) {
             let color = color ?? indicatorColor
             IndicatorBox(state, isRefreshing: isRefreshing, modifier: modifier, maxDistance: maxDistance, containerColor: containerColor ?? indicatorContainerColor) {
-                Crossfade(isRefreshing, animationSpec: DefaultEffects) { refreshing in
+                Crossfade(isRefreshing, animationSpec: MotionSchemeKeyTokens.defaultEffects) { refreshing in
                     if refreshing { CircularProgressIndicator(modifier: Modifier.empty.size(SpinnerSize), color: color, strokeWidth: StrokeWidth) }
                     else { CircularArrowProgressIndicator({ state.distanceFraction }, color) }
                 }
@@ -184,6 +185,7 @@ public enum PullToRefreshDefaults {
 public final class PullToRefreshState {
     let anim: Animatable<Float>
     init(_ value: Float = 0, clock: FrameClock?) { anim = Animatable(value, converter: .float, clock: clock) }
+    public convenience init() { self.init(clock: Composer.current?.composition.recomposer?.frameClock) }
     public var distanceFraction: Float { anim.value }
     public var isAnimating: Bool { anim.isRunning }
     @MainActor public func animateToThreshold() async { _ = await anim.animateTo(1) }
@@ -200,9 +202,9 @@ public func rememberPullToRefreshState(file: StaticString = #fileID, line: UInt 
 @Composable
 private func CircularArrowProgressIndicator(_ progress: @escaping () -> Float, _ color: Color) {
     let past = remember { derivedStateOf { progress() >= 1 } }
-    let alpha = animateFloatState(past.value ? 1 : 0.3, animationSpec: DefaultEffects)
+    let alpha = animateFloatState(past.value ? 1 : 0.3, animationSpec: MotionSchemeKeyTokens.defaultEffects)
     Canvas(Modifier.empty.clearAndSetSemantics { s in
-        if progress() > 0 { s.progressBarRangeInfo = ProgressBarRangeInfo(min(progress(), 1)) }
+        if progress() > 0 { s.progressBarRangeInfo = ProgressBarRangeInfo(progress()) }
     }.size(SpinnerSize)) { d in
         let v = ArrowValues(CGFloat(progress())), alpha = CGFloat(alpha.value), radius = ArcRadius + StrokeWidth / 2
         let center = CGPoint(x: d.size.width / 2, y: d.size.height / 2)
@@ -232,7 +234,6 @@ private struct ArrowValues {
     }
 }
 
-private let DefaultEffects = AnimationSpec.spring(dampingRatio: StandardMotionTokens.springDefaultEffectsDamping, stiffness: StandardMotionTokens.springDefaultEffectsStiffness)
 private let StrokeWidth: CGFloat = 2.5
 private let ArcRadius: CGFloat = 5.5
 private let SpinnerSize: CGFloat = 16

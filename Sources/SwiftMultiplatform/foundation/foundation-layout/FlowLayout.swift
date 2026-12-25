@@ -12,20 +12,212 @@ import SwiftMultiplatformFoundation
 
 // androidx.compose.foundation.layout.FlowLayout: FlowRow / FlowColumn.
 // Items are laid out along the main axis and wrap to a new line when the next one does not fit,
-// when `maxItemsInEachRow` is reached, or never past `maxLines`.
+// when `maxItemsInEachRow` is reached, or never past `maxLines`. Modified for SwiftMultiplatform: translated to Swift.
 
-/// Compose's `FlowRowOverflow` / `FlowColumnOverflow` (Clip and Visible; the expand/collapse
-/// indicators are not supported yet).
-public enum FlowLayoutOverflow: Equatable {
+/// Compose's `FlowRowOverflow` / `FlowColumnOverflow` (and the contextual ones): what happens to the items past `maxLines`.
+public struct FlowLayoutOverflow: Equatable {
+    enum OverflowType: Equatable { case visible, clip, expandIndicator, expandOrCollapseIndicator }
+    let type: OverflowType
+    var minLinesToShowCollapse = 0
+    var minCrossAxisSizeToShowCollapse: CGFloat = 0
+    var expand: ((FlowLayoutOverflowScope) -> Void)? = nil
+    var collapse: ((FlowLayoutOverflowScope) -> Void)? = nil
+
     /// Items past `maxLines` are not placed (Compose's default).
-    case clip
+    public static let clip = FlowLayoutOverflow(type: .clip)
     /// Items past `maxLines` are placed on extra lines anyway.
-    case visible
-    public static let Clip = FlowLayoutOverflow.clip
-    public static let Visible = FlowLayoutOverflow.visible
+    public static let visible = FlowLayoutOverflow(type: .visible)
+    public static let Clip = clip
+    public static let Visible = visible
+
+    /// `content` takes the place of the first item that doesn't fit, such as a "+3" button.
+    public static func expandIndicator(_ content: @escaping (FlowLayoutOverflowScope) -> Void) -> FlowLayoutOverflow {
+        FlowLayoutOverflow(type: .expandIndicator, expand: content)
+    }
+    /// As `expandIndicator`, and `collapseIndicator` follows the last item when all are shown in at least that many rows and that height.
+    public static func expandOrCollapseIndicator(expandIndicator: @escaping (FlowLayoutOverflowScope) -> Void,
+                                                 collapseIndicator: @escaping (FlowLayoutOverflowScope) -> Void,
+                                                 minRowsToShowCollapse: Int = 1, minHeightToShowCollapse: Dp = 0) -> FlowLayoutOverflow {
+        FlowLayoutOverflow(type: .expandOrCollapseIndicator, minLinesToShowCollapse: minRowsToShowCollapse,
+                           minCrossAxisSizeToShowCollapse: minHeightToShowCollapse, expand: expandIndicator, collapse: collapseIndicator)
+    }
+    /// The same for columns.
+    public static func expandOrCollapseIndicator(expandIndicator: @escaping (FlowLayoutOverflowScope) -> Void,
+                                                 collapseIndicator: @escaping (FlowLayoutOverflowScope) -> Void,
+                                                 minColumnsToShowCollapse: Int, minWidthToShowCollapse: Dp = 0) -> FlowLayoutOverflow {
+        expandOrCollapseIndicator(expandIndicator: expandIndicator, collapseIndicator: collapseIndicator,
+                                  minRowsToShowCollapse: minColumnsToShowCollapse, minHeightToShowCollapse: minWidthToShowCollapse)
+    }
+
+    var hasIndicator: Bool { type == .expandIndicator || type == .expandOrCollapseIndicator }
+
+    public static func == (a: FlowLayoutOverflow, b: FlowLayoutOverflow) -> Bool {
+        a.type == b.type && a.minLinesToShowCollapse == b.minLinesToShowCollapse && a.minCrossAxisSizeToShowCollapse == b.minCrossAxisSizeToShowCollapse
+    }
 }
 public typealias FlowRowOverflow = FlowLayoutOverflow
 public typealias FlowColumnOverflow = FlowLayoutOverflow
+public typealias ContextualFlowRowOverflow = FlowLayoutOverflow
+public typealias ContextualFlowColumnOverflow = FlowLayoutOverflow
+
+/// What an overflow indicator knows. `shownItemCount` is set by the measure pass: read it when drawing or on a click,
+/// except in the contextual layouts, which compose the indicator after counting.
+public final class FlowLayoutOverflowScope {
+    let state: FlowLayoutOverflowState
+    init(_ state: FlowLayoutOverflowState) { self.state = state }
+    public var totalItemCount: Int { state.itemCount }
+    public var shownItemCount: Int {
+        precondition(state.itemShown >= 0, "Accessing shownItemCount before it is set: read it in the draw phase, or use ContextualFlowRow/Column.")
+        return state.itemShown
+    }
+}
+public typealias FlowRowOverflowScope = FlowLayoutOverflowScope
+public typealias FlowColumnOverflowScope = FlowLayoutOverflowScope
+public typealias ContextualFlowRowOverflowScope = FlowLayoutOverflowScope
+public typealias ContextualFlowColumnOverflowScope = FlowLayoutOverflowScope
+
+final class FlowLayoutOverflowState {
+    var type = FlowLayoutOverflow.OverflowType.clip
+    var minLinesToShowCollapse = 0
+    var minCrossAxisSizeToShowCollapse: CGFloat = 0
+    var itemShown = -1
+    var itemCount = 0
+    var seeMore: FlowItem?
+    var collapse: FlowItem?
+    /// The contextual layouts compose the indicator again with the number of items shown.
+    var overflowItem: ((_ isExpandable: Bool, _ shown: Int) -> FlowItem?)?
+
+    func set(_ overflow: FlowLayoutOverflow) {
+        type = overflow.type
+        minLinesToShowCollapse = overflow.minLinesToShowCollapse
+        minCrossAxisSizeToShowCollapse = overflow.minCrossAxisSizeToShowCollapse
+    }
+
+    private func collapses(_ lines: Int, _ totalCrossAxisSize: CGFloat) -> Bool {
+        lines >= minLinesToShowCollapse && totalCrossAxisSize >= minCrossAxisSizeToShowCollapse
+    }
+
+    /// The indicator that would have to fit after the next item.
+    func ellipsisSize(_ hasNext: Bool, _ lineIndex: Int, _ totalCrossAxisSize: CGFloat) -> FlowItem? {
+        switch type {
+        case .visible, .clip: return nil
+        case .expandIndicator: return hasNext ? seeMore : nil
+        case .expandOrCollapseIndicator: return hasNext ? seeMore : collapses(lineIndex + 1, totalCrossAxisSize) ? collapse : nil
+        }
+    }
+
+    /// The indicator to place after the last item shown, and the size room is made with.
+    func ellipsisInfo(_ hasNext: Bool, _ lineIndex: Int, _ totalCrossAxisSize: CGFloat) -> (item: FlowItem, size: FlowItem)? {
+        if type == .visible || type == .clip { return nil }
+        var item: FlowItem?
+        let size = hasNext ? seeMore : collapse
+        if hasNext {
+            item = overflowItem.map { $0(true, itemShown) ?? seeMore } ?? seeMore
+        } else if collapses(lineIndex + 1, totalCrossAxisSize) {
+            item = overflowItem.map { $0(false, itemShown) ?? collapse } ?? collapse
+        }
+        guard let item, let size else { return nil }
+        return (item, size)
+    }
+}
+
+/// Compose's FlowLayoutBuildingBlocks: whether the next item still fits, with room for an indicator.
+struct FlowLayoutBuildingBlocks {
+    let maxItemsInMainAxis: Int
+    let overflow: FlowLayoutOverflowState
+    let mainAxisMax: CGFloat
+    let maxLines: Int
+    let mainAxisSpacing, crossAxisSpacing: CGFloat
+
+    func getWrapInfo(nextItemHasNext: Bool, nextIndexInLine: Int, leftOver: (main: CGFloat, cross: CGFloat),
+                     nextSize: (main: CGFloat, cross: CGFloat)?, lineIndex: Int, totalCrossAxisSize: CGFloat,
+                     currentLineCrossAxisSize: CGFloat, isWrappingRound: Bool, isEllipsisWrap: Bool) -> (isLastItemInLine: Bool, isLastItemInContainer: Bool) {
+        var totalContainerCrossAxisSize = totalCrossAxisSize + currentLineCrossAxisSize
+        guard let nextSize else { return (true, true) }
+        if overflow.type != .visible && (lineIndex >= maxLines || leftOver.cross - nextSize.cross < -0.001) { return (true, true) }
+        if nextIndexInLine != 0 && (nextIndexInLine >= maxItemsInMainAxis || leftOver.main - nextSize.main < -0.001) {
+            if isWrappingRound { return (true, true) }
+            let wrap = getWrapInfo(nextItemHasNext: nextItemHasNext, nextIndexInLine: 0,
+                                   leftOver: (mainAxisMax, leftOver.cross - crossAxisSpacing - currentLineCrossAxisSize),
+                                   nextSize: (nextSize.main - mainAxisSpacing, nextSize.cross), lineIndex: lineIndex + 1,
+                                   totalCrossAxisSize: totalContainerCrossAxisSize, currentLineCrossAxisSize: 0,
+                                   isWrappingRound: true, isEllipsisWrap: false)
+            return (true, wrap.isLastItemInContainer)
+        }
+        totalContainerCrossAxisSize = totalCrossAxisSize + max(currentLineCrossAxisSize, nextSize.cross)
+        let ellipsis = isEllipsisWrap ? nil : overflow.ellipsisSize(nextItemHasNext, lineIndex, totalContainerCrossAxisSize)
+        if let ellipsis, nextIndexInLine + 1 >= maxItemsInMainAxis || leftOver.main - nextSize.main - mainAxisSpacing - ellipsis.main < -0.001 {
+            let wrap = getWrapInfo(nextItemHasNext: false, nextIndexInLine: 0,
+                                   leftOver: (mainAxisMax, leftOver.cross - crossAxisSpacing - max(currentLineCrossAxisSize, nextSize.cross)),
+                                   nextSize: (ellipsis.main, ellipsis.cross), lineIndex: lineIndex + 1,
+                                   totalCrossAxisSize: totalContainerCrossAxisSize, currentLineCrossAxisSize: 0,
+                                   isWrappingRound: true, isEllipsisWrap: true)
+            return (wrap.isLastItemInContainer, wrap.isLastItemInContainer)
+        }
+        return (false, false)
+    }
+
+    func getWrapEllipsisInfo(_ hasNext: Bool, lastContentLineIndex: Int, totalCrossAxisSize: CGFloat,
+                             leftOverMainAxis: CGFloat, nextIndexInLine: Int) -> (item: FlowItem, onLastLine: Bool)? {
+        guard let info = overflow.ellipsisInfo(hasNext, lastContentLineIndex, totalCrossAxisSize) else { return nil }
+        let canFitLine = lastContentLineIndex >= 0 &&
+            (nextIndexInLine == 0 || !(leftOverMainAxis - info.size.main < -0.001 || nextIndexInLine >= maxItemsInMainAxis))
+        return (info.item, canFitLine)
+    }
+}
+
+/// The lines of a flow layout with an overflow indicator, as Compose's breakDownItems. `next` is given where the item will go.
+func flowBreakWithIndicator(_ overflow: FlowLayoutOverflowState, mainMax: CGFloat, crossMax: CGFloat, spacing: CGFloat,
+                            crossSpacing: CGFloat, maxItems: Int, maxLines: Int, hasNext: () -> Bool,
+                            next: (ContextualFlowItemScope) -> FlowItem?) -> [[FlowItem]] {
+    let blocks = FlowLayoutBuildingBlocks(maxItemsInMainAxis: maxItems, overflow: overflow, mainAxisMax: mainMax, maxLines: maxLines,
+                                          mainAxisSpacing: spacing, crossAxisSpacing: crossSpacing)
+    var lines: [[FlowItem]] = [], current: [FlowItem] = []
+    var index = 0, lineIndex = 0
+    var leftOver = mainMax, leftOverCross = crossMax, total: CGFloat = 0, lineCross: CGFloat = 0
+    var item = hasNext() ? next(ContextualFlowItemScope(lineIndex: 0, indexInLine: 0, maxMainAxisSizeInLine: mainMax, maxCrossAxisSize: crossMax)) : nil
+    var size: (main: CGFloat, cross: CGFloat)? = item.map { ($0.main, $0.cross) }
+    var wrap = blocks.getWrapInfo(nextItemHasNext: hasNext(), nextIndexInLine: 0, leftOver: (leftOver, leftOverCross), nextSize: size,
+                                  lineIndex: 0, totalCrossAxisSize: 0, currentLineCrossAxisSize: 0, isWrappingRound: false, isEllipsisWrap: false)
+    var ellipsis = wrap.isLastItemInContainer
+        ? blocks.getWrapEllipsisInfo(size != nil, lastContentLineIndex: -1, totalCrossAxisSize: 0, leftOverMainAxis: leftOver, nextIndexInLine: 0) : nil
+    while !wrap.isLastItemInContainer, let placed = item, let placedSize = size {
+        leftOver -= placedSize.main
+        lineCross = max(lineCross, placedSize.cross)
+        overflow.itemShown = index + 1
+        current.append(placed)
+        let inLine = current.count, fits = inLine < maxItems
+        let info = ContextualFlowItemScope(
+            lineIndex: fits ? lineIndex : lineIndex + 1, indexInLine: fits ? inLine : 0,
+            maxMainAxisSizeInLine: fits ? max(leftOver - spacing, 0) : mainMax,
+            maxCrossAxisSize: fits ? leftOverCross : max(leftOverCross - lineCross - crossSpacing, 0))
+        item = hasNext() ? next(info) : nil
+        size = item.map { ($0.main + spacing, $0.cross) }
+        wrap = blocks.getWrapInfo(nextItemHasNext: hasNext(), nextIndexInLine: inLine, leftOver: (leftOver, leftOverCross), nextSize: size,
+                                  lineIndex: lineIndex, totalCrossAxisSize: total, currentLineCrossAxisSize: lineCross,
+                                  isWrappingRound: false, isEllipsisWrap: false)
+        if wrap.isLastItemInLine {
+            total += lineCross
+            ellipsis = wrap.isLastItemInContainer
+                ? blocks.getWrapEllipsisInfo(size != nil, lastContentLineIndex: lineIndex, totalCrossAxisSize: total,
+                                             leftOverMainAxis: leftOver, nextIndexInLine: inLine) : nil
+            lines.append(current)
+            current = []
+            leftOver = mainMax
+            leftOverCross = crossMax - total - crossSpacing
+            lineCross = 0
+            if size != nil { size!.main -= spacing }
+            lineIndex += 1
+            total += crossSpacing
+        }
+        index += 1
+    }
+    if !current.isEmpty { lines.append(current) }
+    if let ellipsis {
+        if ellipsis.onLastLine && !lines.isEmpty { lines[lines.count - 1].append(ellipsis.item) } else { lines.append([ellipsis.item]) }
+    }
+    return lines
+}
 
 /// Lays out items in rows, wrapping to a new row when the row is full.
 /// Defaults match Compose: `Arrangement.start`, `Arrangement.top`, `itemVerticalAlignment: .top`.
@@ -38,11 +230,17 @@ public func FlowRow(_ modifier: Modifier = .empty,
                     overflow: FlowRowOverflow = .clip,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     content: @escaping () -> Void) {
-    Layout(modifier, file: file, line: line, column: column, content: content) { scope, measurables, constraints in
+    let state = remember { FlowLayoutOverflowState() }
+    state.set(overflow)
+    var contents: [() -> Void] = [content]
+    let scope = FlowLayoutOverflowScope(state)
+    if let expand = overflow.expand { contents.append { expand(scope) } }
+    if let collapse = overflow.collapse { contents.append { collapse(scope) } }
+    Layout(modifier, contents: contents, file: file, line: line, column: column) { scope, measurables, constraints in
         flowMeasure(scope, measurables, constraints, horizontal: true,
                     mainArrangement: horizontalArrangement, crossArrangement: verticalArrangement,
                     crossAlign: itemVerticalAlignment.offset, maxItems: maxItemsInEachRow,
-                    maxLines: maxLines, overflow: overflow)
+                    maxLines: maxLines, overflow: overflow, state: state)
     }
 }
 
@@ -56,11 +254,17 @@ public func FlowColumn(_ modifier: Modifier = .empty,
                        overflow: FlowColumnOverflow = .clip,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        content: @escaping () -> Void) {
-    Layout(modifier, file: file, line: line, column: column, content: content) { scope, measurables, constraints in
+    let state = remember { FlowLayoutOverflowState() }
+    state.set(overflow)
+    var contents: [() -> Void] = [content]
+    let scope = FlowLayoutOverflowScope(state)
+    if let expand = overflow.expand { contents.append { expand(scope) } }
+    if let collapse = overflow.collapse { contents.append { collapse(scope) } }
+    Layout(modifier, contents: contents, file: file, line: line, column: column) { scope, measurables, constraints in
         flowMeasure(scope, measurables, constraints, horizontal: false,
                     mainArrangement: verticalArrangement, crossArrangement: horizontalArrangement,
                     crossAlign: itemHorizontalAlignment.offset, maxItems: maxItemsInEachColumn,
-                    maxLines: maxLines, overflow: overflow)
+                    maxLines: maxLines, overflow: overflow, state: state)
     }
 }
 
@@ -106,12 +310,15 @@ public struct ContextualFlowItemScope {
 public func ContextualFlowRow(itemCount: Int, _ modifier: Modifier = .empty,
                               horizontalArrangement: Arrangement = .start, verticalArrangement: Arrangement = .top,
                               itemVerticalAlignment: VAlign = .top, maxItemsInEachRow: Int = .max, maxLines: Int = .max,
+                              overflow: ContextualFlowRowOverflow = .clip,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               content: @escaping (ContextualFlowItemScope, Int) -> Void) {
+    let state = remember { FlowLayoutOverflowState() }
+    state.set(overflow)
     SubcomposeLayout(modifier, file: file, line: line, column: column) { scope, c in
         contextualFlowMeasure(scope, c, horizontal: true, itemCount: itemCount, main: horizontalArrangement,
                               cross: verticalArrangement, crossAlign: itemVerticalAlignment.offset,
-                              maxItems: maxItemsInEachRow, maxLines: maxLines, content: content)
+                              maxItems: maxItemsInEachRow, maxLines: maxLines, overflow: overflow, state: state, content: content)
     }
 }
 
@@ -120,24 +327,49 @@ public func ContextualFlowColumn(itemCount: Int, _ modifier: Modifier = .empty,
                                  verticalArrangement: Arrangement = .top, horizontalArrangement: Arrangement = .start,
                                  itemHorizontalAlignment: HAlign = .start, maxItemsInEachColumn: Int = .max,
                                  maxLines: Int = .max,
-                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                 overflow: ContextualFlowColumnOverflow = .clip,
+                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                  content: @escaping (ContextualFlowItemScope, Int) -> Void) {
+    let state = remember { FlowLayoutOverflowState() }
+    state.set(overflow)
     SubcomposeLayout(modifier, file: file, line: line, column: column) { scope, c in
         contextualFlowMeasure(scope, c, horizontal: false, itemCount: itemCount, main: verticalArrangement,
                               cross: horizontalArrangement, crossAlign: itemHorizontalAlignment.offset,
-                              maxItems: maxItemsInEachColumn, maxLines: maxLines, content: content)
+                              maxItems: maxItemsInEachColumn, maxLines: maxLines, overflow: overflow, state: state, content: content)
     }
 }
 
 func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, horizontal: Bool, itemCount: Int,
                            main: Arrangement, cross: Arrangement, crossAlign: @escaping (CGFloat) -> CGFloat,
-                           maxItems: Int, maxLines: Int,
+                           maxItems: Int, maxLines: Int, overflow: FlowLayoutOverflow, state: FlowLayoutOverflowState,
                            content: @escaping (ContextualFlowItemScope, Int) -> Void) -> MeasureResult {
     let mainMax = horizontal ? c.maxW : c.maxH, crossMax = horizontal ? c.maxH : c.maxW
     // Compose gives nothing its own size in these cases.
-    if itemCount <= 0 || maxLines == 0 || maxItems == 0 || c.maxH == 0 { return scope.layout(0, 0) { _ in } }
+    if itemCount <= 0 || maxLines == 0 || maxItems == 0 || (c.maxH == 0 && overflow.type != .visible) { return scope.layout(0, 0) { _ in } }
     let gap = main.spacing
     let childConstraints = horizontal ? Constraints(maxW: mainMax, maxH: crossMax) : Constraints(maxW: crossMax, maxH: mainMax)
+    if overflow.hasIndicator {
+        state.itemCount = itemCount
+        state.itemShown = 0
+        state.overflowItem = { isExpandable, shown in
+            guard let indicator = isExpandable ? overflow.expand : overflow.collapse else { return nil }
+            let slot = OverflowSlot(isExpandable: isExpandable, itemCount: itemCount, shown: shown)
+            return scope.subcompose(slot) { indicator(FlowLayoutOverflowScope(state)) }.first.map { flowItem($0, childConstraints, horizontal: horizontal) }
+        }
+        state.seeMore = state.overflowItem?(true, 0)
+        state.collapse = state.overflowItem?(false, 0)
+        var pending: [any Measurable] = [], index = 0
+        let lines = flowBreakWithIndicator(state, mainMax: mainMax, crossMax: crossMax, spacing: gap, crossSpacing: cross.spacing,
+                                           maxItems: maxItems, maxLines: maxLines, hasNext: { !pending.isEmpty || index < itemCount }) { info in
+            while pending.isEmpty && index < itemCount {
+                let i = index
+                pending = scope.subcompose(ContextualSlot(index: i, line: info.lineIndex, inLine: info.indexInLine)) { content(info, i) }
+                index += 1
+            }
+            return pending.isEmpty ? nil : flowItem(pending.removeFirst(), childConstraints, horizontal: horizontal)
+        }
+        return flowPlace({ scope.layout($0, $1, $2) }, lines, c, horizontal: horizontal, main: main, cross: cross, crossAlign: crossAlign)
+    }
     var lines: [[FlowItem]] = [[]]
     var used: CGFloat = 0
     var index = 0
@@ -170,15 +402,25 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
         }
         index += 1
     }
-    flowResize(&lines, horizontal: horizontal, gap: gap, mainMax: mainMax, crossMax: crossMax)
     lines.removeAll { $0.isEmpty }
+    return flowPlace({ scope.layout($0, $1, $2) }, lines, c, horizontal: horizontal, main: main, cross: cross, crossAlign: crossAlign)
+}
+
+/// Sizes the items of the broken lines and places them.
+func flowPlace(_ layout: (CGFloat, CGFloat, @escaping (PlacementScope) -> Void) -> MeasureResult, _ broken: [[FlowItem]], _ constraints: Constraints, horizontal: Bool,
+               main: Arrangement, cross: Arrangement, crossAlign: @escaping (CGFloat) -> CGFloat) -> MeasureResult {
+    var lines = broken
+    let mainMax = horizontal ? constraints.maxW : constraints.maxH, crossMax = horizontal ? constraints.maxH : constraints.maxW
+    let gap = main.spacing
+    flowResize(&lines, horizontal: horizontal, gap: gap, mainMax: mainMax, crossMax: crossMax)
     let lineCross = lines.map { $0.map(\.cross).max() ?? 0 }
     let lineMain = lines.map { l in l.reduce(0) { $0 + $1.main } + gap * CGFloat(max(0, l.count - 1)) }
-    let mainSize = min(max(lineMain.max() ?? 0, horizontal ? c.minW : c.minH), mainMax)
+    // As in Compose: the widest line, at least the min constraint (fillMaxWidth makes arrangements spread).
+    let mainSize = min(max(lineMain.max() ?? 0, horizontal ? constraints.minW : constraints.minH), mainMax)
     let crossSize = min(max(lineCross.reduce(0, +) + cross.spacing * CGFloat(max(0, lines.count - 1)),
-                            horizontal ? c.minH : c.minW), crossMax)
+                            horizontal ? constraints.minH : constraints.minW), crossMax)
     let crossOffsets = cross.arrange(crossSize, lineCross)
-    return scope.layout(horizontal ? mainSize : crossSize, horizontal ? crossSize : mainSize) { _ in
+    return layout(horizontal ? mainSize : crossSize, horizontal ? crossSize : mainSize) { _ in
         for (li, line) in lines.enumerated() {
             let offs = main.arrange(mainSize, line.map(\.main))
             for (i, it) in line.enumerated() {
@@ -256,29 +498,46 @@ func flowResize(_ lines: inout [[FlowItem]], horizontal: Bool, gap: CGFloat, mai
 
 /// Slot id: an item is recomposed when its line context changes.
 struct ContextualSlot: Hashable { let index: Int; let line: Int; let inLine: Int }
+struct OverflowSlot: Hashable { let isExpandable: Bool; let itemCount: Int; let shown: Int }
 
-/// Shared measure for both orientations; "main" is the wrapping axis.
-func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constraints: Constraints,
+/// Shared measure for both orientations; "main" is the wrapping axis. `measurables` holds the items, then the indicators.
+func flowMeasure(_ scope: MeasureScope, _ measurables: [[any Measurable]], _ constraints: Constraints,
                  horizontal: Bool, mainArrangement: Arrangement, crossArrangement: Arrangement,
                  crossAlign: @escaping (CGFloat) -> CGFloat, maxItems: Int, maxLines: Int,
-                 overflow: FlowLayoutOverflow) -> MeasureResult {
+                 overflow: FlowLayoutOverflow, state: FlowLayoutOverflowState) -> MeasureResult {
     let mainMax = horizontal ? constraints.maxW : constraints.maxH
     let crossMax = horizontal ? constraints.maxH : constraints.maxW
     // Children get the full main extent and unbounded cross extent, as in Compose.
     let childConstraints = horizontal ? Constraints(maxW: mainMax, maxH: crossMax)
                                       : Constraints(maxW: crossMax, maxH: mainMax)
     let gap = mainArrangement.spacing
+    let items = measurables.first ?? []
     // Compose gives nothing its own size in these cases.
-    if maxLines == 0 || maxItems == 0 || measurables.isEmpty || (constraints.maxH == 0 && overflow != .visible) {
+    if maxLines == 0 || maxItems == 0 || items.isEmpty || (constraints.maxH == 0 && overflow != .visible) {
         return scope.layout(0, 0) { _ in }
+    }
+    if overflow.hasIndicator {
+        state.itemCount = items.count
+        state.itemShown = -1
+        state.overflowItem = nil
+        state.seeMore = measurables.count > 1 ? measurables[1].first.map { flowItem($0, childConstraints, horizontal: horizontal) } : nil
+        state.collapse = measurables.count > 2 ? measurables[2].first.map { flowItem($0, childConstraints, horizontal: horizontal) } : nil
+        var index = 0
+        let lines = flowBreakWithIndicator(state, mainMax: mainMax, crossMax: crossMax, spacing: gap, crossSpacing: crossArrangement.spacing,
+                                           maxItems: maxItems, maxLines: maxLines, hasNext: { index < items.count }) { _ in
+            defer { index += 1 }
+            return flowItem(items[index], childConstraints, horizontal: horizontal)
+        }
+        state.itemShown = max(state.itemShown, 0)
+        return flowPlace({ scope.layout($0, $1, $2) }, lines, constraints, horizontal: horizontal, main: mainArrangement, cross: crossArrangement, crossAlign: crossAlign)
     }
     let lineLimit = overflow == .visible ? Int.max : max(0, maxLines)
 
-    var lines: [[FlowItem]] = []  // mutated by the weight and cross-fill passes
+    var lines: [[FlowItem]] = []
     var current: [FlowItem] = []
     var used: CGFloat = 0
     var crossLeft = crossMax, lineCrossMax: CGFloat = 0, full = false      // FlowLayoutBuildingBlocks.getWrapInfo
-    for m in measurables {
+    for m in items {
         if full { break }
         let item = flowItem(m, childConstraints, horizontal: horizontal)
         let needed = current.isEmpty ? item.main : used + gap + item.main
@@ -297,33 +556,6 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
         current.append(item)
     }
     if !current.isEmpty && lines.count < lineLimit { lines.append(current) }
-    flowResize(&lines, horizontal: horizontal, gap: gap, mainMax: mainMax, crossMax: crossMax)
-
-    let lineMains = lines.map { l in l.reduce(0) { $0 + $1.main } + gap * CGFloat(max(0, l.count - 1)) }
-    let lineCross = lines.map { l in l.map(\.cross).max() ?? 0 }
-    let crossGap = crossArrangement.spacing
-    let contentMain = lineMains.max() ?? 0
-    let contentCross = lineCross.reduce(0, +) + crossGap * CGFloat(max(0, lines.count - 1))
-
-    // As in Compose: the widest line, at least the min constraint (fillMaxWidth makes arrangements spread).
-    let mainSize = min(max(contentMain, horizontal ? constraints.minW : constraints.minH), mainMax)
-    let crossSize = min(max(contentCross, horizontal ? constraints.minH : constraints.minW), crossMax)
-    let lineOffsets = crossArrangement.arrange(crossSize, lineCross)
-
-    let width = horizontal ? mainSize : crossSize
-    let height = horizontal ? crossSize : mainSize
-    return scope.layout(width, height) { _ in
-        for (li, line) in lines.enumerated() {
-            let offsets = mainArrangement.arrange(mainSize, line.map(\.main))
-            for (i, item) in line.enumerated() {
-                let crossPos = lineOffsets[li] + item.crossOffset(lineCross[li] - item.cross, horizontal, crossAlign)
-                if horizontal {
-                    item.p.placeRelative(x: offsets[i], y: crossPos)
-                } else {
-                    item.p.placeRelative(x: crossPos, y: offsets[i])
-                }
-            }
-        }
-    }
+    return flowPlace({ scope.layout($0, $1, $2) }, lines, constraints, horizontal: horizontal, main: mainArrangement, cross: crossArrangement, crossAlign: crossAlign)
 }
 #endif

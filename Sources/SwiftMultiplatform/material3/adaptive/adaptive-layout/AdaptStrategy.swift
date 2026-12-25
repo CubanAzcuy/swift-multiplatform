@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: dragging a levitated pane to resize it.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -25,11 +25,14 @@ import SwiftMultiplatformFoundation
 public enum AdaptStrategy: Equatable {
     case hide
     case reflow(under: ThreePaneScaffoldRole)
-    case levitate(alignment: Alignment, scrim: (() -> Void)?)
+    case levitate(alignment: Alignment, scrim: (() -> Void)?, dragToResizeState: DragToResizeState? = nil)
 
     public static let Hide = AdaptStrategy.hide
     public static func Reflow(_ reflowUnder: ThreePaneScaffoldRole) -> AdaptStrategy { .reflow(under: reflowUnder) }
-    public static func Levitate(alignment: Alignment = .center, scrim: (() -> Void)? = nil) -> AdaptStrategy { .levitate(alignment: alignment, scrim: scrim) }
+    public static func Levitate(alignment: Alignment = .center, scrim: (() -> Void)? = nil,
+                                dragToResizeState: DragToResizeState? = nil) -> AdaptStrategy {
+        .levitate(alignment: alignment, scrim: scrim, dragToResizeState: dragToResizeState)
+    }
 
     public func onlyIf(_ condition: Bool) -> AdaptStrategy { condition ? self : .Hide }
     public func onlyIfSinglePane(_ scaffoldDirective: PaneScaffoldDirective) -> AdaptStrategy { onlyIf(scaffoldDirective.isSinglePaneLayout) }
@@ -38,7 +41,7 @@ public enum AdaptStrategy: Equatable {
         switch (a, b) {
         case (.hide, .hide): return true
         case let (.reflow(x), .reflow(y)): return x == y
-        case let (.levitate(x, s), .levitate(y, t)): return x == y && (s == nil) == (t == nil)
+        case let (.levitate(x, s, d), .levitate(y, t, e)): return x == y && (s == nil) == (t == nil) && d === e
         default: return false
         }
     }

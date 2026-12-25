@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: dragging a levitated pane to resize it.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -26,7 +26,7 @@ public enum PaneAdaptedValue: Equatable, CustomStringConvertible {
     case expanded
     case hidden
     case reflowed(reflowUnder: ThreePaneScaffoldRole)
-    case levitated(alignment: Alignment, scrim: (() -> Void)?)
+    case levitated(alignment: Alignment, scrim: (() -> Void)?, dragToResizeState: DragToResizeState? = nil)
 
     public static let Expanded = PaneAdaptedValue.expanded
     public static let Hidden = PaneAdaptedValue.hidden
@@ -36,7 +36,7 @@ public enum PaneAdaptedValue: Equatable, CustomStringConvertible {
         switch (a, b) {
         case (.expanded, .expanded), (.hidden, .hidden): return true
         case let (.reflowed(x), .reflowed(y)): return x == y
-        case let (.levitated(x, s), .levitated(y, t)): return x == y && (s == nil) == (t == nil)
+        case let (.levitated(x, s, d), .levitated(y, t, e)): return x == y && (s == nil) == (t == nil) && d === e
         default: return false
         }
     }
@@ -46,12 +46,13 @@ public enum PaneAdaptedValue: Equatable, CustomStringConvertible {
         case .expanded: return "PaneAdaptedValue[Expanded]"
         case .hidden: return "PaneAdaptedValue[Hidden]"
         case .reflowed(let role): return "PaneAdaptedValue[Reflowed to \(role)]"
-        case let .levitated(alignment, scrim): return "PaneAdaptedValue[Levitated with \(alignment) and scrim=\(scrim != nil)]"
+        case let .levitated(alignment, scrim, _): return "PaneAdaptedValue[Levitated with \(alignment) and scrim=\(scrim != nil)]"
         }
     }
 
     var isLevitated: Bool { if case .levitated = self { return true }; return false }
     var isReflowed: Bool { if case .reflowed = self { return true }; return false }
-    var scrim: (() -> Void)? { if case let .levitated(_, s) = self { return s }; return nil }
+    var scrim: (() -> Void)? { if case let .levitated(_, s, _) = self { return s }; return nil }
+    var dragToResizeState: DragToResizeState? { if case let .levitated(_, _, d) = self { return d }; return nil }
 }
 #endif

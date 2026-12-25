@@ -32,6 +32,8 @@ public protocol PaneScaffoldMotionDataProvider: AnyObject {
 }
 
 public extension PaneScaffoldMotionDataProvider {
+    /// The data of the pane at `index`, left to right.
+    subscript(index: Int) -> PaneMotionData { self[getRoleAt(index)] }
     func forEach(_ action: (Role, PaneMotionData) -> Void) {
         for i in 0..<count { let role = getRoleAt(i); action(role, self[role]) }
     }
@@ -151,10 +153,10 @@ public final class PaneMotionData {
         get { motionState.value }
         set { if motionState.untrackedValue != newValue { motionState.value = newValue } }
     }
-    public var originSize = CGSize.zero
-    public var originPosition = CGPoint.zero
-    public var targetSize = CGSize.zero
-    public var targetPosition = CGPoint.zero
+    public internal(set) var originSize = CGSize.zero
+    public internal(set) var originPosition = CGPoint.zero
+    public internal(set) var targetSize = CGSize.zero
+    public internal(set) var targetPosition = CGPoint.zero
     var zIndex: CGFloat = 0
     var isOriginSizeAndPositionSet = false
     var isTargetSizeAndPositionSet = false
