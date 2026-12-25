@@ -283,9 +283,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         while !removedNodes.isEmpty {
             let gone = removedNodes
             removedNodes.removeAll()
+            windowMotions.removed(gone.filter { $0.rootOwner == nil })
             for n in gone where n.rootOwner == nil { n.detachModifiers(from: self) }
         }
     }
+    private let windowMotions = WindowMotions()
     private lazy var semantics = SemanticsSnapshot()
     /// The semantics tree as words, laid out as in SemanticsSnapshot.write.
     public func semanticsWords() -> [Int32] { semantics.build(rootNode, overlays: overlayNodes, scale: scale); return semantics.words }
@@ -372,9 +374,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork { requestFrame() }
+        let overlays = overlayNodes, windows = windowMotions.step(overlays, frameMillis)
+        if windows.moving { needsDraw = true; requestFrame() }
         guard needsDraw, let root = rootNode.isolationLayer else { return nil }
         needsDraw = false
-        let roots = [root] + overlayNodes.compactMap(\.isolationLayer)
+        let roots = [root] + overlays.compactMap(\.isolationLayer) + windows.leaving
         writer.build(roots: roots, scale: scale)
         if roots.map(\.id) != sentRoots {
             sentRoots = roots.map(\.id)

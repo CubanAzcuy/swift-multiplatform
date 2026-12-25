@@ -37,11 +37,26 @@ public struct DialogProperties: Equatable {
     public var dismissOnClickOutside: Bool
     public var usePlatformDefaultWidth: Bool
     public var securePolicy: SecureFlagPolicy
+    /// Android: false gives the content the whole window, under the system bars and the keyboard, to apply the insets itself.
+    public var decorFitsSystemWindows: Bool
+    /// What accessibility services call the window. Empty: "Dialog".
+    public var windowTitle: String
+    /// How dark it gets behind the dialog; NaN is the platform's own.
+    public var scrimAlpha: Float
+    /// Clips the window's content.
+    public var windowShape: Shape?
     public init(dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, usePlatformDefaultWidth: Bool = true,
-                securePolicy: SecureFlagPolicy = .inherit) {
-        self.securePolicy = securePolicy
+                securePolicy: SecureFlagPolicy = .inherit, decorFitsSystemWindows: Bool = true, windowTitle: String = "", scrimAlpha: Float = .nan,
+                windowShape: Shape? = nil) {
+        self.securePolicy = securePolicy; self.decorFitsSystemWindows = decorFitsSystemWindows
+        self.windowTitle = windowTitle; self.scrimAlpha = scrimAlpha; self.windowShape = windowShape
         self.dismissOnBackPress = dismissOnBackPress; self.dismissOnClickOutside = dismissOnClickOutside
         self.usePlatformDefaultWidth = usePlatformDefaultWidth
+    }
+    public static func == (a: DialogProperties, b: DialogProperties) -> Bool {
+        a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
+            && a.securePolicy == b.securePolicy && a.decorFitsSystemWindows == b.decorFitsSystemWindows && a.windowTitle == b.windowTitle
+            && (a.scrimAlpha == b.scrimAlpha || a.scrimAlpha.isNaN && b.scrimAlpha.isNaN) && a.windowShape == b.windowShape
     }
 }
 
@@ -105,7 +120,7 @@ private let dialogDim: Float = 0.4
 private func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
     // Swallow taps on the dialog itself so they don't reach the scrim.
     Box(properties.usePlatformDefaultWidth ? Modifier.empty.widthIn(max: 560).padding(24) : .empty, contentAlignment: .center) {
-        Box(Modifier.empty.onTap { _ in }, content: content)
+        Box(properties.windowShape.map { Modifier.empty.clip($0) } ?? .empty) { Box(Modifier.empty.onTap { _ in }, content: content) }
     }
 }
 #endif
@@ -125,11 +140,11 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
     let outside = properties.dismissOnClickOutside
     #endif
     let scrim = Modifier.empty
-        .background(Color(0, 0, 0, dialogDim))
+        .background(Color(0, 0, 0, properties.scrimAlpha.isNaN ? dialogDim : min(max(properties.scrimAlpha, 0), 1)))
         #if !(os(Android) || os(Linux))
         .onTap { _ in if outside { dismiss() } }     // Android: AndroidDialog.android.swift
         #endif
-        .semantics { $0.paneTitle = composeString("m3c_dialog", "Dialog"); $0.dismiss { dismiss(); return true } }
+        .semantics { $0.paneTitle = properties.windowTitle.isEmpty ? composeString("m3c_dialog", "Dialog") : properties.windowTitle; $0.dismiss { dismiss(); return true } }
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
         node.setModifier(scrim.secureWindow(properties.securePolicy))
