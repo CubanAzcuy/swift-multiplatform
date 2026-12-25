@@ -40,8 +40,12 @@ public func OutlinedTextField(value: String, onValueChange: @escaping (String) -
         actions: SameClosures(keyboardActions), modifier: modifier, enabled: enabled, readOnly: readOnly, isError: isError, style: textStyle, keyboard: keyboardOptions,
         numbers: [singleLine ? 1 : 0, maxLines, minLines], shape: SameValue(shape), colors: colors, source: interactionSource.map { ObjectIdentifier($0) }, rest: [SameValue(visualTransformation)])
     restartable(siteKey(file, line, column &+ 29), [inputs]) {
-        let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
-        if state.text != value && state.composition == nil { state.restore(value, TextRange(value.utf16.count)) }
+        let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value, initialSelection: TextRange(0)) }
+        // A new value from outside keeps the selection, as far as the text goes.
+        if state.text != value && state.composition == nil {
+            let end = value.utf16.count
+            state.restore(value, TextRange(min(state.selection.start, end), min(state.selection.end, end)))
+        }
         let done = keyboardActions.handler(for: keyboardOptions.imeAction)
         decoratedField(state, modifier, enabled, readOnly, textStyle, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
                        singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in if s.text != value { onValueChange(s.text) } },

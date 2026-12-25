@@ -439,7 +439,7 @@ public enum SearchBarDefaults {
     public static let dockedDropdownShape: Shape = .rounded(12), dockedDropdownGapSize: CGFloat = 2
     public static var dockedDropdownScrimColor: Color { ScrimTokens.containerColor(LocalMaterialColorScheme.current).copy(alpha: ScrimTokens.containerOpacity) }
     public static let AppBarContentPadding = EdgeInsets()
-    public static var windowInsets: WindowInsets { WindowInsets.systemBars.only([.left, .right, .top]) }
+    public static var windowInsets: WindowInsets { WindowInsets.systemBarsForVisualComponents.only([.left, .right, .top]) }
     public static var fullScreenWindowInsets: WindowInsets { .safeDrawing }
 
     /// Leaves as the content goes up, comes back as soon as it goes down.
@@ -554,7 +554,7 @@ public enum SearchBarDefaults {
             before.value = length
         }
         LaunchedEffect(expanded, file: file, line: line, column: column &+ 1) { _ in
-            guard !expanded, focused else { return }
+            guard !expanded, focused, !touchOnly || modes.inputMode == .touch else { return }
             guard (try? await delay(AnimationDelayMillis)) != nil else { return }
             focus.clearFocus()
         }
