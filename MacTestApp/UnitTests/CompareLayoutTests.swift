@@ -428,3 +428,25 @@ final class CompareLazyInsetsTests: XCTestCase {
         }
     }
 }
+
+/// onPlaced and isPlaced as MeasurePassDelegate has them.
+@MainActor
+final class ComparePlacedAgainTests: XCTestCase {
+    func testOnPlacedIsToldAgainWhenTheParentPlacesAnUnmovedChild() throws {
+        let again = mutableStateOf(0)
+        var placed = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Layout(content: { Box(Modifier.size(10, 10).onPlaced { _ in placed += 1 }) }, measurePolicy: { scope, ms, c in
+                    let p = ms[0].measure(c)
+                    return scope.layout(100, 100) { _ in _ = again.value; p.place(x: 0, y: 0) }
+                })
+            }
+            try t.waitForIdle()
+            let first = placed
+            again.value = 1
+            try t.waitForIdle()
+            XCTAssertEqual(placed, first + 1)
+        }
+    }
+}

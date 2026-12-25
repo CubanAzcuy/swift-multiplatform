@@ -1540,7 +1540,8 @@ public final class LayoutNode {
         // place. Positions are absolute, so a moved parent still re-places its subtree.
         placeMark = true
         if !needsPlacement, frame.size == measured {
-            if frame.origin == origin { return }
+            // Compose tells onPlaced every time the parent places it, moved or not.
+            if frame.origin == origin { if !ctx.lookahead, modifier.hasPlacementCallbacks { reportPlacedAgain() }; return }
             // Only the position changed (a scrolled row): everything inside moves with this node's own layer.
             if isolationLayer != nil, canShift, !placesByPosition, rulerSources == nil, !ctx.lookahead, lookaheadScopeNode == nil {
                 shift(origin.x - frame.minX, origin.y - frame.minY, ctx)
@@ -1710,6 +1711,29 @@ public final class LayoutNode {
                         if moved == nil { moved = positionChanged(k, rect) }
                         if moved == true { queueGlobal(queue, k, rect, g.onGloballyPositioned) }
                     }
+                }
+            default: break
+            }
+        }
+    }
+
+    /// `onPlaced` alone, for a node that its parent placed where it was.
+    private func reportPlacedAgain() {
+        let parentOrigin = parent?.frame.origin ?? .zero
+        lazy var inWindow = rootOwner?.rootOffsetInWindow ?? .zero
+        func coordinates(_ k: Int) -> LayoutCoordinates {
+            LayoutCoordinates(node: self, element: k, rect: elementRect(k), parentOrigin: parentOrigin, rootOffsetInWindow: inWindow)
+        }
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onPlaced(let l):
+                let c = coordinates(k)
+                Snapshot.withoutReadObservation { l.fn(c) }
+            case .node:
+                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                for case let la as LayoutAwareModifierNode in custom.flattened {
+                    let c = coordinates(k)
+                    Snapshot.withoutReadObservation { la.onPlaced(c) }
                 }
             default: break
             }
