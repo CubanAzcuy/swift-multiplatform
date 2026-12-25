@@ -455,6 +455,20 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     }
     return 1
 }
+/// A handwriting gesture on the focused field: its kind (HandwritingGestureData.Kind), granularity (1 character, 2 word) and
+/// how many numbers of the areas are in the shared buffer (floats, the view's pixels). The result for a gesture, 1 or 0 for a
+/// preview; with kind -1 the preview goes.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_handwriting")
+public func handwriting(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ granularity: jint, _ count: jint, _ preview: jboolean,
+                        _ text: jstring, _ fallback: jstring?) -> jint {
+    guard host != nil, let f = host.textField else { return 0 }
+    guard let kind = HandwritingGestureData.Kind(rawValue: Int(kind)) else { f.clearGesturePreview(); return 0 }
+    let areas = (0..<Int(count)).map { CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[$0]))) / textScale }
+    let g = HandwritingGestureData(kind: kind, granularity: granularity == 2 ? .Word : .Character, areas: areas,
+                                   text: swiftString(e, text), fallbackText: fallback.map { swiftString(e, $0) })
+    if preview != 0 { return f.previewHandwritingGesture(g) ? 1 : 0 }
+    return jint(f.performHandwritingGesture(g).rawValue)
+}
 /// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items.
 /// 4: EditorInfo's strings. Null when no field is focused.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeField")
