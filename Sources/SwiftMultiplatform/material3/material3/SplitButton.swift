@@ -216,14 +216,24 @@ public struct SplitButtonShapes: Equatable {
 
 extension Modifier {
     /// HorizontalCenterOptically.kt: moves the content a little away from the rounder side, where it would look off centre.
+    /// The shape of a split button half is the animated one, Google's `ShapeWithHorizontalCenterOptically`: each corner counts
+    /// for at most half the height, and for nothing when a spring takes it below 0.
     func horizontalCenterOptically(_ shape: Shape, maxStart: CGFloat, maxEnd: CGFloat) -> Modifier {
         layout { measurable, c in
             let p = measurable.measure(c)
             return SwiftMultiplatform.layout(p.width, p.height) { _ in
-                let r = shape.radii(for: CGSize(width: p.width, height: p.height)), by = 0.11 * CGFloat((r.x + r.w) / 2 - (r.y + r.z) / 2)
+                let by = shape.horizontalCenterOpticalOffset(CGSize(width: p.width, height: p.height))
                 p.placeRelative(x: PixelGrid.round(min(max(by, -maxStart), maxEnd)), y: 0)
             }
         }
+    }
+}
+
+extension Shape {
+    /// `ShapeWithHorizontalCenterOptically.offset` (CenterOpticallyCoefficient 0.11).
+    func horizontalCenterOpticalOffset(_ size: CGSize) -> CGFloat {
+        let r = simd_clamp(radii(for: size), .zero, SIMD4(repeating: Float(size.height / 2)))      // tl, tr, br, bl
+        return 0.11 * CGFloat((r.x + r.w) / 2 - (r.y + r.z) / 2)
     }
 }
 #endif
