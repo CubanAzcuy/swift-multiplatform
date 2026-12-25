@@ -90,7 +90,7 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
 
     /// The content stays where it is; its layer is bent.
     var displacement: CGFloat { 0 }
-    var isInProgress: Bool { isStretched(start) || isStretched(end) }
+    var isInProgress: Bool { (0..<4).contains { isStretched($0) } }
 
     func hold() {
         // Compose's drag starts at once and catches the stretch with its first delta.
@@ -156,6 +156,62 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
         if left > 0 { _ = call(.absorb, start, left.rounded()) }
         else if left < 0 { _ = call(.absorb, end, (-left).rounded()) }
         animateToReleaseIfNeeded()
+    }
+
+    // MARK: Both ways at once: each way's edges take their part around the one scroll.
+
+    /// Runs `block` with the edges of one way.
+    private func along<T>(_ way: Bool, _ block: () -> T) -> T {
+        let was = vertical
+        vertical = way
+        defer { vertical = was }
+        return block()
+    }
+    func applyToScroll(_ d: CGPoint, source: NestedScrollSource, performScroll: (CGPoint) -> CGPoint) -> CGPoint {
+        var used = CGPoint.zero
+        used.y = along(true) {
+            applyToScroll(d.y, source: source) { y in
+                var usedY: CGFloat = 0
+                used.x = along(false) {
+                    applyToScroll(d.x, source: source) { x in
+                        let both = along(true) { performScroll(CGPoint(x: x, y: y)) }
+                        usedY = both.y
+                        return both.x
+                    }
+                }
+                return usedY
+            }
+        }
+        return used
+    }
+    @MainActor
+    func applyToFling(_ v: Velocity, performFling: @MainActor (Velocity) async -> Velocity) async {
+        guard size.width > 0, size.height > 0 else { _ = await performFling(v); return }
+        let px = PixelGrid.scale
+        var given = v
+        for way in [false, true] {
+            along(way) {
+                let velocity = Float(-(way ? v.y : v.x) * px)
+                var consumed: Float = 0
+                if velocity < 0, isStretched(start) { consumed = call(.absorbToRelax, start, velocity, length) }
+                else if velocity > 0, isStretched(end) { consumed = -call(.absorbToRelax, end, -velocity, length) }
+                guard consumed != 0 else { return }
+                invalidateOverscroll()
+                let rest = CGFloat(-(velocity - consumed)) / px
+                if way { given.y = rest } else { given.x = rest }
+            }
+        }
+        let left = await performFling(given)
+        guard !Task.isCancelled else { return }
+        scrollCycleInProgress = false
+        for way in [false, true] {
+            along(way) {
+                let rest = Float(-(way ? left.y : left.x) * px)
+                if rest > 0 { _ = call(.absorb, start, rest.rounded()) }
+                else if rest < 0 { _ = call(.absorb, end, (-rest).rounded()) }
+                animateToReleaseIfNeeded()
+            }
+        }
     }
 
     private func animateToReleaseIfNeeded() {

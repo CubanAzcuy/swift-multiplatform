@@ -229,4 +229,32 @@ final class ComparePointerTests: XCTestCase {
         XCTAssertEqual(saver.save(state), 1)
         XCTAssertEqual(saver.restore(1)?.currentValue, 1)
     }
+
+    private final class BothWays: OverscrollEffect {
+        var scrolled = CGPoint.zero, flings = 0
+        func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat { performScroll(delta) }
+        @MainActor func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async { _ = await performFling(velocity) }
+        func applyToScroll(_ delta: CGPoint, source: NestedScrollSource, performScroll: (CGPoint) -> CGPoint) -> CGPoint {
+            scrolled.x += delta.x; scrolled.y += delta.y
+            return performScroll(delta)
+        }
+        @MainActor func applyToFling(_ velocity: Velocity, performFling: @MainActor (Velocity) async -> Velocity) async { flings += 1; _ = await performFling(velocity) }
+        var isInProgress: Bool { false }
+        var displacement: CGFloat { 0 }
+    }
+
+    // Scrollable2D's overscrollEffect hears both axes.
+    func testScrollable2DGivesItsEffectBothAxes() throws {
+        let effect = BothWays()
+        var total = CGPoint.zero
+        let state = DefaultScrollable2DState { d in total.x += d.x; total.y += d.y; return d }
+        try run({ Box(Modifier.size(200, 200).testTag("box").scrollable2D(state, overscrollEffect: effect)) {} }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 10, y: 10)); $0.moveTo(CGPoint(x: 100, y: 120)); $0.up() }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(effect.scrolled.x, 0)
+            XCTAssertGreaterThan(effect.scrolled.y, 0)
+            XCTAssertGreaterThan(total.x, 0)
+            XCTAssertEqual(effect.flings, 1)
+        }
+    }
 }

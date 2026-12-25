@@ -228,6 +228,10 @@ public protocol OverscrollEffect: AnyObject {
     func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat
     /// Wraps a fling: `performFling` flings and returns the velocity left over.
     @MainActor func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async
+    /// The same for a scroll of both ways at once (`scrollable2D`). An effect written for one way lets it pass.
+    func applyToScroll(_ delta: CGPoint, source: NestedScrollSource, performScroll: (CGPoint) -> CGPoint) -> CGPoint
+    /// The same for its fling.
+    @MainActor func applyToFling(_ velocity: Velocity, performFling: @MainActor (Velocity) async -> Velocity) async
     var isInProgress: Bool { get }
     /// Content translation along the scroll axis (positive = toward the end of the content's
     /// coordinate space, i.e. down/right). Read in placement: observable.
@@ -239,6 +243,8 @@ public protocol OverscrollEffect: AnyObject {
 
 public extension OverscrollEffect {
     var node: ModifierNode? { nil }
+    func applyToScroll(_ delta: CGPoint, source: NestedScrollSource, performScroll: (CGPoint) -> CGPoint) -> CGPoint { performScroll(delta) }
+    @MainActor func applyToFling(_ velocity: Velocity, performFling: @MainActor (Velocity) async -> Velocity) async { _ = await performFling(velocity) }
 }
 
 /// SwiftUI's `ScrollBounceBehavior`: whether a scroll container rubber-bands when its content fits.
