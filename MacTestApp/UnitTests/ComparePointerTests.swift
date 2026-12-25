@@ -271,4 +271,11 @@ final class ComparePointerTests: XCTestCase {
         await transform.zoomBy(zoomFactor: 2)
         XCTAssertEqual(zoom, 2)
     }
+    func testScrollable2DAnimatesByAnOffset() async {
+        var moved = CGPoint.zero
+        let state = DefaultScrollable2DState { d in moved = CGPoint(x: moved.x + d.x, y: moved.y + d.y); return d }
+        let used = await state.animateScrollBy(value: CGPoint(x: 30, y: -40))
+        XCTAssertEqual(moved.x, 30, accuracy: 0.5)
+        XCTAssertEqual(used.y, -40, accuracy: 0.5)
+    }
 }

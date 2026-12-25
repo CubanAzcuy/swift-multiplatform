@@ -41,6 +41,17 @@ public extension Scrollable2DState {
         await scroll { consumed = $0.scrollBy(value) }
         return consumed
     }
+    /// Compose's `animateScrollBy(value, animationSpec)`: returns what was used.
+    @MainActor @discardableResult func animateScrollBy(value: CGPoint, animationSpec: AnimationSpec = .spring()) async -> CGPoint {
+        var previous = CGPoint.zero
+        await scroll { scope in
+            await animate(typeConverter: TwoWayConverter<CGPoint>.point, initialValue: CGPoint.zero, targetValue: value, animationSpec: animationSpec) { current, _ in
+                let used = scope.scrollBy(CGPoint(x: current.x - previous.x, y: current.y - previous.y))
+                previous = CGPoint(x: previous.x + used.x, y: previous.y + used.y)
+            }
+        }
+        return previous
+    }
     /// Compose's `stopScroll(scrollPriority)`.
     @MainActor func stopScroll(_ scrollPriority: MutatePriority = .default) async {
         await scroll(scrollPriority) { _ in }
