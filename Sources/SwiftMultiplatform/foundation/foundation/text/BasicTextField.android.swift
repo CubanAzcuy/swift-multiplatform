@@ -684,6 +684,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                             if maxLines != .max { most = min(max(heightFromThreeLines(top, middle, bottom, maxLines), cons.minH), cons.maxH) }
                         }
                         let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
+                        // TextFieldTextLayoutModifier: a state field is told at every measure; a value field (CoreTextField) only of a new layout.
+                        if !c.valueBased, let l = c.layout { onTextLayout?(l) }
                         _ = state.selection; _ = focused.value
                         let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(lowest, min(max(p.height, least.height), most))
                         let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
@@ -714,7 +716,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         }
                     }
                 let drawn: () -> Void = {
-                    BasicText(shown, modifier: text, style: fieldStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
+                    BasicText(shown, modifier: text, style: fieldStyle, onTextLayout: { c.layout = $0; if c.valueBased { onTextLayout?($0) } },
                               softWrap: vertical, maxLines: vertical ? .max : 1, minLines: minLines, file: file, line: line, column: column)
                 }
                 // A field selects its own text: a SelectionContainer around it leaves it alone.

@@ -64,6 +64,7 @@ func selectableTextModifier(_ manager: SelectionManager, _ modifier: Modifier, _
         MultiWidgetSelectionDelegate(savedId)
     }
     let id = selectable.selectableId
+    selectable.pinnableContainer = LocalPinnableContainer.current
     selectable.ref.onMoved = { [weak registrar] in registrar?.notifyPositionChange(id) }
     let background = LocalTextSelectionColors.current.backgroundColor
     if selectable.color.untrackedValue != background { selectable.color.value = background }

@@ -509,6 +509,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         let textMod = Modifier
             .layout { m, cons in
                 let p = m.measure(Constraints(minW: cons.minW, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
+                // TextFieldTextLayoutModifier: a state field is told at every measure; a value field (CoreTextField) only of a new layout.
+                if onValueChange == nil, let l = c.layout { onTextLayout?(l) }
                 c.viewportWidth = cons.maxW
                 return MeasureResult(width: min(max(p.width, cons.minW), cons.maxW), height: p.height,
                                      contentOffset: CGPoint(x: -scroll.value, y: 0))
@@ -646,7 +648,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             BasicText(styled ?? AnnotatedString(display), modifier: textMod, style: shown, onTextLayout: { l in
                 c.layout = l
                 c.ensureCaretVisible()
-                onTextLayout?(l)
+                if onValueChange != nil { onTextLayout?(l) }
             }, softWrap: !c.singleLine, maxLines: c.singleLine ? 1 : maxLines, minLines: minLines, color: nil)
             // Caret + handles above the glyphs (own RenderNode): blinks and drags re-record only this.
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in

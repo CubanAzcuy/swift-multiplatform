@@ -201,7 +201,14 @@ public struct TextFieldCharSequence: Equatable, CustomStringConvertible {
 /// Compose's TextFieldBuffer. Offsets are UTF-16.
 public final class TextFieldBuffer {
     public private(set) var text: String
-    public var selection: TextRange
+    public var selection: TextRange {
+        didSet {
+#if os(Android) || os(Linux)
+            // requireValidRange
+            precondition(selection.min >= 0 && selection.max <= length, "Expected \(selection) to be in TextRange(0, \(length))")
+#endif
+        }
+    }
     var composition: TextRange?
     fileprivate(set) var reverted = false
     private var changeTracker = ChangeTracker()
@@ -255,6 +262,9 @@ public final class TextFieldBuffer {
     }
 
     public func replace(_ start: Int, _ end: Int, _ replacement: String) {
+#if os(Android) || os(Linux)
+        precondition(start <= end, "Expected start=\(start) <= end=\(end)")
+#endif
         let ns = NSString(string: text)
         let a = min(max(0, min(start, end)), ns.length), b = min(max(0, max(start, end)), ns.length)
         text = ns.replacingCharacters(in: NSRange(location: a, length: b - a), with: replacement)
@@ -269,8 +279,19 @@ public final class TextFieldBuffer {
     public func insert(_ index: Int, _ s: String) { replace(index, index, s) }
     public func delete(_ start: Int, _ end: Int) { replace(start, end, "") }
     public func placeCursorAtEnd() { selection = TextRange(length) }
-    public func placeCursorBeforeCharAt(_ i: Int) { selection = TextRange(i) }
-    public func placeCursorAfterCharAt(_ i: Int) { selection = TextRange(min(length, i + 1)) }
+    public func placeCursorBeforeCharAt(_ i: Int) {
+        requireValidIndex(i, from: 0, below: length + 1)
+        selection = TextRange(i)
+    }
+    public func placeCursorAfterCharAt(_ i: Int) {
+        requireValidIndex(i, from: -1, below: length)
+        selection = TextRange(min(length, i + 1))
+    }
+    private func requireValidIndex(_ i: Int, from: Int, below: Int) {
+#if os(Android) || os(Linux)
+        precondition(i >= from && i < below, "Expected \(i) to be in [\(from), \(below))")
+#endif
+    }
     public func selectAll() { selection = TextRange(0, length) }
     /// Compose's `revertAllChanges()`: rejects the edit.
     public func revertAllChanges() {
@@ -291,6 +312,8 @@ public final class TextFieldBuffer {
     public func addStyle(_ paragraphStyle: ParagraphStyle, range: TextRange, expandPolicy: ExpandPolicy) -> TrackedRange<ParagraphStyle> { add(paragraphStyle, range, expandPolicy) }
     private func add<T: Hashable>(_ style: T, _ range: TextRange, _ policy: ExpandPolicy) -> TrackedRange<T> {
         precondition(range.start >= 0 && range.start <= range.end && range.end <= length, "Expected \(range) to be a range of the text, not reversed.")
+        // addAnnotationToBuffer: a new style is a change of its range.
+        changeTracker.trackChange(range.start, range.end, range.end - range.start)
         let styles = ownStyles()
         return TrackedRange(styles, styles.addStyle(AnyHashable(style), Interval(range.start, range.end, policy.startExpands, policy.endExpands)))
     }

@@ -100,7 +100,12 @@ final class MultiWidgetSelectionDelegate: Selectable {
     }
     func getLastVisibleOffset() -> Int { layout.map { lastVisibleOffset($0) } ?? 0 }
     func getLineHeight(_ offset: Int) -> CGFloat { line(offset).map { $0.0.getLineHeight($0.1) } ?? 0 }
-    func pin() -> (() -> Void)? { ref.node.flatMap { lazyPin($0) } }
+    /// Compose's `pinnableContainer`: what `LocalPinnableContainer` gave the text, an item of a custom lazy layout too.
+    weak var pinnableContainer: PinnableContainer?
+    func pin() -> (() -> Void)? {
+        if let container = pinnableContainer { let handle = container.pin(); return { handle.release() } }
+        return ref.node.flatMap { lazyPin($0) }
+    }
     func highlight(_ range: TextRange?) { if selected.untrackedValue != range { selected.value = range } }
 }
 
