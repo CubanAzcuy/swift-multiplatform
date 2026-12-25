@@ -36,26 +36,15 @@ public enum SecureFlagPolicy: Equatable {
 }
 
 extension Modifier {
-    /// `ownWindow`: it needs one for another reason too (a window token).
-    func secureWindow(_ policy: SecureFlagPolicy, ownWindow: Bool = false) -> Modifier {
-        var m = self
+    /// On Android the popup's or dialog's own window is made secure (AndroidPopup.android.kt), not the activity's.
+    func secureWindow(_ policy: SecureFlagPolicy) -> Modifier {
         #if os(Android)
-        if policy != .inherit || ownWindow { m = m.then(OwnWindowElement()) }
+        return self
+        #else
+        return policy == .secureOn ? then(SecureElement()) : self
         #endif
-        return policy == .secureOn ? m.then(SecureElement()) : m
     }
 }
-#if os(Android)
-private struct OwnWindowElement: ModifierNodeElement {
-    func create() -> OwnWindowNode { OwnWindowNode() }
-    func update(_ node: OwnWindowNode) {}
-}
-private final class OwnWindowNode: ModifierNode {
-    private weak var view: ComposeView?
-    override func onAttach() { view = owner?.rootOwner as? ComposeView; view?.ownWindowCount += 1 }
-    override func onDetach() { view?.ownWindowCount -= 1 }
-}
-#endif
 private struct SecureElement: ModifierNodeElement {
     func create() -> SecureNode { SecureNode() }
     func update(_ node: SecureNode) {}

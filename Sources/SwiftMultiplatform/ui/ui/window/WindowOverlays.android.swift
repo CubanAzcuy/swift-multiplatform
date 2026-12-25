@@ -28,6 +28,8 @@ struct AndroidWindowAttributes: Equatable {
     #if os(Android)
     var token: JavaObject?
     #endif
+    /// An edge to edge dialog's own system bars: dark icons.
+    var darkStatusBarIcons = false, darkNavigationBarIcons = false
     init() {}
     init(_ p: PopupProperties) {
         securePolicy = p.securePolicy; excludeFromSystemGesture = p.excludeFromSystemGesture; usePlatformDefaultWidth = p.usePlatformDefaultWidth
@@ -48,6 +50,7 @@ struct AndroidWindowAttributes: Equatable {
         if a.token !== b.token { return false }
         #endif
         return a.securePolicy == b.securePolicy && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
+            && a.darkStatusBarIcons == b.darkStatusBarIcons && a.darkNavigationBarIcons == b.darkNavigationBarIcons
             && a.blurBehindRadius.bitPattern == b.blurBehindRadius.bitPattern && a.scrimAlpha.bitPattern == b.scrimAlpha.bitPattern
     }
 }
@@ -56,6 +59,7 @@ struct AndroidWindowAttributes: Equatable {
 enum AndroidWindowFlag {
     static let focusable: Int32 = 1, notTouchModal: Int32 = 2, secureOn: Int32 = 4, secureOff: Int32 = 8
     static let excludeGestures: Int32 = 16, noLimits: Int32 = 32, leaving: Int32 = 64
+    static let darkStatusBarIcons: Int32 = 128, darkNavigationBarIcons: Int32 = 256
 }
 
 extension ComposeView {
@@ -77,6 +81,8 @@ extension ComposeView {
         if spec.window.securePolicy == .secureOff { flags |= AndroidWindowFlag.secureOff }
         if spec.window.excludeFromSystemGesture { flags |= AndroidWindowFlag.excludeGestures }
         if !spec.clipping || spec.placing?.clipping == false { flags |= AndroidWindowFlag.noLimits }
+        if spec.window.darkStatusBarIcons { flags |= AndroidWindowFlag.darkStatusBarIcons }
+        if spec.window.darkNavigationBarIcons { flags |= AndroidWindowFlag.darkNavigationBarIcons }
         let r = o.frame
         func px(_ v: CGFloat) -> Int32 { Int32((v * scale).rounded()) }
         let blur = spec.window.blurBehindRadius.isNaN ? -1 : px(spec.window.blurBehindRadius)

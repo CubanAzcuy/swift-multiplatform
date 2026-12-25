@@ -168,11 +168,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
 
 private func popupModifier(_ properties: PopupProperties) -> Modifier {
     #if os(Android) || os(Linux)
-    var ownWindow = false
-    #if os(Android)
-    ownWindow = properties.windowToken != nil
-    #endif
-    return Modifier.empty.secureWindow(properties.securePolicy, ownWindow: ownWindow).semantics { $0.popup() }
+    return Modifier.empty.secureWindow(properties.securePolicy).semantics { $0.popup() }
     #else
     return Modifier.empty.secureWindow(properties.securePolicy)
     #endif
@@ -215,13 +211,9 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
             $0.dialog()
             #endif
         }
-    var ownWindow = false
-    #if os(Android)
-    ownWindow = properties.windowToken != nil
-    #endif
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
-        node.setModifier(scrim.secureWindow(properties.securePolicy, ownWindow: ownWindow))
+        node.setModifier(scrim.secureWindow(properties.securePolicy))
     }, content: { dialogWindow(properties, content) })
 }
 
@@ -268,7 +260,7 @@ extension ComposeView {
     /// Lays out Popups (against their anchor) and Dialogs (centered, whole view).
     func layoutOverlayNodes(_ ctx: MeasureContext) {
         #if os(Android) || os(Linux)
-        let view = overlayArea     // the activity's window, where popups and dialogs have windows of their own
+        let view = overlayArea     // where popups and dialogs have windows of their own: the window they are attached to
         #else
         let view = CGRect(origin: .zero, size: bounds.size)
         #endif
@@ -277,23 +269,33 @@ extension ComposeView {
             switch spec.kind {
             case let .popup(alignment, offset):
                 #if os(Android) || os(Linux)
-                let widest = spec.window.usePlatformDefaultWidth ? min(view.width, platformDialogWidth) : view.width
+                let clips = spec.clipping && spec.placing?.clipping != false
+                // PopupLayout: the visible display frame, or without clipping the whole window, is both the most its content
+                // can be and what the position provider is told.
+                let windowSize = windowsArea != nil && clips ? popupWindowSize : view.size
+                let widest = spec.window.usePlatformDefaultWidth ? min(windowSize.width, platformDialogWidth) : windowSize.width
                 #else
-                let widest = view.width
+                let windowSize = view.size, widest = view.width
                 #endif
-                let size = o.measure(Constraints(minW: 0, maxW: widest, minH: 0, maxH: view.height), ctx)
+                let size = o.measure(Constraints(minW: 0, maxW: widest, minH: 0, maxH: windowSize.height), ctx)
                 // Compose: the layout the popup is in, without its padding, where it shows (its graphicsLayers count).
                 let anchor = positionWatch.anchor(of: o) ?? view
                 // Positions are worked out in the window: the view itself, unless the popup has a window of its own on Android.
                 let inWindow = anchor.offsetBy(dx: -view.minX, dy: -view.minY)
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: inWindow, layoutDirection: o.layoutDirection, content: size)
                 if let p = spec.placing?.provider {
-                    let at = p.calculatePosition(anchorBounds: inWindow, windowSize: view.size, layoutDirection: o.layoutDirection, popupContentSize: size)
+                    let at = p.calculatePosition(anchorBounds: inWindow, windowSize: windowSize, layoutDirection: o.layoutDirection, popupContentSize: size)
                     (x, y) = (at.x, at.y)
                 }
                 if spec.clipping && spec.placing?.clipping != false {
-                    x = min(max(0, x), max(0, view.width - size.width))
-                    y = min(max(0, y), max(0, view.height - size.height))
+                    #if os(Android) || os(Linux)
+                    // What the window manager does to the window: it is kept out from under the system bars.
+                    let kept = windowsArea == nil ? CGRect(origin: .zero, size: view.size) : popupBounds.offsetBy(dx: -view.minX, dy: -view.minY)
+                    #else
+                    let kept = CGRect(origin: .zero, size: view.size)
+                    #endif
+                    x = min(max(kept.minX, x), max(kept.minX, kept.maxX - size.width))
+                    y = min(max(kept.minY, y), max(kept.minY, kept.maxY - size.height))
                 }
                 o.place(at: CGPoint(x: ((x + view.minX) * ctx.scale).rounded() / ctx.scale, y: ((y + view.minY) * ctx.scale).rounded() / ctx.scale), ctx)     // whole pixels
             case .dialog, .fullscreen:

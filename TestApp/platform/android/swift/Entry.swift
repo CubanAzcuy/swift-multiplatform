@@ -11,6 +11,7 @@ public func composeMain() {
     ComposeApp.setContent("values") { ValueFieldScreen() }
     ComposeApp.setContent("html") { HtmlCasesScreen() }
     ComposeApp.setContent("animationdebug") { AnimationDebugScreen() }
+    ComposeApp.setContent("googlewindows") { GoogleWindowsScreen() }
     ComposeApp.setContent("tracer") { TracerScreen() }
     for name in pageNames { ComposeApp.setContent("page:" + name) { PageAlone(name) } }
 }

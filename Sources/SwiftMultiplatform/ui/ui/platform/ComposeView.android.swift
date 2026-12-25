@@ -162,7 +162,6 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     #endif
     /// Popups and dialogs that need a window of their own also over a view that fills its window: a secure policy of their own,
     /// or a window token.
-    var ownWindowCount = 0 { didSet { if (oldValue > 0) != (ownWindowCount > 0) { ime(.ownWindows, ownWindowCount > 0 ? 1 : 0) } } }
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
@@ -575,17 +574,24 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     var rootTransformInWindow: CGAffineTransform { rectWindow.transform }
     /// Where Android has the view, for RelativeLayoutBounds (RectManager.updateOffsets).
     private var rectWindow = RectWindow()
-    /// The activity's window in this view's coordinates, while popups and dialogs get windows of their own: the view does
-    /// not fill it, and drawn inside the view they would be cut off. Nil: they are drawn inside.
+    /// Android: where the windows of popups and dialogs go, in this view's coordinates. Nil, on Linux and where no Android view
+    /// hosts the content: they are drawn inside.
     var windowsArea: CGRect?
+    /// Android: the size a popup's position provider is told (PopupLayout's visible display frame), and where the window
+    /// manager lets a popup's window be.
+    var popupWindowSize = CGSize.zero, popupBounds = CGRect.zero
     /// What the windows were last told.
     var sentWindows: [Int32] = []
     /// The window of a dialog that is still on its way out.
     var leavingWindows: [Int32: [Int32]] = [:]
-    public func setOverlayArea(x: Int32, y: Int32, width: Int32, height: Int32) {
-        let area = width > 0 && height > 0 ? CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: CGFloat(width) / scale, height: CGFloat(height) / scale) : nil
-        guard area != windowsArea else { return }
-        windowsArea = area
+    public func setOverlayArea(x: Int32, y: Int32, width: Int32, height: Int32, visibleWidth: Int32, visibleHeight: Int32,
+                               left: Int32, top: Int32, right: Int32, bottom: Int32) {
+        func dp(_ v: Int32) -> CGFloat { CGFloat(v) / scale }
+        let area = width > 0 && height > 0 ? CGRect(x: dp(x), y: dp(y), width: dp(width), height: dp(height)) : nil
+        let size = CGSize(width: dp(visibleWidth), height: dp(visibleHeight))
+        let bounds = CGRect(x: dp(left), y: dp(top), width: dp(right - left), height: dp(bottom - top))
+        guard area != windowsArea || size != popupWindowSize || bounds != popupBounds else { return }
+        windowsArea = area; popupWindowSize = size; popupBounds = bounds
         if !overlayNodes.isEmpty { needsLayout = true; needsDraw = true; requestFrame() }
     }
     /// The view moved in its window or on the screen, or the window changed size (pixels): no layout of ours, but
