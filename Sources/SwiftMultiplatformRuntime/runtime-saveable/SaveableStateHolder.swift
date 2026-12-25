@@ -42,9 +42,9 @@ public final class SaveableStateHolder {
         keyed(key, file: file, line: line, column: column) {
             let registry = remember(file: file, line: line, column: column) {
                 #if os(Android) || os(Linux)
-                precondition(parentSaveableStateRegistry?.canBeSaved(key.base) ?? true, "Type of the key \(key) is not supported: it can't be saved.")
+                precondition((parentSaveableStateRegistry?.canBeSaved(key.base) ?? true) || SaveableStateHolder.writtenEnum(key) != nil, "Type of the key \(key) is not supported: it can't be saved.")
                 #endif
-                let page = SaveableStateRegistry(restored: savedStates[key] ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
+                let page = SaveableStateRegistry(restored: restoredState(key) ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
                     parentSaveableStateRegistry?.canBeSaved($0) ?? SwiftMultiplatformRuntime.canBeSaved($0)
                 })
                 // A page under a registry that leaves refused values out does the same; else it keeps all of them, as in memory they can be.
@@ -73,10 +73,25 @@ public final class SaveableStateHolder {
         #endif
     }
 
+    /// An enum case without associated values as a string: what a property list can hold of it, as Compose saves an enum (it is
+    /// Serializable). The holder that is restored knows its keys by these until they are shown again.
+    private static func writtenEnum(_ key: AnyHashable) -> String? {
+        let mirror = Mirror(reflecting: key.base)
+        guard mirror.displayStyle == .enum, mirror.children.isEmpty else { return nil }
+        return "SwiftMultiplatform.enum:\(String(reflecting: type(of: key.base))).\(String(reflecting: key.base))"
+    }
+    private func restoredState(_ key: AnyHashable) -> [Int: Any]? {
+        savedStates[key] ?? SaveableStateHolder.writtenEnum(key).flatMap { savedStates[AnyHashable($0)] }
+    }
+    private func forgetRestored(_ key: AnyHashable) {
+        savedStates[key] = nil
+        if let written = SaveableStateHolder.writtenEnum(key) { savedStates[AnyHashable(written)] = nil; _keys?.remove(AnyHashable(written)) }
+    }
+
     /// Forgets what is kept for the key. Content that is shown stays as it is, and is not kept when it leaves.
     public func removeState(_ key: AnyHashable) {
         _keys?.remove(key)
-        if registries.removeValue(forKey: key) == nil { savedStates[key] = nil }
+        if registries.removeValue(forKey: key) == nil { forgetRestored(key) }
     }
 
     /// Everything it holds.
@@ -91,7 +106,7 @@ public final class SaveableStateHolder {
         init(_ holder: SaveableStateHolder, _ key: AnyHashable, _ registry: SaveableStateRegistry) { self.holder = holder; self.key = key; self.registry = registry }
         func onRemembered() {
             precondition(holder.registries[key] == nil, "Key \(key) was used multiple times")
-            holder.savedStates[key] = nil
+            holder.forgetRestored(key)
             holder._keys?.insert(key)
             holder.registries[key] = registry
         }
@@ -104,8 +119,13 @@ public final class SaveableStateHolder {
 
     /// Pairs of a key and its values, for keys that can be saved.
     fileprivate static let saver = Saver<SaveableStateHolder, [Any]>(save: { holder in
-        let all: [Any] = holder.performSave().compactMap { key, values in
-            canBeSaved(key.base) ? [key.base, SaveableStateRegistry(restored: values).performSavePropertyList()] as [Any] : nil
+        let all: [Any] = holder.performSave().compactMap { (key: AnyHashable, values: [Int: Any]) -> Any? in
+            var written: Any = key.base
+            if !canBeSaved(key.base) {
+                guard let name = SaveableStateHolder.writtenEnum(key) else { return nil }
+                written = name
+            }
+            return [written, SaveableStateRegistry(restored: values).performSavePropertyList()] as [Any]
         }
         return all.isEmpty ? nil : all
     }, restore: { saved in
