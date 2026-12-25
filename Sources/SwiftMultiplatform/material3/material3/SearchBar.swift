@@ -62,9 +62,9 @@ public func AppBarWithSearch(state: SearchBarState, inputField: @escaping () -> 
         let c = colors ?? SearchBarDefaults.appBarWithSearchColors(), insets = windowInsets ?? SearchBarDefaults.windowInsets, shape = shape ?? SearchBarDefaults.inputFieldShape
         let clear = c.appBarContainerColor == .clear
         let over = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { derivedStateOf { (scrollBehavior?.overlappedFraction() ?? 0) > 0.01 } }.value
-        let back = animateColorAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+        let back = animateValueAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, converter: .color, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
         let bar = over ? c.scrolledSearchBarContainerColor ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
-        Surface(backgroundColor: { back }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
+        Surface(backgroundColor: { back.value }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
                 tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
             Row(Modifier.empty.paddingRelative(contentPadding), verticalAlignment: .center) {
                 if let navigationIcon {

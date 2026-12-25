@@ -190,9 +190,10 @@ private func singleRowTopAppBar(_ modifier: Modifier, _ title: @escaping () -> V
     let overlapping = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) {
         derivedStateOf { (scrollBehavior?.state.overlappedFraction ?? 0) > 0.01 }
     }
-    let container = animateColorAsState(colors.containerColor(overlapping.value ? 1 : 0), animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+    let container = animateValueAsState(colors.containerColor(overlapping.value ? 1 : 0), converter: .color, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
     let drag = topBarDrag(scrollBehavior, file, line, column)
-    Box(modifier.then(drag).background(container).semantics { $0.isTraversalGroup = true }.pointerInput(true) { _ in },
+    // Read while drawing: the fade recomposes nothing.
+    Box(modifier.then(drag).drawBehind { $0.drawRect(container.value) }.semantics { $0.isTraversalGroup = true }.pointerInput(true) { _ in },
         file: file, line: line, column: column) {
         TopAppBarLayout(
             modifier: Modifier.empty.windowInsetsPadding(insets).clipToBounds().adjustHeightOffsetLimit(scrollBehavior),

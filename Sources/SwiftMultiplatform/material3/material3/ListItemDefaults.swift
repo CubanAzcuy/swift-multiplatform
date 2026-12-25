@@ -100,10 +100,37 @@ public enum ListItemDefaults {
     /// The shapes of row `index` of `count`: the group's own corners outside, small ones between.
     public static func segmentedShapes(index: Int, count: Int, defaultShapes: ListItemShapes? = nil) -> ListItemShapes {
         var shapes = defaultShapes ?? ListItemDefaults.shapes()
-        guard case let .rounded(ts, te, be, bs, percent, absolute) = shapes.shape.kind, case let .rounded(ots, ote, obe, obs, p2, _) = ListTokens.containerShape(LocalMaterialShapes.current).kind, percent == p2 else { return shapes }
         let first = index == 0 || count == 1, last = index == count - 1 || count == 1
-        shapes.shape = Shape(kind: .rounded(topStart: first ? ots : ts, topEnd: first ? ote : te, bottomEnd: last ? obe : be, bottomStart: last ? obs : bs, percent: percent, absolute: absolute))
+        guard first || last else { return shapes }
+        let base = shapes.shape, outer = ListTokens.containerShape(LocalMaterialShapes.current)
+        // Rounded by the same measure on both sides: the radii stay numbers.
+        if case let .rounded(ts, te, be, bs, percent, absolute) = base.kind, case let .rounded(ots, ote, obe, obs, p2, _) = outer.kind, percent == p2 {
+            shapes.shape = Shape(kind: .rounded(topStart: first ? ots : ts, topEnd: first ? ote : te, bottomEnd: last ? obe : be, bottomStart: last ? obs : bs, percent: percent, absolute: absolute))
+        } else if let own = cornerSizes(base), let group = cornerSizes(outer) {
+            // CornerBasedShape.copy: the row's kind of corner (rounded or cut) with the group's sizes.
+            let c = own.corners, o = group.corners
+            shapes.shape = Shape(kind: .sized([first ? o[0] : c[0], first ? o[1] : c[1], last ? o[2] : c[2], last ? o[3] : c[3]], cut: own.cut, absolute: own.absolute))
+        }
         return shapes
+    }
+    /// The four corners (topStart, topEnd, bottomEnd, bottomStart) of a CornerBasedShape; nil for any other shape.
+    private static func cornerSizes(_ shape: Shape) -> (corners: [CornerSize], cut: Bool, absolute: Bool)? {
+        func sizes(_ all: [CGFloat], _ percent: Bool) -> [CornerSize] { all.map { percent ? CornerSize(percent: Int(min(max($0, 0), 100).rounded())) : CornerSize(size: $0) } }
+        switch shape.kind {
+        case let .rounded(ts, te, be, bs, percent, absolute): return (sizes([ts, te, be, bs], percent), false, absolute)
+        case let .cut(ts, te, be, bs, percent, absolute): return (sizes([ts, te, be, bs], percent), true, absolute)
+        case let .sized(corners, cut, absolute): return (corners, cut, absolute)
+        case .circle: return (sizes([50, 50, 50, 50], true), false, false)
+        default: return nil
+        }
+    }
+    /// In the middle of a low row, at the top of a tall one.
+    public static func verticalAlignment() -> VAlign {
+        let breakpoint = verticalAlignmentBreakpoint
+        return VAlign { size, space in (space < breakpoint ? VAlign.center : VAlign.top).align(size, space) }
+    }
+    static var verticalAlignmentBreakpoint: CGFloat {
+        PixelGrid.round((ListTokens.itemThreeLineContainerHeight + ListTokens.itemTwoLineContainerHeight) / 2 - topPadding - bottomPadding)
     }
     public static func elevation(elevation: CGFloat = 0, draggedElevation: CGFloat = 8) -> ListItemElevation { ListItemElevation(elevation: elevation, draggedElevation: draggedElevation) }
 }
