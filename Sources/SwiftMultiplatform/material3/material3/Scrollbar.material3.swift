@@ -14,12 +14,8 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift, in points. foundation/Scrollbar.swift is the desktop's draggable bar.
-#if canImport(UIKit) || os(Android) || os(Linux)
-#if canImport(UIKit)
-import UIKit
-#elseif os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
-#endif
 import SwiftMultiplatformRuntime
 
 public enum NonInteractiveScrollbarDefaults {
