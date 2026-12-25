@@ -8,7 +8,7 @@
 
 /// Font sizes between the entries are interpolated; past the last one its ratio is kept.
 public final class FontScaleConverterTable: FontScaleConverter, Equatable {
-    private let fromSp: [Float], toDp: [Float]
+    let fromSp: [Float], toDp: [Float]
     public init(_ fromSp: [Float], _ toDp: [Float]) {
         precondition(fromSp.count == toDp.count && !fromSp.isEmpty, "Array lengths must match and be nonzero")
         self.fromSp = fromSp; self.toDp = toDp

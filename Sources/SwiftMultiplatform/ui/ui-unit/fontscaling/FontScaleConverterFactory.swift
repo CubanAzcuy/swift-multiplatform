@@ -17,7 +17,7 @@ public enum FontScaleConverterFactory {
     private static let commonFontSizes: [Float] = [8, 10, 12, 14, 18, 20, 24, 30, 100]
     private static let minScaleForNonLinear: Float = 1.03
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var lookupTables: [Int: any FontScaleConverter] = [
+    nonisolated(unsafe) static var lookupTables: [Int: any FontScaleConverter] = [
         115: FontScaleConverterTable(commonFontSizes, [9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100]),
         130: FontScaleConverterTable(commonFontSizes, [10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100]),
         150: FontScaleConverterTable(commonFontSizes, [12, 15, 18, 22, 24, 26, 28, 30, 100]),

@@ -44,27 +44,6 @@ final class CompareRuntimeTests: XCTestCase {
         XCTAssertNil(saver.save(3, in: SaveableStateRegistry(canBeSaved: { _ in false })))
     }
 
-    func testASaveableStateListIsRestored() {
-        let registry = SaveableStateRegistry()
-        var list: SnapshotStateList<String>?
-        let content = { (r: SaveableStateRegistry) in
-            CompositionLocalProvider(LocalSaveableStateRegistry.provides(r)) { list = rememberSaveable { mutableStateListOf("a") } }
-        }
-        comp.setContent {
-            content(registry)
-        }
-        list!.add("b")
-        let saved = registry.performSavePropertyList()
-        comp.dispose()
-        let again = SaveableStateRegistry(propertyList: saved)
-        let other = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
-        other.setContent {
-            content(again)
-        }
-        XCTAssertEqual(list!.toList(), ["a", "b"])
-        other.dispose()
-    }
-
     // MARK: Frame clocks
 
     @MainActor

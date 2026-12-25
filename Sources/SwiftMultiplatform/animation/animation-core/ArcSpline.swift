@@ -112,7 +112,7 @@ final class ArcSpline {
         private func angle(_ time: Float) -> (sin: Float, cos: Float) {
             let percent = (vertical == -1 ? time2 - time : time - time1) * oneOverDeltaTime
             let a = Float.pi / 2 * lookup(percent)
-            return (sin(a), cos(a))
+            return (Float(sin(Double(a))), Float(cos(Double(a))))      // as the JVM, which takes these in Double
         }
         func position(_ time: Float) -> (Float, Float) {
             if isLinear {
@@ -146,7 +146,7 @@ final class ArcSpline {
             let last = percent.count - 1
             for i in 1...last {
                 let angle = Float(Double.pi / 180 * 90 * Double(i) / Double(last))
-                let px = a * sin(angle), py = b * cos(angle)
+                let px = a * Float(sin(Double(angle))), py = b * Float(cos(Double(angle)))
                 dist += ((px - lx) * (px - lx) + (py - ly) * (py - ly)).squareRoot()
                 percent[i] = dist
                 lx = px; ly = py

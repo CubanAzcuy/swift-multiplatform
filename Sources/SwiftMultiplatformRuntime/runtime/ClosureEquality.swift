@@ -224,18 +224,14 @@ private struct ClosureLayout {
 
     /// The contexts of two merged forwarders are described apart and alike.
     private static func alikeForwarders(_ a: ClosureLayout, _ meta: UnsafeRawPointer) -> Bool {
-        #if os(Android) || os(Linux)
         guard let b = layout(meta), a.captures.count == 1, b.captures.count == 1 else { return false }
         return a.captures[0].kind == .function && b.captures[0].kind == .function && a.captures[0].offset == b.captures[0].offset
-        #else
-        return false
-        #endif
     }
 
     /// Where the function at `f` really is. Of the forwarders the compiler makes for each place that wraps a closure, alike
-    /// ones are merged, leaving a single `b` to the one that stays. Apple's linker folds those, Android's and Linux's don't.
+    /// ones are merged, leaving a single `b` to the one that stays. Apple's linker folds most of those, Android's and Linux's don't.
     private static func target(_ f: UInt) -> UInt {
-        #if (os(Android) || os(Linux)) && arch(arm64)
+        #if arch(arm64)
         var at = f
         for _ in 0 ..< 4 {
             guard let p = UnsafeRawPointer(bitPattern: at) else { break }

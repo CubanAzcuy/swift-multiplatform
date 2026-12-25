@@ -28,6 +28,7 @@ public enum TextUnit: Hashable {
         switch self { case .unspecified: return nil; case .sp(let v): return v; case .em(let v): return v * fontSize }
     }
     public func takeOrElse(_ other: TextUnit) -> TextUnit { isSpecified ? self : other }
+    public func takeOrElse(_ block: () -> TextUnit) -> TextUnit { isSpecified ? self : block() }
     public var isUnspecified: Bool { self == .unspecified }
     public var type: TextUnitType {
         switch self { case .unspecified: return .Unspecified; case .sp: return .Sp; case .em: return .Em }

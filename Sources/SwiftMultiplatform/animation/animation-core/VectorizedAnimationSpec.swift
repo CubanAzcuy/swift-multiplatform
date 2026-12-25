@@ -112,7 +112,7 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
             let millis = estimateAnimationDurationMillis(stiffness: stiffness, dampingRatio: dampingRatio,
                                                          initialVelocity: (k < v.count ? v[k] : 0) / visibilityThreshold,
                                                          initialDisplacement: (i[k] - t[k]) / visibilityThreshold, delta: 1)
-            d = max(d, millis >= Int64.max / 1_000_000 ? .max : millis * 1_000_000)
+            d = max(d, min(millis, Int64.max / 1_000_000) * 1_000_000)     // Compose: whole milliseconds, also for ever
         }
         return d
     }
@@ -299,7 +299,8 @@ public protocol AnimationProtocol {
     func getVelocityVectorFromNanos(_ playTimeNanos: Int64) -> [Float]
 }
 public extension AnimationProtocol {
-    func isFinishedFromNanos(_ playTimeNanos: Int64) -> Bool { !isInfinite && playTimeNanos >= durationNanos }
+    /// An animation that never ends lasts Int64.max, and is finished only there: where a motion scale of 0 jumps to.
+    func isFinishedFromNanos(_ playTimeNanos: Int64) -> Bool { isInfinite ? playTimeNanos == .max : playTimeNanos >= durationNanos }
     func getVelocityFromNanos(_ playTimeNanos: Int64) -> Value { typeConverter.fromVector(getVelocityVectorFromNanos(playTimeNanos)) }
 }
 
@@ -347,6 +348,12 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
             // Compose: the speed a tween ends with, so that a run that follows starts with it.
             if case let .tween(ms, delay, _) = animationSpec, ms > 0 {
                 return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
+            }
+            // Compose: a snap ends with the speed it was given, and an app's own spec says which it ends with. A spring ends at rest.
+            if case .snap = animationSpec { return initialVelocityVector }
+            if case .vectorized = animationSpec, !isInfinite, !(vectorized is VectorizedSpringSpec) {
+                return vectorized.getVelocityFromNanos(durationNanos, initialValue: initialVector, targetValue: targetVector,
+                                                       initialVelocity: initialVelocityVector)
             }
             #endif
             return initialVector.map { _ in 0 }
@@ -516,7 +523,14 @@ public final class DecayAnimation<T>: AnimationProtocol {
         return typeConverter.fromVector(initialVector.indices.map { s.getValueFromNanos(p, initialValue: initialVector[$0], initialVelocity: initialVelocityVector[$0]) })
     }
     public func getVelocityVectorFromNanos(_ p: Int64) -> [Float] {
-        if isFinishedFromNanos(p) { return initialVector.map { _ in 0 } }
+        var p = p
+        if isFinishedFromNanos(p) {
+            #if os(Android) || os(Linux)
+            p = durationNanos          // Compose: the speed it ends with, about the threshold
+            #else
+            return initialVector.map { _ in 0 }
+            #endif
+        }
         let s = animationSpec.floatDecaySpec
         return initialVector.indices.map { s.getVelocityFromNanos(p, initialValue: initialVector[$0], initialVelocity: initialVelocityVector[$0]) }
     }
@@ -586,12 +600,14 @@ public final class AnimationScope<T> {
     public var playTimeNanos: Int64 { lastFrameTimeNanos - startTimeNanos }
     public var velocity: T { typeConverter.fromVector(velocityVector) }
     var cancelled = false
+    /// Tells the AnimationState that runs with it.
+    var onCancel: (() -> Void)?
     init(_ c: TwoWayConverter<T>, value: T, velocity: [Float], target: T, start: Int64) {
         typeConverter = c; self.value = value; velocityVector = velocity; targetValue = target
         startTimeNanos = start; lastFrameTimeNanos = start
     }
     /// Stops the animation at its current value (Compose's `cancelAnimation()`).
-    public func cancelAnimation() { isRunning = false; cancelled = true }
+    public func cancelAnimation() { isRunning = false; cancelled = true; onCancel?() }
     public func toAnimationState() -> AnimationState<T> {
         AnimationState(typeConverter: typeConverter, initialValue: value, initialVelocityVector: velocityVector,
                        lastFrameTimeNanos: lastFrameTimeNanos, isRunning: isRunning)
@@ -624,6 +640,7 @@ func runAnimation<A: AnimationProtocol>(_ animation: A, state: AnimationState<A.
         if scope == nil {
             scope = AnimationScope(animation.typeConverter, value: animation.getValueFromNanos(0), velocity: startVelocity,
                                    target: animation.targetValue, start: now)
+            scope?.onCancel = { state?.isRunning = false }
         }
         let s = scope!
         s.lastFrameTimeNanos = now
