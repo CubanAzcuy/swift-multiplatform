@@ -438,6 +438,8 @@ public func credentialRequest(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) ->
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_clearFocus")
 public func clearFocus(_ e: JNIEnvironment, _ cls: jclass) { host.clearFocus() }
 /// One InputConnection call on the focused field; the numbers are StatelessInputConnection's.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_textToolbarAction")
+public func textToolbarAction(_ e: JNIEnvironment, _ cls: jclass, _ item: jint) { (host.textToolbar as? AndroidTextToolbar)?.chose(Int(item)) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeEdit")
 public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _ b: jint, _ text: jstring?) -> jboolean {
     guard host != nil, let c = host.inputConnection ?? host.textField.map({ TextFieldInputConnection($0) as any InputConnection }) else { return 0 }

@@ -107,7 +107,7 @@ public final class LazyListState: Scrollable, TakesTurns {
     }
     /// Sticky headers stay below the content padding (UIKit's, under a bar) instead of at the edge of the list.
     var headersBelowPadding = false
-    weak var node: LayoutNode? { didSet { overscroll.node = node } }
+    weak var node: LayoutNode? { didSet { overscroll.layoutNode = node } }
     weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
     var overscroll: IOSOverscrollEffect { (givenOverscroll as? IOSOverscrollEffect) ?? ends.bounce }
@@ -115,9 +115,9 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// The `overscrollEffect` of the list over this state.
     private(set) var givenOverscroll: OverscrollEffect? = FactoryOverscrollEffect.shared
     func giveOverscroll(_ effect: OverscrollEffect?) {
-        guard effect !== givenOverscroll else { return }
+        guard !isSameOverscroll(effect, givenOverscroll) else { return }
         givenOverscroll = effect
-        if let bounce = effect as? IOSOverscrollEffect { connect(bounce) }
+        if let bounce = effect?.bounce { connect(bounce) }
     }
     private func connect(_ bounce: IOSOverscrollEffect) {
         bounce.viewport = { [weak self] in
@@ -126,14 +126,14 @@ public final class LazyListState: Scrollable, TakesTurns {
         }
         bounce.canScroll = { [weak self] in self.map { $0.canScrollForward || $0.canScrollBackward } ?? false }
         bounce.isVertical = { [weak self] in self?.layoutInfoState.untrackedValue.orientation == .vertical }
-        bounce.node = node
+        bounce.layoutNode = node
         bounce.clock = clock
     }
     /// The given effect, or what the local factory gives this list.
     var activeOverscroll: OverscrollEffect? {
         let vertical = layoutInfoState.untrackedValue.orientation == .vertical
         guard givenOverscroll === FactoryOverscrollEffect.shared else {
-            (givenOverscroll as? LayerOverscrollEffect)?.attach(to: node, layer: node?.isolationLayer, vertical: vertical)
+            (givenOverscroll?.shown as? LayerOverscrollEffect)?.attach(to: node, layer: node?.isolationLayer, vertical: vertical)
             return givenOverscroll
         }
         return ends.effect(on: node, layer: node?.isolationLayer, vertical: vertical)

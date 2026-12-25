@@ -41,7 +41,7 @@ nonisolated(unsafe) var changeEdge: (_ id: Int32, _ what: EdgeCall, _ side: Int3
 final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
     private static var next: Int32 = 1
     let id: Int32
-    private weak var node: LayoutNode?
+    private weak var host: LayoutNode?
     private weak var layer: RenderNode?
     private var vertical = true
     /// Whether a scroll cycle is in progress: a scroll that was not yet followed by a fling.
@@ -56,7 +56,7 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
     deinit { Freed.edges.append(id) }
 
     func attach(to node: LayoutNode?, layer: RenderNode?, vertical: Bool) {
-        self.node = node; self.vertical = vertical
+        host = node; self.vertical = vertical
         // In halves: a float holds 16 bits exactly.
         if let c = glowColor { glowColor = nil; _ = call(.glowColor, 0, Float(c >> 16), Float(c & 0xffff)) }
         if self.layer !== layer { self.layer = layer; layer?.edges = id; layer?.markDirty() }

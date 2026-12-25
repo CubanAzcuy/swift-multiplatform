@@ -13,7 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Nil until an app provides one: the system's menu shows.
+// Modified for SwiftMultiplatform: translated to Swift. On Android a view gives AndroidTextToolbar; elsewhere it is nil until an app
+// provides one. Text fields show their own menu unless the app provides a toolbar.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime

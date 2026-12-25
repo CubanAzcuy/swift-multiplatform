@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Scrolling works on one axis at a time, so deltas are numbers. The factory is read
-// when a gesture starts, so verticalScroll and the lazy lists need no parameter for it. Not here: withoutVisualEffect,
-// withoutEventHandling.
+// when a gesture starts, so verticalScroll and the lazy lists need no parameter for it.
 
 #if canImport(UIKit)
 import UIKit
@@ -68,6 +67,48 @@ public final class FactoryOverscrollEffect: OverscrollEffect {
     @MainActor public func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async { _ = await performFling(velocity) }
     public var isInProgress: Bool { false }
     public var displacement: CGFloat { 0 }
+}
+
+public extension OverscrollEffect {
+    /// Compose's `withoutVisualEffect()`: hears the scroll and shows nothing. Give it to a container and draw the effect
+    /// somewhere else with `Modifier.overscroll`.
+    func withoutVisualEffect() -> OverscrollEffect { WrappedOverscrollEffect(inner: self, drawn: false, handles: true) }
+    /// Compose's `withoutEventHandling()`: shows and hears nothing: the scroll goes past it.
+    func withoutEventHandling() -> OverscrollEffect { WrappedOverscrollEffect(inner: self, drawn: true, handles: false) }
+}
+
+final class WrappedOverscrollEffect: OverscrollEffect {
+    let inner: OverscrollEffect, isDrawn: Bool, handles: Bool
+    init(inner: OverscrollEffect, drawn: Bool, handles: Bool) { self.inner = inner; isDrawn = drawn; self.handles = handles }
+    func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat {
+        handles ? inner.applyToScroll(delta, source: source, performScroll: performScroll) : performScroll(delta)
+    }
+    @MainActor func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async {
+        if handles { await inner.applyToFling(velocity, performFling: performFling) } else { _ = await performFling(velocity) }
+    }
+    var isInProgress: Bool { inner.isInProgress }
+    var displacement: CGFloat { isDrawn ? inner.displacement : 0 }
+    var node: ModifierNode? { isDrawn ? inner.node : nil }
+}
+
+extension OverscrollEffect {
+    /// What draws; nil for one without its visual effect.
+    var shown: OverscrollEffect? {
+        guard let w = self as? WrappedOverscrollEffect else { return self }
+        return w.isDrawn ? w.inner.shown : nil
+    }
+    /// The bounce that hears the scroll, if that is what this is.
+    var bounce: IOSOverscrollEffect? {
+        guard let w = self as? WrappedOverscrollEffect else { return self as? IOSOverscrollEffect }
+        return w.handles ? w.inner.bounce : nil
+    }
+}
+
+/// Compose's equals for the two wrappers: asked for again, they are the same effect.
+func isSameOverscroll(_ a: OverscrollEffect?, _ b: OverscrollEffect?) -> Bool {
+    if a === b { return true }
+    guard let a = a as? WrappedOverscrollEffect, let b = b as? WrappedOverscrollEffect else { return false }
+    return a.isDrawn == b.isDrawn && a.handles == b.handles && isSameOverscroll(a.inner, b.inner)
 }
 
 /// An effect drawn into a layer, which has to know where it is.

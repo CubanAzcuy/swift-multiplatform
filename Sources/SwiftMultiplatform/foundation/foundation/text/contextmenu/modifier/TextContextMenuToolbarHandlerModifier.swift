@@ -68,6 +68,10 @@ final class ToolbarRequester: TextContextMenuDataProvider {
             return true
         }
         guard let t = LocalTextToolbar.value(in: node.compositionLocals) else { return false }
+        #if os(Android)
+        // The view's own is for apps that call it: fields show their menu themselves (Compose's new context menu).
+        if t is AndroidTextToolbar { return false }
+        #endif
         let items = data().components.compactMap { $0 as? TextContextMenuItem }
         let rect = rootContentBounds(), keys = items.map(\.key)
         // Asked again only when something moved or changed, as the toolbar follows the selection.

@@ -232,6 +232,13 @@ public protocol OverscrollEffect: AnyObject {
     /// Content translation along the scroll axis (positive = toward the end of the content's
     /// coordinate space, i.e. down/right). Read in placement: observable.
     var displacement: CGFloat { get }
+    /// Compose's `OverscrollEffect.node`: an effect of the app's own draws with this node, on the element of
+    /// `Modifier.overscroll`. nil: what it shows is `displacement`.
+    var node: ModifierNode? { get }
+}
+
+public extension OverscrollEffect {
+    var node: ModifierNode? { nil }
 }
 
 /// SwiftUI's `ScrollBounceBehavior`: whether a scroll container rubber-bands when its content fits.
@@ -269,7 +276,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
     var viewport: () -> CGFloat = { 800 }
     /// Whether the content is scrollable at all.
     var canScroll: () -> Bool = { true }
-    weak var node: LayoutNode?
+    weak var layoutNode: LayoutNode?
     private var token = 0
     private var animating = false
     public static let rubberBandCoefficient: CGFloat = 0.55
@@ -298,7 +305,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
     private func setAmount(_ amount: CGFloat) {
         // amount > 0 = past the end → content moves toward the start (negative displacement).
         let disp = -amount
-        if displacementState.untrackedValue != disp { displacementState.value = disp; node?.requestLayout() }
+        if displacementState.untrackedValue != disp { displacementState.value = disp; layoutNode?.requestLayout() }
     }
 
     public func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat {
@@ -386,14 +393,14 @@ protocol OverscrollFollower: AnyObject {
 struct OverscrollElement: ModifierNodeElement {
     let effect: OverscrollEffect
     let vertical: Bool
-    static func == (a: Self, b: Self) -> Bool { a.effect === b.effect && a.vertical == b.vertical }
+    static func == (a: Self, b: Self) -> Bool { isSameOverscroll(a.effect, b.effect) && a.vertical == b.vertical }
     func create() -> OverscrollNode { let n = OverscrollNode(); update(n); return n }
     func update(_ node: OverscrollNode) { node.effect = effect; node.vertical = vertical }
 }
 final class OverscrollNode: ModifierNode, LayoutModifierNode {
     var effect: OverscrollEffect?
     var vertical = true
-    override func onAttach() { (effect as? IOSOverscrollEffect)?.node = owner }
+    override func onAttach() { effect?.bounce?.layoutNode = owner }
     func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
         let p = measurable.measure(c)
         let eff = effect
@@ -407,10 +414,31 @@ final class OverscrollNode: ModifierNode, LayoutModifierNode {
 
 public extension Modifier {
     func overscroll(_ effect: OverscrollEffect?, orientation: Orientation = .vertical) -> Modifier {
-        guard let effect else { return self }
+        // One made without its visual effect shows nothing.
+        guard let effect = effect?.shown else { return self }
+        if effect.node != nil { return then(OverscrollNodeElement(effect: effect)) }
         let m = then(OverscrollElement(effect: effect, vertical: orientation == .vertical))
         // One that bends its content needs a layer of its own.
         return effect is LayerOverscrollEffect ? m.graphicsLayer(GraphicsLayerScope()) : m
+    }
+}
+
+/// Compose's OverscrollModifierNode: the effect's own node, on this element.
+struct OverscrollNodeElement: ModifierNodeElement {
+    let effect: OverscrollEffect
+    static func == (a: Self, b: Self) -> Bool { isSameOverscroll(a.effect, b.effect) }
+    func create() -> OverscrollHostNode { let n = OverscrollHostNode(); n.host(effect.node); return n }
+    func update(_ n: OverscrollHostNode) { n.host(effect.node) }
+    func inspectableProperties(_ info: inout InspectorInfo) { info.name = "overscroll"; info.properties = [("overscrollEffect", effect)] }
+}
+final class OverscrollHostNode: DelegatingNode {
+    private var hosted: ModifierNode?
+    func host(_ n: ModifierNode?) {
+        guard n !== hosted else { return }
+        if let hosted { undelegate(hosted) }
+        hosted = nil
+        // A node draws on one element only: one that is in use stays where it is.
+        if let n, !n.isAttached, n.delegatingParent == nil { hosted = delegate(n) }
     }
 }
 
@@ -427,7 +455,7 @@ struct ScrollableElement: ModifierNodeElement {
     var bringIntoViewSpec: BringIntoViewSpec? = nil
     static func == (a: Self, b: Self) -> Bool {
         a.state === b.state && a.vertical == b.vertical && a.enabled == b.enabled && a.reverseDirection == b.reverseDirection
-            && a.overscrollEffect === b.overscrollEffect && a.interactionSource === b.interactionSource && same(a.flingBehavior, b.flingBehavior)
+            && isSameOverscroll(a.overscrollEffect, b.overscrollEffect) && a.interactionSource === b.interactionSource && same(a.flingBehavior, b.flingBehavior)
     }
     /// The same object; a value counts as changed.
     private static func same(_ a: FlingBehavior?, _ b: FlingBehavior?) -> Bool {
@@ -588,7 +616,7 @@ final class ScrollChain: ScrollScope {
     var isMouseWheel = false
     /// The bounce decides by itself (`bounceBehavior`); any other effect is only for content that scrolls (Compose's shouldDispatchOverscroll).
     private var activeOverscroll: OverscrollEffect? {
-        guard let overscroll, !(overscroll is IOSOverscrollEffect) else { return overscroll }
+        guard let overscroll, overscroll.bounce == nil else { return overscroll }
         return !isMouseWheel && (target.canScrollForward || target.canScrollBackward || overscroll.isInProgress) ? overscroll : nil
     }
 
@@ -603,7 +631,7 @@ final class ScrollChain: ScrollScope {
         flingBehavior = options.fling ?? DecayFlingBehavior()
 #endif
         interactionSource = options.source
-        (overscroll as? IOSOverscrollEffect)?.clock = clock
+        overscroll?.bounce?.clock = clock
     }
 
     private static func options(for s: Scrollable) -> (overscroll: OverscrollEffect?, fling: FlingBehavior?, source: MutableInteractionSource?) {
@@ -626,7 +654,7 @@ final class ScrollChain: ScrollScope {
             BringIntoViewScrolls.cancel(s)                      // the finger wins over bring-into-view
             s.stopFling()
         }
-        if let bounce = overscroll as? IOSOverscrollEffect {
+        if let bounce = overscroll?.bounce {
             bounce.stop()
             if vertical {
                 for case .connection(let c) in entries { (c as? OverscrollFollower)?.follow(bounce) }
@@ -669,7 +697,7 @@ final class ScrollChain: ScrollScope {
         }
         moving.cancel()
         moving.target.stopFling()
-        (moving.overscroll as? IOSOverscrollEffect)?.stop()
+        moving.overscroll?.bounce?.stop()
         moving.target.setScrollInProgress(true)
         return moving
     }

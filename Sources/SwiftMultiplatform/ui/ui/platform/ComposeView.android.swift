@@ -124,6 +124,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     var startDrag: (_ shadow: Int32, _ clip: String, _ flags: Int32) -> Bool = { _, _, _ in false }
     var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }
     /// Popups and dialogs with SecureFlagPolicy.secureOn.
+    #if os(Android)
+    private(set) lazy var textToolbar: TextToolbar? = AndroidTextToolbar(view: self)
+    #else
+    let textToolbar: TextToolbar? = nil
+    #endif
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
@@ -223,6 +228,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
                     LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)), LocalClipboard.provides(AndroidClipboard(manager: AndroidClipboardManager(view: self))),
                     LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
+                    LocalTextToolbar.provides(self.textToolbar),
                     LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                     LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
                     LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
