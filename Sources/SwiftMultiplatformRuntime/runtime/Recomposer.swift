@@ -315,7 +315,60 @@ public final class Recomposer {
     }
 
     func requestFrame() {
-        if Thread.isMainThread { onFrameRequested?() } else { DispatchQueue.main.async { [weak self] in self?.onFrameRequested?() } }
+        if Thread.isMainThread { wakeRunner(); onFrameRequested?() } else {
+            DispatchQueue.main.async { [weak self] in self?.wakeRunner(); self?.onFrameRequested?() }
+        }
+    }
+
+    // MARK: Compose's own loop
+
+    /// What `runRecomposeAndApplyChanges` waits on while there is nothing to do.
+    private var runners: [CheckedContinuation<Void, Never>] = []
+    private var compositionFrameClockPaused = false
+
+    private func wakeRunner() {
+        guard !runners.isEmpty else { return }
+        let waiting = runners
+        runners = []
+        for c in waiting { c.resume() }
+    }
+
+    /// Compose's `runRecomposeAndApplyChanges`, for a host without a frame loop of its own: sends this recomposer's frames and
+    /// recomposes until it is shut down or the task is cancelled, paced by `FrameClock.current` where there is one and by about
+    /// 60 frames a second otherwise. A host that calls `performRecompose` itself does not run this.
+    @MainActor
+    public func runRecomposeAndApplyChanges() async {
+        let pace = FrameClock.current === frameClock ? nil : FrameClock.current
+        while !closed, !Task.isCancelled {
+            let waiting = frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters || hasPendingWork
+            if compositionFrameClockPaused || !waiting {
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                        if closed || Task.isCancelled { c.resume() } else { runners.append(c) }
+                    }
+                } onCancel: { DispatchQueue.main.async { [weak self] in self?.wakeRunner() } }
+                continue
+            }
+            let nanos: Int64
+            if let pace {
+                nanos = await pace.awaitFrame()
+            } else {
+                try? await Task.sleep(nanoseconds: 16_000_000)
+                nanos = Int64(DispatchTime.now().uptimeNanoseconds)
+            }
+            if closed || Task.isCancelled || compositionFrameClockPaused { continue }
+            Snapshot.sendApplyNotifications()
+            frameClock.sendFrame(nanos)
+            performRecompose()
+        }
+    }
+
+    /// Compose's `pauseCompositionFrameClock`: `runRecomposeAndApplyChanges` sends no frames and recomposes nothing until resumed.
+    public func pauseCompositionFrameClock() { compositionFrameClockPaused = true }
+
+    public func resumeCompositionFrameClock() {
+        compositionFrameClockPaused = false
+        wakeRunner()
     }
 
     private func statesChanged(_ ids: Set<ObjectIdentifier>) {
@@ -358,6 +411,7 @@ public final class Recomposer {
         guard !closed else { return }
         closed = true
         applyHandle = nil
+        wakeRunner()
         movableStore.discardAll()
         frameEndCallbacks.cancel()
         let waiting = joiners

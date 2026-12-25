@@ -226,6 +226,10 @@ public final class Composition {
     public var parentLocals: LocalMap
     /// The key hash of the composition this one is inside of, where it was made.
     package var parentKeyHash = 0
+    /// Set by `init(parent:)`: what stops following the place the context was taken at, and whether that place provides other
+    /// static values since the last pass, so that the next one starts at the root.
+    fileprivate var unfollow: (() -> Void)?
+    fileprivate var parentChanged = false
 
     /// The mark of the parent's static locals at the last full pass (Composer.composeRoot).
     var parentStamp: AnyObject?
@@ -279,6 +283,17 @@ public final class Composition {
     }
 
     deinit { dispose() }
+
+    /// A change of a `compositionLocalOf` value arrives by its state; another map (static or computed values) is told here.
+    func follow(_ live: CompositionContextValues) {
+        let listener = live.add { [weak self, unowned live] in
+            guard let self, !self.isDisposed else { return }
+            self.parentLocals = live.locals
+            self.parentChanged = true
+            self.invalidateAll()
+        }
+        unfollow = { [weak live] in live?.remove(listener) }
+    }
 
     // MARK: Content
 
@@ -342,6 +357,8 @@ public final class Composition {
     public func dispose() {
         guard !isDisposed else { return }
         if isComposingConcurrently { disposeRequested = true; return }   // finished when the pass returns
+        unfollow?()
+        unfollow = nil
         pending?.abandon()
         if let p = paused { paused = nil; p.cancelForDispose() }
         isDisposed = true
@@ -386,7 +403,9 @@ public final class Composition {
               !blockedByError, !invalidScopes.isEmpty else { return }
         let snap = Snapshot.takeMutableSnapshot()
         changedDuringPass = []
-        let p = trace("Compose:recompose") { snap.enter { composer.recompose() } }
+        let fromRoot = parentChanged
+        parentChanged = false
+        let p = trace("Compose:recompose") { snap.enter { fromRoot ? composer.composeRoot(reusing: false) : composer.recompose() } }
         p.snapshot = snap
         p.previousContent = content
         p.previousGeneration = contentGeneration
