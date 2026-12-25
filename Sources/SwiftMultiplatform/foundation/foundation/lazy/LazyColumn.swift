@@ -78,6 +78,10 @@ public final class LazyListState: Scrollable, TakesTurns {
     private var hasBeenLaidOut = false
     private var layoutWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var pendingScroll: CGFloat = 0
+    /// How far scrolling has moved the items, in total: what animateBounds and shared bounds don't animate (Compose's motion
+    /// frame of reference). Counted when a layout follows a scroll.
+    var motionShift: CGFloat = 0
+    var scrolledSinceLayout = false
     /// Inside a LookaheadScope: a lookahead pass has measured this list. From then on it alone moves the scroll position; the approach
     /// pass only reads it, plus what `deltaBetweenPasses` still has to go.
     var hasLookaheadOccurred = false
@@ -248,6 +252,7 @@ public final class LazyListState: Scrollable, TakesTurns {
     public func scrollBy(_ delta: CGFloat) {
         if delta != 0, delta > 0 ? listCanForward : listCanBackward { lastScrolled.note(delta) }
         pendingScroll += delta
+        scrolledSinceLayout = true
         node?.requestLayout()
     }
 
@@ -288,6 +293,7 @@ public final class LazyListState: Scrollable, TakesTurns {
         anchorShift = 0
         laneAnchors = nil
         pendingScroll = 0
+        scrolledSinceLayout = true
         deltaBetweenPasses.stop()
         node?.requestLayout()
     }
@@ -1172,6 +1178,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             guard last.main - delta < viewport else { return false }                             // the last item leaves
         }
         state.pendingScroll = 0
+        state.scrolledSinceLayout = false
+        state.motionShift += state.isMirrored ? delta : -delta
         for i in visible.indices { visible[i].main -= delta }
         for i in tracker.lastPlaced.indices { tracker.lastPlaced[i].1 -= delta }
         state.offset = offset
@@ -1681,6 +1689,15 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         #if os(Android) || os(Linux)
         viewportMeasured(state)
         #endif
+        if state.scrolledSinceLayout {
+            state.scrolledSinceLayout = false
+            // An item that was there before says how far they moved.
+            for p in placed {
+                guard let old = visible.first(where: { $0.slot.key == p.slot.key }) else { continue }
+                state.motionShift += state.isMirrored ? old.main - p.main : p.main - old.main
+                break
+            }
+        }
         let previous = visible
         visible = animated.fading + placed + animated.leaving + beyondPlaced      // what fades out is under the rest
         visibleProvider = provider

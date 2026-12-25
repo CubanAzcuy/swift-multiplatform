@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; AnimationSpec is an enum here, so these are not cases of it.
+// Modified for SwiftMultiplatform: translated to Swift; AnimationSpec is an enum here; `AnimationSpec.of` wraps one.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else

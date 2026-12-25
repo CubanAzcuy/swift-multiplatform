@@ -48,6 +48,11 @@ public indirect enum AnimationSpec: Equatable {
     /// Compose's ArcAnimationSpec: two values (an offset, a size) move together along a quarter of an ellipse.
     case arc(mode: ArcMode = .ArcBelow, durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing)
     case repeatable(iterations: Int, animation: AnimationSpec, repeatMode: RepeatMode, initialStartOffsetMillis: Int)
+    /// A FloatAnimationSpec (one of your own too), applied to each dimension. Build it with `.of(spec)`.
+    case floatSpec(FloatSpecValue)
+
+    /// A FloatAnimationSpec as an AnimationSpec, for transitions and animate*AsState.
+    public static func of(_ spec: FloatAnimationSpec) -> AnimationSpec { .floatSpec(FloatSpecValue(spec)) }
 
     public struct Keyframe: Equatable {
         public let timeMillis: Int
@@ -83,7 +88,7 @@ public indirect enum AnimationSpec: Equatable {
     /// Duration of one run for duration-based specs (nil for springs).
     var durationNanos: Int64? {
         switch self {
-        case .spring, .delayedSpring: return nil
+        case .spring, .delayedSpring, .floatSpec: return nil
         case let .tween(d, delay, _): return Int64(d + delay) * 1_000_000
         case let .snap(delay): return Int64(delay) * 1_000_000
         case let .keyframes(d, delay, _), let .keyframesWithSpline(d, delay, _, _), let .arc(_, d, delay, _): return Int64(d + delay) * 1_000_000
@@ -91,6 +96,14 @@ public indirect enum AnimationSpec: Equatable {
             guard n != .max, let one = a.durationNanos else { return nil }
             return one * Int64(n) - Int64(offset) * 1_000_000
         }
+    }
+}
+
+public struct FloatSpecValue: Equatable {
+    public let spec: FloatAnimationSpec
+    public init(_ spec: FloatAnimationSpec) { self.spec = spec }
+    public static func == (a: FloatSpecValue, b: FloatSpecValue) -> Bool {
+        type(of: a.spec) == type(of: b.spec) && (areEqual(a.spec, b.spec) || String(reflecting: a.spec) == String(reflecting: b.spec))
     }
 }
 
@@ -568,7 +581,7 @@ struct SpecEngine {
         let ms = Float(tNanos) / 1e6
         func lerp(_ a: [Float], _ b: [Float], _ f: Float) -> [Float] { zip(a, b).map { $0 + ($1 - $0) * f } }
         switch spec {
-        case .spring, .delayedSpring:
+        case .spring, .delayedSpring, .floatSpec:
             return end
         case .arc, .keyframesWithSpline:
             return spec.prepared(threshold: 0)?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end

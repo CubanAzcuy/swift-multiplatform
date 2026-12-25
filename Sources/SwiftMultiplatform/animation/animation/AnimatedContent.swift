@@ -44,6 +44,21 @@ public struct ContentTransform {
     }
 }
 
+/// Compose's MutableContentTransform: what a gesture does to what leaves and what comes while the transition is deferred.
+public final class MutableContentTransform {
+    let targetTransform: MutableTransform
+    let initialTransform: MutableTransform
+    public init(initialVeilMatchParentSize: Bool = false, targetVeilMatchParentSize: Bool = false,
+                initialOffsetVelocityProvider: (() -> CGPoint)? = nil, targetOffsetVelocityProvider: (() -> CGPoint)? = nil,
+                _ block: (MutableContentTransform) -> Void = { _ in }) {
+        targetTransform = MutableTransform(veilMatchParentSize: targetVeilMatchParentSize, offsetVelocityProvider: targetOffsetVelocityProvider)
+        initialTransform = MutableTransform(veilMatchParentSize: initialVeilMatchParentSize, offsetVelocityProvider: initialOffsetVelocityProvider)
+        block(self)
+    }
+    public func initialContentTransform(_ block: @escaping (MutableTransformScope, _ fullSize: CGSize) -> Void) { initialTransform.update(block) }
+    public func targetContentTransform(_ block: @escaping (MutableTransformScope, _ fullSize: CGSize) -> Void) { targetTransform.update(block) }
+}
+
 /// Compose's AnimatedContentTransitionScope.SlideDirection.
 public enum SlideDirection { case left, right, up, down, start, end }
 
@@ -111,8 +126,14 @@ private final class AnimatedContentState<S: Equatable> {
     var visible: [S] = []
     var transformTarget: S?
     var transform: ContentTransform?
+    /// Of what a deferred transition has prepared.
+    var pendingKey: AnyHashable?
+    var pendingTransform: ContentTransform?
+    var mutableTransform: MutableContentTransform?
     var sizeAnim: Animatable<CGSize>?
     var sizeTarget: CGSize?
+    /// The size at the last layout.
+    var lastSize: CGSize?
     var seekedSize: SeekedSize?
     weak var clock: FrameClock?
     #if os(Android) || os(Linux)
@@ -135,6 +156,7 @@ private final class SeekedSize: TransitionAnimation {
     }
     var value: CGSize { animation.getValueFromNanos(playTime.value) }
     var isFinished: Bool { true }
+    func reset() {}
     var seekDurationNanos: Int64 { animation.durationNanos }
     func advance(_ playTimeNanos: Int64) -> Bool { true }
     func seek(fraction: Float, totalNanos: Int64) { playTime.value = Int64(Double(totalNanos) * Double(fraction)) }
@@ -160,6 +182,20 @@ public func AnimatedContent<S: Hashable>(_ targetState: S, modifier: Modifier = 
                     contentKey: { AnyHashable($0) }, file: file, line: line, column: column, content: content)
 }
 
+public extension DeferredTransition {
+    /// Compose's `DeferredTransition<S>.DeferredAnimatedContent(..., mutableTransformSpec)`.
+    func DeferredAnimatedContent(modifier: Modifier = .empty,
+                                 transitionSpec: (AnimatedContentTransitionScope<S>) -> ContentTransform = defaultAnimatedContentTransform,
+                                 contentAlignment: Alignment = .topStart,
+                                 contentKey: @escaping (S) -> AnyHashable,
+                                 mutableTransformSpec: (AnimatedContentTransitionScope<S>) -> MutableContentTransform? = { _ in nil },
+                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                 content: (AnimatedContentScope, S) -> Void) {
+        animatedContentImpl(modifier: modifier, transitionSpec: transitionSpec, contentAlignment: contentAlignment, contentKey: contentKey,
+                            mutableTransformSpec: mutableTransformSpec, file: file, line: line, column: column, content: content)
+    }
+}
+
 public extension Transition {
     /// Compose's `Transition<S>.AnimatedContent(modifier, transitionSpec, contentAlignment, contentKey, content)`.
     func AnimatedContent(modifier: Modifier = .empty,
@@ -168,6 +204,14 @@ public extension Transition {
                          contentKey: @escaping (S) -> AnyHashable,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                          content: (AnimatedContentScope, S) -> Void) {
+        animatedContentImpl(modifier: modifier, transitionSpec: transitionSpec, contentAlignment: contentAlignment, contentKey: contentKey,
+                            mutableTransformSpec: { _ in nil }, file: file, line: line, column: column, content: content)
+    }
+
+    internal func animatedContentImpl(modifier: Modifier, transitionSpec: (AnimatedContentTransitionScope<S>) -> ContentTransform,
+                                      contentAlignment: Alignment, contentKey: @escaping (S) -> AnyHashable,
+                                      mutableTransformSpec: (AnimatedContentTransitionScope<S>) -> MutableContentTransform?,
+                                      file: StaticString, line: UInt, column: UInt, content: (AnimatedContentScope, S) -> Void) {
         guard let c = Composer.current else { preconditionFailure("AnimatedContent outside composition") }
         let site = siteKey(file, line, column)
         let st = c.rememberImpl(site &+ 3, keys: []) { AnimatedContentState<S>() }
@@ -182,9 +226,30 @@ public extension Transition {
         }
         // The newest state of a kind takes the place of the one that is shown.
         if let i = st.visible.firstIndex(where: { contentKey($0) == contentKey(target) }) { st.visible[i] = target } else { st.visible.append(target) }
-        if !isRunning && current == target { st.visible = st.visible.filter { contentKey($0) == contentKey(target) } }
+        let pending = pendingTargetState
+        if !isRunning && current == target && pending == nil { st.visible = st.visible.filter { contentKey($0) == contentKey(target) } }
         let transform = st.transform!
         let targetKey = contentKey(target)
+        // What a deferred transition has prepared is composed, and measured, before it becomes the target.
+        let pendingKey = pending.map(contentKey)
+        if let pending, let key = pendingKey {
+            if st.pendingKey != key {
+                st.pendingKey = key
+                let scope = AnimatedContentTransitionScope(initialState: target, targetState: pending, contentAlignment: contentAlignment,
+                                                           layoutDirection: LocalLayoutDirection.current)
+                st.pendingTransform = transitionSpec(scope)
+                st.mutableTransform = key != targetKey ? mutableTransformSpec(scope) : MutableContentTransform()
+            }
+            if key != targetKey {
+                if let i = st.visible.firstIndex(where: { contentKey($0) == key }) { st.visible[i] = pending } else { st.visible.append(pending) }
+                st.zIndices[key] = st.pendingTransform!.targetContentZIndex
+            }
+        } else {
+            st.pendingKey = nil; st.pendingTransform = nil; st.mutableTransform = nil
+        }
+        // Only what is prepared and not yet the target.
+        let prepared = pendingKey == targetKey ? nil : pendingKey
+        let pendingEnter = st.pendingTransform?.targetContentEnter
         st.zIndices[targetKey] = transform.targetContentZIndex
         let shownKeys = Set(st.visible.map(contentKey))
         st.zIndices = st.zIndices.filter { shownKeys.contains($0.key) }
@@ -200,27 +265,38 @@ public extension Transition {
             st.lastTarget = targetKey
             st.enters[targetKey] = st.enters[targetKey] ?? transform.targetContentEnter
         }
+        if let key = prepared, let pendingEnter { st.enters[key] = pendingEnter; st.exits[key] = nil }
         for s in visibleStates {
             let k = contentKey(s)
             if st.enters[k] == nil { st.enters[k] = transform.targetContentEnter }
-            if k != targetKey && st.exits[k] == nil { st.exits[k] = transform.initialContentExit }
+            if k != targetKey && k != prepared && st.exits[k] == nil { st.exits[k] = transform.initialContentExit }
         }
         st.enters = st.enters.filter { shownKeys.contains($0.key) }
         st.exits = st.exits.filter { shownKeys.contains($0.key) }
         let enters = st.enters, exits = st.exits
+        #endif
+        let mutable = st.mutableTransform
+        #if os(Android) || os(Linux)
+        // As Compose, the size is a value of the transition while it runs: currentState waits for it.
+        let sizeAnimation = sizeTransform != nil && current != target ? createDeferredAnimation(.size, label: "size") : nil
+        let initialState = current
         #endif
         Layout(mod, file: file, line: line, column: column, content: {
             for s in visibleStates {
                 let k = contentKey(s)
                 key(k) {
                     #if os(Android) || os(Linux)
-                    let enter = enters[k] ?? transform.targetContentEnter, exit = exits[k] ?? transform.initialContentExit
+                    let enter = enters[k] ?? transform.targetContentEnter
+                    let exit = k == prepared ? .None : exits[k] ?? transform.initialContentExit
                     #else
-                    let enter = transform.targetContentEnter, exit = transform.initialContentExit
+                    let enter = k == prepared ? pendingEnter ?? transform.targetContentEnter : transform.targetContentEnter
+                    let exit = k == prepared ? .None : transform.initialContentExit
                     #endif
+                    let gesture = k == prepared ? mutable?.targetTransform
+                        : (k == targetKey && prepared != nil ? mutable?.initialTransform : nil)
                     self.animatedVisibility(visible: { contentKey($0) == k },
                                             modifier: Modifier.layoutId(k).zIndex(zIndices[k] ?? 0),
-                                            enter: enter, exit: exit, keepsAfterExit: exit.data.hold) { scope in
+                                            enter: enter, exit: exit, keepsAfterExit: exit.data.hold, mutableTransform: gesture) { scope in
                         content(scope, s)
                     }
                 }
@@ -228,9 +304,20 @@ public extension Transition {
         }) { measurables, constraints in
             let placed = measurables.map { ($0.layoutId, $0.measure(constraints)) }
             let targetPlaceable = placed.first { $0.0 == targetKey }?.1
+            // What is only prepared does not count for the size.
+            let counted = prepared == nil ? placed : placed.filter { $0.0 != prepared }
             let natural = targetPlaceable.map { CGSize(width: $0.width, height: $0.height) }
-                ?? CGSize(width: placed.map(\.1.width).max() ?? 0, height: placed.map(\.1.height).max() ?? 0)
+                ?? CGSize(width: counted.map(\.1.width).max() ?? 0, height: counted.map(\.1.height).max() ?? 0)
             var size = natural
+            #if os(Android) || os(Linux)
+            if let sizeTransform, let sizeAnimation {
+                let last = st.lastSize ?? natural
+                size = sizeAnimation.animate(transitionSpec: { _ in sizeTransform.sizeAnimationSpec(last, natural) }) {
+                    $0 == initialState ? last : natural
+                }
+            }
+            st.lastSize = size
+            #else
             if let sizeTransform {
                 if st.sizeAnim == nil { st.sizeAnim = Animatable(natural, converter: .size, clock: st.clock); st.sizeTarget = natural }
                 if self.isSeekable && !self.isSettled {
@@ -257,10 +344,11 @@ public extension Transition {
                 }
                 size = st.seekedSize?.value ?? anim.value
             }
+            #endif
             #if os(Android) || os(Linux)
             // Compose: without a SizeTransform the container is as large as its largest content.
             if sizeTransform == nil {
-                size = CGSize(width: placed.map(\.1.width).max() ?? 0, height: placed.map(\.1.height).max() ?? 0)
+                size = CGSize(width: counted.map(\.1.width).max() ?? 0, height: counted.map(\.1.height).max() ?? 0)
             }
             #endif
             size = constraints.constrain(size)
