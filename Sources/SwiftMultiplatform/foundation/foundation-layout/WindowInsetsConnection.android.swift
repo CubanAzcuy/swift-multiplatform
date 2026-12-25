@@ -34,7 +34,8 @@ public extension Modifier {
         #if os(Android) || os(Linux)
         return composed("imeNestedScroll") { modifier in
             guard let view = LocalView.current, askImeControl?(view.number, .supported, 0) == 1 else { return modifier }
-            let connection = remember(view.number) { WindowInsetsNestedScrollConnection(view.number, view.windowInsets, scale: view.scale) }
+            let insets = LocalWindowInsetsHolder.current          // a dialog has its own
+            let connection = remember(view.number, ObjectIdentifier(insets)) { WindowInsetsNestedScrollConnection(view.number, insets, scale: view.scale) }
             DisposableEffect(ObjectIdentifier(connection)) { { connection.dispose() } }
             return modifier.nestedScroll(connection)
         }

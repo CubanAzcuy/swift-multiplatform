@@ -96,6 +96,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private(set) lazy var javaWindow = javaObject("viewWindow")
 #endif
     let windowInsets = WindowInsetsHolder()
+    /// What a dialog's window reports, for its content; the page keeps its own window's. The page's until there is one.
+    let dialogInsets = WindowInsetsHolder()
+    private var dialogOpen: Bool { overlayNodes.contains { if case .dialog = $0.overlay?.kind { true } else { false } } }
+    /// The keyboard is over the window in front.
+    var keyboardInsets: WindowInsetsHolder { windowsArea != nil && dialogOpen ? dialogInsets : windowInsets }
     /// The focused field, and how to reach Android's input method and clipboard.
     public var textField: AndroidTextField?
     /// What the keyboard works on: the session's request, the connection made of it, and which session that is (0: none).
@@ -428,7 +433,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return before != (size, scale)
     }
     /// Every kind of inset in pixels, in WindowInsetsHolder's order.
-    public func updateInsets(_ px: UnsafePointer<Int32>) { windowInsets.update(px, scale: scale); requestFrame() }
+    public func updateInsets(_ px: UnsafePointer<Int32>) {
+        windowInsets.update(px, scale: scale)
+        if !dialogOpen { dialogInsets.update(px, scale: scale) }
+        requestFrame()
+    }
+    public func updateDialogInsets(_ px: UnsafePointer<Int32>) { dialogInsets.update(px, scale: scale); requestFrame() }
     /// 0 the view is gone, 1 made, 2 started, 3 resumed.
     public func moveLifecycle(_ to: Int32) {
         // Between stop and start, `retain` keeps what leaves: Android may make the activity again.

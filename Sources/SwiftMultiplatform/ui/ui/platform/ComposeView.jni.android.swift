@@ -736,6 +736,8 @@ public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: j
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_dialogInsets")
+public func dialogInsets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateDialogInsets(textBuffer) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_lifecycle")
 public func lifecycle(_ e: JNIEnvironment, _ cls: jclass, _ to: jint) { host?.moveLifecycle(to) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_save")

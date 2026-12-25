@@ -277,6 +277,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private var hover: HoverTarget?
     private var lastWheel: CGPoint = .zero
     let windowInsets = WindowInsetsHolder()
+    var keyboardInsets: WindowInsetsHolder { windowInsets }
     var imeTask: Task<Void, Never>?
     /// Native views embedded with UIKitView, positioned after each layout.
     var interopViews: [ObjectIdentifier: UIView] = [:]
