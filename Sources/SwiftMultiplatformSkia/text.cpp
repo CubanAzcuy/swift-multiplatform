@@ -549,18 +549,22 @@ int32_t sc_text_selection(int32_t id, int32_t start, int32_t end, float *out, in
     if (it == texts.end()) return 0;
     Text &t = it->second;
     int32_t n = 0;
-    for (size_t i = 0; i < t.lines.size() && n < capacity; i++) {
+    for (size_t i = 0; i < t.lines.size(); i++) {
         const Line &l = t.lines[i];
         size_t a = std::max<size_t>(std::max(start, 0), l.start), b = std::min<size_t>(std::max(end, 0), l.end);
         if (a >= b) continue;
         // Android's selection runs to the edge of the layout where it goes on to another line.
-        float left = 1e9f, right = -1e9f;
+        // One rectangle for each run, so text between two of them in a mixed line stays unmarked.
+        auto put = [&](float from, float to) { if (n < capacity) { out[n * 3] = (float)i; out[n * 3 + 1] = from; out[n * 3 + 2] = to; n++; } };
         size_t shown = b > 0 && t.text[b - 1] == u'\n' ? b - 1 : b;
-        for (auto &r : boxes(t, a, shown)) { left = std::min(left, r.rect.left()); right = std::max(right, r.rect.right()); }
-        if (left > right) left = right = horizontal(t, a);
-        if ((size_t)end > l.end || ((size_t)end == l.end && b > shown)) right = t.layoutWidth;
-        if ((size_t)start < l.start) left = 0;
-        out[n * 3] = (float)i; out[n * 3 + 1] = left; out[n * 3 + 2] = right; n++;
+        auto found = boxes(t, a, shown);
+        float left = 1e9f, right = -1e9f;
+        for (auto &r : found) { left = std::min(left, r.rect.left()); right = std::max(right, r.rect.right()); put(r.rect.left(), r.rect.right()); }
+        if (found.empty()) left = right = horizontal(t, a);
+        // On to another line, or from one: to the paragraph's end side, or from its start side.
+        bool onward = (size_t)end > l.end || ((size_t)end == l.end && b > shown), from = (size_t)start < l.start;
+        if (onward) { if (t.rtl) put(0, left); else put(right, t.layoutWidth); }
+        if (from) { if (t.rtl) put(right, t.layoutWidth); else put(0, left); }
     }
     return n;
 }
