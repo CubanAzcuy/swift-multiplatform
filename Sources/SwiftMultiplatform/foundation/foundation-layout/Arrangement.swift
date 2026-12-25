@@ -35,6 +35,11 @@ public struct Arrangement: Equatable {
 
     /// Arrangement.Absolute's: a Row doesn't mirror it in right-to-left.
     let absolute: Bool
+    /// The gap stays as given, not on whole pixels: a few measured Cupertino controls keep their size this way.
+    var exact = false
+    /// The gap a Row, Column or flow layout leaves: whole pixels, as Compose's `spacing.roundToPx()`.
+    var pixelSpacing: CGFloat { exact ? spacing : PixelGrid.round(spacing) }
+    static func exactly(_ space: CGFloat) -> Arrangement { var a = spacedBy(space); a.exact = true; return a }
 
     init(_ mode: Mode, spacing: CGFloat = 0, absolute: Bool = false) { self.mode = mode; self.spacing = spacing; self.absolute = absolute }
 
@@ -92,7 +97,7 @@ public struct Arrangement: Equatable {
             var x = start
             for i in 0..<n { out[i] = PixelGrid.round(x); x += sizes[i] + gap }
         }
-        let spacing = PixelGrid.dimension(self.spacing)
+        let spacing = pixelSpacing
         switch mode {
         case .custom: break
         case .start, .end, .center, .aligned:

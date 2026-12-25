@@ -113,6 +113,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// Frames actually submitted to the GPU (stays constant while idle).
     public private(set) var renderedFrameCount = 0
+    /// Counts the layouts and moves, drawn or not.
+    private(set) var layoutGeneration = 0
     /// True while the display link is paused (nothing to recompose, lay out, animate or draw).
     public var isIdle: Bool { link?.isPaused ?? true }
     /// Layers re-recorded in the last frame (0 while only transforms/alpha animate).
@@ -163,7 +165,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     let atlas: GlyphAtlas
     private let observer = OwnerObserver()
     let frameBuilder: FrameBuilder
-    let rootNode = LayoutNode(kind: .box(.topStart))
+    /// Compose's RootMeasurePolicy: what is at the top is measured with the view's constraints, the least size too.
+    let rootNode = LayoutNode(kind: .box(.topStart, propagateMin: true))
     var scrollsToTopProxy: ScrollsToTopProxy?
     #if !os(tvOS)
     var keyboardDrag: KeyboardDragProxy?
@@ -243,7 +246,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var uiKitDragAndDropManager: UIKitDragAndDropManager?
     #endif
     private var scrollsToTopEnabled = true
-    private var composition: Composition?
+    private(set) var composition: Composition?
     private var link: CADisplayLink?
     private var needsLayout = true
     private var needsDraw = true
@@ -421,7 +424,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         // Flings and animations waiting for a frame: none will come, so let them see that they were cancelled and end.
         let clock = recomposer.frameClock
         MainActor.assumeIsolated { for chain in ScrollChain.running.values where chain.clock === clock { chain.cancel() } }
-        recomposer.close()
+        recomposer.cancel()      // no frame comes for effects that would still run (Compose's window recomposer is cancelled too)
         clock.sendFrame(clock.lastFrameNanos)
     }
 
@@ -721,11 +724,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
     }
 
-    func onLayoutRequested() { needsLayout = true; wake() }
+    func onLayoutRequested() { needsLayout = true; wake(); contentSizeMayHaveChanged() }
+    private func contentSizeMayHaveChanged() {
+        if intrinsicAskedWidth != nil, !ownLayoutRequest, !isLayingOut { invalidateIntrinsicContentSize() }
+    }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) {
         relayoutBoundaries.append(Weak(node))
         needsLayout = true
         wake()
+        contentSizeMayHaveChanged()
     }
     func onSemanticsChanged() { semanticsDirty = true }
     var windowOffsetOnScreen: CGPoint { window.map { $0.convert(CGPoint.zero, to: $0.screen.coordinateSpace) } ?? .zero }
@@ -747,6 +754,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
     #endif
     var relayoutBoundaries: [Weak<LayoutNode>] = []
+    /// The width the last `intrinsicContentSize` was made with; nil until Auto Layout asks, and nothing is measured for it till then.
+    var intrinsicAskedWidth: CGFloat?
+    /// Set while this view asks for layouts of its own accord, which says nothing about the content's size.
+    var ownLayoutRequest = false
+    /// The content of a `ComposeViewRepresentable` takes what SwiftUI proposes.
+    var takesWhatIsProposed = false
     var semanticsDirty = true
     func onDrawRequested() { needsDraw = true; wake() }
     private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
@@ -915,7 +928,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
         let resized = metalLayer.drawableSize != size
         if resized { metalLayer.drawableSize = size }
+        ownLayoutRequest = true
         rootNode.requestLayout()
+        ownLayoutRequest = false
+        if let asked = intrinsicAskedWidth, asked != bounds.width { invalidateIntrinsicContentSize() }
         if resized { presentResizedFrame() }
     }
 
@@ -1091,6 +1107,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
             positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
+        if laidOut || moved { layoutGeneration &+= 1 }
         return laidOut
     }
 
@@ -1336,7 +1353,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let scale = window?.screen.scale ?? traitCollection.displayScale
         PixelGrid.scale = max(1, scale)
         BoldText.use(traitCollection)
-        return MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: nil)
+        var ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: nil)
+        ctx.sizing = true
+        return ctx
     }
 
     // MARK: Overlays (Popup, Dialog)

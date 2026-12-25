@@ -32,7 +32,11 @@ func glassIndication() -> any Indication {
 }
 
 enum GlassText {
-    static func style(_ size: CGFloat, _ weight: FontWeight = .normal, _ color: Color) -> TextStyle { TextStyle(color: color, fontSize: .sp(size), fontWeight: weight) }
+    static func style(_ size: CGFloat, _ weight: FontWeight = .normal, _ color: Color) -> TextStyle {
+        var s = TextStyle(color: color, fontSize: .sp(size), fontWeight: weight)
+        s.spSize = false        // a control's measured size, which Apple doesn't scale
+        return s
+    }
 }
 
 extension Modifier {

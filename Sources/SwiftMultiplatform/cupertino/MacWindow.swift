@@ -299,7 +299,7 @@ func MacTabFrame(titles: [String], selection: Binding<Int>, modifier: Modifier, 
         Box(Modifier.fillMaxSize().layout { m, c in
             // Read here, after the page has said whether it has a bar: no frame without it.
             let top = hasBar.value ? 0 : MacToolbar.height
-            let p = m.measure(Constraints(minW: c.maxW, maxW: c.maxW, minH: c.maxH - top, maxH: c.maxH - top))
+            let p = m.measure(Constraints(minW: c.maxW, maxW: c.maxW, minH: max(0, c.maxH - top), maxH: max(0, c.maxH - top)))
             return SwiftMultiplatform.layout(c.maxW, c.maxH) { _ in p.placeRelative(x: 0, y: top) }
         }) { CompositionLocalProvider(LocalMacTabs.provides(tabs)) { MacPageText(true, content) } }
         Box(Modifier.fillMaxWidth().zIndex(2).windowInsetsPadding(WindowInsets.systemBars.only(.top)).height(MacToolbar.height)

@@ -1,0 +1,200 @@
+import XCTest
+#if canImport(UIKit)
+import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformRuntime
+
+/// Layout, text size and saved state as Compose 1.13.1, on Apple too.
+@MainActor
+final class GoogleLayoutDefaultsTests: XCTestCase {
+    private func run(_ body: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { try body($0) }
+    }
+
+    func testSharedTransitionLayoutHandsNoLeastSizeOn() throws {
+        var given: Constraints?
+        try run { t in
+            try t.setContent {
+                SharedTransitionLayout(Modifier.size(300, 300)) { _ in
+                    Layout(measurePolicy: { scope, _, c in given = c; return scope.layout(10, 10) })
+                }
+            }
+        }
+        XCTAssertEqual(given?.minW, 0); XCTAssertEqual(given?.minH, 0)
+    }
+
+    #if canImport(UIKit)
+    func testTheRootOfAViewHasItsLeastSize() throws {
+        var size = CGSize.zero
+        let view = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 200, height: 200)) {
+            Box(Modifier.size(50, 50).onSizeChanged { size = $0 }) {}
+        })
+        let window = UIWindow(frame: CGRect(x: -10_000, y: 0, width: 200, height: 200))
+        window.addSubview(view)
+        view.layoutIfNeeded()
+        defer { view.disposeComposition(); view.removeFromSuperview() }
+        XCTAssertEqual(size, CGSize(width: 200, height: 200))
+    }
+    #endif
+
+    func testPlaceRelativeInAParentWithoutWidthIsNotMirrored() throws {
+        var x: CGFloat = 0, anchor: CGFloat = 0
+        try run { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Box(Modifier.size(100, 100)) {
+                        Box(Modifier.layout { m, c in
+                            let p = m.measure(c)
+                            return layout(0, p.height) { _ in p.placeRelative(x: 5, y: 0) }
+                        }.onGloballyPositioned { anchor = $0.positionInRoot.x }) {
+                            Box(Modifier.size(20, 20).onGloballyPositioned { x = $0.positionInRoot.x }) {}
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(x - anchor, 0, accuracy: 0.5)
+    }
+
+    func testRowGivesAChildWhatTheOnesBeforeLeft() throws {
+        var widths: [CGFloat] = []
+        try run { t in
+            try t.setContent {
+                Row(Modifier.width(100), spacing: 10) {
+                    Box(Modifier.width(80).height(10).onSizeChanged { widths.append($0.width) }) {}
+                    Box(Modifier.width(80).height(10).onSizeChanged { widths.append($0.width) }) {}
+                }
+            }
+        }
+        XCTAssertEqual(widths, [80, 10])
+    }
+
+    func testAWeightedChildThatDoesNotFillLeavesTheRowSmaller() throws {
+        var width: CGFloat = 0
+        try run { t in
+            try t.setContent {
+                Box {
+                    Row(Modifier.onSizeChanged { width = $0.width }) {
+                        Box(Modifier.weight(1, fill: false).size(40, 10)) {}
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(width, 40)
+    }
+
+    func testSpacingIsOnWholePixels() {
+        let px = PixelGrid.scale
+        XCTAssertEqual(Arrangement.spacedBy(7.4).pixelSpacing, (7.4 * px).rounded() / px, accuracy: 1e-6)
+        XCTAssertEqual(flowSpacing(.spacedBy(7.4)), (7.4 * px).rounded(.up) / px, accuracy: 1e-6)
+        XCTAssertEqual(Arrangement.exactly(7.4).pixelSpacing, 7.4)
+    }
+
+    func testHoverableKeepsTheTouchFromWhatIsBehind() throws {
+        var taps = 0
+        try run { t in
+            try t.setContent {
+                Box(Modifier.size(100, 100)) {
+                    Box(Modifier.size(100, 100).clickable { taps += 1 }) {}
+                    Box(Modifier.size(100, 100).hoverable(MutableInteractionSource()).testTag("cover")) {}
+                }
+            }
+            try t.onNodeWithTag("cover").performTouchInput { $0.click() }
+        }
+        XCTAssertEqual(taps, 0)
+    }
+
+    func testWhatCountsAsAMistakeInConstraints() {
+        XCTAssertTrue(Constraints.isValid(0, .infinity, 0, 0))
+        XCTAssertTrue(Constraints.isValid(.nan, 10, 0, .nan))
+        XCTAssertTrue(Constraints.isValid(10.000001, 10, 0, 10))       // rounding left over
+        XCTAssertFalse(Constraints.isValid(20, 10, 0, 10))
+        XCTAssertFalse(Constraints.isValid(0, 10, -5, 10))
+    }
+
+    func testAScreenThatScrollsSaysHowTallItWouldLikeToBe() throws {
+        #if canImport(UIKit)
+        let view = try XCTUnwrap(ComposeView(frame: .zero) {
+            Column(Modifier.verticalScroll(rememberScrollState())) { Box(Modifier.size(50, 40)) {} }
+        })
+        defer { view.disposeComposition() }
+        XCTAssertEqual(view.measureContent(width: 100, height: nil).height, 40)
+        #endif
+    }
+
+    func testAnEnumIsLeftOutAndAClassIsNot() {
+        enum Choice { case one }
+        final class Thing {}
+        XCTAssertTrue(SavedValue.serializableInCompose(Choice.one))
+        XCTAssertTrue(SavedValue.serializableInCompose([Choice.one]))
+        XCTAssertTrue(SavedValue.serializableInCompose(Set([1, 2])))
+        XCTAssertTrue(SavedValue.serializableInCompose(Optional<Choice>.none as Any))
+        XCTAssertFalse(SavedValue.serializableInCompose(Thing()))
+        XCTAssertFalse(SavedValue.serializableInCompose([Thing()]))
+    }
+
+    func testSpFollowTheTextSizeAndPointsDoNot() {
+        let sp = TextStyle(fontSize: .sp(20), lineHeight: .sp(24))
+        XCTAssertEqual(sp.atTextSize(1), sp)
+        XCTAssertEqual(sp.atTextSize(1.5).size, 30)
+        XCTAssertEqual(sp.atTextSize(1.5).lineHeight, .sp(36))
+        XCTAssertEqual(sp.atTextSize(1.5).atTextSize(1.5).size, 30)          // once
+        XCTAssertEqual(TextStyle(size: 20).atTextSize(1.5).size, 20)
+        XCTAssertEqual(TextStyle(size: 20).copy(fontSize: .sp(10)).atTextSize(2).size, 20)
+        XCTAssertEqual(TextStyle(size: 20).merge(TextStyle(fontSize: .sp(10))).atTextSize(2).size, 20)
+    }
+
+    func testATypographySizeIsNotScaledTwice() {
+        #if canImport(UIKit)
+        let body = Typography.resolve(UITraitCollection(preferredContentSizeCategory: .extraExtraLarge)).body
+        let scale = body.size / 17
+        XCTAssertEqual(body.atTextSize(scale).size, body.size)
+        XCTAssertEqual(body.fontSize.value, 17, accuracy: 0.01)
+        XCTAssertEqual(TextStyle(fontSize: body.fontSize).atTextSize(scale).size, body.size, accuracy: 0.01)
+        #endif
+    }
+
+    func testAViewHasAnIntrinsicSizeOnlyUnderAutoLayout() throws {
+        #if canImport(UIKit)
+        let view = try XCTUnwrap(ComposeView(frame: .zero) { Box(Modifier.size(50, 40)) {} })
+        defer { view.disposeComposition() }
+        XCTAssertEqual(view.intrinsicContentSize.height, UIView.noIntrinsicMetric)
+        view.translatesAutoresizingMaskIntoConstraints = false
+        XCTAssertEqual(view.intrinsicContentSize, CGSize(width: 50, height: 40))
+        #endif
+    }
+
+    func testALazyListHasNoIntrinsicHeight() throws {
+        #if canImport(UIKit)
+        let view = try XCTUnwrap(ComposeView(frame: .zero) { LazyColumn { s in s.items(count: 1000) { _ in Box(Modifier.size(50, 40)) {} } } })
+        defer { view.disposeComposition() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        XCTAssertEqual(view.intrinsicContentSize.height, UIView.noIntrinsicMetric)
+        #endif
+    }
+
+    func testWhatIsCoveredIsNoElementForVoiceOver() throws {
+        #if canImport(UIKit)
+        try run { t in
+            let away = mutableStateOf(false)
+            try t.setContent {
+                Box(Modifier.size(200, 200)) {
+                    Box(Modifier.size(50, 50).semantics { $0.contentDescription = "under" }) {}
+                    Box(Modifier.offset(x: away.value ? 100 : 0).size(80, 80).clickable {}.semantics { $0.contentDescription = "over" }) {}
+                }
+            }
+            func isElement(_ label: String) -> Bool? {
+                (t.view?.accessibilityElements as? [NSObject])?.first { $0.accessibilityLabel == label }?.isAccessibilityElement
+            }
+            XCTAssertEqual(isElement("under"), false)
+            XCTAssertEqual(isElement("over"), true)
+            away.value = true
+            try t.waitForIdle()
+            XCTAssertEqual(isElement("under"), true)
+        }
+        #endif
+    }
+}

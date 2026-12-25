@@ -437,7 +437,7 @@ func TVMenu(items: [MenuItem], isPresented b: Binding<Bool>, anchor: NodeAnchor,
     }
     FullWindowOverlay(onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize().layout { m, c in
-            let p = m.measure(Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: c.maxH - 80))
+            let p = m.measure(Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: max(0, c.maxH - 80)))
             // It stays where it opened while the page behind it changes.
             if spot.value == nil { spot.value = anchor.frame }
             let at = TVMenuLook.origin(spot.value ?? .zero, size: CGSize(width: p.width, height: p.height), window: CGSize(width: c.maxW, height: c.maxH))

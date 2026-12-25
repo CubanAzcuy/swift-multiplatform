@@ -388,9 +388,6 @@ final class HoverableNode: ModifierNode, PointerInputModifierNode, UnplacedAware
     var source: MutableInteractionSource?
     var enabled = true
     private var enter: HoverInteraction.Enter?
-    #if !(os(Android) || os(Linux))
-    var sharePointerInputWithSiblings: Bool { true }        // Compose's doesn't: what is behind a clickable must not get its touches
-    #endif
     func onPointerEvent(_ event: PointerEvent, pass: PointerEventPass, bounds: CGSize) {
         guard pass == .main, enabled else { return }
         #if os(Android) || os(Linux)

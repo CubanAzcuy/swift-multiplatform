@@ -637,7 +637,12 @@ public func lerp(_ start: ParagraphStyle, _ stop: ParagraphStyle, _ fraction: Fl
 /// Compose's TextStyle: a SpanStyle plus a ParagraphStyle. `size`/`role` are the iOS text-style fields
 /// (points; weight/italic/design) that Typography resolves from Dynamic Type.
 public struct TextStyle: Hashable {
-    public var size: CGFloat { didSet { given.insert(.size) } }
+    public var size: CGFloat { didSet { given.insert(.size); spSize = false } }
+    /// On Apple's platforms: `size` was given in sp and is still to be multiplied by the text size setting. A size in points
+    /// (`init(size:)`, and Typography's, which already follows the setting) is used as it is.
+    var spSize = false
+    /// The sp of this style are multiplied by the setting already.
+    private var atTextSize = false
     public var role: FontRole {
         didSet {
             if role.weight != oldValue.weight { given.insert(.weight) }
@@ -669,7 +674,11 @@ public struct TextStyle: Hashable {
     public var paragraph: ParagraphStyle
     /// The space Apple's text styles put between lines (body: 1.71, to 22 pt a line), and the size it belongs to: another size has none.
     var styleLeading: StyleLeading?
-    struct StyleLeading: Hashable { var size: CGFloat, leading: CGFloat }
+    struct StyleLeading: Hashable {
+        var size: CGFloat, leading: CGFloat
+        /// How much of `size` is the text size setting's doing (Typography's styles).
+        var textScale: CGFloat = 1
+    }
     var lineGap: CGFloat { fontFamily == nil && !lineHeight.isSpecified ? styleLeading.flatMap { $0.size == size ? $0.leading : nil } ?? 0 : 0 }
 
     public init(size: CGFloat, role: FontRole = .regular) {
@@ -697,6 +706,7 @@ public struct TextStyle: Hashable {
         if case .system(let d)? = fontFamily?.kind { r.design = d }
         role = r
         if fontSize.isSpecified { given.insert(.size) }
+        spSize = fontSize.isSp
         if fontWeight != nil { given.insert(.weight) }
         if fontStyle != nil { given.insert(.italic) }
         if case .system? = fontFamily?.kind { given.insert(.design) }
@@ -739,14 +749,35 @@ public struct TextStyle: Hashable {
     public var textMotion: TextMotion? { get { paragraph.textMotion } set { paragraph.textMotion = newValue } }
     public var fontWeight: FontWeight { role.weight }
     public var fontStyle: FontStyle { role.italic ? .italic : .normal }
-    public var fontSize: TextUnit { .sp(size) }
+    /// In sp: a Typography style's size without what the text size setting added to it.
+    public var fontSize: TextUnit { .sp(styleLeading.flatMap { $0.size == size && $0.textScale != 1 ? size / $0.textScale : nil } ?? size) }
+
+    /// This style with its sp multiplied by the text size setting (`Density.fontScale`), as Compose's sp are. Android and Linux
+    /// do that where they make the text. Points and Typography's sizes stay; a line height or letter spacing in sp on top of a
+    /// Typography style is scaled with its text.
+    func atTextSize(_ scale: CGFloat) -> TextStyle {
+        #if os(Android) || os(Linux)
+        return self
+        #else
+        guard scale != 1, !atTextSize, spSize || styleLeading != nil else { return self }
+        var s = self
+        if spSize {
+            s.size = size * scale
+            s.paragraph.textIndent = paragraph.textIndent.map { TextIndent(firstLine: $0.firstLine.scaledSp(scale), restLine: $0.restLine.scaledSp(scale)) }
+        }
+        s.letterSpacing = letterSpacing.scaledSp(scale)
+        s.paragraph.lineHeight = paragraph.lineHeight.scaledSp(scale)
+        s.atTextSize = true
+        return s
+        #endif
+    }
     public var textAlign: TextAlign { get { paragraph.textAlign } set { paragraph.textAlign = newValue } }
     public var textDirection: TextDirection { get { paragraph.textDirection } set { paragraph.textDirection = newValue } }
     public var lineHeight: TextUnit { get { paragraph.lineHeight } set { paragraph.lineHeight = newValue } }
 
     /// The span part of this style (the base span every AnnotatedString range merges onto).
     public var spanStyle: SpanStyle {
-        var s = SpanStyle(color: color, fontSize: .sp(size), fontWeight: role.weight, fontStyle: role.italic ? .italic : .normal,
+        var s = SpanStyle(color: color, fontSize: fontSize, fontWeight: role.weight, fontStyle: role.italic ? .italic : .normal,
                   fontFamily: fontFamily ?? FontFamily(design: role.design), fontFeatureSettings: fontFeatureSettings,
                   letterSpacing: letterSpacing, baselineShift: baselineShift, background: background,
                   textDecoration: textDecoration, shadow: shadow, localeList: localeList, drawStyle: drawStyle,
@@ -770,7 +801,11 @@ public struct TextStyle: Hashable {
                      textMotion: TextMotion? = nil, fontSynthesis: FontSynthesis? = nil) -> TextStyle {
         var s = self
         if let v = size { s.size = v }
-        if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
+        if let v = fontSize.toPoints(fontSize: self.size) {
+            let inSp = s.spSize
+            s.size = v
+            s.spSize = fontSize.isSp || inSp        // an em of an sp size is one too
+        }
         var d = design
         if let fam = fontFamily {
             if case .system(let sd) = fam.kind { d = sd }
@@ -810,7 +845,7 @@ public struct TextStyle: Hashable {
         if s.textGeometricTransform == nil { s.textGeometricTransform = textGeometricTransform }
         if s.styleLeading == nil { s.styleLeading = styleLeading }
         // What the other one was not given stays as it is here.
-        if !o.given.contains(.size) { s.size = size }
+        if !o.given.contains(.size) { s.size = size; s.spSize = spSize }
         s.role = role.with(weight: o.given.contains(.weight) ? o.role.weight : nil, italic: o.given.contains(.italic) ? o.role.italic : nil,
                            design: o.given.contains(.design) ? o.role.design : o.fontFamily != nil ? .default : nil)
         s.given = given.union(o.given)
@@ -831,7 +866,10 @@ public struct TextStyle: Hashable {
         s.foreground = foreground.merge(span.foreground)
         if let v = span.drawStyle { s.drawStyle = v }
         if let v = span.textGeometricTransform { s.textGeometricTransform = v }
-        if let v = span.fontSize.toPoints(fontSize: size) { s.size = v }
+        if let v = span.fontSize.toPoints(fontSize: size) {
+            s.size = v
+            s.spSize = span.fontSize.isSp || spSize
+        }
         var d: FontDesign? = nil
         if let fam = span.fontFamily {
             if case .system(let sd) = fam.kind { d = sd }
@@ -867,7 +905,9 @@ public func lerp(_ a: TextStyle, _ b: TextStyle, _ f: Float) -> TextStyle {
     if f == 1 { return b }
     let span = lerp(a.spanStyle, b.spanStyle, f)
     var s = f < 0.5 ? a : b
+    let inSp = s.spSize
     s.size = a.size + (b.size - a.size) * CGFloat(f)
+    s.spSize = inSp
     s.role = s.role.with(weight: span.fontWeight, italic: nil, design: nil)
     if a.brush != nil || b.brush != nil { s.foreground = span.foreground } else if a.color != nil && b.color != nil { s.color = span.color }
     s.drawStyle = span.drawStyle

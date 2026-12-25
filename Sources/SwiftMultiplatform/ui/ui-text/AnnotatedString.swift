@@ -87,7 +87,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
 
     public let text: String
     public internal(set) var spanStyles: [Range<SpanStyle>]
-    public let paragraphStyles: [Range<ParagraphStyle>]
+    public internal(set) var paragraphStyles: [Range<ParagraphStyle>]
     public let stringAnnotations: [Range<String>]
     public let linkAnnotations: [Range<LinkAnnotation>]
     public internal(set) var bulletAnnotations: [Range<Bullet>] = []
@@ -457,6 +457,32 @@ public extension AnnotatedString {
         var out = AnnotatedString(text, annotations: annotations.flatMap(transform))
         out.placeholders = placeholders
         return out
+    }
+}
+#endif
+
+#if !(os(Android) || os(Linux))
+extension AnnotatedString {
+    /// The sp of its ranges and placeholders multiplied by the text size setting (`TextStyle.atTextSize`).
+    func atTextSize(_ scale: CGFloat) -> AnnotatedString {
+        if scale == 1 || spanStyles.isEmpty && paragraphStyles.isEmpty && placeholders.isEmpty { return self }
+        var t = self
+        t.spanStyles = spanStyles.map { r in
+            var s = r.item
+            s.fontSize = s.fontSize.scaledSp(scale)
+            s.letterSpacing = s.letterSpacing.scaledSp(scale)
+            return Range(s, start: r.start, end: r.end, tag: r.tag)
+        }
+        t.paragraphStyles = paragraphStyles.map { r in
+            var p = r.item
+            p.lineHeight = p.lineHeight.scaledSp(scale)
+            p.textIndent = p.textIndent.map { TextIndent(firstLine: $0.firstLine.scaledSp(scale), restLine: $0.restLine.scaledSp(scale)) }
+            return Range(p, start: r.start, end: r.end, tag: r.tag)
+        }
+        t.placeholders = placeholders.map { r in
+            Range(r.item.copy(width: r.item.width.scaledSp(scale), height: r.item.height.scaledSp(scale)), start: r.start, end: r.end, tag: r.tag)
+        }
+        return t
     }
 }
 #endif

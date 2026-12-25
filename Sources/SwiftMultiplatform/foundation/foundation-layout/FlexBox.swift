@@ -451,7 +451,7 @@ struct FlexBoxMeasurePolicy: MeasurePolicy {
 
     private func measureItem(_ item: FlexConfigScope, _ box: FlexBoxConfigScope, _ lineCross: CGFloat, _ stretch: Bool, _ remaining: CGFloat) {
         let horizontal = box.isHorizontal, main = item.targetMainSize
-        let constraints: Constraints
+        let constraints: Constraints, remaining = max(0, remaining)
         if stretch && lineCross > 0 {
             let cross = min(lineCross, remaining)
             constraints = .fixed(width: horizontal ? main : cross, height: horizontal ? cross : main)
@@ -460,7 +460,7 @@ struct FlexBoxMeasurePolicy: MeasurePolicy {
         } else {
             constraints = Constraints(minW: 0, maxW: remaining, minH: main, maxH: main)
         }
-        item.placeable = item.measurable?.measure(constraints)
+        item.placeable = item.measurable?.measureAgain(constraints)     // ours may ask a second time
         item.crossAxisSize = (horizontal ? item.placeable?.height : item.placeable?.width) ?? 0
     }
 

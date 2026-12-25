@@ -264,6 +264,10 @@ public final class TextMeasurer {
                                     constraints: constraints, layoutDirection: layoutDirection ?? defaultLayoutDirection)
         #if os(Android) || os(Linux)
         if let used = density ?? defaultDensity { input.fontScale = TextLayouter.shared.override(used) }
+        #else
+        if let scale = (density ?? defaultDensity)?.fontScale, scale != 1 {
+            input.text = input.text.atTextSize(scale); input.style = input.style.atTextSize(scale)
+        }
         #endif
         return TextLayouter.shared.layout(input)
     }
@@ -329,6 +333,16 @@ public extension TextAutoSize {
         return .Custom(UnitStepBased(min: minFontSize, max: maxFontSize, step: stepSize))
     }
 }
+
+#if !(os(Android) || os(Linux))
+extension TextAutoSize {
+    /// The sizes given in sp, multiplied by the text size setting. Sizes given as plain numbers are points.
+    func atTextSize(_ scale: CGFloat) -> TextAutoSize {
+        guard scale != 1, case .custom(let custom) = self, let u = custom.base as? UnitStepBased else { return self }
+        return .Custom(UnitStepBased(min: u.min.scaledSp(scale), max: u.max.scaledSp(scale), step: u.step.scaledSp(scale)))
+    }
+}
+#endif
 
 private struct UnitStepBased: CustomTextAutoSize {
     let min: TextUnit, max: TextUnit, step: TextUnit

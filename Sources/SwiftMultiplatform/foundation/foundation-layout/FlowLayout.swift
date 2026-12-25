@@ -425,7 +425,7 @@ func flowPlace(_ layout: (CGFloat, CGFloat, @escaping (PlacementScope) -> Void) 
             let offs = main.arrange(mainSize, line.map(\.main), own ? placement.layoutDirection : .ltr)
             for (i, it) in line.enumerated() {
                 let cp = crossOffsets[li] + (it.lineAt.map { lineBefore[li] - $0 }
-                    ?? (LayoutNode.PlatformAlignBy.atStart && it.alignsBy ? 0 : it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)))
+                    ?? (it.alignsBy ? 0 : it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)))
                 if own { it.p.place(x: offs[i], y: cp) } else if horizontal { it.p.placeRelative(x: offs[i], y: cp) } else { it.p.placeRelative(x: cp, y: offs[i]) }
             }
         }
@@ -462,7 +462,7 @@ extension FlowItem {
 
 /// A child measured for wrapping. A weighted one counts by its min intrinsic size, as in Compose.
 func flowItem(_ m: Measurable, _ constraints: Constraints, horizontal: Bool) -> FlowItem {
-    let p = m.measure(constraints)
+    let p = m.measureAgain(constraints)      // weights and fillMaxRowHeight ask again, as may an overflow indicator
     let modifier = (((m as? IntrinsicStandIn)?.of ?? m) as? NodeMeasurable)?.node.modifier
     let weight = modifier?.weight ?? 0
     let fill = modifier?.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } } ?? false
@@ -492,7 +492,7 @@ func flowResize(_ lines: inout [[FlowItem]], horizontal: Bool, gap: CGFloat, mai
             let it = lines[li][i]
             let c = horizontal ? Constraints(minW: it.fill ? share : 0, maxW: share, minH: 0, maxH: crossMax)
                                : Constraints(minW: 0, maxW: crossMax, minH: it.fill ? share : 0, maxH: share)
-            let p = it.m.measure(c)
+            let p = it.m.measureAgain(c)
             lines[li][i].p = p; lines[li][i].main = horizontal ? p.width : p.height; lines[li][i].cross = horizontal ? p.height : p.width
             lines[li][i].readLine()
         }
@@ -506,7 +506,7 @@ func flowResize(_ lines: inout [[FlowItem]], horizontal: Bool, gap: CGFloat, mai
             let target = PixelGrid.round(lineCrossSize * f)
             let c = horizontal ? Constraints(minW: it.main, maxW: it.main, minH: target, maxH: target)
                                : Constraints(minW: target, maxW: target, minH: it.main, maxH: it.main)
-            let p = it.m.measure(c)
+            let p = it.m.measureAgain(c)
             lines[li][i].p = p; lines[li][i].cross = horizontal ? p.height : p.width
             lines[li][i].readLine()
         }
@@ -632,14 +632,8 @@ struct FlowMeasurePolicy: MultiContentMeasurePolicy {
     }
 }
 
-/// Compose breaks lines with the spacing rounded up to whole pixels; Apple keeps the spacing as given (tuned on devices).
-func flowSpacing(_ a: Arrangement) -> CGFloat {
-    #if os(Android) || os(Linux)
-    PixelGrid.ceil(a.spacing)
-    #else
-    a.spacing
-    #endif
-}
+/// Compose breaks lines with the spacing rounded up to whole pixels.
+func flowSpacing(_ a: Arrangement) -> CGFloat { a.exact ? a.spacing : PixelGrid.ceil(a.spacing) }
 
 func flowMeasure(_ scope: MeasureScope, _ measurables: [[any Measurable]], _ constraints: Constraints,
                  horizontal: Bool, mainArrangement: Arrangement, crossArrangement: Arrangement,
