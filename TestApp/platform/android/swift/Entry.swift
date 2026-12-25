@@ -8,4 +8,5 @@ public func composeMain() {
     ComposeApp.setContent("left") { OneOfTwo("Left") }
     ComposeApp.setContent("right") { OneOfTwo("Right") }
     ComposeApp.setContent("shaders") { ShaderScreen() }
+    ComposeApp.setContent("values") { ValueFieldScreen() }
 }

@@ -39,12 +39,12 @@ struct TextFieldInputs: Equatable {
 func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bool, _ readOnly: Bool, _ style: TextStyle?, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ isError: Bool,
                     _ input: InputTransformation?, _ output: OutputTransformation?, _ visual: VisualTransformation?, _ keyboard: KeyboardOptions, _ action: KeyboardActionHandler?, _ lines: TextFieldLineLimits,
                     _ onTextLayout: ((TextLayoutResult) -> Void)?, _ secure: (TextObfuscationMode, Character)?, _ onValueChange: ((TextFieldState) -> Void)?, outlined: Bool, _ shape: Shape, _ colors: TextFieldColors,
-                    _ given: EdgeInsets?, _ source: MutableInteractionSource?, _ file: StaticString, _ line: UInt, _ column: UInt, scrollState: ScrollState? = nil) {
+                    _ given: EdgeInsets?, _ source: MutableInteractionSource?, _ file: StaticString, _ line: UInt, _ column: UInt, scrollState: ScrollState? = nil, styled: AnnotatedString? = nil) {
     // Restarts alone, as every composable does in Compose.
     let given = given, isSource = source, given0 = style
     let inputs = TextFieldInputs(state: ObjectIdentifier(state), calls: SameClosures(.init(state: onValueChange, action: action, onTextLayout: onTextLayout)), slots: SameClosures(slots),
         modifier: modifier, enabled: enabled, readOnly: readOnly, isError: isError, style: style, keyboard: keyboard, shape: SameValue(shape), colors: colors, source: source.map { ObjectIdentifier($0) },
-        rest: [SameValue(position), SameValue(input), SameValue(output), SameValue(visual), SameValue(lines), SameValue(secure?.0), SameValue(secure?.1), SameValue(given), SameValue(scrollState.map { ObjectIdentifier($0) })])
+        rest: [SameValue(position), SameValue(input), SameValue(output), SameValue(visual), SameValue(lines), SameValue(secure?.0), SameValue(secure?.1), SameValue(given), SameValue(scrollState.map { ObjectIdentifier($0) }), SameValue(styled)])
     restartable(siteKey(file, line, column &+ 19), [inputs]) {
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = isSource ?? own, focused = source.collectIsFocusedAsState().value
         var style = given0 ?? LocalTextStyle.current
@@ -57,7 +57,7 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
         m = m.defaultMinSize(minWidth: TextFieldDefaults.MinWidth, minHeight: TextFieldDefaults.MinHeight)
         CompositionLocalProvider(LocalTextSelectionColors.provides(colors.textSelectionColors)) {
             CoreTextField(state: state, modifier: m, enabled: enabled, readOnly: readOnly, inputTransformation: input, textStyle: style, keyboardOptions: keyboard, onKeyboardAction: action, lineLimits: lines,
-                          onTextLayout: onTextLayout, cursorBrush: .solid(colors.cursor(isError)), outputTransformation: output ?? VisualOutput(visual), decorator: { inner in
+                          onTextLayout: onTextLayout, cursorBrush: .solid(colors.cursor(isError)), outputTransformation: output ?? VisualOutput(visual, styled: styled), decorator: { inner in
                 // Only whether there is any text matters here, so that typing doesn't restart the decoration.
                 let empty = remember(ObjectIdentifier(state)) { derivedStateOf { state.text.isEmpty } }.value
                 var isEmpty = empty

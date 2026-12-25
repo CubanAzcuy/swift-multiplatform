@@ -42,13 +42,10 @@ public func OutlinedTextField(value: String, onValueChange: @escaping (String) -
     restartable(siteKey(file, line, column &+ 29), [inputs]) {
         let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value, initialSelection: TextRange(0)) }
         // A new value from outside keeps the selection, as far as the text goes.
-        if state.text != value && state.composition == nil {
-            let end = value.utf16.count
-            state.restore(value, TextRange(min(state.selection.start, end), min(state.selection.end, end)))
-        }
+        state.take(value)
         let done = keyboardActions.handler(for: keyboardOptions.imeAction)
         decoratedField(state, modifier, enabled, readOnly, textStyle, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
-                       singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in if s.text != value { onValueChange(s.text) } },
+                       singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } },
                        outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1)
     }
 }
@@ -64,14 +61,14 @@ public func OutlinedTextField(value: TextFieldValue, onValueChange: @escaping (T
         numbers: [singleLine ? 1 : 0, maxLines, minLines], shape: SameValue(shape), colors: colors, source: interactionSource.map { ObjectIdentifier($0) }, rest: [SameValue(visualTransformation)])
     restartable(siteKey(file, line, column &+ 29), [inputs]) {
         let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
-        if (state.text != value.text || state.selection != value.selection) && state.composition == nil { state.restore(value.text, value.selection) }
+        state.take(value)
         let done = keyboardActions.handler(for: keyboardOptions.imeAction)
         decoratedField(state, modifier, enabled, readOnly, textStyle, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
                        singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in
-            let v = TextFieldValue(text: s.text, selection: s.selection, composition: s.composition)
+            let v = s.value(after: value)
             if v != value { onValueChange(v) }
         },
-                       outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1)
+                       outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1, styled: value.annotatedString)
     }
 }
 

@@ -108,9 +108,7 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                            interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
-    // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`). Applied here and now,
-    // also while the keyboard is composing, as Compose's EditProcessor.reset.
-    if !state.text.sameCharacters(value) { state.replaceByApp(value, state.selection.coerceIn(0, value.utf16.count)) }
+    state.take(value)
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -132,13 +130,7 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                            interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
-    // Compose's EditProcessor.reset: another text ends what is being composed, another selection does not, and a value without a
-    // composition commits it.
-    if !state.text.sameCharacters(value.text) {
-        state.replaceByApp(value.text, value.selection)
-    } else if state.selection != value.selection || value.composition == nil && state.composition != nil {
-        state.restore(value.text, value.selection, composition: value.composition == nil ? nil : state.composition)
-    }
+    state.take(value)
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -147,15 +139,36 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush,
                   outputTransformation: VisualOutput(visualTransformation, styled: value.annotatedString), decorator: decorationBox,
                   secure: secure, onValueChange: { s in
-                      // An edit drops the styles, as Compose's EditProcessor does; a moved cursor keeps them.
-                      var annotated = s.text.sameCharacters(value.text) ? value.annotatedString : AnnotatedString(s.text)
-#if os(Android) || os(Linux)
-                      // Cut, paste and undo keep them, as TextFieldSelectionManager does.
-                      if let a = s.valueAnnotated, a.text.sameCharacters(s.text) { annotated = a }
-#endif
-                      let v = TextFieldValue(annotatedString: annotated, selection: s.selection, composition: s.composition)
+                      let v = s.value(after: value)
                       if v != value { onValueChange(v) }
                   }, interactionSource: interactionSource, file: file, line: line, column: column)
+}
+
+extension TextFieldState {
+    /// The app's own text for a value-based field keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`).
+    /// Applied here and now, also while the keyboard is composing, as Compose's EditProcessor.reset.
+    func take(_ value: String) {
+        if !text.sameCharacters(value) { replaceByApp(value, selection.coerceIn(0, value.utf16.count)) }
+    }
+    /// Compose's EditProcessor.reset: another text ends what is being composed, another selection does not, and a value without a
+    /// composition commits it.
+    func take(_ value: TextFieldValue) {
+        if !text.sameCharacters(value.text) {
+            replaceByApp(value.text, value.selection)
+        } else if selection != value.selection || value.composition == nil && composition != nil {
+            restore(value.text, value.selection, composition: value.composition == nil ? nil : composition)
+        }
+    }
+    /// What a value-based field tells the app, whose last value was `value`: an edit drops the styles, as Compose's EditProcessor does;
+    /// a moved cursor keeps them.
+    func value(after value: TextFieldValue) -> TextFieldValue {
+        var annotated = text.sameCharacters(value.text) ? value.annotatedString : AnnotatedString(text)
+#if os(Android) || os(Linux)
+        // Cut, paste and undo keep them, as TextFieldSelectionManager does.
+        if let a = valueAnnotated, a.text.sameCharacters(text) { annotated = a }
+#endif
+        return TextFieldValue(annotatedString: annotated, selection: selection, composition: composition)
+    }
 }
 
 private func legacyActions(_ a: KeyboardActions, _ ime: ImeAction) -> KeyboardActionHandler? {

@@ -59,3 +59,22 @@ final class CompareTextFields2Tests: XCTestCase {
         XCTAssertGreaterThan(hard, two + 5)
     }
 }
+
+/// Material's value-based fields keep to the same rules as BasicTextField's.
+@MainActor final class MaterialValueFieldTests: XCTestCase {
+    func testTheAppsValueIsTakenAndGivenBackWithItsStyles() {
+        let styled = AnnotatedString("one two", spanStyles: [.init(SpanStyle(color: Color(1, 0, 0)), start: 0, end: 3)])
+        let value = TextFieldValue(annotatedString: styled, selection: TextRange(2))
+        let state = TextFieldState(initialText: "")
+        state.take(value)
+        XCTAssertEqual(state.text, "one two"); XCTAssertEqual(state.selection, TextRange(2))
+        XCTAssertEqual(state.value(after: value), value, "nothing changed: the same value, styles too")
+        state.restore("one two", TextRange(4))
+        XCTAssertEqual(state.value(after: value).annotatedString, styled, "a moved cursor keeps them")
+        state.restore("one two!", TextRange(8))
+        XCTAssertEqual(state.value(after: value).annotatedString, AnnotatedString("one two!"), "an edit drops them")
+        state.take("on")
+        XCTAssertEqual(state.selection, TextRange(2), "the selection is pulled into a shorter text")
+        XCTAssertNotNil(VisualOutput(nil, styled: styled)); XCTAssertNil(VisualOutput(nil, styled: AnnotatedString("plain")))
+    }
+}
