@@ -329,4 +329,39 @@ final class CompareRuntimeTests: XCTestCase {
         let third = await a.next(), fourth = await b.next()
         XCTAssertEqual([third, fourth], [2, 2])
     }
+
+    // MARK: CompositionContext.kt, CompositionErrorContext.kt, ProduceState.kt
+
+    func testASubcompositionGoesOnFromTheKeyHashAndProvidesAnErrorContext() {
+        var context: CompositionContext?, outer = 0, inner = 0, error: CompositionErrorContext?
+        comp.setContent {
+            restartable(904, []) {
+                context = rememberCompositionContext()
+                outer = Composer.current!.currentCompositeKeyHash
+                error = LocalCompositionErrorContext.current
+            }
+        }
+        XCTAssertNotNil(error)
+        XCTAssertNil(LocalCompositionErrorContext.value(in: [:]), "none outside a composition")
+        let subRoot = TNode("sub"), sub = Composition(rootNode: subRoot, applier: TApplier(subRoot), parent: context!)
+        sub.setContent { inner = Composer.current!.currentCompositeKeyHash }
+        XCTAssertNotEqual(outer, 0)
+        XCTAssertEqual(inner, outer)
+        sub.dispose()
+    }
+
+    @MainActor
+    func testProduceStateWithAPolicy() async {
+        var shown: [Int] = [], scope: ProduceStateScope<Int>?
+        comp.setContent {
+            restartable(905, []) {
+                shown.append(produceState(initial: 1, policy: SnapshotMutationPolicy(equivalent: { $0 % 10 == $1 % 10 })) { scope = $0 })
+            }
+        }
+        while scope == nil { await Task.yield() }
+        scope!.value = 11; settle()
+        XCTAssertEqual(shown, [1], "equivalent to what is there")
+        scope!.value = 2; settle()
+        XCTAssertEqual(shown, [1, 2])
+    }
 }

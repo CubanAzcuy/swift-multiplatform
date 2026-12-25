@@ -181,6 +181,8 @@ public final class Composition {
     public weak var recomposer: Recomposer?
     /// CompositionLocals inherited from the parent composition (subcompositions).
     public var parentLocals: LocalMap
+    /// The key hash of the composition this one is inside of, where it was made.
+    var parentKeyHash = 0
 
     /// The mark of the parent's static locals at the last full pass (Composer.composeRoot).
     var parentStamp: AnyObject?
