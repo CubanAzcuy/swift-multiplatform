@@ -356,7 +356,6 @@ extension SlotTable.Subtree {
         return !scope.awaitingInsert
     }
 
-    /// Takes the group at `g` (not the root) out of this subtree.
     /// The node inside this subtree that group `target` emits into, and where; nil if it emits to outside.
     func nodePlace(of target: Int) -> (node: AnyObject, index: Int)? {
         var g = 0, d = 0, index = 0
@@ -375,6 +374,7 @@ extension SlotTable.Subtree {
         return node.map { ($0, index) }
     }
 
+    /// Takes the group at `g` (not the root) out of this subtree.
     mutating func extract(_ g: Int) -> SlotTable.Subtree {
         let n = sizes[g], d = dataSizes[g], nodes = nodeCounts[g], ds = dataStart(of: g)
         let r = g..<(g + n)

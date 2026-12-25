@@ -1092,6 +1092,7 @@ public final class Composer {
         scope.used = true                // its body is run from its block
         if failure == nil {
             pausedScopes.append(scope)
+            if !scope.isPaused { undo.append { scope.isPaused = false; scope.pausedReusing = false } }     // a pass that is given up leaves no mark
             scope.isPaused = true
             if reusing { scope.pausedReusing = true }
         }
