@@ -176,6 +176,7 @@ public extension Modifier {
     static func styleable(_ styleState: StyleState? = nil, _ style: Style) -> Modifier { empty.styleable(styleState, style) }
     static func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style) -> Modifier { empty.styleable(styleState, style1, style2) }
     static func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ style3: Style) -> Modifier { empty.styleable(styleState, style1, style2, style3) }
+    static func styleable(_ styleState: StyleState?, _ styles: [Style]) -> Modifier { empty.styleable(styleState, styles) }
     static func styleable(_ styleResolver: StyleResolver) -> Modifier { empty.styleable(styleResolver) }
     static func styleContentPadding(_ styleResolver: StyleResolver) -> Modifier { empty.styleContentPadding(styleResolver) }
     static func styleExternalPadding(_ styleResolver: StyleResolver) -> Modifier { empty.styleExternalPadding(styleResolver) }
