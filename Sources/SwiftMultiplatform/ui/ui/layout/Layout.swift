@@ -105,6 +105,7 @@ public final class PlacementScope {
     var chainOffset: CGPoint?
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
+    var chainGraphics: GraphicsLayer?
     weak var parent: LayoutNode?
     /// The modifier whose block this is, by its place in the chain; the count for the layout itself.
     let level: Int
@@ -143,7 +144,7 @@ public final class PlacementScope {
     }
 
     func place(_ p: Placeable, at position: CGPoint, zIndex: CGFloat,
-               layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool) {
+               layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool, graphics: GraphicsLayer? = nil) {
         var pos = position
         // Compose doesn't mirror in a parent without width. Apple keeps doing so.
         #if os(Android) || os(Linux)
@@ -163,12 +164,14 @@ public final class PlacementScope {
                     (parent ?? n.parent)?.invalidateDrawContent()
                 }
                 n.setPlacementLayer(layer)
+                if graphics != nil || n.placementGraphics != nil { n.setPlacementGraphics(graphics) }
             }
             n.motionOffset = motionFrame ? pos : nil
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
             chainLayer = layer
+            chainGraphics = graphics
         case nil:
             break
         }

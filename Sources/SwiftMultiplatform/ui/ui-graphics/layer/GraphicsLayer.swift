@@ -110,6 +110,18 @@ public final class GraphicsLayer {
         isRecorded = end != nil
     }
 
+    /// `record` for the layout's own use, when a node is placed with this layer. False: nothing to record into, and `draw` has run.
+    func recordNow(_ scope: DrawScope, _ draw: () -> Void) -> Bool {
+        guard !isReleased else { draw(); return false }
+        size = scope.size
+        waiting = nil
+        let end = scope.recorder.beginRecording(into: render, at: scope.origin, size: size)
+        draw()
+        end?()
+        isRecorded = end != nil
+        return isRecorded
+    }
+
     /// Records outside of drawing. The text and pictures in it need a window, so this is done when the layer is first drawn or read.
     public func record(size: CGSize, _ block: @escaping (DrawScope) -> Void) {
         guard !isReleased else { return }

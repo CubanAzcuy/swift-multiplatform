@@ -146,6 +146,10 @@ public final class LayoutNode {
     var prefetchState: LazyLayoutPrefetchState?
     /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
     private(set) var isolationLayer: RenderNode?
+    /// The layers of `placeWithLayer(GraphicsLayer)`, by the chain element whose block placed with one; -1: this node, by its parent.
+    private(set) var placementGraphics: [Int: GraphicsLayer]?
+    /// The layer whose transform and clip a press on this node goes through.
+    var transformLayer: RenderNode? { isolationLayer ?? placementGraphics?[-1]?.render }
 
     private(set) var frame: CGRect = .zero
     private(set) var measured: CGSize = .zero
@@ -292,8 +296,8 @@ public final class LayoutNode {
 
     /// Innermost node carrying modifier node T under `p0` (root coordinates), with its owner.
     func innermostNode<T: ModifierNode>(_ t: T.Type, at p0: CGPoint, where fits: (T) -> Bool = { _ in true }) -> (T, LayoutNode)? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner, where: fits) { return r } }
         let elems = modifier.elements
@@ -406,6 +410,19 @@ public final class LayoutNode {
         requestDraw()
     }
     private var placedWithLayer = false
+    func setPlacementGraphics(_ layer: GraphicsLayer?, at k: Int = -1) {
+        guard placementGraphics?[k] !== layer else { return }
+        if let layer { placementGraphics = placementGraphics ?? [:]; placementGraphics![k] = layer }
+        else { placementGraphics?[k] = nil; if placementGraphics?.isEmpty == true { placementGraphics = nil } }
+        containingLayer?.markDirty()
+        invalidateAllDrawing()
+        requestDraw()
+    }
+    /// What `draw` records goes into `layer`, which is then drawn where it was (`rect`, in the recorder's points).
+    private func record(through layer: GraphicsLayer, _ r: Recorder, _ rect: CGRect, _ draw: () -> Void) {
+        let scope = DrawScope(recorder: r, origin: rect.origin, size: rect.size)
+        if layer.recordNow(scope, draw) { layer.draw(into: scope) }
+    }
     /// The layout passes, and the one this last changed its size in or last told of its position.
     static var layoutPass: UInt32 = 1, resizedInThisPass = false
     private var resizedInPass: UInt32 = 0, toldInPass: UInt32 = 0
@@ -1103,7 +1120,10 @@ public final class LayoutNode {
             placeLater = placeLater ?? [:]; placeLater![k] = r
         } else if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
-        if look?.swapped != true { setPlacementLayer(scope.chainLayer, at: k) }
+        if look?.swapped != true {
+            setPlacementLayer(scope.chainLayer, at: k)
+            if placementGraphics != nil || scope.chainGraphics != nil { setPlacementGraphics(scope.chainGraphics, at: k) }
+        }
         return scope.chainOffset ?? r.contentOffset
     }
 
@@ -1925,6 +1945,13 @@ public final class LayoutNode {
     /// Called while recording the layer that contains this node.
     func record(into r: Recorder, layerOrigin: CGPoint, _ ctx: RecordContext) {
         if sharedRender != .normal { return }        // hidden, or drawn by the SharedTransitionLayout overlay
+        if let g = placementGraphics?[-1] {
+            let rect = frame.offsetBy(dx: -layerOrigin.x, dy: -layerOrigin.y)
+            record(through: g, r, rect) {
+                if let iso = isolationLayer { r.addLayer(iso) } else { recordChain(0, r, layerOrigin, ctx) }
+            }
+            return
+        }
         if let iso = isolationLayer {
             r.addLayer(iso)
             return
@@ -2022,8 +2049,10 @@ public final class LayoutNode {
                     if !drawing.isEmpty { draw(0); return }
                 }
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
+                if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
             case .layout:
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
+                if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
             default:
                 break
             }
@@ -2055,9 +2084,9 @@ public final class LayoutNode {
     }
 
     func hitTestClick(_ p0: CGPoint) -> ClickTarget? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
-        if isolationLayer?.clipsOut(p) == true { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.clipsOut(p) == true { return nil }
         let elems = modifier.elements
         let inner = mapThroughLayers(p, upTo: elems.count)
         for ch in drawOrder.reversed() {
@@ -2093,9 +2122,9 @@ public final class LayoutNode {
     }
 #endif
     func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
-        if isolationLayer?.clipsOut(p) == true { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.clipsOut(p) == true { return nil }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() {
             if let s = ch.scrollable(at: inner, vertical: vertical) { return s }

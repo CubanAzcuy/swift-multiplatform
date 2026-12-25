@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import SwiftMultiplatform
 
 private final class Padded: ModifierNode, LayoutModifierNode {
@@ -347,4 +348,40 @@ final class CompareRemeasuredTests: XCTestCase {
             XCTAssertEqual(sizes, [CGSize(width: 20, height: 10)])
         }
     }
+}
+
+/// placeWithLayer(GraphicsLayer).
+@MainActor
+final class CompareLayerPlacementTests: XCTestCase {
+    func testPlacedWithAGraphicsLayerItDrawsThroughIt() throws {
+        var layer: GraphicsLayer?
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                let l = rememberGraphicsLayer()
+                layer = l
+                l.alpha = 0.5
+                l.translationX = 50
+                Layout(Modifier.size(100, 100).testTag("host"), content: { Box(Modifier.size(50, 100).background(Color(0, 0, 1))) },
+                       measurePolicy: { scope, ms, _ in
+                    let p = ms[0].measure(Constraints(maxW: 100, maxH: 100))
+                    return scope.layout(100, 100) { _ in p.placeWithLayer(x: 0, y: 0, layer: l) }
+                })
+            }
+            let img = try t.onNodeWithTag("host").captureToImage()
+            let left = try XCTUnwrap(layerPixel(img, 25, 50)), right = try XCTUnwrap(layerPixel(img, 75, 50))
+            XCTAssertGreaterThan(left.r, 0.9)
+            XCTAssertGreaterThan(right.r, 0.3); XCTAssertLessThan(right.r, 0.7)
+            XCTAssertEqual(try XCTUnwrap(layer).size, CGSize(width: 50, height: 100))
+        }
+    }
+}
+
+private func layerPixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
+    guard let cg = img.cgImage else { return nil }
+    var data = [UInt8](repeating: 0, count: 4)
+    let ctx = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let s = img.scale
+    ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+    return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
 }

@@ -274,8 +274,8 @@ extension LayoutNode {
 
     /// The layout node whose modifiers (or lazy host) hold `s`, on the hit path at `p0`.
     func owningNode(of s: Scrollable, at p0: CGPoint, vertical: Bool) -> LayoutNode? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() {
             if let found = ch.owningNode(of: s, at: inner, vertical: vertical) { return found }

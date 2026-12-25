@@ -239,6 +239,14 @@ public struct Placeable: Measured {
                                        layerBlock: @escaping (inout GraphicsLayerScope) -> Void) {
         PlacementScope.current?.place(self, at: CGPoint(x: x, y: y), zIndex: zIndex, layer: layerBlock, mirror: true)
     }
+    /// Compose's `placeWithLayer(position, layer)`: what the child draws is recorded into `layer`, which is drawn with its own
+    /// properties (and can be drawn again elsewhere, or read back).
+    public func placeWithLayer(x: CGFloat, y: CGFloat, layer: GraphicsLayer, zIndex: CGFloat = 0) {
+        PlacementScope.current?.place(self, at: CGPoint(x: x, y: y), zIndex: zIndex, layer: nil, mirror: false, graphics: layer)
+    }
+    public func placeRelativeWithLayer(x: CGFloat, y: CGFloat, layer: GraphicsLayer, zIndex: CGFloat = 0) {
+        PlacementScope.current?.place(self, at: CGPoint(x: x, y: y), zIndex: zIndex, layer: nil, mirror: true, graphics: layer)
+    }
 }
 
 public protocol Measurable {

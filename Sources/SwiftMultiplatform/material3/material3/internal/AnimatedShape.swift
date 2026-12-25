@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: the shape in between is a kind of Shape here (`ShapeMorph`). Not here yet: centering by the shape's weight.
+// Modified for SwiftMultiplatform: translated to Swift: the shape in between is a kind of Shape here (`ShapeMorph`). SplitButton.swift centres by the corners of the shape in between.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
