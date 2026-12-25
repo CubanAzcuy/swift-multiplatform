@@ -109,6 +109,8 @@ public final class SelectionManager: SelectionStateHost {
     var haptics: HapticFeedback?
     var clipboard: ClipboardManager?
     private var menu: SelectionMenu?
+    /// The app's own menu, where it provides one.
+    private let appMenu = ToolbarRequester()
     let loupe = TextLoupe()
     /// A finger is down on a selection handle: it owns the touch, the container's long press stays out of it.
     var handleTouched = false
@@ -295,7 +297,20 @@ public final class SelectionManager: SelectionStateHost {
         return l.getCursorRect(min(a.offset, s.text.length)).offsetBy(dx: s.bounds.minX, dy: s.bounds.minY)
     }
 
+    private func systemItems() -> [TextContextMenuItem] {
+        [textContextMenuSystemItem(.copy) { [weak self] in self?.copy(); self?.clearSelection() },
+         textContextMenuSystemItem(.selectAll) { [weak self] in self?.selectAll(); self?.showMenuForSelection() }]
+    }
+    /// A right click with the app's own dropdown menu; false without one.
+    func showDropdownMenu(at rootPoint: CGPoint) -> Bool {
+        containerCoordinates?.node?.showTextContextMenuOnSecondaryClick(containerCoordinates?.shown(rootPoint) ?? rootPoint) { [weak self] in self?.systemItems() ?? [] } ?? false
+    }
+
     func showMenu(at rootPoint: CGPoint, targetRect: CGRect? = nil) {
+        let r = targetRect.map(shown) ?? CGRect(origin: containerCoordinates?.shown(rootPoint) ?? rootPoint, size: .zero)
+        appMenu.rootContentBounds = { r }
+        appMenu.systemItems = { [weak self] in self?.systemItems() ?? [] }
+        if appMenu.show(containerCoordinates?.node) { return }
         guard let view else { return }
         if menu == nil { menu = SelectionMenu(view: view, manager: self) }
         menu?.present(at: containerCoordinates?.shown(rootPoint) ?? rootPoint, targetRect: targetRect.map(shown))
@@ -326,7 +341,7 @@ public final class SelectionManager: SelectionStateHost {
         guard let u = selectionBounds() else { return }
         showMenu(at: CGPoint(x: u.midX, y: u.minY), targetRect: u)
     }
-    func hideMenu() { menu?.dismiss() }
+    func hideMenu() { menu?.dismiss(); appMenu.hide() }
 }
 
 #if !os(tvOS)
@@ -561,7 +576,7 @@ private extension PointerInputScope {
             func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + manager.containerOrigin.x, y: p.y + manager.containerOrigin.y) }
             if s.currentEvent.buttons.isSecondaryPressed {
                 if !manager.isSelected(at: root(down.position)) { manager.selectWord(at: root(down.position)) }
-                manager.showMenuForSelection()
+                if !manager.showDropdownMenu(at: root(down.position)) { manager.showMenuForSelection() }
                 return
             }
             self.claimGestures(.drag)

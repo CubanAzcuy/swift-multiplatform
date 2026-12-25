@@ -49,4 +49,32 @@ public extension String {
     private func dotsI(_ locale: Locale) -> Bool { ["tr", "az"].contains(String(locale.identifier.prefix { $0 != "-" && $0 != "_" })) }
     #endif
 }
+
+public extension AnnotatedString {
+    func toUpperCase(_ locale: Locale) -> AnnotatedString { transform { s, _ in s.toUpperCase(locale) } }
+    func toLowerCase(_ locale: Locale) -> AnnotatedString { transform { s, _ in s.toLowerCase(locale) } }
+    func capitalize(_ locale: Locale) -> AnnotatedString { transform { s, start in start == 0 ? s.capitalize(locale) : s } }
+    func decapitalize(_ locale: Locale) -> AnnotatedString { transform { s, start in start == 0 ? s.decapitalize(locale) : s } }
+
+    /// Each piece between two range edges on its own, so that the ranges still fit when a length changes.
+    private func transform(_ change: (String, Int) -> String) -> AnnotatedString {
+        let ns = NSString(string: text)
+        var edges: Set<Int> = [0, ns.length]
+        func collect<T>(_ ranges: [Range<T>]) { for r in ranges { edges.insert(max(0, min(r.start, ns.length))); edges.insert(max(0, min(r.end, ns.length))) } }
+        collect(spanStyles); collect(paragraphStyles); collect(stringAnnotations); collect(linkAnnotations); collect(placeholders)
+        let sorted = edges.sorted()
+        var out = "", offsets: [Int: Int] = [0: 0]
+        for (a, b) in zip(sorted, sorted.dropFirst()) {
+            out += change(ns.substring(with: NSRange(location: a, length: b - a)), a)
+            offsets[b] = out.utf16.count
+        }
+        func move<T>(_ ranges: [Range<T>]) -> [Range<T>] {
+            ranges.map { Range($0.item, start: offsets[$0.start] ?? $0.start, end: offsets[$0.end] ?? $0.end, tag: $0.tag) }
+        }
+        var new = AnnotatedString(out, spanStyles: move(spanStyles), paragraphStyles: move(paragraphStyles),
+                                  stringAnnotations: move(stringAnnotations), linkAnnotations: move(linkAnnotations))
+        new.placeholders = move(placeholders)
+        return new
+    }
+}
 #endif

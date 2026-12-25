@@ -90,6 +90,8 @@ final class TextInputHostView: UIView, UITextInput {
     var markedTextStyle: [NSAttributedString.Key: Any]?
     #if !os(tvOS)
     private lazy var editMenu = UIEditMenuInteraction(delegate: self)
+    /// The app's own menu, where it provides one.
+    private lazy var appMenu = ToolbarRequester()
     #endif
     /// Set while the host itself changes the client, so change notifications aren't echoed back.
     private(set) var isApplying = false
@@ -168,6 +170,9 @@ final class TextInputHostView: UIView, UITextInput {
 
     private func apply(_ range: NSRange, _ s: String, selection: NSRange, marked: NSRange?, typing: Bool) {
         guard let client, client.inputEditable else { return }
+        #if !os(tvOS)
+        if typing { appMenu.hide() }
+        #endif
         let expected = text.replacingCharacters(in: range, with: s)
         isApplying = true
         client.inputReplace(range, s, selection: selection, marked: marked, typing: typing)
@@ -429,7 +434,12 @@ final class TextInputHostView: UIView, UITextInput {
         switch action {
         case #selector(copy(_:)): return hasSel && !c.inputSecure
         case #selector(cut(_:)): return hasSel && !c.inputSecure && c.inputEditable
-        case #selector(paste(_:)): return c.inputEditable && PlatformClipboard().hasText()
+        case #selector(paste(_:)):
+            #if !os(tvOS)
+            // A contentReceiver around the field takes other things than text.
+            if c.inputEditable, c.inputNode?.receiveContentConfiguration() != nil, UIPasteboard.general.numberOfItems > 0 { return true }
+            #endif
+            return c.inputEditable && PlatformClipboard().hasText()
         case #selector(selectAll(_:)): return len > 0 && c.inputSelection.length < len
         case #selector(select(_:)): return len > 0 && !hasSel
         #if !os(tvOS)
@@ -450,7 +460,18 @@ final class TextInputHostView: UIView, UITextInput {
         clientDidChangeForced()
     }
     override func paste(_ sender: Any?) {
-        guard let c = client, let s = PlatformClipboard().getText() else { return }
+        guard let c = client else { return }
+        #if !os(tvOS)
+        if let configuration = c.inputNode?.receiveContentConfiguration() {
+            let entry = ClipEntry(UIPasteboard.general.itemProviders)
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .clipboard)) { [weak self] in self?.pasteText($0) }
+            return
+        }
+        #endif
+        if let s = PlatformClipboard().getText() { pasteText(s) }
+    }
+    private func pasteText(_ s: String) {
+        guard let c = client else { return }
         var s2 = s
         if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
         let r = c.inputSelection
@@ -574,18 +595,43 @@ final class TextInputHostView: UIView, UITextInput {
     #if os(tvOS)
     func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {}
     func hideEditMenu() {}
+    func showDropdownMenu(at rootPoint: CGPoint) -> Bool { false }
     #else
     func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {
         menuTargetRect = targetRect
         menuCount += 1
         correctionMenu = client?.inputCorrections == nil ? nil : "correction-\(menuCount)"
+        // An app's own menu takes its place; replacements for a misspelled word stay the system's.
+        if correctionMenu == nil, showAppMenu(at: point) { return }
         editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: correctionMenu as NSString?, sourcePoint: point))
     }
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
                              animator: any UIEditMenuInteractionAnimating) {
         if let correctionMenu, configuration.identifier as? String == correctionMenu { client?.inputEndCorrection() }
     }
-    func hideEditMenu() { editMenu.dismissMenu(); menuTargetRect = nil }
+    func hideEditMenu() { editMenu.dismissMenu(); appMenu.hide(); menuTargetRect = nil }
+
+    private func showAppMenu(at point: CGPoint) -> Bool {
+        let r = menuTargetRect ?? CGRect(origin: point, size: .zero)
+        appMenu.rootContentBounds = { r }
+        appMenu.systemItems = { [weak self] in self?.systemMenuItems() ?? [] }
+        return appMenu.show(client?.inputNode)
+    }
+    private func systemMenuItems() -> [TextContextMenuItem] {
+        var items: [TextContextMenuItem] = []
+        func add(_ key: TextContextMenuKeys, _ selector: Selector, _ action: @escaping (TextInputHostView) -> Void) {
+            if canPerformAction(selector, withSender: nil) { items.append(textContextMenuSystemItem(key) { [weak self] in if let self { action(self) } }) }
+        }
+        add(.cut, #selector(cut(_:))) { $0.cut(nil) }
+        add(.copy, #selector(copy(_:))) { $0.copy(nil) }
+        add(.paste, #selector(paste(_:))) { $0.paste(nil) }
+        add(.selectAll, #selector(selectAll(_:))) { $0.selectAll(nil); $0.showEditMenu(at: $0.menuTargetRect?.origin ?? .zero, targetRect: $0.menuTargetRect) }
+        return items
+    }
+    /// A right click with the app's own dropdown menu; false without one.
+    func showDropdownMenu(at rootPoint: CGPoint) -> Bool {
+        client?.inputNode?.showTextContextMenuOnSecondaryClick(rootPoint) { [weak self] in self?.systemMenuItems() ?? [] } ?? false
+    }
 
     /// UIKit centers the menu above the whole selection (flipping below it near the top of the screen)
     /// instead of pinning its arrow to the source point.
@@ -778,6 +824,7 @@ final class TextInputService {
         if host.client === client { host.showEditMenu(at: p, targetRect: targetRect) }
     }
     func hideMenu() { host.hideEditMenu() }
+    func showDropdownMenu(_ client: PlatformTextInputClient, at p: CGPoint) -> Bool { host.client === client && host.showDropdownMenu(at: p) }
 }
 
 let LocalTextInputService = staticCompositionLocalOf { nil as TextInputService? }

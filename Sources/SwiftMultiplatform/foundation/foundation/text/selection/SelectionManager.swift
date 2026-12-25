@@ -38,6 +38,8 @@ public final class SelectionManager: SelectionStateHost {
     var hapticFeedBack: HapticFeedback?
     var clipboard: ClipboardManager?
     var handleColor: Int32 = 0
+    /// The app's own menu, where it provides one.
+    private let appMenu = ToolbarRequester()
     weak var host: ComposeView?
     let focusRequester = FocusRequester()
     let containerRef = SelectionNodeRef()
@@ -153,9 +155,8 @@ public final class SelectionManager: SelectionStateHost {
     #if os(Android) || os(Linux)
     /// The items of the menu that a right click opens.
     func contextMenuBuilder(_ state: ContextMenuState) -> (ContextMenuScope) -> Void {
-        { [unowned self] scope in
-            contextMenuItem(scope, state, { composeString("android:copy", "Copy") }, enabled: isNonEmptySelection()) { self.copy() }
-            contextMenuItem(scope, state, { composeString("android:selectAll", "Select all") }, enabled: !isEntireContainerSelected()) { self.selectAll() }
+        contextMenuRows(state) { [unowned self] in
+            containerLayoutCoordinates?.node?.textContextMenuData(systemItems()) ?? TextContextMenuData(components: systemItems())
         }
     }
     #endif
@@ -487,6 +488,8 @@ public final class SelectionManager: SelectionStateHost {
 
     /// What Kotlin has to show; nil when there is no selection.
     func overlays(nanos: Int64) -> TextFieldOverlays? {
+        var appMenuShows = false
+        defer { if !appMenuShows { appMenu.hide() } }
         guard let selection, let container = containerLayoutCoordinates else { return nil }
         let px = textScale
         var out = TextFieldOverlays()
@@ -507,11 +510,15 @@ public final class SelectionManager: SelectionStateHost {
             }
         }
         if showToolbar && isInTouchMode && hasFocus, let r = getContentRect() {
-            out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
-            let canCopy = isNonEmptySelection()
-            out.items = (canCopy ? 1 << TextMenuItem.copy.rawValue : 0) | (isEntireContainerSelected() ? 0 : 1 << TextMenuItem.selectAll.rawValue)
-            (out.text, out.selection) = contextTextAndSelection() ?? ("", TextRange(0))
-            if let m = container.node?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
+            appMenu.rootContentBounds = { r }
+            appMenu.systemItems = { [weak self] in self?.systemItems() ?? [] }
+            appMenu.onClose = { [weak self] in self?.showToolbar = false }
+            if appMenu.show(container.node) { appMenuShows = true } else {
+                out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
+                out.items = availableItems()
+                (out.text, out.selection) = contextTextAndSelection() ?? ("", TextRange(0))
+                if let m = container.node?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
+            }
         }
         let shows = draggingHandle != nil && isInTouchMode && !isTriviallyCollapsedSelection()
         let center = shows ? calculateSelectionMagnifierCenterAndroid(self, magnifierWidth: magnifierWidth).map { container.localToRoot($0) } : nil
@@ -520,6 +527,19 @@ public final class SelectionManager: SelectionStateHost {
         return out
     }
 
+    private func availableItems() -> Int32 {
+        (isNonEmptySelection() ? 1 << TextMenuItem.copy.rawValue : 0) | (isEntireContainerSelected() ? 0 : 1 << TextMenuItem.selectAll.rawValue)
+    }
+    private func systemItems() -> [TextContextMenuItem] {
+        let items = availableItems()
+        return [TextMenuItem.copy, .selectAll].filter { items & 1 << $0.rawValue != 0 }
+            .map { i in textContextMenuSystemItem(i.key) { [weak self] in self?.perform(i) } }
+    }
+    /// A right click with the app's own dropdown menu, `local` in the container; false without one.
+    func showDropdownMenu(_ local: CGPoint) -> Bool {
+        guard let c = containerLayoutCoordinates, let node = c.node else { return false }
+        return node.showTextContextMenuOnSecondaryClick(c.localToRoot(local)) { [weak self] in self?.systemItems() ?? [] }
+    }
     private(set) var extraItems: [TextContextMenuItem] = []
     func performExtra(_ i: Int) {
         guard extraItems.indices.contains(i) else { return }

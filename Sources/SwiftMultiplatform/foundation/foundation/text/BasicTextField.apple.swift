@@ -71,6 +71,7 @@ final class TextFieldController: PlatformTextInputClient {
     func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool) {
         inputEndCorrection()
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
+        b.seedStyles(state.styleBuffer)
         if range.length > 0 || !text.isEmpty { b.replace(range.location, range.location + range.length, text) }
         b.selection = TextRange(selection.location, selection.location + selection.length)
         b.composition = marked.map { TextRange($0.location, $0.location + $0.length) }
@@ -114,6 +115,9 @@ final class TextFieldController: PlatformTextInputClient {
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
 
     var inputNode: LayoutNode? { node }
+    let dropTarget = TextFieldDropTarget()
+    let dropHovering = mutableStateOf(false)
+    var interactions: MutableInteractionSource?
     var inputCorrections: [String]? {
         guard let k = correction.value, k.text == state.text else { return nil }
         return Array(SpellChecker.shared.guesses(k.text, k.range).prefix(3))
@@ -252,7 +256,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits,
                    onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?,
-                   secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?,
+                   secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil,
                    file: StaticString, line: UInt, column: UInt) {
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
@@ -285,6 +289,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.onImeAction = onKeyboardAction
     c.focusManager = focusManager
     c.service = service
+    c.dropTarget.host = c
+    c.interactions = interactionSource
     c.onValueChange = onValueChange
 
     // Display text: secure masking (reveal last typed) / output transformation.
@@ -298,12 +304,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         styled = r.0; display = r.0.text; outputMap = r.1
     } else if let ot = outputTransformation {
         let b = TextFieldBuffer(text: raw, selection: state.selection)
+        b.seedStyles(state.styleBuffer)
         ot.transformOutput(b)
         display = b.text
         outputMap = OffsetMap(edits: b.edits)
+        styled = b.styledText
     }
     if c.singleLine, secure == nil { display = singleLineCodepointTransformation(display) }
     c.offsetMap = outputMap
+    // The state's own styles; an OutputTransformation that wrote into a buffer has them already.
+    if secure == nil, outputTransformation == nil || outputTransformation is VisualOutput { styled = state.shownStyles(display, styled, { outputMap?.toDisplay($0) ?? $0 }) }
 
     LaunchedEffect(c.revealIndex.value, file: file, line: line, column: column) { _ in
         guard c.revealIndex.value >= 0 else { return }
@@ -425,7 +435,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let sel = c.state.selection
                 let hit = c.layout.map { l in !sel.collapsed && l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains { $0.contains(down.position) } } ?? false
                 if !hit { selectWord(at: down.position) }
-                service?.showMenu(c, at: c.onScreen(down.position), targetRect: c.selectionBounds())
+                if service?.showDropdownMenu(c, at: c.onScreen(down.position)) != true { service?.showMenu(c, at: c.onScreen(down.position), targetRect: c.selectionBounds()) }
                 return
             }
             service?.hideMenu()
@@ -594,15 +604,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }, softWrap: !c.singleLine, maxLines: c.singleLine ? 1 : maxLines, minLines: minLines, color: nil)
             // Caret + handles above the glyphs (own RenderNode): blinks and drags re-record only this.
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
-                guard isFocused.value, let l = c.layout else { return }
+                let dropping = c.dropHovering.value
+                guard isFocused.value || dropping, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
                 _ = c.scrollX.value
                 let sel = c.state.selection
                 if sel.collapsed {
                     _ = c.caretEpoch.value
                     let isManual = (hostView.view as? ComposeView)?.manualFrames == true
-                    guard CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,
-                                                    frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
+                    guard dropping || CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,
+                                                                frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
                     let r = l.getCursorRect(c.d(sel.start))
                     s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height))
                 } else if c.correction.value == nil, !isMac {
@@ -644,8 +655,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 if !c.state.selection.collapsed { c.inputSetSelection(NSRange(location: c.state.selection.end, length: 0)) }
             }
         }
-        .focusable(enabled)
+        .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column &+ 40)
+        .then(textFieldPressGestureFilter(interactionSource))
         .then(FieldNodeElement(controller: c))
+        .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         .semantics { s in
             s.editableText = c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text
             s.focused = c.focused
@@ -881,5 +894,50 @@ final class CaretBlink {
         }
     }
     private var lastVisibleCall: CFTimeInterval = 0
+}
+#endif
+
+#if canImport(UIKit)
+extension TextFieldController: TextFieldDropHost {
+    var dropNode: LayoutNode? { node }
+    var dropEditable: Bool { editable }
+    var dropInteractions: MutableInteractionSource? { interactions }
+    func dropMoved(_ positionInRoot: CGPoint?) {
+        dropHovering.value = positionInRoot != nil
+        guard let positionInRoot else { return }
+        let p = unshown(positionInRoot)
+        service?.willChange(self)
+        inputSetSelection(NSRange(location: offset(at: CGPoint(x: p.x - textOrigin.x, y: p.y - textOrigin.y)), length: 0))
+        service?.notifyChanged(self)
+    }
+    func dropInsert(_ text: String) {
+        let t = singleLine ? text.replacingOccurrences(of: "\n", with: " ") : text, r = state.selection
+        service?.willChange(self)
+        inputReplace(NSRange(location: r.min, length: r.max - r.min), t,
+                     selection: NSRange(location: r.min + (t as NSString).length, length: 0), marked: nil, typing: false)
+        service?.notifyChanged(self)
+    }
+}
+#endif
+
+#if canImport(UIKit)
+/// TextFieldPressGestureFilter: a finger on the field presses its interaction source. It listens before the field's own
+/// gestures take the up.
+private func textFieldPressGestureFilter(_ interactionSource: MutableInteractionSource?) -> Modifier {
+    guard let interactionSource else { return .empty }
+    return Modifier.pointerInput(ObjectIdentifier(interactionSource)) { scope in
+        try await scope.awaitEachGesture { s in
+            let down = try await s.awaitFirstDown(requireUnconsumed: false, pass: .initial)
+            let press = PressInteraction.Press(pressPosition: down.position)
+            assumeMainActor { interactionSource.emit(press) }
+            do {
+                let up = try await s.waitForUpOrCancellation(pass: .initial)
+                assumeMainActor { interactionSource.emit(up != nil ? PressInteraction.Release(press: press) : PressInteraction.Cancel(press: press)) }
+            } catch {
+                assumeMainActor { interactionSource.emit(PressInteraction.Cancel(press: press)) }
+                throw error
+            }
+        }
+    }
 }
 #endif

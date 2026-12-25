@@ -54,10 +54,13 @@ private struct ReceiveContentElement: ModifierNodeElement {
 final class ReceiveContentNode: DelegatingNode, ModifierLocalModifierNode {
     var receiveContentListener: ReceiveContentListener
     var providedLocals: [ObjectIdentifier: Any] = [:]
+    /// What the text fields inside and the drop target give content to.
+    private(set) var configuration: ReceiveContentConfiguration?
     init(_ listener: ReceiveContentListener) {
         receiveContentListener = listener
         super.init()
         let configuration = DynamicReceiveContentConfiguration(self)
+        self.configuration = configuration
         provide(ModifierLocalReceiveContent, configuration)
         let n: ModifierNode = ReceiveContentDragAndDropNode(configuration) { dragAndDropRequestPermission($0) }
         delegate(n)

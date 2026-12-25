@@ -14,7 +14,18 @@ import SwiftMultiplatformRuntime
 enum TextHandleKind: Int32 { case cursor = 0, start, end }
 enum TextToolbarState { case none, cursor, selection }
 /// The numbers are AndroidTextContextMenuToolbarProvider's.
-public enum TextMenuItem: Int32 { case cut = 0, copy, paste, selectAll, autofill }
+public enum TextMenuItem: Int32 {
+    case cut = 0, copy, paste, selectAll, autofill
+    var key: TextContextMenuKeys {
+        switch self {
+        case .cut: return .cut
+        case .copy: return .copy
+        case .paste: return .paste
+        case .selectAll: return .selectAll
+        case .autofill: return .autofill
+        }
+    }
+}
 
 /// What Kotlin has to show, in pixels of the host view. `words` is the order AndroidTextFieldOverlays reads.
 struct TextFieldOverlays: Equatable {
@@ -40,10 +51,9 @@ final class AndroidTextFieldSelection {
     init(_ f: AndroidTextField) { field = f }
 
     var showCursorHandle = false { didSet { changed() } }
-    var toolbar = TextToolbarState.none { didSet { if toolbar == .none { menuPoint = nil }; changed() } }
-    /// A mouse selects: no handles. And where a right click asked for the menu, in root coordinates.
+    var toolbar = TextToolbarState.none { didSet { changed() } }
+    /// A mouse selects: no handles.
     var mouse = false { didSet { changed() } }
-    var menuPoint: CGPoint? { didSet { changed() } }
     /// The handle in use, also while a long press selects; the finger in root coordinates.
     private(set) var dragging: TextHandleKind?
     private var dragPosition = CGPoint.zero
@@ -52,6 +62,8 @@ final class AndroidTextFieldSelection {
     /// A key of a hardware keyboard ends direct touch: the cursor's handle goes.
     func hardwareKey() { if showCursorHandle { showCursorHandle = false } }
     var handleColor: Int32 = 0
+    /// The app's own menu, where it provides one.
+    let appMenu = ToolbarRequester()
     private var lastText: String?
     private var previousRaw = -1, previousLayout: (start: Int, end: Int, isStart: Bool)?
     private func changed() { field.host?.requestFrame() }
@@ -85,6 +97,8 @@ final class AndroidTextFieldSelection {
     func overlays(nanos: Int64) -> TextFieldOverlays {
         let st = field.state, px = textScale
         if let t = lastText, !t.sameCharacters(st.text) { lastText = st.text; if showCursorHandle { showCursorHandle = false }; if toolbar != .none { toolbar = .none } }
+        var appMenuShows = false
+        defer { if !appMenuShows { appMenu.hide() } }
         guard field.enabled, field.focused || direct, let l = field.layout else { spring = nil; return .hidden }
         var out = TextFieldOverlays()
         out.color = handleColor
@@ -108,8 +122,7 @@ final class AndroidTextFieldSelection {
         }
         if field.focused, dragging == nil, toolbar == (sel.collapsed ? .cursor : .selection) {
             var r: CGRect
-            if let p = menuPoint { r = CGRect(x: p.x, y: p.y, width: 1 / px, height: 1 / px) }
-            else if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
+            if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
             else {
                 let a = root(position(.start)), b = root(position(.end))
                 let top = min(root(l.getCursorRect(sel.start).origin).y, root(l.getCursorRect(sel.end).origin).y), x = min(a.x, b.x)
@@ -117,11 +130,16 @@ final class AndroidTextFieldSelection {
             }
             if r.minX < visible.maxX, r.maxX > visible.minX, r.minY < visible.maxY, r.maxY > visible.minY {
                 r = field.shown(r.intersection(visible))
-                out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
-                let full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
-                out.items = (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
-                out.selection = TextRange(sel.min, sel.max); out.text = field.secure ? "" : st.text
-                if let m = field.textNode?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
+                let items = availableItems()
+                appMenu.rootContentBounds = { r }
+                appMenu.systemItems = { [weak self] in self?.systemItems(items) ?? [] }
+                appMenu.onClose = { [weak self] in self?.toolbar = .none }
+                if appMenu.show(field.textNode) { appMenuShows = true } else {
+                    out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
+                    out.items = items
+                    out.selection = TextRange(sel.min, sel.max); out.text = field.secure ? "" : st.text
+                    if let m = field.textNode?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
+                }
             }
         }
         out.magnifier = follow(magnifierCenter(l, sel, visible), nanos).map { let p = field.shown($0); return CGPoint(x: p.x * px, y: p.y * px) }
@@ -234,6 +252,24 @@ final class AndroidTextFieldSelection {
     }
 
     // MARK: Menu
+
+    /// The system's items for the selection, a bit for each TextMenuItem.
+    private func availableItems() -> Int32 {
+        let sel = shownSelection, full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
+        return (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
+    }
+    private func systemItems(_ items: Int32) -> [TextContextMenuItem] {
+        [TextMenuItem.cut, .copy, .paste, .selectAll, .autofill].filter { items & 1 << $0.rawValue != 0 }
+            .map { i in textContextMenuSystemItem(i.key) { [weak self] in self?.perform(i) } }
+    }
+    func contextMenuData() -> TextContextMenuData {
+        let system = systemItems(availableItems())
+        return field.textNode?.textContextMenuData(system) ?? TextContextMenuData(components: system)
+    }
+    /// A right click with the app's own dropdown menu; false without one.
+    func showDropdownMenu(_ root: CGPoint) -> Bool {
+        field.textNode?.showTextContextMenuOnSecondaryClick(root) { [weak self] in self.map { $0.systemItems($0.availableItems()) } ?? [] } ?? false
+    }
 
     /// What `appendTextContextMenuComponents` added to the menu that shows.
     private(set) var extraItems: [TextContextMenuItem] = []

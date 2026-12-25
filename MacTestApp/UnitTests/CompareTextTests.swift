@@ -149,4 +149,135 @@ final class CompareTextTests: XCTestCase {
         XCTAssertNil(SelectionState.anchor(forGlobalOffset: 10, lengths: [5, 4]))
         XCTAssertEqual(SelectionState().selectedTexts, [])
     }
+
+    // Paste and drop: a contentReceiver around a field gets the content first, the field the text of what is left.
+    func testFieldContentGoesToContentReceiver() throws {
+        var at: LayoutCoordinates?, got: [TransferableContent.Source] = [], takes = true
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Box(Modifier.contentReceiver { got.append($0.source); return takes ? nil : $0 }) {
+                    Box(Modifier.size(10, 10).onGloballyPositioned { at = $0 }) {}
+                }
+            }
+            try t.waitForIdle()
+            let configuration = try XCTUnwrap(at?.node?.receiveContentConfiguration())
+            let entry = ClipEntry.withPlainText("a")
+            var inserted: [String] = []
+            let inserts = expectation(description: "the rest is inserted")
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .clipboard)) { inserted.append($0) }
+            XCTAssertEqual(got, [.clipboard])
+            takes = false
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .dragAndDrop)) { inserted.append($0); inserts.fulfill() }
+            wait(for: [inserts], timeout: 5)
+            XCTAssertEqual(inserted, ["a"])
+        }
+    }
+
+    // TextStyleBuffer: styles move with edits as their ExpandPolicy says, and go with their text.
+    func testTrackedStylesInTextFieldState() {
+        let s = TextFieldState(initialText: "abcd"), bold = SpanStyle(fontWeight: .bold)
+        s.edit { b in
+            let r = b.addStyle(bold, range: TextRange(1, 3), expandPolicy: .InsideOnly)
+            XCTAssertEqual(r.textRange, TextRange(1, 3))
+            b.insert(3, "x"); XCTAssertEqual(r.textRange, TextRange(1, 3))
+            b.insert(1, "y"); XCTAssertEqual(r.textRange, TextRange(2, 4))
+            r.expandPolicy = .AtBoth
+            b.insert(4, "z"); b.insert(2, "w"); XCTAssertEqual(r.textRange, TextRange(2, 6))
+            XCTAssertEqual(b.getSpanStyles(TextRange(0, b.length)).count, 1)
+        }
+        func ranges() -> [[Int]] { s.textStyles.getSpanStyles(TextRange(0, s.text.utf16.count)).map { [$0.start, $0.end] } }
+        XCTAssertEqual(ranges(), [[2, 6]])
+        // A keyboard's buffer knows nothing of the styles; they move all the same. So does undo.
+        let k = TextFieldBuffer(text: s.text, selection: TextRange(0))
+        k.insert(0, "__")
+        s.commit(k, undoable: true, transformation: nil)
+        XCTAssertEqual(ranges(), [[4, 8]])
+        s.undoState.undo()
+        XCTAssertEqual(ranges(), [[2, 6]])
+        s.edit { $0.delete(1, 7) }
+        XCTAssertEqual(ranges(), [])
+        s.edit { b in
+            b.addStyle(bold, 0, 1)
+            let r = b.addStyle(bold, range: TextRange(0, 1), expandPolicy: .AtEnd)
+            XCTAssertTrue(b.removeStyle(r)); XCTAssertFalse(r.isValid)
+            b.append("q"); b.replace(0, 1, "Z")
+        }
+        XCTAssertEqual(ranges(), [])
+    }
+
+    func testAnnotatedStringCaseKeepsRanges() {
+        let us = Locale(identifier: "en_US")
+        let s = AnnotatedString("straße ok", spanStyles: [.init(SpanStyle(fontWeight: .bold), start: 7, end: 9)])
+        let up = s.toUpperCase(us)
+        XCTAssertEqual(up.text, "STRASSE OK")
+        XCTAssertEqual(up.spanStyles.map { [$0.start, $0.end] }, [[8, 10]])
+        XCTAssertEqual(AnnotatedString("ab cd").capitalize(us).text, "Ab cd")
+    }
+
+    func testTextFieldValueAroundTheSelection() {
+        let v = TextFieldValue(text: "hello", selection: TextRange(3, 1))
+        XCTAssertEqual(v.getSelectedText().text, "el")
+        XCTAssertEqual(v.getTextBeforeSelection(5).text, "h")
+        XCTAssertEqual(v.getTextAfterSelection(.max).text, "lo")
+        XCTAssertEqual(v.copy(text: "a").selection, TextRange(1, 1))
+    }
+
+    // TextContextMenuProvider / TextToolbar: a menu the app provides gets the system's items, with what they do.
+    private final class AppMenu: TextContextMenuProvider, TextToolbar {
+        var items: [TextContextMenuItem] = [], shown = 0, hidden = 0
+        var copy: (() -> Void)?, cut: (() -> Void)?
+        var status = TextToolbarStatus.Hidden
+        func showTextContextMenu(_ dataProvider: TextContextMenuDataProvider) async {
+            shown += 1
+            items = dataProvider.data().components.compactMap { $0 as? TextContextMenuItem }
+        }
+        func showMenu(rect: CGRect, onCopyRequested: (() -> Void)?, onPasteRequested: (() -> Void)?, onCutRequested: (() -> Void)?,
+                      onSelectAllRequested: (() -> Void)?) { shown += 1; copy = onCopyRequested; cut = onCutRequested; status = .Shown }
+        func hide() { hidden += 1; status = .Hidden }
+    }
+
+    private func menuNode(_ value: ProvidedValue) throws -> LayoutNode {
+        var at: LayoutCoordinates?
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                CompositionLocalProvider(value) {
+                    Box(Modifier.size(10, 10).onGloballyPositioned { at = $0 }) {}
+                }
+            }
+            try t.waitForIdle()
+        }
+        return try XCTUnwrap(at?.node)
+    }
+
+    func testAppTextContextMenu() async throws {
+        let app = AppMenu()
+        let node = try menuNode(LocalTextContextMenuToolbarProvider.provides(app))
+        let requester = ToolbarRequester()
+        var copied = 0, closed = 0
+        requester.systemItems = { [textContextMenuSystemItem(.copy) { copied += 1 }] }
+        requester.onClose = { closed += 1 }
+        XCTAssertTrue(requester.show(node))
+        for _ in 0..<20 where closed == 0 { await Task.yield() }
+        XCTAssertEqual(app.shown, 1); XCTAssertEqual(closed, 1)
+        XCTAssertEqual(app.items.map(\.label), ["Copy"])
+        struct Session: TextContextMenuSession { func close() {} }
+        app.items.first?.onClick(Session())
+        XCTAssertEqual(copied, 1)
+        XCTAssertFalse(node.showTextContextMenuOnSecondaryClick(.zero) { [] })
+        XCTAssertFalse(ToolbarRequester().show(LayoutNode(kind: .box(.topStart, propagateMin: false))))
+    }
+
+    func testTextToolbar() throws {
+        let app = AppMenu()
+        let node = try menuNode(LocalTextToolbar.provides(app))
+        let requester = ToolbarRequester()
+        var copied = 0, closed = 0
+        requester.systemItems = { [textContextMenuSystemItem(.copy) { copied += 1 }] }
+        requester.onClose = { closed += 1 }
+        XCTAssertTrue(requester.show(node))
+        XCTAssertTrue(requester.show(node))
+        XCTAssertEqual(app.shown, 1); XCTAssertNil(app.cut)
+        app.copy?()
+        XCTAssertEqual(copied, 1); XCTAssertEqual(closed, 1); XCTAssertEqual(app.hidden, 1)
+    }
 }

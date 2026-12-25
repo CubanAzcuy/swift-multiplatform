@@ -209,15 +209,20 @@ public final class TextLayoutResult {
 /// Compose's TextMeasurer (`rememberTextMeasurer()`), backed by the shared layout cache.
 public final class TextMeasurer {
     public let defaultLayoutDirection: LayoutDirection
-    public init(layoutDirection: LayoutDirection = .ltr) { defaultLayoutDirection = layoutDirection }
+    /// The density whose font scale text is measured with; nil for the window's.
+    public let defaultDensity: Density?
+    public init(layoutDirection: LayoutDirection = .ltr, density: Density? = nil) { defaultLayoutDirection = layoutDirection; defaultDensity = density }
 
     public func measure(_ text: AnnotatedString, style: TextStyle = .Default, overflow: TextOverflow = .clip,
                         softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                         constraints: Constraints = Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity),
                         layoutDirection: LayoutDirection? = nil) -> TextLayoutResult {
-        TextLayouter.shared.layout(TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines,
-                                                   softWrap: softWrap, overflow: overflow, constraints: constraints,
-                                                   layoutDirection: layoutDirection ?? defaultLayoutDirection))
+        var input = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap, overflow: overflow,
+                                    constraints: constraints, layoutDirection: layoutDirection ?? defaultLayoutDirection)
+        #if os(Android) || os(Linux)
+        if let defaultDensity { input.fontScale = TextLayouter.shared.override(defaultDensity) }
+        #endif
+        return TextLayouter.shared.layout(input)
     }
     public func measure(_ text: String, style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
                         maxLines: Int = .max, minLines: Int = 1,
@@ -229,8 +234,8 @@ public final class TextMeasurer {
 }
 
 public func rememberTextMeasurer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TextMeasurer {
-    let dir = LocalLayoutDirection.current
-    return remember(dir, file: file, line: line, column: column) { TextMeasurer(layoutDirection: dir) }
+    let dir = LocalLayoutDirection.current, density = LocalDensity.current
+    return remember(dir, density.fontScale, file: file, line: line, column: column) { TextMeasurer(layoutDirection: dir, density: density) }
 }
 
 extension TextLayouter {
