@@ -146,4 +146,60 @@ final class CompareDeferredTransitionTests: XCTestCase {
             XCTAssertEqual(try rect(t, "to").minY, 100, accuracy: 0.5)
         }
     }
+
+    func testCapturedAnimatedVisibilityKeepsOnlyAPictureWhileItLeaves() throws {
+        let visible = mutableStateOf(true)
+        var composed = 0
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                CapturedAnimatedVisibility(visible.value, modifier: Modifier.testTag("card")) {
+                    DisposableEffect(true) { composed += 1; return { composed -= 1 } }
+                    Box(Modifier.size(100, 100).background(Color(1, 0, 0)).testTag("content"))
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(composed, 1)
+            t.mainClock.autoAdvance = false
+            visible.value = false
+            t.mainClock.advanceTimeBy(48)
+            XCTAssertEqual(composed, 0)                     // the content has left, its picture has not
+            try t.onNodeWithTag("content").assertDoesNotExist()
+            XCTAssertGreaterThan(try rect(t, "card").height, 1)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            try t.onNodeWithTag("card").assertDoesNotExist()
+        }
+    }
+
+    func testLookaheadVisualDebuggingDrawsOverTheLayoutOnlyWhenEnabled() throws {
+        func corner(_ enabled: Bool) throws -> [UInt8] {
+            let big = mutableStateOf(false)
+            var pixel: [UInt8] = []
+            try runComposeUiTest(size: size) { t in
+                try t.setContent {
+                    LookaheadAnimationVisualDebugging(isEnabled: enabled) {
+                        SharedTransitionLayout(Modifier.size(300, 300).background(Color(1, 1, 1))) { scope in
+                            AnimatedContent(big.value) { av, isBig in
+                                Box(Modifier.offset(x: isBig ? 100 : 20, y: isBig ? 100 : 20)
+                                        .sharedElement(scope.rememberSharedContentState(key: "d"), animatedVisibilityScope: av).size(40, 40))
+                            }
+                        }
+                    }
+                }
+                t.mainClock.autoAdvance = false
+                big.value = true
+                t.mainClock.advanceTimeBy(64)
+                let image = try t.onRoot().captureToImage().cgImage!
+                var data = [UInt8](repeating: 0, count: 4)
+                let context = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                context.draw(image.cropping(to: CGRect(x: image.width - 60, y: image.height / 2, width: 1, height: 1))!,
+                             in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                pixel = data
+            }
+            return pixel
+        }
+        XCTAssertGreaterThan(Int(try corner(false)[0]), 240)          // white
+        XCTAssertLessThan(Int(try corner(true)[0]), 220)              // under the green overlay
+    }
 }

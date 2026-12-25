@@ -99,6 +99,8 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     /// renderInSharedTransitionScopeOverlay users (re-evaluated when the transition starts / ends).
     private var overlayRequests: [Weak<LayoutNode>] = []
     private let active = mutableStateOf(false)
+    /// LookaheadAnimationVisualDebugging around the layout; nil when off.
+    var debug: LookaheadAnimationVisualDebugHelper?
 
     /// Compose's `isTransitionActive`: some shared element's bounds are animating.
     public var isTransitionActive: Bool { active.value }
@@ -188,6 +190,9 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     /// Records the overlay (zIndexInOverlay, then the order nodes entered it) into the root's layer.
     func recordOverlay(into r: Recorder) {
         overlay.removeAll { $0.node.value == nil || $0.node.value?.rootOwner == nil }
+        let debugScope = debug.flatMap { _ in debugDrawScope(r) }
+        if let debug, isTransitionActive { debugScope?.drawRect(debug.config.overlayColor) }
+        defer { if let debug, let debugScope { drawDebug(debug, debugScope) } }
         for e in overlay.map({ (e: $0, z: layer($0)) }).sorted(by: { ($0.z, $0.e.order) < ($1.z, $1.e.order) }).map(\.e) {
             guard let n = e.node.value, n.sharedRender != .normal, let iso = n.isolationLayer else { continue }
             let size = root?.frame.size ?? .zero
@@ -196,6 +201,45 @@ public final class SharedTransitionScope: LookaheadScopeRef {
             if let crop = cropPath(n) { let inner = draw; draw = { DrawScope(recorder: r, origin: .zero, size: size).clipPath(crop) { inner() } } }
             if let clip = overlayClipPath(n) { DrawScope(recorder: r, origin: .zero, size: size).clipPath(clip) { draw() } } else { draw() }
         }
+    }
+
+    /// Over the whole layout, in the overlay.
+    private func debugDrawScope(_ r: Recorder) -> DrawScope? {
+        guard let root else { return nil }
+        let origin = root.innermostLayer?.bounds.origin ?? .zero
+        return DrawScope(recorder: r, origin: CGPoint(x: root.frame.minX - origin.x, y: root.frame.minY - origin.y), size: root.frame.size)
+    }
+
+    private func drawDebug(_ debug: LookaheadAnimationVisualDebugHelper, _ whole: DrawScope) {
+        guard let root else { return }
+        let base = root.insideCoordinates.positionInRoot
+        for entry in entries.values {
+            let elements = entry.liveElements
+            for node in elements {
+                guard let spec = node.sharedElement(in: self) else { continue }
+                let at = node.coordinates(upTo: 0)
+                let origin = CGPoint(x: at.positionInRoot.x - base.x, y: at.positionInRoot.y - base.y)
+                let current = entry.animating && node.sharedRender != .normal ? entry.drawnBounds ?? CGRect(origin: origin, size: at.size)
+                    : CGRect(origin: origin, size: at.size)
+                let scope = DrawScope(recorder: whole.recorder,
+                                      origin: CGPoint(x: whole.origin.x + current.minX, y: whole.origin.y + current.minY), size: current.size)
+                if isTransitionActive && entry.animating {
+                    if elements.count > 2 {
+                        debug.drawMultipleMatchesElement(scope, entry.key, matches: elements.count - 1)
+                    } else if let target = entry.targetBounds, current != target {
+                        debug.drawLocalVisualizations(scope, color: spec.debugColor, current: current, target: target,
+                                                      spec: entry.transform.transform(current, target), key: entry.key)
+                    } else {
+                        debug.drawInactiveVisualizations(scope, entry.key)
+                    }
+                } else if isTransitionActive && elements.count < 2 {
+                    debug.drawUnmatchedElement(scope, entry.key)
+                } else {
+                    debug.drawInactiveVisualizations(scope, entry.key)
+                }
+            }
+        }
+        if isTransitionActive { debug.drawGlobalVisualizations(whole, time: root.animationTime) }
     }
 
     /// The clip of the element that `node` is, in the coordinates of the layer around the overlay.
@@ -406,6 +450,8 @@ public final class SharedElementSpec: Equatable {
     weak var transition: Transition<EnterExitState>?
     /// What a gesture does to the content of its AnimatedVisibility, while the transition is deferred.
     weak var mutableTransformState: SharedMutableTransformState?
+    /// CustomizedLookaheadAnimationVisualDebugging's colour.
+    var debugColor: Color?
 
     init(state: SharedContentState, visible: @escaping () -> Bool, boundsTransform: BoundsTransform,
          placeHolderSize: PlaceHolderSize, renderInOverlay: Bool, zIndexInOverlay: CGFloat, renderOnlyWhenVisible: Bool,
@@ -487,6 +533,13 @@ public func SharedTransitionLayout(_ modifier: Modifier = .empty,
     guard let c = Composer.current else { preconditionFailure("SharedTransitionLayout outside composition") }
     let key = siteKey(file, line, column)
     let scope = c.rememberImpl(key, keys: []) { SharedTransitionScope() }
+    let debugging = LocalLookaheadAnimationVisualDebugConfig.current
+    if debugging.isEnabled {
+        let measurer = rememberTextMeasurer(file: file, line: line, column: column)
+        if scope.debug?.config != debugging { scope.debug = LookaheadAnimationVisualDebugHelper(config: debugging, textMeasurer: measurer) }
+    } else if scope.debug != nil {
+        scope.debug = nil
+    }
     emitLookaheadRoot(key &+ 1, scope, modifier, isolate: true) { content(scope) }
 }
 
@@ -611,6 +664,7 @@ public extension Modifier {
         spec.clipInOverlay = clip
         spec.transition = transition
         spec.mutableTransformState = gesture
+        if Composer.current != nil, state.scope.debug != nil { spec.debugColor = LocalLookaheadAnimationVisualDebugColor.current }
         return adding(.sharedBounds(spec))
     }
 }
