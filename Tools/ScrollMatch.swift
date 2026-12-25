@@ -49,15 +49,15 @@ for (k, run) in runs.enumerated() {
         let minY = s.min { $0.1 < $1.1 }!
         // Release: last sample within 1 pt of the extreme.
         let rel = s.last { abs($0.1 - minY.1) < 1 }!
-        let back = (s.first { $0.0 > rel.0 && abs($0.1) < 1 }?.0 ?? rel.0) - rel.0
-        out += String(format: "max stretch %6.1f  settle %.2fs | +0.1s %6.1f +0.2s %6.1f +0.3s %6.1f +0.5s %6.1f +0.8s %6.1f",
+        let back = s.first { $0.0 > rel.0 && abs($0.1) < 1 }.map { String(format: "%.2fs", $0.0 - rel.0) } ?? "never"
+        out += String(format: "max stretch %6.1f  settle %@ | +0.1s %6.1f +0.2s %6.1f +0.3s %6.1f +0.5s %6.1f +0.8s %6.1f",
                       minY.1, back, at(s, rel.0 + 0.1), at(s, rel.0 + 0.2), at(s, rel.0 + 0.3), at(s, rel.0 + 0.5), at(s, rel.0 + 0.8))
     } else {
         let minY = s.min { $0.1 < $1.1 }!
         let cross = s.first { $0.1 <= 0 }?.0 ?? minY.0
-        let settle = (s.first { $0.0 > minY.0 && abs($0.1) < 1 }?.0 ?? minY.0) - cross
+        let settle = s.first { $0.0 > minY.0 && abs($0.1) < 1 }.map { String(format: "%.2fs", $0.0 - cross) } ?? "never"
         let speedAtEdge = v.first { $0.0 >= cross }?.1 ?? 0
-        out += String(format: "v@edge %6.0f  overshoot %6.1f  peak +%.2fs  settle %.2fs | +0.1s %6.1f +0.2s %6.1f +0.4s %6.1f",
+        out += String(format: "v@edge %6.0f  overshoot %6.1f  peak +%.2fs  settle %@ | +0.1s %6.1f +0.2s %6.1f +0.4s %6.1f",
                       speedAtEdge, minY.1, minY.0 - cross, settle, at(s, cross + 0.1), at(s, cross + 0.2), at(s, cross + 0.4))
     }
     print(out)

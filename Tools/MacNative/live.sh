@@ -13,6 +13,8 @@ while (( SECONDS < end )); do
   if (( idle < ${IDLE:-300} )) || ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | grep -q true; then sleep 10; continue; fi
   rm -f $out/result $out/request $out/state; open -n $out/Live.app --args $out ${=LIVE_ARGS}
   film=; name=
+  # LivePress waits out a late start before it presses.
+  [[ $src == LivePress.swift ]] && : ${FILM:=5}
   for i in {1..2400}; do
     [ -f $out/request ] && { read r n < $out/request
       # A film runs beside the app for three seconds, or FILM.

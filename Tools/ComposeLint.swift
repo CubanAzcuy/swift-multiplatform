@@ -42,6 +42,10 @@ let stateFactories = ["mutableStateOf(", "mutableIntStateOf(", "mutableFloatStat
 let frequentReads = [".firstVisibleItemIndex", ".firstVisibleItemScrollOffset", "scrollState.value", ".layoutInfo"]
 let deferredContexts = ["derivedStateOf", "graphicsLayer", "offset {", "drawBehind", "drawWithContent", "snapshotFlow",
                         "LaunchedEffect", "layout {", "onClick", "{ _ in", "Button("]
+/// What opens a block whose statements run later, not as part of composition: effects, remember and callbacks.
+let deferredBlock = #"derivedStateOf|snapshotFlow|graphicsLayer|offset \{|draw[A-Z]|layout \{|measure|Effect|produceState|remember|retain|launch|\bTask\b|\bon[A-Z]|[cC]lickable|pointerInput|[gG]esture|Button\(|\bfunc |=\s*\{|\{[^{}]*\bin\s*$"#
+/// A call that makes something on screen, qualified or not, with arguments or only a trailing closure.
+let composableCall = #"([A-Za-z0-9_]+\.)?(?!Task\b)[A-Z][A-Za-z0-9_]*\s*[\(\{]"#
 
 /// A @Composable function body: its lines and the brace depth of each line relative to the body.
 struct ComposableBody { let name: String; let returnsValue: Bool; let start: Int; let lines: [(Int, String, Int)] }
@@ -134,27 +138,34 @@ for root in roots {
                     message: "Composable '\(c.name)' returns a value: name it in camelCase", error: false))
             }
             var loopStack: [(depth: Int, line: Int, keyed: Bool, emits: Bool)] = []
+            // The statement that opened each block around the line, with the earlier lines of a call spread over several.
+            var openers: [String] = []; var statement = ""; var parens = 0
             for (n, raw, depth) in c.lines {
                 let s = strip(raw)
                 let t = s.trimmingCharacters(in: .whitespaces)
+                let inComposition = !openers.contains { $0.range(of: deferredBlock, options: .regularExpression) != nil }
                 // UnrememberedMutableState
                 for f in stateFactories where s.contains(f) {
-                    if !s.contains("remember") && !s.contains("rememberSaveable") && !s.contains("retain") {
-                        // A factory on a continuation line of `remember {` (previous line ends with `{`) is fine.
-                        let prev = c.lines.first(where: { $0.0 == n - 1 }).map { strip($0.1) } ?? ""
-                        if !(prev.contains("remember") && prev.hasSuffix("{")) {
-                            findings.append(.init(file: file, line: n, col: (s.range(of: f).map { s.distance(from: s.startIndex, to: $0.lowerBound) } ?? 0) + 1,
-                                rule: "UnrememberedMutableState",
-                                message: "\(f.dropLast()) in composition without remember: state resets on every recomposition", error: true))
-                        }
+                    if inComposition && !s.contains("remember") && !s.contains("retain") {
+                        findings.append(.init(file: file, line: n, col: (s.range(of: f).map { s.distance(from: s.startIndex, to: $0.lowerBound) } ?? 0) + 1,
+                            rule: "UnrememberedMutableState",
+                            message: "\(f.dropLast()) in composition without remember: state resets on every recomposition", error: true))
                     }
                 }
-                // CoroutineCreationDuringComposition / SuspendInComposition (direct statements only)
-                if depth == 1 {
-                    if t.hasPrefix("Task {") || t.hasPrefix("Task.detached") || t.hasPrefix("_ = Task") {
+                // CoroutineCreationDuringComposition / FrequentlyChangedStateReadInComposition (content lambdas are composition too)
+                if inComposition {
+                    if t.range(of: #"(^|=\s*)Task(\.detached)?\s*[\(\{]"#, options: .regularExpression) != nil {
                         findings.append(.init(file: file, line: n, col: 1, rule: "CoroutineCreationDuringComposition",
                             message: "Task created during composition runs on every recomposition: use LaunchedEffect or rememberCoroutineScope().launch in a callback", error: true))
                     }
+                    // `strip` blanks strings, and an interpolation in one is read all the same.
+                    for r in frequentReads where (s.contains(r) || raw.contains("\\(") && raw.contains(r)) && !deferredContexts.contains(where: { s.contains($0) }) {
+                        findings.append(.init(file: file, line: n, col: 1, rule: "FrequentlyChangedStateReadInComposition",
+                            message: "'\(r.dropFirst())' changes every scroll frame: read it inside derivedStateOf { } or a layout/draw lambda", error: false))
+                    }
+                }
+                // SuspendInComposition (direct statements only)
+                if depth == 1 {
                     // What a callback on this line awaits is not composition's.
                     var level = 0
                     let outside = String(t.filter { ch in
@@ -164,10 +175,6 @@ for root in roots {
                     if outside.contains("await ") {
                         findings.append(.init(file: file, line: n, col: 1, rule: "SuspendInComposition",
                             message: "Composition can't suspend: move the await into LaunchedEffect", error: true))
-                    }
-                    for r in frequentReads where s.contains(r) && !deferredContexts.contains(where: { s.contains($0) }) {
-                        findings.append(.init(file: file, line: n, col: 1, rule: "FrequentlyChangedStateReadInComposition",
-                            message: "'\(r.dropFirst())' changes every scroll frame: read it inside derivedStateOf { } or a layout/draw lambda", error: false))
                     }
                 }
                 // LaunchedEffectConstantKey
@@ -187,16 +194,21 @@ for root in roots {
                     loopStack.append((depth, n, false, false))
                     // Single-line body: `for i in 0..<3 { Text("x") }` handled by the next check.
                 } else if t.range(of: #"^for .*\{.*\}$"#, options: .regularExpression) != nil {
-                    if t.range(of: #"\{\s*[A-Z][A-Za-z]*\("#, options: .regularExpression) != nil && !t.contains("key(") {
+                    if t.range(of: #"\{\s*"# + composableCall, options: .regularExpression) != nil && !t.contains("key(") {
                         findings.append(.init(file: file, line: n, col: 1, rule: "MissingKeyInLoop",
                             message: "Loop emits composables without key(...): items that move or are removed hand their state to their neighbours", error: false))
                     }
                 }
                 if var top = loopStack.last, depth == top.depth + 1 {
                     if t.hasPrefix("key(") { top.keyed = true }
-                    if t.range(of: #"^[A-Z][A-Za-z]*\("#, options: .regularExpression) != nil { top.emits = true }
+                    if t.range(of: "^" + composableCall, options: .regularExpression) != nil { top.emits = true }
                     loopStack[loopStack.count - 1] = top
                 }
+                for ch in s {
+                    if ch == "{" { openers.append(statement + " " + s) } else if ch == "}" { _ = openers.popLast() }
+                    else if ch == "(" { parens += 1 } else if ch == ")" { parens -= 1 }
+                }
+                statement = parens > 0 ? statement + " " + s : ""
             }
         }
         // ModifierParameter (any function with a modifier parameter)
