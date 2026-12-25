@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift (with DeviceConfigurationOverride.android.kt); the overrides change composition locals. A type and a function cannot share a name, so content goes to `override.Override { }`.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Compose's DeviceConfigurationOverride: shows the content under test as on another device.
@@ -62,6 +66,7 @@ public struct DeviceConfigurationOverride {
         }
     }
 
+    #if canImport(UIKit)
     /// Text follows Apple's Dynamic Type, which has its sizes in steps.
     public static func FontScale(_ fontScale: CGFloat) -> DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in
@@ -76,6 +81,16 @@ public struct DeviceConfigurationOverride {
                 content: content)
         }
     }
+    #else
+    public static func FontScale(_ fontScale: CGFloat) -> DeviceConfigurationOverride {
+        DeviceConfigurationOverride { content in
+            var configuration = LocalConfiguration.current
+            configuration.fontScale = fontScale
+            CompositionLocalProvider(LocalConfiguration.provides(configuration),
+                                     LocalDensity.provides(Density(density: LocalDensity.current.density, fontScale: fontScale)), content: content)
+        }
+    }
+    #endif
 
     public static func LayoutDirection(_ layoutDirection: SwiftMultiplatform.LayoutDirection) -> DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in
@@ -93,6 +108,10 @@ public struct DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in
             var configuration = LocalConfiguration.current
             configuration.isNightMode = isDarkMode
+            #if os(Android)
+            let colors: ColorScheme = isDarkMode ? .dark : .light
+            let contentColor = isDarkMode ? Color(1, 1, 1) : Color(0, 0, 0)     // what a ComposeView provides
+            #else
             var colors = LocalColorScheme.current, contentColor = LocalContentColor.current
             // A scheme of the app's own that already has the right lightness stays.
             if isDarkMode != colors.isDark {
@@ -100,14 +119,26 @@ public struct DeviceConfigurationOverride {
                                              highContrast: colors.isHighContrast, tint: LocalView.current?.tintColor ?? .systemBlue)
                 contentColor = colors.label
             }
+            #endif
             CompositionLocalProvider(LocalConfiguration.provides(configuration), LocalColorScheme.provides(colors),
                                      LocalContentColor.provides(contentColor), content: content)
         }
     }
 
-    /// What `LocalConfiguration` reports (200 and up: bold text). Apple's text layout takes Bold Text from the device only.
+    /// What `LocalConfiguration` reports (200 and up: bold text). On Apple platforms the text of the whole view it is in turns
+    /// bold with it, not only the content: Apple takes Bold Text from a view's traits. On Android only the report changes.
     public static func FontWeightAdjustment(_ fontWeightAdjustment: Int) -> DeviceConfigurationOverride {
-        DeviceConfigurationOverride { content in configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content) }
+        DeviceConfigurationOverride { content in
+            #if canImport(UIKit)
+            if let view = LocalView.current {
+                DisposableEffect(AnyHashable(fontWeightAdjustment)) {
+                    view.traitOverrides.legibilityWeight = fontWeightAdjustment >= 200 ? .bold : .regular
+                    return { view.traitOverrides.remove(UITraitLegibilityWeight.self) }
+                }
+            }
+            #endif
+            configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content)
+        }
     }
 
     /// `keyboardType`: Android's Configuration numbers (1 none, 2 qwerty, 3 twelve keys).
@@ -138,9 +169,15 @@ public struct DeviceConfigurationOverride {
     }
 
     public static func RoundScreen(_ isScreenRound: Bool) -> DeviceConfigurationOverride {
+        #if os(Android)
+        // SCREENLAYOUT_ROUND_YES and _NO.
+        DeviceConfigurationOverride { content in configured({ $0.screenLayout = ($0.screenLayout & ~0x300) | (isScreenRound ? 0x200 : 0x100) }, content) }
+        #else
         DeviceConfigurationOverride { content in configured({ $0.isScreenRound = isScreenRound }, content) }
+        #endif
     }
 
+    #if canImport(UIKit)
     /// The content sees these insets instead of the window's (`WindowInsets.safeDrawing` and the rest).
     public static func WindowInsets(_ windowInsets: SwiftMultiplatform.WindowInsets, statusBars: SwiftMultiplatform.WindowInsets? = nil,
                                     imeHeight: CGFloat = 0) -> DeviceConfigurationOverride {
@@ -155,5 +192,6 @@ public struct DeviceConfigurationOverride {
             CompositionLocalProvider(LocalWindowInsetsHolder.provides(holder), content: content)
         }
     }
+    #endif
 }
 #endif

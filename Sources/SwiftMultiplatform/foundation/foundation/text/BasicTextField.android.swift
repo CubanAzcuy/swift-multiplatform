@@ -81,8 +81,8 @@ public final class AndroidTextField {
     /// The semantics id the services know this field by; 0 until it has been drawn.
     private var autofillId: Int32 = 0
     private var autofillAsked = false
-    /// Fields with a content type that are on screen: when the last one leaves, what was typed is committed.
-    nonisolated(unsafe) private static var committable = Set<Int32>()
+    /// Fields and other nodes with a content type that are on screen: when the last one leaves, what was typed is committed.
+    nonisolated(unsafe) static var committable = Set<Int32>()
     private var autofillNode: LayoutNode? {
         var n = textNode
         while let x = n { if x.androidSemantics()?.config.editableText != nil { return x }; n = x.parent }

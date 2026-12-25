@@ -506,6 +506,8 @@ public func scrollCaptureBy(_ e: JNIEnvironment, _ cls: jclass, _ delta: jfloat)
 public func scrollCaptureConsumed(_ e: JNIEnvironment, _ cls: jclass) -> jfloat { host?.scrollCaptureConsumed() ?? 0 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_contentCaptureEnabled")
 public func contentCaptureEnabled(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { ContentCaptureManager.isEnabled ? 1 : 0 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_contentVersion")
+public func contentVersion(_ e: JNIEnvironment, _ cls: jclass) -> jint { host?.contentVersion ?? 0 }
 #if os(Android)   // Android only
 /// The request and the receiver of the node's `credentialRequest`.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_credentialRequest")

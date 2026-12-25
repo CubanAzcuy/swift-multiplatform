@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; bounds are points.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 public extension SemanticsNodeInteraction {
@@ -26,7 +30,7 @@ public extension SemanticsNodeInteraction {
     }
     @discardableResult
     func printToLog(_ tag: String, maxDepth: Int = .max) throws -> Self {
-        print("\(tag): printToLog:\n\(try printToString(maxDepth: maxDepth))")
+        logTest(tag, "printToLog:\n" + (try printToString(maxDepth: maxDepth)))
         return self
     }
 }
@@ -41,10 +45,14 @@ public extension SemanticsNodeInteractionCollection {
     }
     @discardableResult
     func printToLog(_ tag: String, maxDepth: Int = 0) throws -> Self {
-        print("\(tag): printToLog:\n\(try printToString(maxDepth: maxDepth))")
+        logTest(tag, "printToLog:\n" + (try printToString(maxDepth: maxDepth)))
         return self
     }
 }
+
+#if canImport(UIKit)
+func logTest(_ tag: String, _ message: String) { print("\(tag): \(message)") }
+#endif
 
 /// A node as error messages show it.
 func describe(_ n: TestSemanticsNode) -> String { printNode(n, maxDepth: 0) }

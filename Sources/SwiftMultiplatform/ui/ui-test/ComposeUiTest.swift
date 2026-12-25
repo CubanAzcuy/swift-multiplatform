@@ -3,8 +3,12 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 
 // androidx.compose.ui.test: runComposeUiTest / ComposeContentTestRule, the virtual main clock, semantics
 // finders, matchers, actions and assertions.
@@ -24,23 +28,36 @@ import UIKit
 //         }
 //     }
 
-public struct ComposeTestAssertionError: Error, CustomStringConvertible, LocalizedError {
+public struct ComposeTestAssertionError: Error, CustomStringConvertible {
     public let description: String
     public init(_ message: String) { description = message }
-    public var errorDescription: String? { description }
 }
 
 /// What a `waitUntil` that runs out of time throws.
-public struct ComposeTimeoutException: Error, CustomStringConvertible, LocalizedError {
+public struct ComposeTimeoutException: Error, CustomStringConvertible {
     public let description: String
     public init(_ message: String) { description = message }
-    public var errorDescription: String? { description }
 }
 /// What `waitForIdle` throws when the content never settles.
-public struct ComposeNotIdleException: Error, CustomStringConvertible, LocalizedError {
+public struct ComposeNotIdleException: Error, CustomStringConvertible {
     public let description: String
     public init(_ message: String) { description = message }
-    public var errorDescription: String? { description }
+}
+#if canImport(UIKit)
+extension ComposeTestAssertionError: LocalizedError { public var errorDescription: String? { description } }
+extension ComposeTimeoutException: LocalizedError { public var errorDescription: String? { description } }
+extension ComposeNotIdleException: LocalizedError { public var errorDescription: String? { description } }
+#endif
+
+// MARK: - Main thread
+
+/// One turn of the main thread's loop, `seconds` long at most: main-actor tasks that are waiting run.
+func testTurn(_ seconds: Double = 0) {
+    #if os(Android)
+    drainTestMainQueue(seconds)
+    #else
+    RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: seconds))
+    #endif
 }
 
 // MARK: - Clock
@@ -66,7 +83,7 @@ public final class MainTestClock {
         var left = ignoreFrameDuration ? milliseconds
             : ((milliseconds + Self.frameDelayMillis - 1) / Self.frameDelayMillis) * Self.frameDelayMillis
         t.pump()
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))      // tasks just launched reach their first frame
+        testTurn(0.002)      // tasks just launched reach their first frame
         while left > 0 {
             let step = min(left, Self.frameDelayMillis)
             nanos += step * 1_000_000
@@ -111,10 +128,20 @@ public final class ComposeUiTest {
     public func unregisterIdlingResource(_ resource: any IdlingResource) { idlingResources.removeAll { $0 === resource } }
     private var lastTree: [TestSemanticsNode] = []
     public private(set) var view: ComposeView?
-    private var window: UIWindow?
     public let size: CGSize
+    #if os(Android)
+    /// Density of the host (dp to pixels); Compose's `density`.
+    public var density: Density { Density(density: view?.scale ?? Self.hostDensity) }
+    /// Where the content is put: given the size in dp and the content, a ComposeView with it. nil: a view of its own that no
+    /// activity shows, which is enough for finders, assertions and input. A test app that shows the view gives its own here.
+    nonisolated(unsafe) public static var makeHost: ((CGSize, @escaping () -> Void) -> ComposeView)?
+    /// The density of the view made when there is no `makeHost`.
+    nonisolated(unsafe) public static var hostDensity: CGFloat = 1
+    #else
+    private var window: UIWindow?
     /// Density of the host (points to pixels); Compose's `density`.
     public var density: Density { Density(density: view?.contentScaleFactor ?? UIScreen.main.scale) }
+    #endif
 
     public let config: ComposeUiTestConfig
     public init(size: CGSize = CGSize(width: 390, height: 844), config: ComposeUiTestConfig = ComposeUiTestConfig()) {
@@ -123,26 +150,37 @@ public final class ComposeUiTest {
         mainClock.test = self
     }
 
+    #if canImport(UIKit)
     deinit {
         let w = window
         DispatchQueue.main.async { w?.isHidden = true }
     }
+    #endif
 
+    #if canImport(UIKit)
     /// Sets the content under test (once per test, as Compose) and waits for it to settle.
     /// The look of the controls in tests; nil: the platform's. The variable `MC_TEST_LOOK=iOS` gives an iPhone app's tests their look on the Mac too.
     public static var controlLook: ControlLook? = ProcessInfo.processInfo.environment["MC_TEST_LOOK"] == "iOS" ? .iOS : nil
 
+    #endif
+
+    /// Sets the content under test (once per test, as Compose) and waits for it to settle.
     public func setContent(_ page: @escaping () -> Void) throws {
+        guard view == nil else { throw ComposeTestAssertionError("setContent can only be called once per test") }
+        #if os(Android)
+        setUpHost()
+        let v = Self.makeHost?(size, page) ?? headlessHost(page)
+        drive(v)
+        v.moveLifecycle(3)       // resumed
+        view = v
+        #else
         let look = Self.controlLook
         let content = look == nil || look == ControlLook.platform ? page : { CompositionLocalProvider(LocalControlLook.provides(look!), content: page) }
-        guard view == nil else { throw ComposeTestAssertionError("setContent can only be called once per test") }
         guard let v = ComposeView(frame: CGRect(origin: .zero, size: size), content: content) else {
             throw ComposeTestAssertionError("Metal is unavailable")
         }
         drive(v)
-        InputModeManager.shared.set(config.inputMode)
-        registry.setUp { [weak self] in self?.drive($0) }
-        PointerTimeoutClock.setVirtual(Double(mainClock.nanos) / 1e9)
+        setUpHost()
         let vc = UIViewController()
         let w = UIWindow(frame: CGRect(origin: .zero, size: size))
         // Like Compose's test rule (default light theme): results don't depend on the machine's appearance.
@@ -166,8 +204,15 @@ public final class ComposeUiTest {
         v.lifecycle.moveTo(.resumed)
         v.layoutIfNeeded()
         window = w; view = v
+        #endif
         frame(sendClock: false)
         try waitForIdle()
+    }
+
+    private func setUpHost() {
+        InputModeManager.shared.set(config.inputMode)
+        registry.setUp { [weak self] in self?.drive($0) }
+        PointerTimeoutClock.setVirtual(Double(mainClock.nanos) / 1e9)
     }
 
     /// The view draws when the test says, on the test's clock.
@@ -193,7 +238,7 @@ public final class ComposeUiTest {
 
     /// Lets main-actor tasks (effects, animations) run up to their next suspension.
     func pump() {
-        for _ in 0..<4 { RunLoop.main.run(mode: .default, before: Date()) }
+        for _ in 0..<4 { testTurn() }
     }
 
     func frame(sendClock: Bool) {
@@ -205,13 +250,13 @@ public final class ComposeUiTest {
         // until they have (bounded), so a busy main queue can't make an animation skip a virtual frame.
         var turns = 0
         while awaiterCount < resumed, turns < 64 {
-            RunLoop.main.run(mode: .default, before: Date())
+            testTurn()
             turns += 1
         }
         // On a busy machine they come late: wait for them in real time, too (an animation that has ended costs this once).
-        let deadline = Date().addingTimeInterval(0.03)
-        while awaiterCount < resumed, Date() < deadline {
-            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+        let deadline = CACurrentMediaTime() + 0.03
+        while awaiterCount < resumed, CACurrentMediaTime() < deadline {
+            testTurn(0.002)
         }
     }
 
@@ -222,7 +267,7 @@ public final class ComposeUiTest {
         guard view != nil else { return }
         pump()
         var frames = 0, passes = 0
-        var busySince: Date?
+        var busySince: Double?
         while true {
             if hasPendingWork() {
                 passes += 1
@@ -247,11 +292,11 @@ public final class ComposeUiTest {
             // milliseconds to come back and register for a frame or write state.
             if !settle() { continue }
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
-            if busySince == nil { busySince = Date() }
-            if Date().timeIntervalSince(busySince!) > config.testTimeout {
+            if busySince == nil { busySince = CACurrentMediaTime() }
+            if CACurrentMediaTime() - busySince! > config.testTimeout {
                 throw ComposeNotIdleException("Not idle after \(Int(config.testTimeout)) s: " + busyMessage(busy))
             }
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))       // polled every 20 ms, as Compose
+            testTurn(0.02)       // polled every 20 ms, as Compose
         }
     }
 
@@ -271,9 +316,9 @@ public final class ComposeUiTest {
     public func awaitIdle() async throws {
         guard view != nil else { return }
         var frames = 0
-        let started = Date()
+        let started = CACurrentMediaTime()
         func late(_ what: @autoclosure () -> String) throws {
-            if Date().timeIntervalSince(started) > config.testTimeout { throw ComposeNotIdleException("Not idle after \(Int(config.testTimeout)) s: " + what()) }
+            if CACurrentMediaTime() - started > config.testTimeout { throw ComposeNotIdleException("Not idle after \(Int(config.testTimeout)) s: " + what()) }
         }
         while true {
             for _ in 0..<4 { await Task.yield() }
@@ -305,7 +350,7 @@ public final class ComposeUiTest {
     /// True when nothing became pending within a short real-time window.
     private func settle() -> Bool {
         for _ in 0..<6 {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002))
+            testTurn(0.002)
             if hasPendingWork() || (hasFrameAwaiters && mainClock.autoAdvance) { return false }
         }
         return true
@@ -332,7 +377,11 @@ public final class ComposeUiTest {
     func tearDown() {
         releaseAllTouches()
         forgetTree()
+        #if os(Android)
+        view?.dispose()
+        #else
         view?.disposeComposition()
+        #endif
         registry.tearDown()
         InputModeManager.shared.set(ComposeUiTestConfig().inputMode)
         // Reset the pointer executor so a stale draining flag or queued unwind jobs from this test
@@ -346,8 +395,12 @@ public final class ComposeUiTest {
     public func runOnIdle<T>(_ block: () throws -> T) throws -> T { try waitForIdle(); return try block() }
     /// Compose's runOnUiThread: runs `block` on the main thread and waits for it.
     public func runOnUiThread<T>(_ block: () throws -> T) rethrows -> T {
+        #if os(Android)
+        return try block()       // tests run on the main thread: Views take calls from no other
+        #else
         if Thread.isMainThread { return try block() }
         return try DispatchQueue.main.sync(execute: block)
+        #endif
     }
 
     /// Waits (advancing virtual time) until `condition` holds.
@@ -435,6 +488,7 @@ public final class ComposeUiTest {
             out.append(root)
             func add(_ n: SemanticsNode, _ parent: TestSemanticsNode) {
                 let t = TestSemanticsNode(node: n, parent: parent, isRoot: false)
+                n.parent = parent.node      // the unmerged tree's nodes are made without one
                 parent.children.append(t)
                 out.append(t)
                 n.children.forEach { add($0, t) }
@@ -541,6 +595,19 @@ public final class TestSemanticsNode {
     public fileprivate(set) var isDeactivated = false
     init(node: SemanticsNode, parent: TestSemanticsNode?, isRoot: Bool) { self.node = node; self.parent = parent; self.isRoot = isRoot }
 
+    /// `node` and what is under it, as a test sees it.
+    static func tree(_ node: SemanticsNode, parent: TestSemanticsNode?) -> TestSemanticsNode {
+        let t = TestSemanticsNode(node: node, parent: parent, isRoot: parent == nil)
+        t.children = node.children.map { tree($0, parent: t) }
+        return t
+    }
+    /// The one in this tree for `wanted`.
+    func find(_ wanted: SemanticsNode) -> TestSemanticsNode? {
+        if node === wanted { return self }
+        for child in children { if let found = child.find(wanted) { return found } }
+        return nil
+    }
+
     public var config: SemanticsPropertyReceiver { node.config }
     /// Live bounds in the ComposeView (follows placement-only moves such as scrolling).
     /// What can be seen of it: moved by the layers above it and cut to the containers around it. Zero when it is all cut away.
@@ -568,6 +635,13 @@ public struct SemanticsMatcher: CustomStringConvertible {
         self.description = description; self.predicate = predicate
     }
     public func matches(_ n: TestSemanticsNode) -> Bool { predicate(n) }
+    /// Compose's `matches`, of a SemanticsNode: its parents and children are what the node itself has.
+    public func matches(_ node: SemanticsNode) -> Bool {
+        var top = node
+        while let p = top.parent { top = p }
+        let tree = TestSemanticsNode.tree(top, parent: nil)
+        return withExtendedLifetime(tree) { tree.find(node).map(predicate) ?? false }
+    }
     /// Compose's form, a matcher over the SemanticsNode.
     public static func semanticsNode(_ description: String, _ predicate: @escaping (SemanticsNode) -> Bool) -> SemanticsMatcher {
         .init(description) { predicate($0.node) }
@@ -580,8 +654,13 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public func or(_ o: SemanticsMatcher) -> SemanticsMatcher { self || o }
 
     static func strMatch(_ s: String, _ q: String, _ substring: Bool, _ ignoreCase: Bool) -> Bool {
+        #if os(Android)
+        let (a, b) = ignoreCase ? (s.lowercased(), q.lowercased()) : (s, q)
+        return substring ? b.isEmpty || a.contains(b) : a == b
+        #else
         if substring { return q.isEmpty || s.range(of: q, options: ignoreCase ? .caseInsensitive : .literal) != nil }
         return ignoreCase ? s.compare(q, options: .caseInsensitive) == .orderedSame : s == q
+        #endif
     }
 
     public static func isRoot() -> SemanticsMatcher { .init("isRoot") { $0.isRoot } }
@@ -667,6 +746,7 @@ public struct SemanticsMatcher: CustomStringConvertible {
     }
     /// The nodes of `nodes` that match.
     public func matchesAny(_ nodes: [TestSemanticsNode]) -> Bool { nodes.contains(where: matches) }
+    public func matchesAny(_ nodes: [SemanticsNode]) -> Bool { nodes.contains(where: matches) }
 }
 
 // Compose's top-level matcher functions.
@@ -1132,6 +1212,7 @@ public final class SemanticsNodeInteraction {
         return self
     }
 
+    #if canImport(UIKit)
     // Capture and debug
     /// Compose's captureToImage: the node's pixels as rendered by Metal (display scale).
     public func captureToImage() throws -> UIImage {
@@ -1139,6 +1220,7 @@ public final class SemanticsNodeInteraction {
         guard let v = test.host(of: n), let img = v.captureImage(rect: n.boundsInRoot) else { throw ComposeTestAssertionError("Failed to capture") }
         return UIImage(cgImage: img, scale: v.contentScaleFactor, orientation: .up)
     }
+    #endif
 }
 
 /// Compose's SemanticsNodeInteractionCollection.

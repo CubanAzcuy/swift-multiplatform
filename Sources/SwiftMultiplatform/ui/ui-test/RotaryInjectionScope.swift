@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; the pixels are points.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Compose's RotaryInjectionScope: a crown or a knob; the events go to what has the focus.

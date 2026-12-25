@@ -81,7 +81,9 @@ public indirect enum AnimationSpec: Equatable {
 
     public static func infiniteRepeatable(_ animation: AnimationSpec, repeatMode: RepeatMode = .restart,
                                           initialStartOffsetMillis: Int = 0) -> AnimationSpec {
-        .repeatable(iterations: .max, animation: animation, repeatMode: repeatMode, initialStartOffsetMillis: initialStartOffsetMillis)
+        // InfiniteRepeatableSpec's check. A spring has no duration here, and a repeat inside a repeat isn't Compose's.
+        if animation.durationNanos == 0 { rejectArgument("infinite-repeat-zero", "Animation to be infinitely repeated cannot have a 0-duration") }
+        return .repeatable(iterations: .max, animation: animation, repeatMode: repeatMode, initialStartOffsetMillis: initialStartOffsetMillis)
     }
 
     public static func repeatable(_ iterations: Int, _ animation: AnimationSpec, repeatMode: RepeatMode = .restart) -> AnimationSpec {
@@ -167,12 +169,29 @@ public func ArcAnimationSpec(mode: ArcMode = .ArcBelow, durationMillis: Int = 30
 
 public func spring(dampingRatio: Float = Spring.DampingRatioNoBouncy, stiffness: Float = Spring.StiffnessMedium,
                    visibilityThreshold: Float? = nil) -> AnimationSpec {
-    .spring(dampingRatio: dampingRatio, stiffness: stiffness, visibilityThreshold: visibilityThreshold)
+    checkSpring(dampingRatio: dampingRatio, stiffness: stiffness)
+    return .spring(dampingRatio: dampingRatio, stiffness: stiffness, visibilityThreshold: visibilityThreshold)
 }
 public func tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing) -> AnimationSpec {
     .tween(durationMillis: durationMillis, delayMillis: delayMillis, easing: easing)
 }
 public func snap(delayMillis: Int = 0) -> AnimationSpec { .snap(delayMillis: delayMillis) }
+
+/// What Compose throws an IllegalArgumentException for: an error on Android and Linux, as there. On Apple's systems, where such
+/// apps have run so far, a message in debug builds.
+func rejectArgument(_ id: String, _ message: @autoclosure () -> String) {
+    #if os(Android) || os(Linux)
+    preconditionFailure(message())
+    #else
+    ComposeDiagnostics.warn(id, message())
+    #endif
+}
+
+/// SpringSimulation's checks. A negative stiffness passes Compose's own and ends there as a NaN, an error too.
+func checkSpring(dampingRatio: Float, stiffness: Float) {
+    if dampingRatio < 0 { rejectArgument("spring-damping", "Damping ratio must be non-negative") }
+    if stiffness < 0 { rejectArgument("spring-stiffness", "Spring stiffness constant must be positive.") }
+}
 
 // MARK: - Converters
 

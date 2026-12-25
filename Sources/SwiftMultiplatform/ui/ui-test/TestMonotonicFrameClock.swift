@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. It drives a FrameClock in virtual time by itself (Swift has no test scheduler to take a scope from).
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// A frame clock for suspending code outside a composition: a frame follows as soon as one is awaited, `frameDelayNanos` later in

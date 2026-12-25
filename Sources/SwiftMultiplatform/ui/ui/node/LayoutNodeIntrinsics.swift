@@ -312,6 +312,13 @@ extension LayoutNode {
             }
             return 0
         case .subcompose, .lazyColumn:
+            #if os(Android) || os(Linux)
+            // SubcomposeLayout's NoIntrinsicsMeasurePolicy. Apple's systems go on measuring for an answer, as apps have been doing.
+            if case .subcompose = self.kind {
+                preconditionFailure("Asking for intrinsic measurements of SubcomposeLayout layouts is not supported. This includes "
+                    + "components that are built on top of SubcomposeLayout, such as lazy lists, BoxWithConstraints, TabRow, etc.")
+            }
+            #endif
             let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
             let s = measure(c, ctx)
             return kind.isWidth ? s.width : s.height

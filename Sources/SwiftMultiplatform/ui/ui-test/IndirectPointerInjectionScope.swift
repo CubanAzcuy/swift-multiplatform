@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; positions and the pad's size are CGPoint and CGSize; events go straight to the focus owner
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Compose's IndirectPointerInjectionScope: gestures on a touch pad that is not the screen. Positions are the pad's own, from its

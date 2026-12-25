@@ -627,7 +627,11 @@ final class LazyItemProvider {
 
     func span(_ i: Int, _ scope: LazyGridItemSpanScope) -> Int {
         let (iv, local) = locate(i)
+        #if os(Android) || os(Linux)
+        return iv.span.map { max(1, $0(local, scope)) } ?? 1      // one above maxLineSpan fits no line (prepareLines)
+        #else
         return iv.span.map { max(1, min(scope.maxLineSpan, $0(local, scope))) } ?? 1
+        #endif
     }
     var hasSpans: Bool { intervals.contains { $0.span != nil } }
 
@@ -1024,6 +1028,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var used = laneCount
         for i in 0..<provider.count {
             let sp = provider.span(i, LazyGridItemSpanScope(maxLineSpan: laneCount, maxCurrentLineSpan: laneCount - (used % laneCount)))
+            #if os(Android) || os(Linux)
+            // As Compose: no line takes such an item, its line stays empty and the grid ends before it.
+            if sp > laneCount { break }
+            #endif
             if used + sp > laneCount { starts.append(i); used = 0 }
             used += sp
             lineSpans.append(sp)
@@ -1044,7 +1052,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         return isGrid ? item / laneCount : item
     }
     private func items(inLine l: Int) -> Range<Int> {
-        if let ls = lineStarts { return ls[l]..<(l + 1 < ls.count ? ls[l + 1] : provider.count) }
+        // `lineSpans` holds the items that are in lines.
+        if let ls = lineStarts { return ls.indices.contains(l) ? ls[l]..<(l + 1 < ls.count ? ls[l + 1] : lineSpans.count) : 0..<0 }
         if isGrid { return (l * laneCount)..<min(provider.count, (l + 1) * laneCount) }
         return l..<(l + 1)
     }

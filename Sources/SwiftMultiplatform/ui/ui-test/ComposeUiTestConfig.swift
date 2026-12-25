@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift (with ComposeUiTestConfig.android.kt). There are no effectContext and runTestContext: effects are Swift tasks, which take no context.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Compose's ComposeUiTestConfig.
@@ -56,7 +60,11 @@ public struct TestFailurePolicy {
         func resolve(_ variable: String) -> Bool {
             if self == .Enabled { return true }
             if self == .Disabled { return false }
+            #if os(Android)
+            let v = getenv(variable).map { String(cString: $0) }
+            #else
             let v = ProcessInfo.processInfo.environment[variable]
+            #endif
             return v == "true" || v == "1"
         }
     }

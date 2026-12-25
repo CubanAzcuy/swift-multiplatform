@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; with what a ComposeView does with a key.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 public extension SemanticsNodeInteraction {
@@ -49,7 +53,9 @@ func typedCharacters(_ key: Key, shift: Bool, capsLock: Bool) -> String {
     return shift ? p.1 : p.0
 }
 
+#if canImport(UIKit)
 extension ComposeView {
+    var isShownForTest: Bool { window != nil }
     /// A hardware key as UIKit would deliver it: a shortcut the content declares, else the focused path, then Escape closing what is
     /// on top, then the focused text field.
     @discardableResult
@@ -94,4 +100,5 @@ extension ComposeView {
         return true
     }
 }
+#endif
 #endif

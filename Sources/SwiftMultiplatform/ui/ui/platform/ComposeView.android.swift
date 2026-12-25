@@ -79,6 +79,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
     private var composition: Composition?
+    /// ui-test drives the clock: this view's own frames lay out and draw, and send no animation frame.
+    var manualFrames = false
+    /// Layouts and layers that moved.
+    private var layoutChanges: Int32 = 0
+    /// ui-test hears of every view before it composes (Compose's ViewRootForTest.onViewCreatedCallback).
+    nonisolated(unsafe) static var onViewCreatedForTest: ((ComposeView) -> Void)?
 #if os(Android)
     /// Asked for once: the same objects for as long as the view lives, so nothing recomposes for them.
     private(set) lazy var javaContext = javaObject("viewContext")
@@ -247,6 +253,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         parentLocalsHere = around
         parentContext = ComposeView.parentViewContext.map(FollowedCompositionContext.init)
         ComposeView.parentViewContext = nil
+        ComposeView.onViewCreatedForTest?(self)
         createComposition()
     }
 
@@ -609,6 +616,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
+    #if os(Android)
+    /// Another number after anything that can change a content capture service's picture: a layout, a moved layer, changed
+    /// semantics (Compose's onLayoutChange and onSemanticsChange).
+    var contentVersion: Int32 { layoutChanges &+ LayoutNode.semanticsChanges }
+    #endif
 
     /// The pending layout and what hears of it: callbacks, positions and rects.
     private func runLayout() {
@@ -643,6 +655,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
         let moved = positionWatch.changed
+        if laidOut || moved { layoutChanges &+= 1 }
         if moved {
             // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
             positionWatch.report(self, postLayout)
@@ -672,7 +685,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         ComposeView.framing = self
         defer { ComposeView.framing = nil }
         MainActor.assumeIsolated { stepWheel() }
-        sharing?.viewFrame(nanos)       // nothing where the window's clock sends the frames
+        if !manualFrames { sharing?.viewFrame(nanos) }       // nothing where the window's clock sends the frames
         recomposer.performRecompose(deferMovableContent: true)
         focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
@@ -941,5 +954,30 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         last = p
     }
+}
+
+// MARK: Test frames (ui-test)
+
+extension ComposeView {
+    /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose and layout. No picture is recorded.
+    func runTestFrame(nanos: Int64, sendClock: Bool = true) {
+        ComposeView.select(number) {
+            frameMillis = Double(nanos) / 1e6
+            ComposeView.framing = self
+            defer { ComposeView.framing = nil }
+            if sendClock {
+                AndroidPrefetchScheduler.shared.doFrame(nanos)
+                MainActor.assumeIsolated { stepWheel() }
+                recomposer.frameClock.sendFrame(nanos)
+            }
+            recomposer.performRecompose(deferMovableContent: true)
+            focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
+            if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
+            runLayout()
+        }
+    }
+    var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
+    var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed || modifierLocalManager.isPending || focusOwner.isInvalidationScheduled }
+    var isShownForTest: Bool { ComposeView.all[number] === self }
 }
 #endif
