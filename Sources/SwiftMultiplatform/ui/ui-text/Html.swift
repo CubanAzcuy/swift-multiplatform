@@ -252,14 +252,16 @@ private struct HtmlReader {
         if name == "ul" { commitBullet(); bulletIndentation -= 1; return }
         if name == "li" { commitBullet(); return }
         guard let i = open.lastIndex(where: { $0.tag == name }) else { return }
-        guard isBlock(name) else { close(i); return }
+        guard isBlock(name) || holdsBlocks(name) else { close(i); return }
         // What is still open inside a block ends with it; TagSoup starts the inline elements again.
         var inline: [Element] = []
         while open.count > i + 1 {
             inline = endInline() + inline
-            if open.count > i + 1 { close(open.count - 1) }
+            guard open.count > i + 1, let last = open.last else { break }
+            if last.tag == "del" { inline.insert(last, at: 0) }
+            closeBlock(open.count - 1)
         }
-        close(i)
+        if open.count > i { closeBlock(i) }
         begin(inline)
     }
     /// Ends the inline elements up to the innermost other one; those that begin again, outermost first.
@@ -278,8 +280,13 @@ private struct HtmlReader {
         let element = open.remove(at: i)
         element.end(&self, element.start)
     }
+    /// A paragraph takes a `del` around it along, before its line end: that is how Android reads it.
+    private mutating func closeBlock(_ i: Int) {
+        if i > 0, open[i].tag == "p", open[i - 1].tag == "del" { close(i - 1); close(i - 1) } else { close(i) }
+    }
+    /// Ends what matches, up to the innermost element that may hold blocks.
     private mutating func endOpen(_ matches: (String) -> Bool) {
-        while let i = open.lastIndex(where: { matches($0.tag) }) { close(i) }
+        while let i = open.lastIndex(where: { matches($0.tag) || holdsBlocks($0.tag) }), matches(open[i].tag) { closeBlock(i) }
     }
 
     private mutating func commitBullet() {
@@ -306,7 +313,9 @@ private func tagName(_ s: some Sequence<Unicode.Scalar>) -> String {
 }
 
 /// The inline elements TagSoup begins again after a block cut them off (F_RESTART).
-private let restarting: Set<String> = ["b", "strong", "i", "em", "cite", "dfn", "u", "s", "strike", "del", "big", "small", "tt", "sub", "sup"]
+private let restarting: Set<String> = ["b", "strong", "i", "em", "cite", "dfn", "u", "s", "strike", "big", "small", "tt", "sub", "sup"]
+/// Inline by name, but blocks may stand inside.
+private func holdsBlocks(_ name: String) -> Bool { name == "del" || name == "annotation" }
 /// Those it does not.
 private let endingForGood: Set<String> = ["a", "font", "span"]
 private func isHeading(_ name: String) -> Bool { name.count == 2 && name.first == "h" && ("1"..."6").contains(name.last ?? "0") }

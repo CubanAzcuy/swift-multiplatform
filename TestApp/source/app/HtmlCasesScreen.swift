@@ -144,6 +144,13 @@ private let htmlCases: [String] = [
     "<annotation k=v>1<b>2<p>3</annotation>4</b>5",
     "<annotation k=v><div>1</div>2</annotation>3",
     "<p><annotation k=v>1</p>2</annotation>3",
+    "<del>1<b>2</del>3</b>4",
+    "<p>1<annotation k=v>2<p>3</annotation>4",
+    "<del>1<i>2<del>3</del>4</i>5</del>6",
+    "<del><del>1<p>2</p>3</del>4</del>5",
+    "<p>1<del>2</p>3<p>4</del>5",
+    "<annotation k=v>1<del>2<p>3</p>4</del>5</annotation>6",
+    "<del>1<blockquote>2<p>3</p>4</blockquote>5</del>6",
 ]
 
 @Composable
