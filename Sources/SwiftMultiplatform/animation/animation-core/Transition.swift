@@ -22,7 +22,10 @@ import UIKit
 protocol FrameDriven: AnyObject {
     /// Advances to frame time `now`; returns false when there is nothing left to animate.
     func onFrame(_ now: Int64) -> Bool
+    /// Its driver left the composition (Compose's Transition.onDisposed).
+    func disposed()
 }
+extension FrameDriven { func disposed() {} }
 
 /// Runs a FrameDriven on the composition's frame clock: sleeps until `wake()`, then advances each frame until
 /// the target reports it's done (so an idle transition doesn't keep the display link running).
@@ -41,7 +44,7 @@ final class FrameDriver: RememberObserver {
     }
 
     func onRemembered() { start() }
-    func onForgotten() { stop() }
+    func onForgotten() { stop(); target?.disposed() }
     func onAbandoned() { stop() }
 
     private func start() {
@@ -143,6 +146,7 @@ extension SeekableTransitionState {
         if target != oldTarget {
             moveAnimationToInitialState()
             transition.updateTarget(target)
+            if currentBox.untrackedValue != oldTarget { currentBox.value = oldTarget }   // Compose's updateTarget
             transition.resetAnimationFraction(fraction)
         } else {
             currentRun = nil
@@ -496,6 +500,14 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
         for c in children.values { c()?.updateChildInitialValues() }
     }
     /// Compose's `onTransitionEnd`: a child is at its target when its parent's segment ends.
+    /// A state held outside is left settled, not for ever on its way.
+    func disposed() {
+        if !(state is SeekableTransitionState<S>), state.currentBox.untrackedValue != state.targetBox.untrackedValue {
+            state.currentBox.value = state.targetBox.untrackedValue
+        }
+        if runningBox.untrackedValue { runningBox.value = false }
+    }
+
     func onTransitionEnd() {
         playTimeNanos = 0
         seekPlayTimeNanos = 0
@@ -692,8 +704,6 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     public var value: T { valueBox.value }
     public var anyValue: Any { valueBox.value }
     public private(set) var animationSpec: AnimationSpec
-    /// Compose's default visibility threshold of the value's type, for the spring of an interruption.
-    var interruptionThreshold: Float = 0.01
     public private(set) var animation: TargetBasedAnimation<T>
     private var offset: Int64 = 0
     var isFinished = true
@@ -759,7 +769,13 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         resetSnap = -1
     }
 
-    private var interruptionSpec: AnimationSpec { .spring(visibilityThreshold: interruptionThreshold) }
+    private var interruptionSpec: AnimationSpec {
+#if os(Android) || os(Linux)
+        .spring(visibilityThreshold: converter.visibilityThreshold)   // the type's own, as Compose
+#else
+        .spring(visibilityThreshold: 0.01)
+#endif
+    }
     var seekDurationNanos: Int64 { offset + animation.durationNanos }
 
     /// Compose's `seekTo`.
@@ -994,7 +1010,7 @@ public extension Transition {
     }
     #if canImport(UIKit) || os(Android) || os(Linux)
     /// Compose's `animateDp` (points).
-    func animateDp(transitionSpec: (TransitionSegment<S>) -> AnimationSpec = { _ in .spring(visibilityThreshold: 0.1) },
+    func animateDp(transitionSpec: (TransitionSegment<S>) -> AnimationSpec = { _ in .spring(visibilityThreshold: Float(CGFloat.VisibilityThreshold)) },
                    label: String = "DpAnimation",
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    targetValueByState: (S) -> CGFloat) -> TransitionAnimationState<CGFloat> {

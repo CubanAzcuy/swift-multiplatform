@@ -29,7 +29,8 @@ public func rememberAnimatedVectorPainter(_ animatedImageVector: AnimatedImageVe
     return rememberVectorPainter(defaultWidth: i.defaultWidth, defaultHeight: i.defaultHeight, viewportWidth: i.viewportWidth, viewportHeight: i.viewportHeight, name: i.name,
                                  tintColor: i.tintColor ?? .unspecified, tintBlendMode: i.tintBlendMode, autoMirror: true, file: file, line: line, column: column) { _, _ in
         let transition = updateTransition(atEnd, label: i.name)
-        let time = transition.animateFloat(transitionSpec: { _ in .tween(durationMillis: v.totalDuration, easing: LinearEasing) }, label: "time") { $0 ? Float(v.totalDuration) : 0 }
+        // One that never ends goes back at once: a tween over its length would hardly move.
+        let time = transition.animateFloat(transitionSpec: { s in !s.targetState && v.totalDuration >= Int(Int32.max) ? .snap() : .tween(durationMillis: v.totalDuration, easing: LinearEasing) }, label: "time") { $0 ? Float(v.totalDuration) : 0 }
         let configs = remember(ObjectIdentifier(v)) { Dictionary(grouping: v.targets, by: \.name).mapValues { StateVectorConfig($0.map(\.animator)) } }
         for c in configs.values { c.time = { Double(time.value) } }
         RenderVectorGroup(i.root, configs: configs)

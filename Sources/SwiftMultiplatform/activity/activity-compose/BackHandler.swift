@@ -72,7 +72,10 @@ public final class BackDispatcher {
         for hear in heard { hear(source) }
     }
     func add(_ h: Handler) { handlers.append(h) }
-    func remove(_ h: Handler) { handlers.removeAll { $0 === h } }
+    func remove(_ h: Handler) {
+        handlers.removeAll { $0 === h }
+        if active === h { h.cancel(); active = nil }   // gone in the middle of its gesture: it takes no end of it
+    }
 }
 public let LocalBackDispatcher = staticCompositionLocalOf { Optional<BackDispatcher>.none }
 

@@ -68,9 +68,13 @@ public final class AnimatedContentTransitionScope<S: Equatable> {
     public let targetState: S
     public let contentAlignment: Alignment
     let layoutDirection: LayoutDirection
-    init(initialState: S, targetState: S, contentAlignment: Alignment, layoutDirection: LayoutDirection) {
+    /// The container's size and the target content's, as last measured.
+    let containerSize: () -> CGSize?, targetSize: () -> CGSize?
+    init(initialState: S, targetState: S, contentAlignment: Alignment, layoutDirection: LayoutDirection,
+         containerSize: @escaping () -> CGSize?, targetSize: @escaping () -> CGSize?) {
         self.initialState = initialState; self.targetState = targetState
         self.contentAlignment = contentAlignment; self.layoutDirection = layoutDirection
+        self.containerSize = containerSize; self.targetSize = targetSize
     }
     public func isTransitioningTo(_ initial: S, _ target: S) -> Bool { initial == initialState && target == targetState }
 
@@ -87,22 +91,33 @@ public final class AnimatedContentTransitionScope<S: Equatable> {
     public func slideIntoContainer(towards: SlideDirection,
                                    animationSpec: AnimationSpec = .spring(visibilityThreshold: 1),
                                    initialOffset: @escaping (CGFloat) -> CGFloat = { $0 }) -> EnterTransition {
+        let size = containerSize, alignment = contentAlignment
+        // A child of `length` (square, as Compose asks) in the container: where it stands, and the container.
+        let place = { (length: CGFloat) -> (CGPoint, CGSize) in
+            let child = CGSize(width: length, height: length), box = size() ?? child
+            return (alignment.align(child, box, .ltr), box)
+        }
         switch resolve(towards) {
-        case .left: return slideInHorizontally(animationSpec: animationSpec) { initialOffset($0) }
-        case .right: return slideInHorizontally(animationSpec: animationSpec) { -initialOffset($0) }
-        case .up: return slideInVertically(animationSpec: animationSpec) { initialOffset($0) }
-        default: return slideInVertically(animationSpec: animationSpec) { -initialOffset($0) }
+        case .left: return slideInHorizontally(animationSpec: animationSpec) { w in let (at, box) = place(w); return initialOffset(box.width - at.x) }
+        case .right: return slideInHorizontally(animationSpec: animationSpec) { w in initialOffset(-place(w).0.x - w) }
+        case .up: return slideInVertically(animationSpec: animationSpec) { h in let (at, box) = place(h); return initialOffset(box.height - at.y) }
+        default: return slideInVertically(animationSpec: animationSpec) { h in initialOffset(-place(h).0.y - h) }
         }
     }
-    /// Compose's `slideOutOfContainer(towards, animationSpec, targetOffset)`.
+    /// Compose's `slideOutOfContainer(towards, animationSpec, targetOffset)`: to the edge of the target's size.
     public func slideOutOfContainer(towards: SlideDirection,
                                     animationSpec: AnimationSpec = .spring(visibilityThreshold: 1),
                                     targetOffset: @escaping (CGFloat) -> CGFloat = { $0 }) -> ExitTransition {
+        let size = targetSize, alignment = contentAlignment
+        let place = { (length: CGFloat) -> (CGPoint, CGSize) in
+            let child = CGSize(width: length, height: length), box = size() ?? .zero
+            return (alignment.align(child, box, .ltr), box)
+        }
         switch resolve(towards) {
-        case .left: return slideOutHorizontally(animationSpec: animationSpec) { -targetOffset($0) }
-        case .right: return slideOutHorizontally(animationSpec: animationSpec) { targetOffset($0) }
-        case .up: return slideOutVertically(animationSpec: animationSpec) { -targetOffset($0) }
-        default: return slideOutVertically(animationSpec: animationSpec) { targetOffset($0) }
+        case .left: return slideOutHorizontally(animationSpec: animationSpec) { w in targetOffset(-place(w).0.x - w) }
+        case .right: return slideOutHorizontally(animationSpec: animationSpec) { w in let (at, box) = place(w); return targetOffset(-at.x + box.width) }
+        case .up: return slideOutVertically(animationSpec: animationSpec) { h in targetOffset(-place(h).0.y - h) }
+        default: return slideOutVertically(animationSpec: animationSpec) { h in let (at, box) = place(h); return targetOffset(-at.y + box.height) }
         }
     }
     /// Compose's `ContentTransform using SizeTransform` helper on the scope.
@@ -132,6 +147,8 @@ private final class AnimatedContentState<S: Equatable> {
     var mutableTransform: MutableContentTransform?
     /// The size at the last layout.
     var lastSize: CGSize?
+    /// The target content's own size.
+    var targetSize: CGSize?
     /// As Compose, a content keeps the enter it came with, and the exit it was given when it stopped being the target.
     var enters: [AnyHashable: EnterTransition] = [:]
     var exits: [AnyHashable: ExitTransition] = [:]
@@ -207,10 +224,14 @@ public extension Transition {
         if st.transformTarget != target || st.transform == nil {
             st.transformTarget = target
             st.transform = transitionSpec(AnimatedContentTransitionScope(initialState: current, targetState: target,
-                                                                        contentAlignment: contentAlignment, layoutDirection: LocalLayoutDirection.current))
+                                                                        contentAlignment: contentAlignment, layoutDirection: LocalLayoutDirection.current,
+                                                                        containerSize: { [weak st] in st?.lastSize }, targetSize: { [weak st] in st?.targetSize }))
         }
         // The newest state of a kind takes the place of the one that is shown.
-        if let i = st.visible.firstIndex(where: { contentKey($0) == contentKey(target) }) { st.visible[i] = target } else { st.visible.append(target) }
+        // While it changes, the target is drawn last, also one that is on its way out and comes back.
+        if let i = st.visible.firstIndex(where: { contentKey($0) == contentKey(target) }) {
+            if current != target { st.visible.remove(at: i); st.visible.append(target) } else { st.visible[i] = target }
+        } else { st.visible.append(target) }
         let pending = pendingTargetState
         if !isRunning && current == target && pending == nil { st.visible = st.visible.filter { contentKey($0) == contentKey(target) } }
         let transform = st.transform!
@@ -221,7 +242,8 @@ public extension Transition {
             if st.pendingKey != key {
                 st.pendingKey = key
                 let scope = AnimatedContentTransitionScope(initialState: target, targetState: pending, contentAlignment: contentAlignment,
-                                                           layoutDirection: LocalLayoutDirection.current)
+                                                           layoutDirection: LocalLayoutDirection.current,
+                                                           containerSize: { [weak st] in st?.lastSize }, targetSize: { [weak st] in st?.targetSize })
                 st.pendingTransform = transitionSpec(scope)
                 st.mutableTransform = key != targetKey ? mutableTransformSpec(scope) : MutableContentTransform()
             }
@@ -292,6 +314,7 @@ public extension Transition {
                 }
             }
             st.lastSize = size
+            st.targetSize = natural
             // Compose: without a SizeTransform the container is as large as its largest content.
             if sizeTransform == nil {
                 size = CGSize(width: counted.map(\.1.width).max() ?? 0, height: counted.map(\.1.height).max() ?? 0)
