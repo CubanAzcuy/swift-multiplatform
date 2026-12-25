@@ -215,23 +215,38 @@ public final class Recomposer {
     public struct ErrorInfo {
         public let cause: Error
         public let isRecoverable: Bool
+        /// The composables around the error.
+        public let composeStackTrace: ComposeStackTrace?
     }
 
     public private(set) var currentErrors: [ErrorInfo] = []
     /// Called on the main thread for each composition error.
     public var onError: ((Error) -> Void)?
 
-    func recordError(_ error: Error, in composition: Composition) {
-        currentErrors.append(ErrorInfo(cause: error, isRecoverable: true))
+    func recordError(_ error: Error, in composition: Composition, _ composeStackTrace: ComposeStackTrace? = nil) {
+        logError("Error was captured in composition.\(composeStackTrace.map { "\n" + $0.description } ?? "")", error)
+        currentErrors.append(ErrorInfo(cause: error, isRecoverable: true, composeStackTrace: composeStackTrace))
         onError?(error)
     }
 
     public func clearErrors() { currentErrors.removeAll() }
 
-    func register(_ c: Composition) { compositions.append(WeakComposition(value: c)) }
+    func register(_ c: Composition) {
+        compositions.append(WeakComposition(value: c))
+        for o in registrationObservers { o.onCompositionRegistered(c) }
+    }
 
     func unregister(_ c: Composition) {
         compositions.removeAll { $0.value == nil || $0.value === c }
+        for o in registrationObservers { o.onCompositionUnregistered(c) }
+    }
+
+    private var registrationObservers: [CompositionRegistrationObserver] = []
+
+    func addCompositionRegistrationObserver(_ observer: CompositionRegistrationObserver) -> CompositionObserverHandle {
+        registrationObservers.append(observer)
+        for c in liveCompositions { observer.onCompositionRegistered(c) }
+        return ObserverDisposal { [weak self, weak observer] in self?.registrationObservers.removeAll { $0 === observer } }
     }
 
     func requestFrame() {
@@ -303,7 +318,7 @@ public final class Recomposer {
                 if movableStore.insertMoved() { didWork = true; continue }
                 break
             }
-            movableStore.holdingInserts { for c in dirty { c.recompose() } }
+            trace("Recomposer:recompose") { movableStore.holdingInserts { for c in dirty { c.recompose() } } }
             didWork = true
         }
         if !deferMovableContent, finishMovableContent() { didWork = true }

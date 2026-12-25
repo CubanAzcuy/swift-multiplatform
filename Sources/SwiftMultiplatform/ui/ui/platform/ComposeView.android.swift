@@ -185,7 +185,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
                 LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
                 LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
-                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore)
+                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
+                LocalHostDefaultProvider.provides(ViewTreeHostDefaultProvider(view: self.number))
             ) {
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),

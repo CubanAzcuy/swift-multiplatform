@@ -26,6 +26,19 @@ extension MutableState: RestorableValue {
     public func restore(from saved: Any) { if let v = saved as? T { value = v } }
 }
 
+/// Compose's lists and sets are Parcelable on Android, so `rememberSaveable { mutableStateListOf() }` keeps their elements.
+extension SnapshotStateList: RestorableValue {
+    public var savedValue: Any { SnapshotEngine.withLock { current } }
+    public func restore(from saved: Any) { if let elements = saved as? [Element] { replaceAll(elements) } }
+}
+
+extension SnapshotStateSet: RestorableValue {
+    public var savedValue: Any { Array(toSet()) }
+    public func restore(from saved: Any) {
+        if let elements = saved as? [Element] { removeAll(); addAll(elements) }
+    }
+}
+
 /// `remember` for a value that is there again after its composition is gone: an item that scrolled away, a page under another one, or the
 /// whole app started again. `rememberSaveable { mutableStateOf(false) }` works: what the state holds is saved. Made anew when an input changes.
 public func rememberSaveable<T>(_ inputs: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, init initial: () -> T) -> T {

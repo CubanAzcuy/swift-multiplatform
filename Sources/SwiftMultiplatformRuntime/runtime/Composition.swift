@@ -31,7 +31,10 @@ public final class RecomposeScope {
     }
 
     /// Schedules this scope to re-run on the next recomposition (`currentRecomposeScope.invalidate()`).
-    public func invalidate() {
+    public func invalidate() { invalidate(by: nil) }
+
+    /// `state`: what changed, nil for a call of `invalidate()`.
+    func invalidate(by state: ObjectIdentifier?) {
         guard let c = composition else {
             if movingReads != nil { isInvalid = true }      // it runs where it arrives
             return
@@ -40,9 +43,10 @@ public final class RecomposeScope {
         if c.deferInvalidationIfComposingConcurrently(self) { return }
         guard !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
         if !onMainThread() {
-            DispatchQueue.main.async { self.invalidate() }
+            DispatchQueue.main.async { self.invalidate(by: state) }
             return
         }
+        c.observer?.onScopeInvalidated(self, state)
         if isInvalid { c.noteNewInput(); return }     // already queued; may be parked after an error
         isInvalid = true
         c.scheduleInvalid(self)
@@ -51,6 +55,7 @@ public final class RecomposeScope {
     /// Called on apply when the group was removed: breaks every edge so nothing keeps the scope alive.
     func release() {
         if let c = composition {
+            c.observer?.onScopeDisposed(self)
             c.invalidScopes[ObjectIdentifier(self)] = nil
             c.observations.removeScope(self)
             if let a = anchor { c.table.releaseAnchor(a) }
@@ -123,6 +128,7 @@ public final class PendingComposition {
     var previousDeactivated = false
     /// Set when a composable reported an error during the pass: `apply()` abandons it instead.
     public internal(set) var error: Error?
+    var composeStackTrace: ComposeStackTrace?
     /// Restart scopes whose bodies a pausable pass postponed (PausedComposition).
     var pausedScopes: [RecomposeScope] = []
     /// state → scopes that read it only after this pass wrote it (no recomposition needed for that write).
@@ -151,7 +157,7 @@ public final class PendingComposition {
         isResolved = true
         if let error {
             composition.rollback(self)
-            composition.recordError(error)
+            composition.recordError(error, composeStackTrace)
             return
         }
         composition.commit(self)
@@ -185,6 +191,8 @@ public final class Composition {
     private(set) lazy var composer = Composer(composition: self)
     public private(set) var isDisposed = false
     public private(set) var isDeactivated = false
+    /// Tooling (`setObserver`).
+    var observer: CompositionObserver?
     /// Set once movable content was composed here; nothing looks for it in a composition that never had any.
     var hasMovableContent = false
     private lazy var ownMovableStore = MovableContentStore()
@@ -326,7 +334,7 @@ public final class Composition {
               !blockedByError, !invalidScopes.isEmpty else { return }
         let snap = Snapshot.takeMutableSnapshot()
         changedDuringPass = []
-        let p = snap.enter { composer.recompose() }
+        let p = trace("Compose:recompose") { snap.enter { composer.recompose() } }
         p.snapshot = snap
         p.previousContent = content
         p.previousGeneration = contentGeneration
@@ -350,10 +358,10 @@ public final class Composition {
         recomposer?.requestFrame()
     }
 
-    func recordError(_ error: Error) {
+    func recordError(_ error: Error, _ composeStackTrace: ComposeStackTrace? = nil) {
         lastError = error
         blockedByError = true
-        recomposer?.recordError(error, in: self)
+        recomposer?.recordError(error, in: self, composeStackTrace)
         onError?(error)
     }
 
@@ -481,7 +489,9 @@ public final class Composition {
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
-            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true { scope.invalidate() }
+            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true {
+                scope.invalidate(by: id)
+            }
         }
     }
     private var suppressedInvalidations: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
@@ -573,7 +583,7 @@ public final class Composition {
         contentGeneration = p.previousGeneration
         isDeactivated = p.previousDeactivated
         if pending === p { pending = nil }
-        for o in p.remembered { o.onAbandoned() }
+        if !p.remembered.isEmpty { trace("Compose:abandons") { for o in p.remembered { o.onAbandoned() } } }
     }
     // MARK: Apply
 
@@ -598,13 +608,21 @@ public final class Composition {
         // slice remembered and a later one dropped was never in the composition: it is abandoned.
         let rememberedIDs = slices ? Set(remembered.map { ObjectIdentifier($0) }) : []
         var abandoned = Set<ObjectIdentifier>()
-        for o in forgotten.reversed() {
-            let id = ObjectIdentifier(o)
-            if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { o.onAbandoned() }; continue }
-            o.onForgotten()
+        if !forgotten.isEmpty {
+            trace("Compose:onForgotten") {
+                for o in forgotten.reversed() {
+                    let id = ObjectIdentifier(o)
+                    if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { o.onAbandoned() }; continue }
+                    o.onForgotten()
+                }
+            }
         }
-        for o in remembered where !abandoned.contains(ObjectIdentifier(o)) { o.onRemembered() }
-        for f in sideEffects { f() }
+        if !remembered.isEmpty {
+            trace("Compose:onRemembered") {
+                for o in remembered where !abandoned.contains(ObjectIdentifier(o)) { o.onRemembered() }
+            }
+        }
+        if !sideEffects.isEmpty { trace("Compose:sideeffects") { for f in sideEffects { f() } } }
     }
 
     /// What a resumed slice remembered hears of it where it is in the content, not after everything the first slice reached

@@ -193,6 +193,14 @@ final class ComposableMacroTests: XCTestCase {
         XCTAssertFalse(out.contains("restartable("), out)
     }
 
+    func testNonSkippableComposableIsAlwaysChanged() throws {
+        let out = try expand("""
+        @Composable @NonSkippableComposable
+        func Clock(title: String) { Text(title) }
+        """)
+        XCTAssertTrue(out.contains("[title, SwiftMultiplatformRuntime.NonSkippableParameter()]"), out)
+    }
+
     func testTryStatementsGetTheirOwnCallSite() throws {
         let out = try expand("""
         @Composable

@@ -426,6 +426,9 @@ public final class Composer {
     private var pausedScopes: [RecomposeScope] = []
     /// First error reported in this pass (`reportCompositionError`); the pass is abandoned on apply.
     public private(set) var failure: Error?
+    private var failureTrace: ComposeStackTrace?
+    /// For errors that happen later, in layout or draw.
+    public var errorContext: CompositionErrorContext { CompositionErrorContext(composition: composition) }
 
     init(composition: Composition) { self.composition = composition }
 
@@ -448,6 +451,7 @@ public final class Composer {
 
     func composeRoot(reusing: Bool) -> PendingComposition {
         begin(full: true, reusing: reusing)
+        if let tables = LocalInspectionTables.value(in: composition.parentLocals) { tables.add(composition) }
         // The parent's static locals changed since this composition was last made: nothing may skip.
         let stamp = composition.parentLocals[StaticLocalsStamp.key] as? StaticLocalsStamp
         if composition.parentStamp !== stamp { frames[0].providersInvalid = true }
@@ -481,7 +485,15 @@ public final class Composer {
                         nodeBase: 0, node: composition.rootNode, providersInvalid: false,
                         locals: composition.parentLocals, keyHash: 0)]
         ComposeThreadState.current.composers.append(self)
-        Snapshot.pushReadObserver { [unowned self] state in self.recordRead(state) }
+        if let observer = composition.observer {
+            observer.onBeginComposition(composition)
+            Snapshot.pushReadObserver { [unowned self] state in
+                self.recordRead(state)
+                if let scope = self.scopeStack.last { observer.onReadInScope(scope, state) }
+            }
+        } else {
+            Snapshot.pushReadObserver { [unowned self] state in self.recordRead(state) }
+        }
         writePositions = [:]
         Snapshot.pushWriteObserver { [unowned self] state in self.writePositions[ObjectIdentifier(state)] = self.reads.count }
     }
@@ -496,12 +508,14 @@ public final class Composer {
         CallSite.current = savedCallSite
         isComposing = false
         reusing = false
+        composition.observer?.onEndComposition(composition)
         let pending = PendingComposition(
             composition: composition, ops: ops, changes: changes, remembered: remembered,
             forgotten: forgotten, sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
             lambdaUpdates: lambdaUpdates, undo: undo)
         pending.movableInserts = movableInserts
         pending.error = failure
+        if failure != nil { pending.composeStackTrace = failureTrace }
         pending.pausedScopes = pausedScopes
         pending.satisfiedReads = satisfiedReads()
         writePositions = [:]
@@ -979,7 +993,10 @@ public final class Composer {
 
     /// Records an error for this pass (first one wins). The pass is abandoned instead of applied.
     public func reportError(_ error: Error) {
-        if failure == nil { failure = error }
+        if failure == nil {
+            failure = error
+            failureTrace = currentComposeStackTrace
+        }
     }
 
     public func canSkip(_ scope: RecomposeScope) -> Bool {
@@ -1004,6 +1021,8 @@ public final class Composer {
         if scope.isInvalid { undo.append { scope.isInvalid = true } }
         scope.isInvalid = false
         scopeStack.append(scope)
+        let observer = composition.observer
+        observer?.onScopeEnter(scope)
         if let tracer = Composer.tracer {
             let key = scope.key != 0 ? scope.key : lastRestartKey
             let f = frames[frames.count - 1]
@@ -1014,7 +1033,15 @@ public final class Composer {
         } else {
             trackingObservation(scope, content)
         }
+        observer?.onScopeExit(scope)
         scopeStack.removeLast()
+    }
+
+    /// The composables around here, the innermost first.
+    public var currentComposeStackTrace: ComposeStackTrace {
+        ComposeStackTrace(frames: scopeStack.reversed().map {
+            ComposeStackTraceFrame(groupKey: $0.key, sourceInfo: registeredSourceInformation($0.key))
+        })
     }
 
     // MARK: Tracing (Compose's CompositionTracer / runtime-tracing)

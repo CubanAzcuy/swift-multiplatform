@@ -1,0 +1,284 @@
+import XCTest
+@testable import SwiftMultiplatformRuntime
+
+private final class LifeNode: ComposeNodeLifecycleCallback {
+    let log: (String) -> Void
+    init(_ log: @escaping (String) -> Void) { self.log = log }
+    func onReuse() { log("reuse") }
+    func onDeactivate() { log("deactivate") }
+    func onRelease() { log("release") }
+}
+
+private final class LifeApplier: Applier {
+    var updates = 0
+    func insert(parent: AnyObject, index: Int, node: AnyObject) {}
+    func remove(parent: AnyObject, index: Int, count: Int) {}
+    func move(parent: AnyObject, from: Int, to: Int, count: Int) {}
+    func clear() {}
+    func apply(_ node: AnyObject, _ update: () -> Void) { updates += 1; update() }
+}
+
+private final class Watcher: RememberObserver {
+    let log: (String) -> Void
+    init(_ log: @escaping (String) -> Void) { self.log = log }
+    func onRemembered() { log("remembered") }
+    func onForgotten() { log("forgotten") }
+}
+
+/// What the comparison of the runtime with Compose 1.13.1 ported.
+final class CompareRuntimeTests: XCTestCase {
+    private var recomposer: Recomposer!, comp: Composition!, root: TNode!
+    override func setUp() {
+        root = TNode("root")
+        recomposer = Recomposer()
+        comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+    }
+    override func tearDown() { comp.dispose() }
+    private func settle() { Snapshot.sendApplyNotifications(); recomposer.performRecompose() }
+
+    // MARK: Saver.kt, SaveableStateRegistry.kt
+
+    func testASaverAsksTheRegistryWhatItCanSave() {
+        let saver = Saver<Int, Int>(save: { (scope: SaverScope, v: Int) -> Int? in scope.canBeSaved(v) ? v : nil }, restore: { $0 })
+        XCTAssertEqual(saver.save(3, in: SaveableStateRegistry()), 3)
+        XCTAssertNil(saver.save(3, in: SaveableStateRegistry(canBeSaved: { _ in false })))
+    }
+
+    func testASaveableStateListIsRestored() {
+        let registry = SaveableStateRegistry()
+        var list: SnapshotStateList<String>?
+        comp.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) { list = rememberSaveable { mutableStateListOf("a") } }
+        }
+        list!.add("b")
+        let saved = registry.performSavePropertyList()
+        comp.dispose()
+        let again = SaveableStateRegistry(propertyList: saved)
+        let other = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+        other.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry.provides(again)) { list = rememberSaveable { mutableStateListOf("a") } }
+        }
+        XCTAssertEqual(list!.toList(), ["a", "b"])
+        other.dispose()
+    }
+
+    // MARK: Frame clocks
+
+    @MainActor
+    func testAwaitFrameRunsInTheFrameAndACancelledClockEndsIt() async throws {
+        let clock = BroadcastFrameClock()
+        var inFrame = false
+        let task = Task { @MainActor in try await clock.awaitFrame { t -> Int64 in inFrame = true; return t } }
+        while !clock.hasAwaiters { await Task.yield() }
+        clock.sendFrame(5)
+        XCTAssertTrue(inFrame, "during sendFrame")
+        let time = try await task.value
+        XCTAssertEqual(time, 5)
+        let waiting = Task { @MainActor in try await clock.awaitFrame { $0 } }
+        while !clock.hasAwaiters { await Task.yield() }
+        clock.cancel()
+        do { _ = try await waiting.value; XCTFail("cancelled") } catch {}
+        do { _ = try await clock.awaitFrame { $0 }; XCTFail("cancelled") } catch {}
+    }
+
+    @MainActor
+    func testAPausedClockHoldsFramesBack() async throws {
+        let clock = FrameClock(), pausable = PausableMonotonicFrameClock(clock)
+        pausable.pause()
+        let task = Task { @MainActor in try await pausable.awaitFrame { $0 } }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertFalse(clock.hasAwaiters)
+        pausable.resume()
+        while !clock.hasAwaiters { await Task.yield() }
+        clock.sendFrame(7)
+        let time = try await task.value
+        XCTAssertEqual(time, 7)
+    }
+
+    func testAFrameEndCallbackRunsOnceWhenTheFrameIsOver() {
+        var runs = 0, asked = 0
+        recomposer.onFrameRequested = { asked += 1 }
+        recomposer.scheduleFrameEndCallback { runs += 1 }
+        recomposer.scheduleFrameEndCallback { runs += 100 }.cancel()
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(runs, 0)
+        recomposer.performRecompose()
+        recomposer.performRecompose()
+        XCTAssertEqual(runs, 1)
+    }
+
+    // MARK: Composables.kt, ComposeNodeLifecycleCallback.kt
+
+    func testAReusableNodeIsKeptOnReuseAndHearsOfIt() {
+        var log: [String] = [], made = 0, plain = 0
+        let applier = LifeApplier()
+        let c = Composition(rootNode: root, applier: applier, recomposer: recomposer)
+        let key = mutableStateOf(1), active = mutableStateOf(true)
+        c.setContent {
+            let k = key.value
+            ReusableContentHost(active.value) {
+                ReusableContent(k) {
+                    ReusableComposeNode(factory: { made += 1; return LifeNode { log.append($0) } }, update: { u in u.set(k) { _, _ in } })
+                    ComposeNode(factory: { plain += 1; return TNode("plain") }, update: { _ in })
+                }
+            }
+        }
+        XCTAssertEqual([made, plain], [1, 1])
+        XCTAssertEqual(applier.updates, 1)
+        key.value = 2; settle()
+        XCTAssertEqual([made, plain], [1, 2], "a plain node is made anew")
+        XCTAssertEqual(log, ["reuse"])
+        log = []
+        active.value = false; settle()
+        XCTAssertEqual(log, ["deactivate"])
+        active.value = true; settle()
+        XCTAssertEqual(log, ["deactivate", "reuse"])
+        log = []
+        c.dispose()
+        XCTAssertEqual(log, ["release"])
+    }
+
+    func testAnObjectThatMovesToAnotherSlotIsForgottenAndRemembered() {
+        var log: [String] = []
+        let watcher = Watcher { log.append($0) }, key = mutableStateOf(1)
+        comp.setContent { let k = key.value; _ = remember(k) { watcher } }
+        key.value = 2; settle()
+        XCTAssertEqual(log, ["remembered", "forgotten", "remembered"])
+    }
+
+    // MARK: PausableComposition.kt
+
+    func testAChangeAfterAPausedCompositionWasCompleteIsComposedBeforeApply() {
+        let s = mutableStateOf(0)
+        var seen: [Int] = []
+        let p = comp.setPausableContent { restartable(1, []) { seen.append(s.value) } }
+        p.resume { false }
+        XCTAssertTrue(p.isComplete)
+        s.value = 1
+        Snapshot.sendApplyNotifications()
+        XCTAssertFalse(p.isComplete)
+        p.resume { false }
+        XCTAssertEqual(seen, [0, 1])
+        p.apply()
+        XCTAssertTrue(p.isApplied)
+        XCTAssertFalse(p.isCancelled)
+        settle()
+        XCTAssertEqual(seen, [0, 1])
+    }
+
+    // MARK: DerivedState.kt, CompositionLocal.kt
+
+    func testADerivedStateWithAPolicyKeepsAnEquivalentResult() {
+        final class Box { let n: Int; init(_ n: Int) { self.n = n } }
+        let s = mutableStateOf(0)
+        let d = derivedStateOf(policy: SnapshotMutationPolicy<Box> { $0.n == $1.n }) { Box(s.value / 10) }
+        let first = d.value
+        s.value = 1
+        XCTAssertTrue(d.value === first)
+        s.value = 10
+        XCTAssertEqual(d.value.n, 1)
+    }
+
+    func testAStaticLocalWithAComputedDefaultAndTheLocalMap() {
+        let base = staticCompositionLocalOf { 2 }
+        let twice = staticCompositionLocalWithComputedDefaultOf { $0.currentValue(base) * 2 }
+        var seen: [Int] = []
+        comp.setContent {
+            CompositionLocalProvider(base.provides(5)) {
+                seen.append(twice.current)
+                seen.append(Composer.current!.currentCompositionLocalMap[base])
+            }
+            seen.append(CompositionLocalMap.Empty.get(twice))
+        }
+        XCTAssertEqual(seen, [10, 5, 4])
+    }
+
+    // MARK: SnapshotStateList.kt
+
+    func testSubListAndListIteratorChangeTheList() {
+        let list = mutableStateListOf(1, 2, 3, 4)
+        let sub = list.subList(1, 3)
+        sub.add(9)
+        XCTAssertEqual(list.toList(), [1, 2, 3, 9, 4])
+        XCTAssertEqual(Array(sub), [2, 3, 9])
+        sub.clear()
+        XCTAssertEqual(list.toList(), [1, 4])
+        let i = list.listIterator()
+        XCTAssertEqual(i.next(), 1)
+        i.add(2)
+        XCTAssertEqual(i.next(), 4)
+        i.set(5)
+        XCTAssertEqual(i.previous(), 5)
+        i.remove()
+        XCTAssertEqual(list.toList(), [1, 2])
+        XCTAssertEqual(list.set(0, 7), 1)
+        list.sort()
+        XCTAssertEqual(list.toList(), [2, 7])
+    }
+
+    func testAStateMapAndSetAreSequences() {
+        let map = [("a", 1), ("a", 2), ("b", 3)].toMutableStateMap()
+        XCTAssertEqual(map.map(\.value).sorted(), [2, 3])
+        XCTAssertEqual(map.getOrPut("c") { 4 }, 4)
+        XCTAssertEqual(map.count, 3)
+        XCTAssertEqual(mutableStateSetOf(2, 1).sorted(), [1, 2])
+    }
+
+    // MARK: tooling
+
+    func testASnapshotObserverHearsOfSnapshots() {
+        final class Seen: SnapshotObserver {
+            var created = 0, disposed = 0, changed = 0, reads = 0
+            func onPreCreate(_ parent: Snapshot?, readonly: Bool) -> SnapshotInstanceObservers? {
+                SnapshotInstanceObservers(readObserver: { _ in self.reads += 1 })
+            }
+            func onCreated(_ snapshot: Snapshot, _ parent: Snapshot?, _ observers: SnapshotInstanceObservers?) { created += 1 }
+            func onPreDispose(_ snapshot: Snapshot) { disposed += 1 }
+            func onApplied(_ snapshot: Snapshot, _ changed: [StateObject]) { self.changed += changed.count }
+        }
+        let seen = Seen(), state = mutableStateOf(0)
+        let handle = Snapshot.observeSnapshots(seen)
+        let s = Snapshot.takeMutableSnapshot()
+        s.enter { state.value += 1 }
+        _ = s.apply()
+        s.dispose()
+        handle.dispose()
+        Snapshot.takeMutableSnapshot().dispose()
+        XCTAssertEqual([seen.created, seen.disposed, seen.changed], [1, 1, 1])
+        XCTAssertEqual(seen.reads, 1)
+    }
+
+    func testACompositionObserverHearsOfScopesAndReads() {
+        final class Seen: CompositionObserver {
+            var log: [String] = []
+            func onBeginComposition(_ composition: any ObservableComposition) { log.append("begin") }
+            func onScopeEnter(_ scope: RecomposeScope) { log.append("enter") }
+            func onReadInScope(_ scope: RecomposeScope, _ value: AnyObject) { log.append("read") }
+            func onScopeExit(_ scope: RecomposeScope) { log.append("exit") }
+            func onEndComposition(_ composition: any ObservableComposition) { log.append("end") }
+            func onScopeInvalidated(_ scope: RecomposeScope, _ value: Any?) { log.append(value == nil ? "invalid" : "changed") }
+            func onScopeDisposed(_ scope: RecomposeScope) { log.append("disposed") }
+        }
+        let seen = Seen(), state = mutableStateOf(0)
+        let handle = comp.setObserver(seen)
+        comp.setContent { _ = state.value }
+        XCTAssertEqual(seen.log, ["begin", "enter", "read", "exit", "end"])
+        seen.log = []
+        state.value = 1; settle()
+        XCTAssertEqual(seen.log, ["changed", "begin", "enter", "read", "exit", "end"])
+        XCTAssertFalse(comp.compositionGroups.isEmpty)
+        handle.dispose()
+        seen.log = []
+        state.value = 2; settle()
+        XCTAssertEqual(seen.log, [])
+    }
+
+    func testAnErrorComesWithTheComposablesAroundIt() {
+        struct Broken: Error {}
+        registerSourceInformation(771, "Outer (A.swift:1)")
+        comp.setContent { restartable(771, []) { Composer.current!.reportError(Broken()) } }
+        let trace = recomposer.currentErrors.first?.composeStackTrace
+        XCTAssertEqual(trace?.frames.first?.sourceInfo, "Outer (A.swift:1)")
+    }
+}
+

@@ -138,6 +138,10 @@ public struct ComposableMacro: BodyMacro {
             }
         }
 
+        if attributeNames.contains("NonSkippableComposable") {
+            params.append("SwiftMultiplatformRuntime.NonSkippableParameter()")
+        }
+
         if !preamble.isEmpty {
             preamble.insert("let __mc_c = SwiftMultiplatformRuntime.Composer.current!", at: 0)
         }

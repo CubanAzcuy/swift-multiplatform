@@ -215,8 +215,39 @@ enum SnapshotEngine {
 
     // MARK: Taking snapshots
 
+    /// Tooling (`Snapshot.observeSnapshots`); read under the lock.
+    nonisolated(unsafe) private static var snapshotObservers: [(id: Int, observer: SnapshotObserver)] = []
+    nonisolated(unsafe) private static var nextObserverId = 0
+
+    static func addObserver(_ observer: SnapshotObserver) -> ApplyObserverHandle {
+        let id: Int = withLock {
+            nextObserverId += 1
+            snapshotObservers.append((nextObserverId, observer))
+            return nextObserverId
+        }
+        return ApplyObserverHandle(id: id) { gone in withLock { snapshotObservers.removeAll { $0.id == gone } } }
+    }
+
+    private static var observers: [SnapshotObserver] { withLock { snapshotObservers.isEmpty ? [] : snapshotObservers.map(\.observer) } }
+
     static func takeSnapshot(parent: Snapshot?, readOnly: Bool, readObserver: ((StateObject) -> Void)?,
                              writeObserver: ((StateObject) -> Void)?) -> Snapshot {
+        let observers = observers
+        if observers.isEmpty { return makeSnapshot(parent: parent, readOnly: readOnly, readObserver: readObserver, writeObserver: writeObserver) }
+        var read = readObserver, write = writeObserver
+        let made = observers.map { observer -> SnapshotInstanceObservers? in
+            let instance = observer.onPreCreate(parent, readonly: readOnly)
+            read = mergeObservers(instance?.readObserver, read)
+            write = mergeObservers(instance?.writeObserver, write)
+            return instance
+        }
+        let snapshot = makeSnapshot(parent: parent, readOnly: readOnly, readObserver: read, writeObserver: write)
+        for (observer, instance) in zip(observers, made) { observer.onCreated(snapshot, parent, instance) }
+        return snapshot
+    }
+
+    private static func makeSnapshot(parent: Snapshot?, readOnly: Bool, readObserver: ((StateObject) -> Void)?,
+                                     writeObserver: ((StateObject) -> Void)?) -> Snapshot {
         var changed: [StateObject] = []
         let s: Snapshot = withLock {
             let parentSnap = parent ?? global
@@ -345,6 +376,7 @@ enum SnapshotEngine {
         guard ok else { return .failure(snap) }
         deliver(changedGlobal)
         deliver(changedSnapshot)
+        for observer in observers { observer.onApplied(snap, changedSnapshot) }
         return .success
     }
 
@@ -371,6 +403,7 @@ enum SnapshotEngine {
     }
 
     static func dispose(_ snap: Snapshot) {
+        if !snap.isDisposed { for observer in observers { observer.onPreDispose(snap) } }
         withLock {
             if snap.isDisposed { return }
             if let m = snap as? MutableSnapshot, m.applied { snap.isDisposed = true; closed(snap); return }

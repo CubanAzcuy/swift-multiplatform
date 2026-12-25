@@ -278,8 +278,11 @@ final class DisposableEffectImpl: RememberObserver {
     let effect: () -> (() -> Void)
     var onDispose: (() -> Void)?
     init(_ effect: @escaping () -> (() -> Void)) { self.effect = effect }
-    func onRemembered() { onDispose = effect() }
-    func onForgotten() { onDispose?(); onDispose = nil }
+    func onRemembered() { onDispose = verboseTrace("Compose:DisposableEffect:effect", effect) }
+    func onForgotten() {
+        if let d = onDispose { verboseTrace("Compose:DisposableEffect:dispose", d) }
+        onDispose = nil
+    }
 }
 
 /// Runs `effect` after the composition is applied; its returned closure runs when the keys change
@@ -294,7 +297,7 @@ public func DisposableEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., fil
 
 /// Runs after every successful composition of the caller.
 public func SideEffect(_ effect: @escaping () -> Void) {
-    composer().recordSideEffect(effect)
+    composer().recordSideEffect(ComposeToolingFlags.isVerboseTracingEnabled ? { trace("Compose:SideEffect:effect", effect) } : effect)
 }
 
 /// Runs `effect` after the composition is applied, the first time and whenever a key changed. For work that needs neither a coroutine
@@ -488,6 +491,11 @@ public func compositionLocalWithComputedDefaultOf<T>(_ defaultComputation: @esca
     CompositionLocal(mode: .dynamic, equivalent: { areEqual($0, $1) }, default: defaultComputation)
 }
 
+/// A static local whose default is computed from other locals at the read site: a new provided value composes the whole content again.
+public func staticCompositionLocalWithComputedDefaultOf<T>(_ defaultComputation: @escaping (CompositionLocalAccessorScope) -> T) -> CompositionLocal<T> {
+    CompositionLocal(mode: .static, equivalent: { areEqual($0, $1) }, default: defaultComputation)
+}
+
 public func CompositionLocalProvider(_ values: ProvidedValue..., file: StaticString = #fileID,
                                      line: UInt = #line, column: UInt = #column, content: () -> Void) {
     let c = composer()
@@ -544,6 +552,15 @@ public macro ReadOnlyComposable() = #externalMacro(module: "SwiftMultiplatformMa
 /// (for small wrappers whose callers recompose anyway).
 @attached(peer)
 public macro NonRestartableComposable() = #externalMacro(module: "SwiftMultiplatformMacros", type: "ComposeMarkerMacro")
+
+/// Compose's `@NonSkippableComposable`: the function restarts on its own as ever, but runs whenever its caller does.
+@attached(peer)
+public macro NonSkippableComposable() = #externalMacro(module: "SwiftMultiplatformMacros", type: "ComposeMarkerMacro")
+
+/// A parameter that is never the same as the last one.
+public final class NonSkippableParameter {
+    public init() {}
+}
 
 /// Compose's `@ExplicitGroupsComposable`: no groups are generated; the body manages its own.
 @attached(peer)

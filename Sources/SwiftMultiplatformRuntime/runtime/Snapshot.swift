@@ -259,13 +259,13 @@ extension DerivedState: CustomStringConvertible {
 /// like MutableState (the array is copy-on-write, so record copies are cheap). Concurrent changes to the
 /// same list in two snapshots conflict on apply.
 /// Passed as a parameter it compares by identity, so children skip unless they read it.
-public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCollection {
+public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCollection, MutableCollection {
     let firstRecord: StateRecord
 
     public init(_ elements: [Element] = []) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, elements) }
 
-    private var current: [Element] { SnapshotEngine.readValue(self, as: [Element].self) }
-    private func mutate(_ f: (inout [Element]) -> Void) { SnapshotEngine.write(self, as: [Element].self) { f(&$0.value) } }
+    var current: [Element] { SnapshotEngine.readValue(self, as: [Element].self) }
+    func mutate(_ f: (inout [Element]) -> Void) { SnapshotEngine.write(self, as: [Element].self) { f(&$0.value) } }
 
     func mergeRecords(previous: StateRecord, current: StateRecord, applied: StateRecord) -> StateRecord? { nil }
 
@@ -325,7 +325,12 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
     public func sort(by areInIncreasingOrder: (Element, Element) -> Bool) {
         update { $0.sorted(by: areInIncreasingOrder) }
     }
-    public func set(_ i: Int, _ e: Element) { self[i] = e }
+    /// Replaces the element at `i` and returns the one that was there.
+    @discardableResult public func set(_ i: Int, _ e: Element) -> Element {
+        let old = current[i]
+        self[i] = e
+        return old
+    }
     public func toList() -> [Element] { values }
 }
 
@@ -347,14 +352,22 @@ public func mutableStateListOf<T>(_ elements: T...) -> SnapshotStateList<T> {
     SnapshotStateList(elements)
 }
 
-public extension Array {
-    func toMutableStateList() -> SnapshotStateList<Element> { SnapshotStateList(self) }
+public extension Sequence {
+    func toMutableStateList() -> SnapshotStateList<Element> { SnapshotStateList(Array(self)) }
+    /// A state map of pairs; of two with the same key the later one stays.
+    func toMutableStateMap<K: Hashable, V>() -> SnapshotStateMap<K, V> where Element == (K, V) {
+        SnapshotStateMap(Dictionary(self.map { $0 }, uniquingKeysWith: { _, b in b }))
+    }
+}
+
+public extension Dictionary {
+    func toMutableStateMap() -> SnapshotStateMap<Key, Value> { SnapshotStateMap(self) }
 }
 
 // MARK: - State map / set
 
 /// Observable dictionary (Compose's SnapshotStateMap), snapshot-isolated.
-public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject {
+public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Sequence {
     let firstRecord: StateRecord
     public init(_ entries: [Key: Value] = [:]) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, entries) }
 
@@ -384,6 +397,15 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject {
     }
     public var count: Int { Snapshot.recordRead(self); return current.count }
     public var isEmpty: Bool { count == 0 }
+    /// Over the map as it was when the loop began.
+    public func makeIterator() -> Dictionary<Key, Value>.Iterator { entries.makeIterator() }
+    /// The value of `key`, or the one `defaultValue` makes, which is put in.
+    public func getOrPut(_ key: Key, _ defaultValue: () -> Value) -> Value {
+        if let v = self[key] { return v }
+        let v = defaultValue()
+        self[key] = v
+        return v
+    }
     public var keys: [Key] { Snapshot.recordRead(self); return Array(current.keys) }
     public var values: [Value] { Snapshot.recordRead(self); return Array(current.values) }
     public var entries: [Key: Value] { Snapshot.recordRead(self); return current }
@@ -415,7 +437,7 @@ public func mutableStateMapOf<K: Hashable, V>(_ pairs: (K, V)...) -> SnapshotSta
 }
 
 /// Observable set, snapshot-isolated.
-public final class SnapshotStateSet<Element: Hashable>: RecordStateObject {
+public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Sequence {
     let firstRecord: StateRecord
     public init(_ elements: Set<Element> = []) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, elements) }
 
@@ -430,6 +452,8 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject {
     public func contains(_ e: Element) -> Bool { Snapshot.recordRead(self); return current.contains(e) }
     public var count: Int { Snapshot.recordRead(self); return current.count }
     public var elements: Set<Element> { Snapshot.recordRead(self); return current }
+    /// Over the set as it was when the loop began.
+    public func makeIterator() -> Set<Element>.Iterator { elements.makeIterator() }
     @discardableResult public func insert(_ e: Element) -> Bool {
         guard !current.contains(e) else { return false }
         mutate { $0.insert(e) }
