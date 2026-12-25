@@ -12,7 +12,7 @@ import XCTest
 @MainActor final class GoogleAndroidScrollTests: XCTestCase {
     final class Seen {
         var moves: [(main: Bool, final: Bool, dy: CGFloat)] = []
-        var ups = 0, clicks = 0
+        var ups = 0, clicks = 0, liftConsumed = false
     }
 
     private func swipe(keeps: Bool) throws -> (Seen, Int) {
@@ -33,7 +33,7 @@ import XCTest
                                         if c.pressed && c.previousPressed {
                                             if pass == .main { main = c.isConsumed }
                                             else { seen.moves.append((main, c.isConsumed, c.position.y - c.previousPosition.y)) }
-                                        } else if pass == .final && !c.pressed { seen.ups += 1 }
+                                        } else if pass == .final && !c.pressed { seen.ups += 1; seen.liftConsumed = c.isConsumed }
                                     }
                                 }
                             }
@@ -68,7 +68,9 @@ import XCTest
     func testOnApplesSystemsTheHandlerIsCancelled() throws {
         let (seen, scrolled) = try swipe(keeps: false)
         XCTAssertLessThan(seen.moves.count, 5)
-        XCTAssertEqual(seen.ups, 0)
+        // Compose's onCancelPointerInput: the finger seems to lift, consumed, so that nothing clicks.
+        XCTAssertEqual(seen.ups, 1)
+        XCTAssertTrue(seen.liftConsumed)
         XCTAssertEqual(seen.clicks, 0)
         XCTAssertGreaterThan(scrolled, 0)
     }

@@ -78,6 +78,10 @@ public extension Modifier {
         #endif
     }
     func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {
+        clickable(callback, enabled: enabled, onClickLabel: onClickLabel, role: role, pressIsBridged: false)
+    }
+    /// `pressIsBridged`: the presses go to a source of the caller's already, and the highlight here is only for hover and focus.
+    internal func clickable(_ callback: Callback, enabled: Bool, onClickLabel: String?, role: Role?, pressIsBridged: Bool) -> Modifier {
         guard Composer.current != nil else {
             return adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
         }
@@ -95,7 +99,7 @@ public extension Modifier {
         #else
         ind.focusRingColor = LocalColorScheme.current.tint
         #endif
-        let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind)) : self
+        let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind, pressIsBridged: pressIsBridged)) : self
         #if os(Android) || os(Linux)
         let touched = m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: callback)) : touched

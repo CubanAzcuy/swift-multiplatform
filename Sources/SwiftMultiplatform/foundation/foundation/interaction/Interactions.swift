@@ -476,22 +476,24 @@ struct LazyIndicationElement: ModifierNodeElement {
     let indication: any Indication
     /// The caller's interaction source (combinedClickable with an explicit source), else nil.
     let source: MutableInteractionSource?
-    init(callback: Callback, indication: any Indication, source: MutableInteractionSource? = nil) {
-        self.callback = callback; self.indication = indication; self.source = source
+    /// A `PressBridge` tells the caller's source of the presses: this node must not take them over.
+    let pressIsBridged: Bool
+    init(callback: Callback, indication: any Indication, source: MutableInteractionSource? = nil, pressIsBridged: Bool = false) {
+        self.callback = callback; self.indication = indication; self.source = source; self.pressIsBridged = pressIsBridged
     }
     static func == (a: Self, b: Self) -> Bool {
-        a.callback === b.callback && a.source === b.source && a.indication.indicationKey == b.indication.indicationKey
+        a.callback === b.callback && a.source === b.source && a.pressIsBridged == b.pressIsBridged
+            && a.indication.indicationKey == b.indication.indicationKey
     }
-    func create() -> LazyIndicationNode { LazyIndicationNode(callback, indication, source) }
+    func create() -> LazyIndicationNode { LazyIndicationNode(callback, indication, source, pressIsBridged) }
     func update(_ node: LazyIndicationNode) {
         if node.externalSource !== source { node.externalSource = source; node.reset(node.indication) }
         if node.indication.indicationKey != indication.indicationKey { node.reset(indication) }
         if node.callback !== callback {
-            node.callback.onPressChange = nil
-            node.callback.pressGate = nil
-            node.callback.onFocusChange = nil
+            node.unhook()
             node.callback = callback
         }
+        node.pressIsBridged = pressIsBridged
         node.hook()
     }
 }
@@ -506,32 +508,39 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
     private var gate = ScrollPressGate()
     private var hoverEnter: HoverInteraction.Enter?
     private let focusEmitter = FocusEmitter()
-    init(_ cb: Callback, _ ind: any Indication, _ src: MutableInteractionSource? = nil) {
-        callback = cb; indication = ind; externalSource = src
+    var pressIsBridged: Bool
+    init(_ cb: Callback, _ ind: any Indication, _ src: MutableInteractionSource? = nil, _ bridged: Bool = false) {
+        callback = cb; indication = ind; externalSource = src; pressIsBridged = bridged
     }
 
     override func onAttach() { hook() }
     override func onDetach() {
         gate.cancelPending()
-        callback.onPressChange = nil
-        callback.pressGate = nil
-        callback.onFocusChange = nil
+        unhook()
         if let e = hoverEnter { hoverEnter = nil; source?.emit(HoverInteraction.Exit(enter: e)) }
         inner?.onDetach(); inner = nil; source = nil
         super.onDetach()
     }
 
+    func unhook() {
+        if !pressIsBridged {
+            callback.onPressChange = nil
+            callback.pressGate = nil
+        }
+        callback.onFocusChange = nil
+    }
     func hook() {
+        callback.onFocusChange = { [weak self] focused in
+            guard let self, let src = self.ensureSource() else { return }
+            self.focusEmitter.source = src
+            self.focusEmitter.update(focused)
+        }
+        if pressIsBridged { return }
         // Bridges the Callback's press changes to the interaction source, created on the first
         // interaction (Compose 1.7's lazy indication: composition remembers only the callback).
         callback.onPressChange = { [weak self] pressed, cancelled, pos in
             guard let self, self.isAttached, let src = self.ensureSource() else { return }
             self.bridge.forward(src, pressed: pressed, cancelled: cancelled, at: pos)
-        }
-        callback.onFocusChange = { [weak self] focused in
-            guard let self, let src = self.ensureSource() else { return }
-            self.focusEmitter.source = src
-            self.focusEmitter.update(focused)
         }
         // T12: UIScrollView.delaysContentTouches parity. The gate is evaluated at touch-down, when the
         // tree is settled; the walk is one ancestor scan per press. Outside a scroll container the
@@ -713,7 +722,7 @@ public extension Modifier {
         let touched = (enabled ? shown.hoverable(source) : shown).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: cb, source: source)) : touched
         #else
-        return shown.clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role)
+        return shown.clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role, pressIsBridged: true)
         #endif
     }
 
