@@ -13,6 +13,7 @@ import SwiftMultiplatformRuntime
 /// Which optional parts and actions a node has. Same numbers in Kotlin.
 enum SemanticsBit {
     static let merging = 1, clearing = 2, hasShape = 4, heading = 8, disabled = 16, password = 32, hidden = 64, selectableGroup = 128, important = 256, testTagAsResourceId = 512
+    static let editable = 1024, textEntry = 2048, passwordShown = 4096, sensitive = 8192, rtl = 16384, notSensitive = 32768
     static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192, pageUp = 16384, pageDown = 32768, pageLeft = 65536, pageRight = 131072, fillData = 262144
 }
 
@@ -135,6 +136,40 @@ final class SemanticsSnapshot {
     private func put(_ v: Float) { words.append(Int32(bitPattern: v.bitPattern)) }
     private func put(_ r: CGRect) { for v in [r.minX, r.minY, r.maxX, r.maxY] { words.append(Int32((v * scale + 0.5 + 1e-4).rounded(.down))) } }
 
+    /// Custom properties with an accessibility extra key: key, kind (0 text, 1 whole, 2 fraction, 3 yes or no), value.
+    private func putExtras(_ c: SemanticsConfiguration) {
+        let extras = c.filter { $0.key.accessibilityExtraKey != nil }
+        words.append(Int32(extras.count))
+        for (key, value) in extras {
+            put(key.accessibilityExtraKey)
+            words.append(value is Bool ? 3 : value is Int ? 1 : value is Float || value is CGFloat ? 2 : 0)
+            put("\(value)")
+        }
+    }
+    /// SemanticsUtils.android.kt's colours and the spans of AnnotatedString.toAccessibilitySpannableString.
+    private func putTextLook(_ n: LayoutNode, _ c: SemanticsConfiguration) {
+        func color(_ v: Color?) { if let v, v != .unspecified { words.append(1); words.append(Int32(bitPattern: v.toArgb())) } else { words += [0, 0] } }
+        let style = n.textLayout?.layoutInput.style, text = c.getOrNull(SemanticsProperties.Text)?.first
+        color(style?.color)
+        color(text?.linkAnnotations.lazy.compactMap { $0.item.styles?.style?.color }.first { $0 != .unspecified })
+        color(style?.background.flatMap { $0 == .unspecified ? nil : $0 } ?? c.backgroundColor?())
+        let spans = c.editableText == nil && !c.isInsideField ? text?.spanStyles ?? [] : []
+        words.append(Int32(spans.count))
+        let fontScale = LocalDensity.value(in: n.compositionLocals).fontScale
+        for r in spans {
+            let s = r.item
+            words.append(Int32(r.start)); words.append(Int32(r.end))
+            color(s.color); color(s.background)
+            words.append(Int32(s.fontWeight?.weight ?? -1)); words.append(s.fontStyle.map { $0 == .italic ? 1 : 0 } ?? -1)
+            var size: CGFloat = -1
+            if case .sp(let v) = s.fontSize { size = v * CGFloat(fontScale) * scale }
+            put(Float(size))
+            words.append(Int32(s.textDecoration?.rawValue ?? 0))
+            put(s.localeList?.tags.first)
+            put(s.fontFamily.flatMap { f in f == .Monospace ? "monospace" : f == .Serif ? "serif" : f == .SansSerif ? "sans-serif" : f == .Cursive ? "cursive" : nil })
+        }
+    }
+
     private func write(_ n: LayoutNode, _ s: AndroidSemantics, parent: Int32, clips: [SemanticsStep], overlays: [LayoutNode] = [], tagsAreIds inherited: Bool = false) {
         let c = s.config, id = n.semanticsId, B = SemanticsBit.self
         nodes[id] = Weak(n)
@@ -147,6 +182,10 @@ final class SemanticsSnapshot {
         if c.isHiddenFromAccessibility || n.isTransparentSemantics { f |= B.hidden }; if c.isSelectableGroup { f |= B.selectableGroup }
         if tagsAreIds && c.testTag != nil { f |= B.testTagAsResourceId }
         if c.isMergingSemanticsOfDescendants || c.containsImportantForAccessibility() { f |= B.important }
+        if c.isEditable == true { f |= B.editable }; if c.contains(SemanticsProperties.TextEntryKey) { f |= B.textEntry }
+        if c.isPassword && !c.isPasswordObfuscated { f |= B.passwordShown }; if c.isSensitiveData { f |= B.sensitive }
+        if n.layoutDirection == .rtl { f |= B.rtl }
+        if c.getOrNull(SemanticsProperties.IsSensitiveData) == false { f |= B.notSensitive }
         words.append(Int32(f))
         put(touchBounds(rect, outer, grow: s.boundsIndex == nil || c.onClick != nil))
         put(c.onClick != nil ? touchBounds(rect, outer, grow: true) : rect)
@@ -170,7 +209,17 @@ final class SemanticsSnapshot {
         words.append(layout)
         words.append(s.nativeView)
         put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText); put(c.accessibilityClassName)
-        put(c.contentType?.contentHints.joined(separator: "\n")); words.append(Int32(c.contentDataType?.dataType ?? -1)); put(c.fillableData?.textValue)
+        put(c.contentType?.contentHints.joined(separator: "\n")); words.append(Int32(c.contentDataType?.dataType ?? -1)); // What autofill fills in, and which of View.AUTOFILL_TYPE_* it is.
+        let fill = c.fillableData
+        put(fill?.textValue ?? fill?.booleanValue.map { $0 ? "true" : "false" } ?? fill?.listIndexValue.map { "\($0)" } ?? fill?.dateMillisValue.map { "\($0)" })
+        words.append(fill?.booleanValue != nil ? 2 : fill?.listIndexValue != nil ? 3 : fill?.dateMillisValue != nil ? 4 : 1)
+        put(c.hintText ?? (c.editableText != nil ? c.textPlaceholder : nil))
+        words.append(Int32(c.maxTextLength ?? -1))
+        // Where the text's own box starts (inside the node's paddings), for character locations.
+        let textBox = n.elementRect(n.modifier.elements.count)
+        words.append(Int32((textBox.minX * scale).rounded())); words.append(Int32((textBox.minY * scale).rounded()))
+        putExtras(c)
+        putTextLook(n, c)
         var a = 0
         let labels: [(Int, Bool, String?)] = [(B.click, c.onClick != nil, c.onClick?.label), (B.longClick, c.onLongClick != nil, c.onLongClick?.label),
             (B.expand, c.expand != nil, c.expand?.label), (B.collapse, c.collapse != nil, c.collapse?.label), (B.dismiss, c.dismiss != nil, c.dismiss?.label),

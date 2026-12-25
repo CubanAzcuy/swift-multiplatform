@@ -57,7 +57,19 @@ public struct FillableData: Equatable {
     public var booleanValue: Bool?
     public var listIndexValue: Int?
     public var dateMillisValue: Int64?
-    public static func createFromText(_ v: String) -> FillableData { FillableData(textValue: v) }
+    public static func createFromText(_ v: String) -> FillableData { FillableData(textValue: trimToSafeLength(v)) }
+    /// AutofillUtils.android.kt: services get at most MAX_AUTOFILL_TEXT_LENGTH units.
+    static func trimToSafeLength(_ v: String) -> String {
+        #if os(Android)
+        let units = v.utf16
+        guard units.count > 5000 else { return v }
+        var size = 5000
+        if UTF16.isLeadSurrogate(units[units.index(units.startIndex, offsetBy: size - 1)]) { size -= 1 }
+        return String(decoding: units.prefix(size), as: UTF16.self)
+        #else
+        return v
+        #endif
+    }
     public static func createFromBoolean(_ v: Bool) -> FillableData { FillableData(booleanValue: v) }
     public static func createFromListIndex(_ v: Int) -> FillableData { FillableData(listIndexValue: v) }
     public static func createFromDateMillis(_ v: Int64) -> FillableData { FillableData(dateMillisValue: v) }
