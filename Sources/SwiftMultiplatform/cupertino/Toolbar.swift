@@ -74,7 +74,8 @@ private func register(_ placement: ToolbarPlacement, _ kind: ToolbarEntry.Kind, 
     // The compound key tells items of a loop apart.
     let key = Composer.current.map { siteKey(file, line, column) ^ Int(truncatingIfNeeded: $0.currentCompositeKeyHash) } ?? siteKey(file, line, column)
     SideEffect { entries.upsert(ToolbarEntry(key: key, kind: kind)) }
-    DisposableEffect(key, file: file, line: line, column: column) { { entries.remove(key) } }
+    // An item that changes its placement leaves the old one.
+    DisposableEffect(key, placement, file: file, line: line, column: column) { { entries.remove(key) } }
 }
 
 /// SwiftUI's `ToolbarItem(placement:) { … }`. `prominent`: tinted glass of its own (`.buttonStyle(.glassProminent)`, Done).
@@ -297,6 +298,7 @@ public func ScrollEdgeEffect(_ style: ScrollEdgeEffectStyle, for edge: VerticalE
     guard let page = declaringPage else { return }
     let slot = edge == .top ? page.topEdge : page.bottomEdge
     SideEffect { if slot.value != style { slot.value = style } }
+    DisposableEffect(page.id, edge) { { slot.value = .automatic } }
 }
 
 /// SwiftUI's `.safeAreaBar(edge:content:)`, called inside the page: a bar that lists scroll under, with the scroll edge effect.

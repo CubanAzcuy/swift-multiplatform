@@ -49,7 +49,8 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
     private func label(_ c: SemanticsPropertyReceiver) -> String? {
         var parts: [String] = []
         if let d = c.contentDescription { parts.append(d) }
-        if c.editableText == nil { parts += c.text }
+        // A text the description already says (a tab's name under its symbol) is not said again, as TalkBack doesn't.
+        if c.editableText == nil { parts += c.text.filter { t in c.contentDescription.map { $0 != t && !$0.hasPrefix(t + ", ") } ?? true } }
         // A field is named by its placeholder, filled or not.
         else if parts.isEmpty, let p = c.textPlaceholder ?? c.hintText { parts.append(p) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")

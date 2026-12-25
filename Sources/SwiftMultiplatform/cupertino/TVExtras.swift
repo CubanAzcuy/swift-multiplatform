@@ -80,14 +80,15 @@ extension Modifier {
 }
 
 /// `ButtonStyle.card`: the content brings its own padding.
-func TVCardButton(modifier: Modifier, enabled: Bool, callback: Callback, file: StaticString, line: UInt, column: UInt, content: @escaping (Color, FontWeight?) -> Void) {
+func TVCardButton(modifier: Modifier, enabled: Bool, isLoading: Bool = false, callback: Callback, file: StaticString, line: UInt, column: UInt, content: @escaping (Color, FontWeight?) -> Void) {
     let dark = LocalColorScheme.current.isDark, f = rememberTVFocus(callback, file: file, line: line, column: column)
     Box((enabled ? modifier.clickable(callback, role: .button) : modifier).tvLift(f).tvCardShadow(f).tvShine(f, strength: 0.075)
             .drawBehind { s in
                 let g = f.grow.value
                 s.drawContinuousRect(dark ? Color(1, 1, 1, 0.098 + 0.152 * g) : Color(1, 1, 1, 0.55 + 0.4 * g), topLeft: .zero, size: s.size, cornerRadius: TV.cardRadius)
             }.clip(.continuous(TV.cardRadius)), contentAlignment: .center) {
-        content(TV.label(dark, enabled: enabled), nil)
+        Box(Modifier.graphicsLayer { $0.alpha = isLoading ? 0 : 1 }) { content(TV.label(dark, enabled: enabled), nil) }
+        if isLoading { ActivityIndicator(style: .medium, color: TV.label(dark, enabled: enabled)) }
     }
 }
 
@@ -142,6 +143,7 @@ func TVSidebarFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, groun
     for i in entries.indices { key(i) { calls.append(rememberCallback(file: file, line: line, column: column) { selection.wrappedValue = i; chosen.value += 1 }) } }
     let open = calls.contains { $0.isFocused }
     let side = remember(file: file, line: line, column: column) { NodeAnchor() }, bar = remember(file: file, line: line, column: column) { FocusRequester() }
+    let rtl = LocalLayoutDirection.current == .rtl
     let shown = animateValueAsState(Float(open ? 1 : 0), converter: .float, animationSpec: .spring(dampingRatio: 1, stiffness: 300), file: file, line: line, column: column)
     let scroll = remember(file: file, line: line, column: column) { TVBarScroll(top: 119) }
     // From anywhere in the page, left leads to the chosen tab.
@@ -151,7 +153,7 @@ func TVSidebarFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, groun
     LaunchedEffect(chosen.value, file: file, line: line, column: column) { _ in
         guard chosen.value > 0 else { return }
         try? await Task.sleep(nanoseconds: 60_000_000)
-        focus.moveFocus(.right)
+        focus.moveFocus(rtl ? .left : .right)       // out of the sidebar, which stands at the start
     }
     LaunchedEffect(selected, file: file, line: line, column: column &+ 1) { _ in scroll.reset() }
     Box(modifier.fillMaxSize().background(ground)) {
@@ -162,7 +164,7 @@ func TVSidebarFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, groun
         if entries.indices.contains(selected) {
             Row(Modifier.zIndex(1).padding(start: 36, top: 56).height(48).graphicsLayer { $0.alpha = 1 - CGFloat(shown.value); $0.translationY = scroll.y.value }
                     .semantics { $0.hideFromAccessibility() }, spacing: 10, verticalAlignment: .center) {
-                Icon(systemName: "chevron.compact.left", contentDescription: nil, pointSize: 26, weight: .semibold, tint: TV.ink(dark))
+                Icon(systemName: rtl ? "chevron.compact.right" : "chevron.compact.left", contentDescription: nil, pointSize: 26, weight: .semibold, tint: TV.ink(dark))
                 Row(Modifier.fillMaxHeight().glassEffect(.regular, in: .rounded(percent: 50)).padding(horizontal: 18), spacing: 12, verticalAlignment: .center) {
                     Icon(systemName: entries[selected].systemImage, contentDescription: nil, pointSize: typography.caption1.size, weight: .medium, tint: TV.ink(dark))
                     Text(entries[selected].title, style: typography.caption1, fontWeight: .semiBold, color: TV.ink(dark), maxLines: 1)
@@ -172,7 +174,7 @@ func TVSidebarFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, groun
         Box(Modifier.zIndex(2).width(410).fillMaxHeight().then(NodeAnchor.Element(anchor: side))) {
             Column(Modifier.padding(start: 35, top: 35).width(340).graphicsLayer {
                         let k = CGFloat(shown.value)
-                        $0.alpha = k; $0.scaleX = 0.7 + 0.3 * k; $0.scaleY = 0.7 + 0.3 * k; $0.transformOrigin = TransformOrigin(0, 0)
+                        $0.alpha = k; $0.scaleX = 0.7 + 0.3 * k; $0.scaleY = 0.7 + 0.3 * k; $0.transformOrigin = TransformOrigin(rtl ? 1 : 0, 0)
                     }
                     .tvCard(56, dark: dark).padding(start: 19, top: 25, end: 19, bottom: 19)
                     .semantics { $0.collectionInfo = CollectionInfo(rowCount: entries.count, columnCount: 1) }, spacing: 10) {
