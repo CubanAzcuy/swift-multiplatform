@@ -1207,10 +1207,8 @@ public final class Composer {
         if let existing = old as? LambdaBox<F> {
             box = existing
             let previous = box.fn
-            #if os(Android) || os(Linux)
             // Nothing it captured changed: what receives it can skip (Compose's strong skipping).
             if closuresEqual(previous, fn) { endGroup(); return box }
-            #endif
             box.fn = fn                               // latest closure for this pass; restored on abandon
             box.generation &+= 1
             undo.append { box.fn = previous; box.generation &-= 1 }
