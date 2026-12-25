@@ -330,6 +330,25 @@ final class CompareRuntimeTests: XCTestCase {
         XCTAssertEqual([third, fourth], [2, 2])
     }
 
+    @MainActor
+    func testSnapshotFlowAsAnAsyncStreamRunsWhenAsked() async {
+        var runs = 0
+        let n = mutableStateOf(1)
+        let stream: AsyncStream<Int> = snapshotFlow { runs += 1; return n.value }
+        XCTAssertEqual(runs, 0, "not before it is collected")
+        var values = stream.makeAsyncIterator()
+        let first = await values.next()
+        XCTAssertEqual(first, 1)
+        n.value = 2
+        Snapshot.sendApplyNotifications()
+        n.value = 3
+        Snapshot.sendApplyNotifications()
+        XCTAssertEqual(runs, 1, "not while the collector is busy")
+        let second = await values.next()
+        XCTAssertEqual(second, 3)
+        XCTAssertEqual(runs, 2)
+    }
+
     // MARK: CompositionContext.kt, CompositionErrorContext.kt, ProduceState.kt
 
     func testASubcompositionGoesOnFromTheKeyHashAndProvidesAnErrorContext() {

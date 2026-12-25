@@ -22,6 +22,9 @@ public protocol MovableContentNode: AnyObject {
 
 struct WeakScope { weak var value: RecomposeScope? }
 
+/// Whether movable content was ever composed: until then nothing looks for some below what leaves a composition.
+nonisolated(unsafe) var hasMovableContentAnywhere = false
+
 /// A place whose movable content waits for state (Compose's MovableContentStateReference for an insert).
 struct MovableInsert {
     let scope: RecomposeScope
@@ -177,6 +180,7 @@ final class MovableContentStore {
                 return c
             }
             var next: (index: Int, composition: Composition, state: ReleasedMovable?)?
+            var detach: (node: AnyObject, index: Int, count: Int)?
             for (k, i) in inserts.enumerated() {
                 if let c = ready(i), let s = released.lastIndex(where: { $0.content == i.content }) {
                     next = (k, c, take(s))
@@ -187,13 +191,22 @@ final class MovableContentStore {
                 // Content nested in state that nobody wants as a whole comes out of it.
                 for (k, i) in inserts.enumerated() {
                     guard let c = ready(i) else { continue }
-                    next = (k, c, takeNested(i.content))
+                    next = (k, c, takeNested(i.content, detaching: &detach))
                     break
                 }
             }
             guard let (index, composition, state) = next else { return composed }
             let scope = inserts.remove(at: index).scope
             scope.awaitingInsert = false
+            if let detach {          // still under a node of the state it was taken out of
+                composition.applier.onBeginChanges()
+                if let movable = composition.applier as? MovableNodeApplier {
+                    movable.unlinkForMove(parent: detach.node, index: detach.index, count: detach.count)
+                } else {
+                    composition.applier.remove(parent: detach.node, index: detach.index, count: detach.count)
+                }
+                composition.applier.onEndChanges()
+            }
             trace("Compose:insertMovableContent") {
                 if let state { composition.adopt(state.table, at: scope) } else { scope.invalidate() }
                 composition.recompose()
@@ -207,12 +220,15 @@ final class MovableContentStore {
         return released.remove(at: index)
     }
 
-    private func takeNested(_ content: AnyHashable) -> ReleasedMovable? {
+    private func takeNested(_ content: AnyHashable, detaching: inout (node: AnyObject, index: Int, count: Int)?) -> ReleasedMovable? {
         MovableContentStore.lock.lock(); defer { MovableContentStore.lock.unlock() }
         for k in released.indices.reversed() {
             // A container that still has a place to go to takes its content with it.
             if inserts.contains(where: { $0.content == released[k].content }) { continue }
             if let g = released[k].nested(content) {
+                if released[k].table.nodeCounts[g] > 0, let place = released[k].table.nodePlace(of: g) {
+                    detaching = (place.node, place.index, released[k].table.nodeCounts[g])
+                }
                 return ReleasedMovable(table: released[k].table.extract(g), unlinked: [])
             }
         }

@@ -24,6 +24,9 @@ public final class RecomposeScope {
     var used = false
     /// It moved to where the composition locals are others: nothing below it skips when it runs next.
     var localsChanged = false
+    /// A pausable pass put its body off, and whether the content there was being reused then: both until it runs.
+    var isPaused = false
+    var pausedReusing = false
     /// The scope of movable content's body.
     var isMovableBody = false
     /// Movable content that is composed only after apply, once it's known whether its state moves here.
@@ -662,6 +665,7 @@ public final class Composition {
     /// `slices`: several passes applied at once, where a later one can forget what an earlier one remembered.
     func applyChanges(_ changes: [Change], remembered: [RememberObserver],
                       forgotten: [RememberObserver], sideEffects: [() -> Void], slices: Bool = false) {
+        var forgotten = forgotten
         // As in Compose, the applier hears of every pass that leaves something to do, also when no node changes.
         if !changes.isEmpty || !remembered.isEmpty || !forgotten.isEmpty || !sideEffects.isEmpty {
             applier.onBeginChanges()
@@ -672,7 +676,12 @@ public final class Composition {
                 case let .remove(parent, index, count): applier.remove(parent: parent, index: index, count: count)
                 case let .move(parent, from, to, count): applier.move(parent: parent, from: from, to: to, count: count)
                 case let .update(node, f): applier.apply(node, f)
-                case let .reuse(node): applier.reuse(node)
+                case let .reuse(node):
+                    // Deactivated by an earlier slice and used again by a later one: it hears the first before the second.
+                    if slices, let i = forgotten.firstIndex(where: { ($0 as? LeavingNode)?.deactivates(node) == true }) {
+                        forgotten.remove(at: i).onForgotten()
+                    }
+                    applier.reuse(node)
                 }
             }
             applier.onEndChanges()
@@ -680,12 +689,16 @@ public final class Composition {
         // As in Compose, an object that moved from one slot to another hears that it was forgotten and then remembered. Only what a
         // slice remembered and a later one dropped was never in the composition: it is abandoned.
         let rememberedIDs = slices ? Set(remembered.map { ObjectIdentifier($0) }) : []
-        var abandoned = Set<ObjectIdentifier>()
+        var abandoned = Set<ObjectIdentifier>(), abandons: [RememberObserver] = []
         if !forgotten.isEmpty {
+            // Before anything hears it left: a composition disposed by its effect would take its movable content with it.
+            if hasMovableContentAnywhere {
+                for o in forgotten { (o as? CompositionContextValues)?.releaseMovableContent() }
+            }
             trace("Compose:onForgotten") {
                 for o in forgotten.reversed() {
                     let id = ObjectIdentifier(o)
-                    if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { o.onAbandoned() }; continue }
+                    if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { abandons.append(o) }; continue }
                     o.onForgotten()
                 }
             }
@@ -696,6 +709,8 @@ public final class Composition {
             }
         }
         if !sideEffects.isEmpty { trace("Compose:sideeffects") { for f in sideEffects { f() } } }
+        // Last, as Compose's dispatchAbandons.
+        for o in abandons { o.onAbandoned() }
     }
 
     /// What a resumed slice remembered hears of it where it is in the content, not after everything the first slice reached
@@ -797,7 +812,7 @@ public final class Composition {
     private func startPaused(_ content: @escaping () -> Void, reuse: Bool) -> PausedComposition {
         precondition(!isDisposed, "composition is disposed")
         precondition(pending == nil && paused == nil && !isComposingConcurrently, "another pass is in progress")
-        let p = PausedComposition(composition: self, content: content, reuse: reuse)
+        let p = PausedComposition(composition: self, content: content, reuse: reuse || isDeactivated)
         paused = p
         changedDuringPass = []
         return p

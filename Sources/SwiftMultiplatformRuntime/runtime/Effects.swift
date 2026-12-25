@@ -205,7 +205,7 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     #endif
     if !changed && c.canSkip(scope) {
         c.skipToGroupEnd()
-    } else if c.shouldDeferBody() {
+    } else if c.shouldDeferBody(scope) {
         c.deferBody(scope)               // pausable slice boundary, or the pass already failed
     } else {
         c.runBody(scope, content)
@@ -978,7 +978,25 @@ public struct CompositionContext {
 
 /// What a remembered `CompositionContext` provides now, and who is composed from it. A change of a `compositionLocalOf`
 /// value reaches its readers by itself; another map (a `staticCompositionLocalOf` or computed value) is told to them.
-package final class CompositionContextValues {
+package final class CompositionContextValues: RememberObserver {
+    /// The compositions made with this context, whose movable content is free for others once the place leaves the content.
+    private var children: [WeakComposition] = []
+    func adopt(_ child: Composition) {
+        children.removeAll { $0.value == nil }
+        children.append(WeakComposition(value: child))
+    }
+    /// Compose's reportAllMovableContent for the compositions of a context that is removed.
+    func releaseMovableContent() {
+        for child in children.compactMap(\.value) where !child.isDisposed {
+            child.releaseMovableContent()
+            for v in child.table.slots {
+                (rememberedHolder(v)?.observer as? CompositionContextValues)?.releaseMovableContent()
+            }
+        }
+    }
+    package func onRemembered() {}
+    package func onForgotten() {}
+    package func onAbandoned() {}
     package fileprivate(set) var locals: LocalMap = [:]
     private var listeners: [Int: () -> Void] = [:]
     private var last = 0
@@ -1027,6 +1045,6 @@ public extension Composition {
     convenience init(rootNode: AnyObject, applier: Applier, parent: CompositionContext) {
         self.init(rootNode: rootNode, applier: applier, recomposer: parent.recomposer, parentLocals: parent.locals)
         parentKeyHash = parent.compositeKeyHash
-        if let live = parent.live { follow(live) }
+        if let live = parent.live { follow(live); live.adopt(self) }
     }
 }

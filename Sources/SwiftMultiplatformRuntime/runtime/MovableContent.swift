@@ -49,6 +49,7 @@ public final class MovableContent<Args>: Hashable {
             // New here. If the content is composed elsewhere, its state may be on the way: wait for apply.
             scope.isMovableBody = true
             c.composition.hasMovableContent = true
+            hasMovableContentAnywhere = true
             let store = c.composition.movableStore
             if store.register(scope, of: self) {
                 scope.awaitingInsert = true
