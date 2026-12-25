@@ -624,7 +624,7 @@ struct SpecEngine {
 
     static func sample(_ spec: AnimationSpec, _ start: [Float], _ end: [Float], _ tNanos: Int64) -> [Float] {
         let ms = Float(tNanos) / 1e6
-        func lerp(_ a: [Float], _ b: [Float], _ f: Float) -> [Float] { zip(a, b).map { $0 + ($1 - $0) * f } }
+        func lerp(_ a: [Float], _ b: [Float], _ f: Float) -> [Float] { zip(a, b).map { $0 == $1 ? $0 : (1 - f) * $0 + f * $1 } }
         switch spec {
         case .spring, .delayedSpring, .floatSpec, .vectorized:
             return end
@@ -639,9 +639,9 @@ struct SpecEngine {
             return ms >= Float(delay) ? end : start
         case let .keyframes(d, delay, frames):
             let local = min(max(ms - Float(delay), 0), Float(d))
-            var points: [(Float, [Float], Easing)] = [(0, start, .linear)]
-            for f in frames where f.vector.count == start.count { points.append((Float(f.timeMillis), f.vector, f.easing)) }
-            points.append((Float(d), end, .linear))
+            // Compose: a frame before 0 or after the duration counts for nothing; one at either end stands for the start or the end.
+            var points = frames.filter { $0.vector.count == start.count && $0.timeMillis >= 0 && $0.timeMillis <= d }
+                .map { (Float($0.timeMillis), $0.vector, $0.easing) }
             points.sort { $0.0 < $1.0 }
             for i in 0..<(points.count - 1) where local <= points[i + 1].0 {
                 let (t0, v0, e) = points[i]
@@ -656,6 +656,8 @@ struct SpecEngine {
                 // Ends where the last iteration ends (back at `start` for an even count in reverse mode).
                 return mode == .reverse && (n - 1) % 2 == 1 ? start : end
             }
+            if points.first?.0 != 0 { points.insert((0, start, .linear), at: 0) }
+            if points.last?.0 != Float(d) || points.count == 1 { points.append((Float(d), end, .linear)) }
             // Positive offset fast-forwards into the cycle; negative (StartOffset .delay) holds the start first.
             let shifted = max(0, tNanos + Int64(offset) * 1_000_000)
             let iteration = shifted / oneNanos
