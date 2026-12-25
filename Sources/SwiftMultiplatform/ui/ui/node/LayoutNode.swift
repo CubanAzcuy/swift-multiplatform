@@ -32,6 +32,8 @@ struct TextPayload: Equatable {
     var style: TextStyle
     /// Resolved draw colour (style colour, else LocalContentColor).
     var color: Color
+    /// Compose's ColorProducer: asked while drawing, and it wins over `color`.
+    var colorProducer: ColorProducer? = nil
     var maxLines: Int = .max
     var minLines: Int = 1
     var softWrap: Bool = true
@@ -45,9 +47,15 @@ struct TextPayload: Equatable {
 #endif
 
     var string: String { text.text }
+    /// What to fill the letters with, asked for while drawing (TextAnnotatedStringNode.draw): the style's brush wins over
+    /// the producer's colour, and that over the style's.
+    func drawColor() -> Color {
+        guard style.brush == nil, let c = colorProducer?(), c.isSpecified else { return color }
+        return c
+    }
 
     static func == (a: TextPayload, b: TextPayload) -> Bool {
-        a.text == b.text && a.style == b.style && a.color == b.color && a.maxLines == b.maxLines
+        a.text == b.text && a.style == b.style && a.color == b.color && SameFunction(a.colorProducer) == SameFunction(b.colorProducer) && a.maxLines == b.maxLines
             && a.minLines == b.minLines && a.softWrap == b.softWrap && a.overflow == b.overflow && a.autoSize == b.autoSize && a.sameScale(b)
     }
     private func sameScale(_ o: TextPayload) -> Bool {
@@ -128,6 +136,8 @@ public final class LayoutNode {
     private(set) var modifier = Modifier.empty
     var slots: [ChainSlot?] = []
     private(set) var text: TextPayload?
+    /// TextSubstitutionValue: text shown in the place of the node's own while `showing`.
+    private(set) var textSubstitution: (text: AnnotatedString, showing: Bool)?
     /// Lines from the last measure (word wrap + maxLines).
     private(set) var textLayout: TextLayoutResult?
     var lazyHost: LazyListHost?
@@ -664,12 +674,48 @@ public final class LayoutNode {
         t.fontScale = TextLayouter.shared.override(LocalDensity.value(in: compositionLocals))
 #endif
         guard t != text else { text?.onTextLayout = t.onTextLayout; return }
+        // Other text takes the substitution of the old one with it.
+        if text?.text != t.text { textSubstitution = nil }
         let layoutChanged = !t.layoutEquals(text)
         let contentChanged = text.map { $0.text.text != t.text.text } ?? true
         text = t
         invalidateDrawContent()
         if contentChanged { invalidateSemantics() }   // the text is the node's accessibility label
         if layoutChanged { requestLayout() }
+    }
+
+    /// What is laid out and drawn: the text, or what stands in its place.
+    var shownText: TextPayload? {
+        guard var t = text, let s = textSubstitution, s.showing else { return text }
+        t.text = s.text
+        return t
+    }
+
+    /// TextAnnotatedStringNode.applySemantics: what a text answers besides being read.
+    func textNodeSemantics(_ c: SemanticsPropertyReceiver) {
+        c.getTextLayoutResult { [weak self] results in
+            guard let self, let layout = self.textLayout, let t = self.shownText else { return false }
+            // With the colour it is drawn with now.
+            var input = layout.layoutInput
+            input.style.foreground = TextForegroundStyle(color: input.style.color, brush: input.style.brush, alpha: input.style.alpha)
+                .merge(TextForegroundStyle(color: t.drawColor()))
+            results.append(layout.copy(layoutInput: input))
+            return true
+        }
+        if let s = textSubstitution { c.textSubstitution = s.text; c.isShowingTextSubstitution = s.showing }
+        c.setTextSubstitution { [weak self] in self?.substituteText(($0, false)); return true }
+        c.showTextSubstitution { [weak self] show in
+            guard let self, let s = self.textSubstitution else { return false }
+            self.substituteText((s.text, show)); return true
+        }
+        c.clearTextSubstitution { [weak self] in self?.substituteText(nil); return true }
+    }
+
+    private func substituteText(_ s: (text: AnnotatedString, showing: Bool)?) {
+        textSubstitution = s
+        invalidateSemantics()
+        requestLayout()
+        invalidateDrawContent()
     }
 
     // MARK: Tree edits (applier)
@@ -1225,7 +1271,7 @@ public final class LayoutNode {
     func measureContent(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         switch kind {
         case .text:
-            guard let t = text else { return .zero }
+            guard let t = shownText else { return .zero }
             let layout = t.autoSize.map { TextLayouter.shared.layout(t.input(c, layoutDirection), autoSize: $0) }
                 ?? TextLayouter.shared.layout(t.input(c, layoutDirection))
             if ctx.lookahead, approachInSubtree { return layout.size }
@@ -1816,7 +1862,7 @@ public final class LayoutNode {
             k += 1
         }
         if unplacedAt != nil { return }
-        if case .text = kind, let t = text, let layout = textLayout {
+        if case .text = kind, let t = shownText, let layout = textLayout {
             let rect = local(contentRect)
             #if os(Android) || os(Linux)
             let clips = t.overflow != .visible      // Compose's: an ellipsis text that still doesn't fit is cut too
@@ -1824,7 +1870,7 @@ public final class LayoutNode {
             let clips = t.overflow == .clip
             #endif
             let clip = clips && layout.hasVisualOverflow ? rect.size : nil
-            r.addTextLayout(layout, origin: rect.origin, color: t.color, clipSize: clip)
+            r.addTextLayout(layout, origin: rect.origin, color: t.drawColor(), clipSize: clip, paint: TextPaint(t.style))
         }
         for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }
         if let scope = sharedOverlayScope { scope.recordOverlay(into: r) }

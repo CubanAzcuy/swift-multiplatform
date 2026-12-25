@@ -219,7 +219,7 @@ extension LayoutNode {
         }
         switch self.kind {
         case .text:
-            guard let t = text else { return 0 }
+            guard let t = shownText else { return 0 }
             switch kind {
             case .maxWidth:
                 #if os(Android) || os(Linux)

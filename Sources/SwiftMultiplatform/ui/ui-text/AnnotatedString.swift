@@ -61,13 +61,17 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public let paragraphStyles: [Range<ParagraphStyle>]
     public let stringAnnotations: [Range<String>]
     public let linkAnnotations: [Range<LinkAnnotation>]
+    public internal(set) var bulletAnnotations: [Range<Bullet>] = []
+    public internal(set) var ttsAnnotations: [Range<TtsAnnotation>] = []
     /// Inline content placeholders (set by BasicText from `inlineContent`; Compose passes them to layout).
     public internal(set) var placeholders: [Range<Placeholder>] = []
 
     public init(_ text: String, spanStyles: [Range<SpanStyle>] = [], paragraphStyles: [Range<ParagraphStyle>] = [],
-                stringAnnotations: [Range<String>] = [], linkAnnotations: [Range<LinkAnnotation>] = []) {
+                stringAnnotations: [Range<String>] = [], linkAnnotations: [Range<LinkAnnotation>] = [],
+                bulletAnnotations: [Range<Bullet>] = [], ttsAnnotations: [Range<TtsAnnotation>] = []) {
         self.text = text; self.spanStyles = spanStyles; self.paragraphStyles = paragraphStyles
         self.stringAnnotations = stringAnnotations; self.linkAnnotations = linkAnnotations
+        self.bulletAnnotations = bulletAnnotations; self.ttsAnnotations = ttsAnnotations
     }
     public init(stringLiteral value: String) { self.init(value) }
 
@@ -75,10 +79,14 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public static func == (a: AnnotatedString, b: AnnotatedString) -> Bool {
         a.text.sameCharacters(b.text) && a.spanStyles == b.spanStyles && a.paragraphStyles == b.paragraphStyles
             && a.stringAnnotations == b.stringAnnotations && a.linkAnnotations == b.linkAnnotations && a.placeholders == b.placeholders
+            && a.bulletAnnotations == b.bulletAnnotations && a.ttsAnnotations == b.ttsAnnotations
     }
     public var description: String { text }
     public var length: Int { text.utf16.count }
-    public var isPlain: Bool { spanStyles.isEmpty && paragraphStyles.isEmpty && linkAnnotations.isEmpty }
+    public var isPlain: Bool { spanStyles.isEmpty && paragraphStyles.isEmpty && linkAnnotations.isEmpty && bulletAnnotations.isEmpty }
+    public func getTtsAnnotations(start: Int, end: Int) -> [Range<TtsAnnotation>] {
+        ttsAnnotations.filter { intersect(start, end, $0.start, $0.end) }
+    }
 
     public func getStringAnnotations(tag: String? = nil, start: Int, end: Int) -> [Range<String>] {
         stringAnnotations.filter { (tag == nil || $0.tag == tag) && intersect(start, end, $0.start, $0.end) }
@@ -107,7 +115,8 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         }
         var out = AnnotatedString(ns.substring(with: NSRange(location: s, length: e - s)), spanStyles: clip(spanStyles),
                                   paragraphStyles: clip(paragraphStyles), stringAnnotations: clip(stringAnnotations),
-                                  linkAnnotations: clip(linkAnnotations))
+                                  linkAnnotations: clip(linkAnnotations), bulletAnnotations: clip(bulletAnnotations),
+                                  ttsAnnotations: clip(ttsAnnotations))
         out.placeholders = clip(placeholders)
         return out
     }
@@ -124,8 +133,12 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         private var paragraphs: [Range<ParagraphStyle>] = []
         private var annotations: [Range<String>] = []
         private var links: [Range<LinkAnnotation>] = []
+        private var bullets: [Range<Bullet>] = []
+        private var tts: [Range<TtsAnnotation>] = []
+        /// The indentation and bullet of each list being written.
+        private var lists: [(indentation: TextUnit, bullet: Bullet)] = []
         /// Which list an open range is in, and where: it takes its place when it is pushed, so that what is inside comes after it.
-        private enum Open { case span(Int), paragraph(Int), annotation(Int), link(Int) }
+        private enum Open { case span(Int), paragraph(Int), annotation(Int), link(Int), bullet(Int), tts(Int) }
         private var stack: [Open] = []
 
         public init() {}
@@ -141,6 +154,42 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             paragraphs += a.paragraphStyles.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             annotations += a.stringAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             links += a.linkAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+            bullets += a.bulletAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+            tts += a.ttsAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+        }
+        public func addBullet(_ bullet: Bullet, start: Int, end: Int) { bullets.append(Range(bullet, start: start, end: end)) }
+        public func addTtsAnnotation(_ ttsAnnotation: TtsAnnotation, start: Int, end: Int) { tts.append(Range(ttsAnnotation, start: start, end: end)) }
+        @discardableResult public func pushBullet(_ bullet: Bullet) -> Int { bullets.append(Range(bullet, start: length, end: Self.open)); stack.append(.bullet(bullets.count - 1)); return stack.count - 1 }
+        @discardableResult public func pushTtsAnnotation(_ ttsAnnotation: TtsAnnotation) -> Int { tts.append(Range(ttsAnnotation, start: length, end: Self.open)); stack.append(.tts(tts.count - 1)); return stack.count - 1 }
+
+        /// Compose's BulletScope: where the items of one bullet list are written.
+        public struct BulletScope {
+            let builder: Builder
+            /// One item: a paragraph of its own, indented, with a bullet.
+            public func withBulletListItem(_ bullet: Bullet? = nil, _ block: (Builder) -> Void) {
+                let last = builder.lists.last
+                let indentation = last?.indentation ?? Bullet.DefaultIndentation
+                let paragraph = builder.pushStyle(ParagraphStyle(textIndent: TextIndent(firstLine: indentation, restLine: indentation)))
+                let mark = builder.pushBullet(bullet ?? last?.bullet ?? Bullet.Default)
+                block(builder)
+                builder.pop(mark)
+                builder.pop(paragraph)
+            }
+        }
+        /// Compose's `withBulletList`; a list inside a list is indented by both.
+        public func withBulletList(indentation: TextUnit = Bullet.DefaultIndentation, bullet: Bullet = .Default, _ block: (BulletScope) -> Void) {
+            var adjusted = indentation
+            if let outer = lists.last?.indentation {
+                precondition(outer.isSp == indentation.isSp && outer.isEm == indentation.isEm,
+                             "Indentation unit types of nested bullet lists must match. Current \(outer) and previous is \(indentation)")
+                if indentation.isSp { adjusted = .sp(indentation.value + outer.value) }
+                if indentation.isEm { adjusted = .em(indentation.value + outer.value) }
+            }
+            let paragraph = pushStyle(ParagraphStyle(textIndent: TextIndent(firstLine: adjusted, restLine: adjusted)))
+            lists.append((adjusted, bullet))
+            block(BulletScope(builder: self))
+            lists.removeLast()
+            pop(paragraph)
         }
         public func addStyle(_ style: SpanStyle, start: Int, end: Int) { spans.append(Range(style, start: start, end: end)) }
         public func addStyle(_ style: ParagraphStyle, start: Int, end: Int) { paragraphs.append(Range(style, start: start, end: end)) }
@@ -175,6 +224,8 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             case .paragraph(let i): paragraphs[i] = closed(paragraphs[i])
             case .annotation(let i): annotations[i] = closed(annotations[i])
             case .link(let i): links[i] = closed(links[i])
+            case .bullet(let i): bullets[i] = closed(bullets[i])
+            case .tts(let i): tts[i] = closed(tts[i])
             }
         }
         public func pop(_ index: Int) { while stack.count > index { pop() } }
@@ -189,7 +240,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         public func toAnnotatedString() -> AnnotatedString {
             // What is still open ends with the text; the builder can go on.
             AnnotatedString(text, spanStyles: spans.map(closed), paragraphStyles: paragraphs.map(closed), stringAnnotations: annotations.map(closed),
-                            linkAnnotations: links.map(closed))
+                            linkAnnotations: links.map(closed), bulletAnnotations: bullets.map(closed), ttsAnnotations: tts.map(closed))
         }
     }
 }
@@ -216,7 +267,8 @@ public extension AnnotatedString {
             if let url { links.append(Range(.url(url, styles: styles), start: m.range.location, end: NSMaxRange(m.range))) }
         }
         return AnnotatedString(text, spanStyles: spanStyles, paragraphStyles: paragraphStyles,
-                               stringAnnotations: stringAnnotations, linkAnnotations: links)
+                               stringAnnotations: stringAnnotations, linkAnnotations: links, bulletAnnotations: bulletAnnotations,
+                               ttsAnnotations: ttsAnnotations)
     }
 }
 

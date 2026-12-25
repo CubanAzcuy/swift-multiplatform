@@ -62,6 +62,7 @@ public extension AnnotatedString {
         var edges: Set<Int> = [0, ns.length]
         func collect<T>(_ ranges: [Range<T>]) { for r in ranges { edges.insert(max(0, min(r.start, ns.length))); edges.insert(max(0, min(r.end, ns.length))) } }
         collect(spanStyles); collect(paragraphStyles); collect(stringAnnotations); collect(linkAnnotations); collect(placeholders)
+        collect(bulletAnnotations); collect(ttsAnnotations)
         let sorted = edges.sorted()
         var out = "", offsets: [Int: Int] = [0: 0]
         for (a, b) in zip(sorted, sorted.dropFirst()) {
@@ -72,7 +73,8 @@ public extension AnnotatedString {
             ranges.map { Range($0.item, start: offsets[$0.start] ?? $0.start, end: offsets[$0.end] ?? $0.end, tag: $0.tag) }
         }
         var new = AnnotatedString(out, spanStyles: move(spanStyles), paragraphStyles: move(paragraphStyles),
-                                  stringAnnotations: move(stringAnnotations), linkAnnotations: move(linkAnnotations))
+                                  stringAnnotations: move(stringAnnotations), linkAnnotations: move(linkAnnotations),
+                                  bulletAnnotations: move(bulletAnnotations), ttsAnnotations: move(ttsAnnotations))
         new.placeholders = move(placeholders)
         return new
     }

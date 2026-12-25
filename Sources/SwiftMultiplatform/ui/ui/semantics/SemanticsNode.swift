@@ -81,6 +81,7 @@ extension LayoutNode {
         if case .text = kind, let t = text {
             outermost = modifier.elements.count
             c.set(SemanticsProperties.Text, [t.text])
+            textNodeSemantics(c)
             any = true
         }
         for (k, e) in modifier.elements.enumerated().reversed() {

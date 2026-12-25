@@ -193,8 +193,8 @@ void arrange(Text &t, float lineHeight) {
     if (lineHeight > 0) {
         int a = -(int)std::lround(raw[0].ascent), d = (int)std::lround(raw[0].descent), height = d - a;
         if (height > 0) {
-            float ratios[4] = {0, 0.5f, -1, 1};
-            float ratio = ratios[t.look >> 2 & 3], diff = target - height;
+            int given = t.look >> 12 & 0x3fff;      // LineHeightStyle's topRatio in ten thousandths and one; 0: in proportion
+            float ratio = given == 0 ? -1 : (given - 1) / 10000.0f, diff = target - height;
             if (ratio == -1) ratio = std::abs((float)a) / height;
             int descentDiff = diff <= 0 ? (int)std::ceil(diff * ratio) : (int)std::ceil(diff * (1 - ratio));
             descent = d + descentDiff; ascent = descent - target;

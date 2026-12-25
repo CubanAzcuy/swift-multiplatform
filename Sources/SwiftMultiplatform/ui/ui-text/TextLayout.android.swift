@@ -188,7 +188,13 @@ struct ParagraphLook {
             lineHeight = Float((st.lineHeight.isEm ? st.lineHeight.value * st.size : st.lineHeight.value) * s)
             let how = st.paragraph.lineHeightStyle ?? .Default
             bits |= Int32(how.trim.rawValue)
-            switch how.alignment { case .top: break; case .center: bits |= 4; case .proportional: bits |= 8; case .bottom: bits |= 12 }
+            // topRatio: 0 is "in proportion", else ten thousandths and one.
+            if how.alignment.topRatio >= 0 { bits |= Int32((how.alignment.topRatio * 10000).rounded() + 1) << 12 }
+        }
+        if st.paragraph.textMotion == .Animated { bits |= 1 << 26 }
+        if st.paragraph.platformStyle?.paragraphStyle?.includeFontPadding == true {
+            bits |= 1 << 27
+            if st.paragraph.lineHeightStyle == nil { bits |= 1 << 28 }      // Compose's plain LineHeightSpan
         }
         if let d = st.textDecoration { if d.contains(.underline) { bits |= 32 }; if d.contains(.lineThrough) { bits |= 64 } }
         switch st.textAlign { case .left: bits |= 2 << 8; case .right: bits |= 3 << 8; case .center: bits |= 4 << 8; case .justify: bits |= 5 << 8; case .end: bits |= 6 << 8; default: break }
@@ -262,6 +268,12 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         first = bits(t.firstLine.isEm ? t.firstLine.value : t.firstLine.value * s); if t.firstLine.isEm { em |= 1 }
         rest = bits(t.restLine.isEm ? t.restLine.value : t.restLine.value * s); if t.restLine.isEm { em |= 2 }
     }
+    let bulletRoom = bulletExtraIndent(input.text, 0, max(input.text.length, 1), indent: CGFloat(p.textIndent?.firstLine.toPoints(fontSize: st.size) ?? 0),
+                                       fontSize: st.size)
+    if bulletRoom > 0 {
+        let a = p.textIndent?.firstLine.toPoints(fontSize: st.size) ?? 0, b = p.textIndent?.restLine.toPoints(fontSize: st.size) ?? 0
+        first = bits((a + bulletRoom) * s); rest = bits((b + bulletRoom) * s); em = 0
+    }
     var out: [Int32] = [ellipsis, direction, p.hyphens == .auto ? 1 : 0, Int32(line.strategy.rawValue), Int32(line.strictness.rawValue), Int32(line.wordBreak.rawValue),
                         first, rest, em, Int32((p.lineHeightStyle ?? .Default).mode.number), maxHeight]
     func record(_ kind: Int32, _ start: Int, _ end: Int, _ values: [Int32]) {
@@ -276,12 +288,30 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         }
         if let v = i.fontFeatureSettings, b >= 0 || v != "" { record(4, a, b, string(v)) }
         if let v = i.localeList, !v.tags.isEmpty { record(5, a, b, string(v.tags.joined(separator: ","))) }
+        if let v = i.textGeometricTransform, v != .None { record(10, a, b, [bits(v.scaleX), bits(v.skewX)]) }
         if b >= 0 {
+            // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. Image and runtime
+            // shaders are not carried (only the whole text's).
+            if let v = i.brush, v.kind == .linear || v.kind == .radial || v.kind == .sweep {
+                let stops = v.stops ?? [ColorStop(0, v.start), ColorStop(1, v.end)]
+                let places = [v.from.x, v.from.y, v.to.x, v.to.y].map { bits(CGFloat($0) * s) }
+                let values: [Int32] = [v.kind == .linear ? 0 : v.kind == .radial ? 1 : 2, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8),
+                                       bits(i.alpha ?? .nan)] + places + [Int32(stops.count)]
+                    + stops.map { Int32(bitPattern: $0.color.toArgb()) } + stops.map { bits(CGFloat($0.offset)) }
+                record(8, a, b, [Int32(values.count)] + values)
+            }
+            // DrawStyleSpan.
+            if let v = i.drawStyle {
+                let st = v.strokeStyle
+                record(9, a, b, [bits(st.map { $0.width * s } ?? -1), st?.cap == .round ? 1 : st?.cap == .square ? 2 : 0,
+                                 st?.join == .round ? 1 : st?.join == .bevel ? 2 : 0, bits(st?.miter ?? 4)])
+            }
             if i.fontSize.isEm { record(6, a, b, [bits(i.fontSize.value)]) }
             if i.letterSpacing.isSpecified { record(1, a, b, [i.letterSpacing.isEm ? 1 : 0, bits(i.letterSpacing.isEm ? i.letterSpacing.value : i.letterSpacing.value * s)]) }
         }
     }
-    style(SpanStyle(fontFeatureSettings: st.fontFeatureSettings, baselineShift: st.baselineShift, shadow: st.shadow, localeList: st.localeList), 0, -1)
+    style(SpanStyle(fontFeatureSettings: st.fontFeatureSettings, baselineShift: st.baselineShift, shadow: st.shadow, localeList: st.localeList,
+                    textGeometricTransform: st.textGeometricTransform), 0, -1)
     for r in input.text.spanStyles { style(r.item, r.start, r.end) }
     for l in input.text.linkAnnotations { if let i = l.item.styles?.style { style(i, l.start, l.end) } }
     for r in input.text.placeholders {
@@ -290,6 +320,29 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         record(7, r.start, r.end, unit(v.width) + unit(v.height) + [v.placeholderVerticalAlign.number])
     }
     return out
+}
+/// AndroidParagraphHelper: text that is surely one line takes its line height from the paragraph, not from a span
+/// (AndroidParagraph.calculateLineHeight).
+func singleLineRule(_ input: TextLayoutInput) -> Bool {
+    let p = input.style.paragraph, text = input.text
+    if input.softWrap || !text.placeholders.isEmpty || !text.bulletAnnotations.isEmpty { return false }
+    if let t = p.textIndent, t != .None { return false }
+    if let shift = input.style.baselineShift, shift.isSpecified, shift.multiplier != 0 { return false }
+    if input.layoutDirection == .rtl || p.textDirection == .rtl || p.textDirection == .contentOrRtl { return false }
+    var count = 0
+    for u in text.text.utf16 {
+        count += 1
+        if count > 512 || u == 10 { return false }
+        switch u {
+        case 0x0590...0x08FF, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069, 0xD800...0xDFFF, 0xFB1D...0xFDFF, 0xFE70...0xFEFE: return false
+        default: break
+        }
+    }
+    return !text.spanStyles.contains { r in
+        let s = r.item
+        return s.fontSize.isSpecified || s.fontFamily != nil || s.fontWeight != nil || s.fontStyle != nil || s.fontFeatureSettings != nil
+            || s.letterSpacing.isSpecified || s.baselineShift != nil || s.textGeometricTransform != nil || s.localeList != nil
+    }
 }
 extension LineHeightStyle.Mode {
     var number: Int { switch self { case .fixed: return 0; case .minimum: return 1; case .tight: return 2; case .perLine: return 3 } }
@@ -335,6 +388,7 @@ public final class TextLayouter {
         var styled = input
         if whole { styled.text = AnnotatedString(input.text.text) }
         look.extra = droidExtra(styled, s, maxHeight: maxHeight)
+        if look.lineHeight > 0 && look.bits & 1 << 27 == 0 && singleLineRule(input) { look.bits |= 128 }
         let weight = span?.fontWeight ?? st.role.weight
         let m = measureText(input.text.text, Float(st.size * s), Int32(resolvedFontWeight(weight).weight), st.role.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: !input.softWrap && ellipsis ? 1 : max(1, input.maxLines)), ellipsis,
@@ -371,7 +425,8 @@ public final class TextLayouter {
             var style = input.style
             for r in ranges where r.start <= a && r.end >= b { style = style.merge(r.item) }
             let cut = text.subSequence(a, b)
-            var part = AnnotatedString(cut.text, spanStyles: cut.spanStyles, linkAnnotations: cut.linkAnnotations)
+            var part = AnnotatedString(cut.text, spanStyles: cut.spanStyles, linkAnnotations: cut.linkAnnotations,
+                                       bulletAnnotations: cut.bulletAnnotations)
             part.placeholders = cut.placeholders
             var i = TextLayoutInput(text: part, style: style, maxLines: maxLines, softWrap: input.softWrap, overflow: input.overflow,
                                     constraints: Constraints(minW: width.0, maxW: width.1, minH: 0, maxH: .infinity), layoutDirection: input.layoutDirection)
@@ -417,7 +472,7 @@ public final class TextLayouter {
     private func sized(_ r: TextLayoutResult, _ input: TextLayoutInput) -> TextLayoutResult {
         let least = input.minLines > 1 ? minHeight(input) : 0
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: max(least, PixelGrid.ceil(r.paragraphSize.height))))
-        if size == r.size && input.style.color == r.layoutInput.style.color { return r }
+        if size == r.size && input.style.drawEquals(r.layoutInput.style) { return r }
         let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                  maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
         a.rendered = r.rendered

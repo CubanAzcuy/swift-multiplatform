@@ -351,4 +351,87 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(LineBreak.Heading, LineBreak(strategy: .Balanced, strictness: .Loose, wordBreak: .Phrase))
         XCTAssertEqual(LineBreak.Paragraph.copy(strategy: .Simple).strictness, .Strict)
     }
+
+    // TextForegroundStyle: a SolidColor is a colour, a gradient stays over a colour, a copied colour takes its place.
+    func testBrushAndColorMerge() {
+        let gradient = Brush.horizontalGradient([.red, .blue])
+        XCTAssertEqual(SpanStyle(brush: SolidColor(.red), alpha: 0.5).color?.a, 0.5)
+        XCTAssertNil(SpanStyle(brush: SolidColor(.red)).brush)
+        let s = SpanStyle(brush: gradient, alpha: 0.5)
+        XCTAssertNil(s.color)
+        XCTAssertEqual(s.merge(SpanStyle(color: .green)).brush, gradient)
+        XCTAssertNil(s.merge(SpanStyle(color: .green)).color)
+        XCTAssertEqual(SpanStyle(color: .green).merge(s).brush, gradient)
+        XCTAssertEqual(s.copy(color: .green).color, .green)
+        XCTAssertNil(s.copy(color: .green).brush)
+        XCTAssertEqual(s.copy(fontWeight: .bold).brush, gradient)
+        let t = TextStyle(brush: gradient)
+        XCTAssertEqual(t.merge(TextStyle(color: .green)).brush, gradient)
+        XCTAssertNil(t.copy(color: .green).brush)
+        XCTAssertEqual(TextStyle(color: .green).merge(t).brush, gradient)
+        XCTAssertEqual(t.spanStyle.brush, gradient)
+    }
+
+    // TextGeometricTransform: scaleX widens what is measured, the caret offsets and the outlines a brush fills.
+    func testScaleXAndSkewX() {
+        func lay(_ transform: TextGeometricTransform?) -> TextLayoutResult {
+            TextMeasurer().measure("HHHH", style: TextStyle(fontSize: .sp(20), textGeometricTransform: transform))
+        }
+        let plain = lay(nil), wide = lay(TextGeometricTransform(scaleX: 2)), slanted = lay(TextGeometricTransform(skewX: -0.5))
+        XCTAssertEqual(wide.maxIntrinsicWidth, plain.maxIntrinsicWidth * 2, accuracy: 1)
+        XCTAssertEqual(wide.getHorizontalPosition(2), plain.getHorizontalPosition(2) * 2, accuracy: 1)
+        XCTAssertEqual(slanted.maxIntrinsicWidth, plain.maxIntrinsicWidth, accuracy: 0.5)
+        let a = plain.glyphOutlines(line: 0, span: 0).boundingBoxOfPath, b = wide.glyphOutlines(line: 0, span: 0).boundingBoxOfPath
+        XCTAssertEqual(b.width, a.width * 2, accuracy: 2)
+        // A negative skew leans to the right, as Android's.
+        XCTAssertGreaterThan(slanted.glyphOutlines(line: 0, span: 0).boundingBoxOfPath.maxX, a.maxX + 4)
+        XCTAssertLessThan(a.maxY, plain.size.height + 0.5)
+        XCTAssertGreaterThan(a.minY, -0.5)
+    }
+
+    // TextStringSimpleNode.draw: the brush wins, then the producer's colour, then the style's.
+    func testColorProducerIsAskedWhileDrawing() {
+        var color = Color.red, asked = 0
+        var p = TextPayload(text: AnnotatedString("a"), style: TextStyle(color: .blue), color: .blue)
+        XCTAssertEqual(p.drawColor(), .blue)
+        p.colorProducer = { asked += 1; return color }
+        XCTAssertEqual(p.drawColor(), .red)
+        color = .green
+        XCTAssertEqual(p.drawColor(), .green)
+        XCTAssertEqual(asked, 2)
+        color = .unspecified
+        XCTAssertEqual(p.drawColor(), .blue)
+    }
+
+    func testBulletList() {
+        let t = buildAnnotatedString { b in
+            b.withBulletList { list in
+                list.withBulletListItem { $0.append("one") }
+                list.withBulletListItem { $0.append("two") }
+            }
+        }
+        XCTAssertEqual(t.bulletAnnotations.map(\.start), [0, 3])
+        XCTAssertEqual(t.paragraphStyles.first?.item.textIndent?.firstLine, .em(1))
+        // A part keeps its bullet.
+        XCTAssertEqual(t.subSequence(3, 6).bulletAnnotations.count, 1)
+        // The mark and its padding take half of this indent: the text does not move further.
+        XCTAssertEqual(bulletExtraIndent(t, 0, 3, indent: 20, fontSize: 20), 0)
+        XCTAssertEqual(bulletExtraIndent(t, 0, 3, indent: 0, fontSize: 20), 10)
+    }
+
+    func testLineHeightAlignmentRatioAndUnspecifiedLineBreak() {
+        XCTAssertEqual(LineHeightStyle.Alignment.Center, LineHeightStyle.Alignment(topRatio: 0.5))
+        XCTAssertNil(ParagraphStyle(lineBreak: .Unspecified).lineBreak)
+        XCTAssertEqual(ParagraphStyle(lineBreak: .Heading).merge(ParagraphStyle(lineBreak: .Unspecified)).lineBreak, .Heading)
+    }
+
+    func testParagraphQueries() {
+        let p = Paragraph(text: "hello world", style: TextStyle(fontSize: .sp(16)), constraints: Constraints(maxW: 1000))
+        XCTAssertEqual(p.lineCount, 1)
+        XCTAssertEqual(p.width, 1000)
+        XCTAssertEqual(p.getWordBoundary(7).start, 6)
+        var boxes = [Float](repeating: 0, count: 20)
+        p.fillBoundingBoxes(TextRange(0, 5), &boxes, 0)
+        XCTAssertGreaterThan(boxes[16], boxes[0])
+    }
 }
