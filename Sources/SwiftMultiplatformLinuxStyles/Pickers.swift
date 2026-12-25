@@ -24,7 +24,7 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
     let shape = l.style == .adwaita ? Shape.rounded(9) : l.style == .breeze ? Shape.rounded(3) : l.style == .cosmic ? Shape.rounded(min(l.buttonRadius, cell / 2)) : Shape.circle
     // What the arrows of the head step by: a month, a year or ten.
     let months = view.value == 0 ? 1 : view.value == 1 ? 12 : 120
-    Column(Modifier.empty.width(cell * 7).wheelSteps(month) { n in shown.value = shown.value.addingMonths(-n * months) }.onKeyEvent { e in
+    Column(Modifier.empty.width(cell * 7).wheelSteps(AnyHashable([month.days, months])) { n in shown.value = shown.value.addingMonths(-n * months) }.onKeyEvent { e in
         guard e.type == .keyDown, e.key == .PageUp || e.key == .PageDown else { return false }
         shown.value = shown.value.addingMonths(e.key == .PageUp ? -1 : 1)
         return true
