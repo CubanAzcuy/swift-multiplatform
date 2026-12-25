@@ -452,19 +452,34 @@ public func mutableStateMapOf<K: Hashable, V>(_ pairs: (K, V)...) -> SnapshotSta
 /// Observable set, snapshot-isolated.
 public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Sequence {
     let firstRecord: StateRecord
-    public init(_ elements: Set<Element> = []) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, elements) }
+    public init(_ elements: Set<Element> = []) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, OrderedElements(elements)) }
+    /// Keeps the order of the array (the first of equal members).
+    public init(_ elements: [Element]) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, OrderedElements(elements)) }
 
-    private var current: Set<Element> { SnapshotEngine.readValue(self, as: Set<Element>.self) }
-    private func mutate(_ f: (inout Set<Element>) -> Void) { SnapshotEngine.write(self, as: Set<Element>.self) { f(&$0.value) } }
+    private var current: OrderedElements<Element> { SnapshotEngine.readValue(self, as: OrderedElements<Element>.self) }
+    private func mutate(_ f: (inout OrderedElements<Element>) -> Void) {
+        SnapshotEngine.write(self, as: OrderedElements<Element>.self) { f(&$0.value) }
+    }
+    private func read() -> OrderedElements<Element> { Snapshot.recordRead(self); return current }
     func mergeRecords(previous: StateRecord, current: StateRecord, applied: StateRecord) -> StateRecord? {
         nil                 // as in Compose: two snapshots that changed one set conflict, also with the same change
     }
 
-    public func contains(_ e: Element) -> Bool { Snapshot.recordRead(self); return current.contains(e) }
-    public var count: Int { Snapshot.recordRead(self); return current.count }
-    public var elements: Set<Element> { Snapshot.recordRead(self); return current }
-    /// Over the set as it was when the loop began.
-    public func makeIterator() -> Set<Element>.Iterator { elements.makeIterator() }
+    public func contains(_ e: Element) -> Bool { read().contains(e) }
+    public var count: Int { read().count }
+    /// The members without their order. Made at each call: loop over the set itself where the order or the cost matters.
+    public var elements: Set<Element> { Set(read().array) }
+
+    /// In the order the members were inserted, over the set as it was when the loop began.
+    public struct Iterator: IteratorProtocol {
+        fileprivate var members: OrderedElements<Element>.Iterator
+        public mutating func next() -> Element? { members.next() }
+    }
+    public func makeIterator() -> Iterator { Iterator(members: read().makeIterator()) }
+    public var underestimatedCount: Int { read().count }
+    /// The members in the order they were inserted, for what saves them.
+    var orderedElements: [Element] { read().array }
+
     @discardableResult public func insert(_ e: Element) -> Bool {
         guard !current.contains(e) else { return false }
         mutate { $0.insert(e) }
@@ -477,35 +492,95 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject, Seque
         return r
     }
     public func toggle(_ e: Element) { if current.contains(e) { remove(e) } else { insert(e) } }
-    public func removeAll() { if !current.isEmpty { mutate { $0.removeAll() } } }
+    public func removeAll() { if !current.isEmpty { mutate { $0 = OrderedElements() } } }
     public var isEmpty: Bool { count == 0 }
     public func toSet() -> Set<Element> { elements }
-    public func containsAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element { elements.isSuperset(of: s) }
+    public func containsAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
+        let set = read()
+        return s.allSatisfy { set.contains($0) }
+    }
     @discardableResult public func addAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
-        let new = Set(s)
-        guard !new.isSubset(of: current) else { return false }
-        mutate { $0.formUnion(new) }
+        let have = current, new = s.filter { !have.contains($0) }
+        guard !new.isEmpty else { return false }
+        mutate { for e in new { $0.insert(e) } }
         return true
     }
     @discardableResult public func removeAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
-        let gone = Set(s)
-        guard !gone.isDisjoint(with: current) else { return false }
-        mutate { $0.subtract(gone) }
+        let have = current, gone = s.filter { have.contains($0) }
+        guard !gone.isEmpty else { return false }
+        mutate { for e in gone { $0.remove(e) } }
         return true
     }
     @discardableResult public func retainAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
-        let kept = Set(s)
-        guard !current.isSubset(of: kept) else { return false }
-        mutate { $0.formIntersection(kept) }
+        let kept = Set(s), gone = current.array.filter { !kept.contains($0) }
+        guard !gone.isEmpty else { return false }
+        mutate { for e in gone { $0.remove(e) } }
         return true
     }
 }
 
 extension SnapshotStateSet: CustomStringConvertible {
-    public var description: String { "SnapshotStateSet(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
+    public var description: String { "SnapshotStateSet(value=\(current.array))@\(ObjectIdentifier(self).hashValue)" }
 }
 
-public func mutableStateSetOf<T: Hashable>(_ elements: T...) -> SnapshotStateSet<T> { SnapshotStateSet(Set(elements)) }
+/// In the order of the arguments, as Compose's.
+public func mutableStateSetOf<T: Hashable>(_ elements: T...) -> SnapshotStateSet<T> { SnapshotStateSet(elements) }
+
+/// The value of a state set (Compose's PersistentOrderedSet, as far as a state set needs it): each member's place in an array, in
+/// the order they were inserted. A removed one leaves a hole; the array is packed when half of it is holes. Copied on write.
+struct OrderedElements<Element: Hashable>: Sequence {
+    private var places: [Element: Int] = [:]
+    private var slots: [Element?] = []
+
+    init() {}
+    init<S: Sequence>(_ elements: S) where S.Element == Element { for e in elements { insert(e) } }
+
+    var count: Int { places.count }
+    var isEmpty: Bool { places.isEmpty }
+    func contains(_ e: Element) -> Bool { places[e] != nil }
+
+    mutating func insert(_ e: Element) {
+        if let place = places.updateValue(slots.count, forKey: e) { places[e] = place } else { slots.append(e) }
+    }
+
+    @discardableResult
+    mutating func remove(_ e: Element) -> Element? {
+        guard let place = places.removeValue(forKey: e) else { return nil }
+        let removed = slots[place]
+        slots[place] = nil
+        if places.count * 2 < slots.count { pack() }
+        return removed
+    }
+
+    private mutating func pack() {
+        var to = 0
+        for from in slots.indices {
+            guard let e = slots[from] else { continue }
+            if to != from {
+                slots[to] = e
+                places[e] = to
+            }
+            to += 1
+        }
+        slots.removeSubrange(to...)
+    }
+
+    struct Iterator: IteratorProtocol {
+        fileprivate var slots: [Element?]
+        private var position = 0
+        fileprivate init(_ slots: [Element?]) { self.slots = slots }
+        mutating func next() -> Element? {
+            while position < slots.count {
+                let e = slots[position]
+                position += 1
+                if let e { return e }
+            }
+            return nil
+        }
+    }
+    func makeIterator() -> Iterator { Iterator(slots) }
+    var array: [Element] { slots.compactMap { $0 } }
+}
 
 // MARK: - snapshotFlow
 

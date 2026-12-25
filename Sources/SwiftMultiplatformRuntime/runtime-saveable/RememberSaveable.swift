@@ -33,7 +33,7 @@ extension SnapshotStateList: RestorableValue {
 }
 
 extension SnapshotStateSet: RestorableValue {
-    public var savedValue: Any { Array(toSet()) }
+    public var savedValue: Any { orderedElements }
     public func restore(from saved: Any) {
         if let elements = saved as? [Element] { removeAll(); addAll(elements) }
     }
