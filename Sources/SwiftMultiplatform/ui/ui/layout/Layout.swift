@@ -342,6 +342,38 @@ public final class SubcomposeLayoutState {
         guard let host else { return PrecomposedSlotHandle(dispose: {}, count: { 0 }, premeasure: { _, _ in }, size: { _ in .zero }) }
         return host.precompose(slotId, content)
     }
+
+    /// Composes `content` for `slotId` in slices: `resume` until complete, then `apply` for the handle (Compose's
+    /// createPausedPrecomposition). nil without a layout or when the slot is there already.
+    public func createPausedPrecomposition(_ slotId: AnyHashable, content: @escaping () -> Void) -> PausedPrecomposition? {
+        host?.pausedPrecompose(slotId, content)
+    }
+}
+
+/// Compose's SubcomposeLayoutState.PausedPrecomposition.
+public final class PausedPrecomposition {
+    private weak var host: SubcomposeHost?
+    private let slot: SubcomposeHost.Slot
+    private let slotId: AnyHashable
+    fileprivate init(_ host: SubcomposeHost, _ slot: SubcomposeHost.Slot, _ slotId: AnyHashable) {
+        self.host = host; self.slot = slot; self.slotId = slotId
+    }
+    /// Nothing is left to compose; also true when a layout pass took the slot meanwhile.
+    public var isComplete: Bool { slot.paused?.isComplete ?? true }
+    /// Composes until done or until `shouldPause` says so. Returns `isComplete`.
+    @discardableResult
+    public func resume(_ shouldPause: @escaping () -> Bool) -> Bool {
+        guard let paused = slot.paused, !paused.isComplete else { return true }
+        return paused.resume(shouldPause: shouldPause)
+    }
+    /// Puts the nodes and effects in place.
+    @discardableResult
+    public func apply() -> PrecomposedSlotHandle {
+        host?.finishPaused(slot)
+        return host?.handle(slotId, slot) ?? PrecomposedSlotHandle(dispose: {}, count: { 0 }, premeasure: { _, _ in }, size: { _ in .zero })
+    }
+    /// Gives it up.
+    public func cancel() { host?.cancelPaused(slotId, slot) }
 }
 
 public struct PrecomposedSlotHandle {
@@ -390,6 +422,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         var content: SameClosure?
         /// From the pool: its nodes may be used again, its state is another id's and gone.
         var recycled = false
+        /// Composed over several slices; nil once applied.
+        var paused: PausedComposition?
         #if os(Android) || os(Linux)
         var direction: LayoutDirection?
         #endif
@@ -416,7 +450,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     public func onAbandoned() { disposeAll() }
 
     private func disposeAll() {
-        for s in slots.values { s.composition.disposeReleasingMovableContent() }
+        for s in slots.values { s.paused?.cancel(); s.paused = nil; s.composition.disposeReleasingMovableContent() }
         for s in pool { s.slot.composition.disposeReleasingMovableContent() }
         slots.removeAll(); pool.removeAll()
     }
@@ -453,6 +487,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             slots[slotId] = slot
             slot.generation = -1
         }
+        finishPaused(slot)          // what was composed ahead in slices is needed now
         if slot.generation != generation || slot.content != SameClosure(f: content) {
             slot.generation = generation
             slot.composition.parentLocals = locals
@@ -479,7 +514,39 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     /// pooled with the other unused slots at the end of the pass).
     func unuse(_ slotId: AnyHashable) { usedOrder.removeAll { $0 == slotId } }
 
+    fileprivate func finishPaused(_ slot: Slot) {
+        guard let p = slot.paused else { return }
+        slot.paused = nil
+        if !p.isComplete { p.resume { false } }
+        // Its content failed: composed again when asked for.
+        if p.isResolved { slot.content = nil; slot.generation = -1 } else { p.apply() }
+    }
+
+    fileprivate func cancelPaused(_ slotId: AnyHashable, _ slot: Slot) {
+        guard let p = slot.paused, slots[slotId] === slot else { return }
+        slot.paused = nil
+        p.cancel()                  // its composition ends with it
+        slots[slotId] = nil
+    }
+
+    fileprivate func pausedPrecompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> PausedPrecomposition? {
+        guard slots[slotId] == nil else { return nil }
+        let slot = makeSlot(slotId)
+        slots[slotId] = slot
+        slot.precomposed = true
+        slot.generation = generation
+        slot.composition.parentLocals = locals
+        #if os(Android) || os(Linux)
+        followDirection(slot)
+        #endif
+        slot.content = SameClosure(f: content)
+        slot.paused = slot.recycled ? slot.composition.setPausableContentWithReuse(content) : slot.composition.setPausableContent(content)
+        slot.recycled = false
+        return PausedPrecomposition(self, slot, slotId)
+    }
+
     func precompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> PrecomposedSlotHandle {
+        if let s = slots[slotId] { finishPaused(s) }
         let known = slots[slotId], slot = known ?? makeSlot(slotId)
         slots[slotId] = slot
         // One that is shown stays when the handle lets go.
@@ -490,7 +557,11 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         followDirection(slot)
         #endif
         compose(slot, content)
-        return PrecomposedSlotHandle(dispose: { [weak self] in
+        return handle(slotId, slot)
+    }
+
+    fileprivate func handle(_ slotId: AnyHashable, _ slot: Slot) -> PrecomposedSlotHandle {
+        PrecomposedSlotHandle(dispose: { [weak self] in
             guard let self, let s = self.slots[slotId], s.precomposed else { return }
             self.slots[slotId] = nil
             s.composition.disposeReleasingMovableContent()
