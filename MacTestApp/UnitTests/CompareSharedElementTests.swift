@@ -3,7 +3,7 @@ import XCTest
 
 /// Shared elements and enter/exit as in Compose 1.13.1.
 @MainActor
-final class CompareAnimationTests: XCTestCase {
+final class CompareSharedElementTests: XCTestCase {
     private let size = CGSize(width: 300, height: 300)
     private func rect(_ t: ComposeUiTest, _ tag: String) throws -> CGRect {
         try t.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
