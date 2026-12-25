@@ -121,7 +121,8 @@ private func focusWhenOpen(_ state: SearchBarState, _ focus: FocusRequester) {
 private func expandedFullScreen(_ state: SearchBarState, _ properties: DialogProperties, _ inputField: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (@escaping () -> Void, SearchBarBack) -> Void) {
     guard state.isExpanded else { return }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
-    edgeToEdgeDialog({ scope.launch { await state.animateToCollapsed() } }, dismissOnBackPress: properties.dismissOnBackPress, file, line, column) {
+    let light = LocalContentColor.current.luminance() < 0.5
+    BasicEdgeToEdgeDialog({ scope.launch { await state.animateToCollapsed() } }, properties, lightStatusBars: light, lightNavigationBars: light, file, line, column) {
         let focus = remember { FocusRequester() }, back = remember { SearchBarBack() }
         PredictiveBackHandler(enabled: properties.dismissOnBackPress && !back.done.value) { progress in
             for await event in progress {

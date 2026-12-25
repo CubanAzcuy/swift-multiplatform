@@ -20,6 +20,10 @@ public struct PopupProperties: Equatable {
     public var dismissOnClickOutside: Bool
     public var clippingEnabled: Bool
     public var securePolicy: SecureFlagPolicy
+    #if os(Android) || os(Linux)
+    /// Set through Android's window flags in Compose (ExposedDropdownMenu).
+    var notTouchModal = false
+    #endif
     public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true,
                 clippingEnabled: Bool = true, securePolicy: SecureFlagPolicy = .inherit) {
         self.securePolicy = securePolicy
@@ -88,8 +92,11 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
     let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
-    let spec = OverlaySpec(kind: .popup(.topStart, .zero), onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
+    var spec = OverlaySpec(kind: .popup(.topStart, .zero), onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider, clipping: properties.clippingEnabled))
+    #if os(Android) || os(Linux)
+    spec.notTouchModal = properties.notTouchModal
+    #endif
     emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(Modifier.empty.secureWindow(properties.securePolicy)) }, content: content)
 }
 
