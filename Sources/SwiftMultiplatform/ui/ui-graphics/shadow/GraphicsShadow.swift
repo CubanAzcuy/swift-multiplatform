@@ -45,7 +45,8 @@ public struct GraphicsShadow: Equatable, Interpolatable {
 
 public func lerp(_ a: GraphicsShadow?, _ b: GraphicsShadow?, _ t: Float) -> GraphicsShadow? {
     guard let one = a ?? b else { return nil }
-    let none = GraphicsShadow(radius: 0, color: one.color, alpha: 0)
+    // Kotlin's transparentCopy: a shadow comes and goes at its full size, only its colour fades.
+    let none = GraphicsShadow(radius: one.radius, color: .clear, spread: one.spread, offset: one.offset, alpha: one.alpha, blendMode: one.blendMode)
     let from = a ?? none, to = b ?? none, f = CGFloat(t)
     func mix(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * f }
     return GraphicsShadow(radius: max(0, mix(from.radius, to.radius)), color: styleLerp(from.color, to.color, t),

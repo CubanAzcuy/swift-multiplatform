@@ -50,7 +50,7 @@ public struct ContentScale: Equatable {
         if s.width <= d.width, s.height <= d.height { return ScaleFactor(1, 1) }
         let k = min(fillW(s, d), fillH(s, d)); return ScaleFactor(k, k)
     }
-    public static let none = ContentScale("None") { _, _ in ScaleFactor(1, 1) }
+    public static let none = ContentScale("None", .fixed(1)) { _, _ in ScaleFactor(1, 1) }
     /// Non-uniform scale to exactly the destination.
     public static let fillBounds = ContentScale("FillBounds") { s, d in ScaleFactor(fillW(s, d), fillH(s, d)) }
     /// Compose's `FixedScale(value)`.

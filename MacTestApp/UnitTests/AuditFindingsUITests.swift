@@ -491,13 +491,13 @@ final class AuditFindingsUITests: XCTestCase {
                 }
             }
             try t.waitForIdle()
-            let home = try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX
+            let home = try t.onNodeWithTag("content").fetchSemanticsNode().unclippedBoundsInRoot.minX
             try t.onNodeWithTag("row").performTouchInput { s in
                 s.down(CGPoint(x: 280, y: 25))
                 for _ in 0..<30 { s.moveBy(CGPoint(x: -2, y: 0)) }
             }
             try t.waitForIdle()
-            let moved = home - (try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX)
+            let moved = home - (try t.onNodeWithTag("content").fetchSemanticsNode().unclippedBoundsInRoot.minX)
             XCTAssertEqual(moved, 60, accuracy: 12, "all of the way but the slop")
             try t.onNodeWithTag("row").performTouchInput { $0.up() }
             try t.waitForIdle()
@@ -521,13 +521,13 @@ final class AuditFindingsUITests: XCTestCase {
                 }
             }
             try t.waitForIdle()
-            let home = try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX
+            let home = try t.onNodeWithTag("content").fetchSemanticsNode().unclippedBoundsInRoot.minX
             try t.onNodeWithTag("row").performTouchInput { s in
                 s.down(CGPoint(x: 280, y: 25))
                 for _ in 0..<30 { s.moveBy(CGPoint(x: -2, y: 0)) }
             }
             try t.waitForIdle()
-            XCTAssertEqual(home - (try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX), 60, accuracy: 12)
+            XCTAssertEqual(home - (try t.onNodeWithTag("content").fetchSemanticsNode().unclippedBoundsInRoot.minX), 60, accuracy: 12)
             try t.onNodeWithTag("row").performTouchInput { $0.up() }
             try t.waitForIdle()
             let button = try t.onNodeWithContentDescription("Pin", useUnmergedTree: true).fetchSemanticsNode().boundsInRoot

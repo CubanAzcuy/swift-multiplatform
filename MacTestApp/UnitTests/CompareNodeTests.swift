@@ -24,7 +24,7 @@ final class CompareNodeTests: XCTestCase {
         XCTAssertEqual(lerp(ScaleFactor(1, 2), ScaleFactor(3, 6), 0.5), ScaleFactor(2, 4))
         XCTAssertEqual(CGSize(width: 8, height: 9) / ScaleFactor(2, 3), CGSize(width: 4, height: 3))
         XCTAssertEqual(ContentScale.fixedScale(2), ContentScale.fixedScale(2))
-        XCTAssertNotEqual(ContentScale.fixedScale(1), ContentScale.None)
+        XCTAssertEqual(ContentScale.fixedScale(1), ContentScale.None)          // FixedScale(1.0f)
         let a = ContentScale(name: "mine") { _, _ in ScaleFactor(1, 1) }, b = ContentScale(name: "mine") { _, _ in ScaleFactor(2, 2) }
         XCTAssertEqual(a, a); XCTAssertNotEqual(a, b)
         XCTAssertEqual(ToggleableState(true), .On)

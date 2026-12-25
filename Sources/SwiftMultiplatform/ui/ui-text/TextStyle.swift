@@ -650,7 +650,7 @@ public struct TextStyle: Hashable {
             if role.design != oldValue.design { given.insert(.design) }
         }
     }
-    /// Which of `size` and `role` were asked for: the others are 17 points, regular, and give way in `merge`.
+    /// Which of `size` and `role` were asked for: the others are the default size, regular, and give way in `merge`.
     var given: Given = []
     struct Given: OptionSet, Hashable {
         let rawValue: UInt8
@@ -699,7 +699,7 @@ public struct TextStyle: Hashable {
                 textGeometricTransform: TextGeometricTransform? = nil, platformStyle: PlatformTextStyle? = nil,
                 textMotion: TextMotion? = nil, fontSynthesis: FontSynthesis? = nil) {
         self.drawStyle = drawStyle; self.textGeometricTransform = textGeometricTransform; self.localeList = localeList
-        size = fontSize.toPoints(fontSize: 17) ?? 17
+        size = fontSize.toPoints(fontSize: Self.defaultSize) ?? Self.defaultSize
         var r = FontRole()
         if let w = fontWeight { r.weight = w }
         if fontStyle == .italic { r.italic = true }
@@ -897,7 +897,13 @@ public struct TextStyle: Hashable {
     public func bold() -> TextStyle { copy(fontWeight: role.weight >= .semiBold ? .heavy : .semiBold) }
     public func italic() -> TextStyle { copy(italic: true) }
 
-    public static let Default = TextStyle(size: 17)
+    public static let Default = TextStyle(size: defaultSize)
+    /// SpanStyle.kt's DefaultFontSize; on Apple's systems the body text's.
+    #if os(Android) || os(Linux)
+    static let defaultSize: CGFloat = 14
+    #else
+    static let defaultSize: CGFloat = 17
+    #endif
 }
 
 /// Compose's `lerp(start, stop, fraction)` for text styles: what `lerp` does for its SpanStyle and ParagraphStyle.

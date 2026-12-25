@@ -37,7 +37,9 @@ enum DragAndDropSourceDefaults {
 
 /// Keeps what the node draws in a layer, which is the picture under the finger.
 final class CacheDrawScopeDragShadowCallback: ModifierNode, DrawModifierNode {
-    private let graphicsLayer = GraphicsLayer()
+    private var graphicsLayer = GraphicsLayer()
+    /// A list uses a row's nodes again.
+    override func onAttach() { if graphicsLayer.isReleased { graphicsLayer = GraphicsLayer() } }
     func draw(_ scope: ContentDrawScope) {
         graphicsLayer.record(scope) { _ in scope.drawContent() }
         scope.drawLayer(graphicsLayer)

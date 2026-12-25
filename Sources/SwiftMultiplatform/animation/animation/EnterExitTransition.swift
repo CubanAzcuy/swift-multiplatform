@@ -384,7 +384,7 @@ func composeEnterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTrans
         result = result.modifierLocalProvider(ModifierLocalSharedMutableTransformState) { state }
             .onPlaced { state.parentLayoutCoordinates = $0 }
     }
-    result = result.layout { measurable, constraints in
+    result = result.lookaheadAware().layout { measurable, constraints in
         if t.currentState == t.targetState { box.currentAlignment = nil }
         let segment = t.segment
         let alignment = isEntering(segment) ? (e.changeSize?.alignment ?? x.changeSize?.alignment)
@@ -431,6 +431,9 @@ func composeEnterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTrans
             var at = box.currentAlignment?.align(target, current, .ltr) ?? .zero
             at.x += moved.x + delta.x
             at.y += moved.y + delta.y
+            // Compose runs a layer's block as it places it, ours when it is drawn. The fade and scale have to be there for a seek to know
+            // how long the transition is, also where nothing is drawn.
+            if t.currentState != t.targetState { Snapshot.withoutReadObservation { var unused = GraphicsLayerScope(); layerBlock(&unused) } }
             p.placeWithLayer(x: PixelGrid.round(at.x), y: PixelGrid.round(at.y), layerBlock: layerBlock)
         }
     }

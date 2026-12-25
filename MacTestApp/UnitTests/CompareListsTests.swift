@@ -528,15 +528,11 @@ extension CompareListsTests {
             XCTAssertEqual(try shown.map(corner), before)
             ids.value.removeFirst(5)
             try t.waitForIdle()
-            #if os(Android) || os(Linux)
             // Google's lane info is by index, so after items left before it the first one may be taken to the other lane
             // (LazyStaggeredGridState.fillNearestIndices, `laneInfo.getLane(itemIndex)`): here it is, and lane 0 starts with the
             // item before it.
             XCTAssertEqual(try shown.map(corner), [CGPoint(x: 150, y: -20), CGPoint(x: 0, y: 33), CGPoint(x: 150, y: 83),
                                                    CGPoint(x: 150, y: 117), CGPoint(x: 0, y: 120)])
-            #else
-            XCTAssertEqual(try shown.map(corner), before)
-            #endif
         }
     }
 

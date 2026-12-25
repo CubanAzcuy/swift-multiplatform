@@ -16,12 +16,7 @@ final class CompareEngineAnimationTests: XCTestCase {
     }
 
     func testConverters() {
-        // Android and Linux cut it off: VectorConverters.kt, IntToVector is `{ it.value.toInt() }`. Apple rounds.
-        #if os(Android) || os(Linux)
-        XCTAssertEqual(TwoWayConverter<Int>.int.fromVector([2.9]), 2)
-        #else
-        XCTAssertEqual(TwoWayConverter<Int>.int.fromVector([2.9]), 3)
-        #endif
+        XCTAssertEqual(TwoWayConverter<Int>.int.fromVector([2.9]), 2)      // VectorConverters.kt, IntToVector is `{ it.value.toInt() }`
         XCTAssertEqual(TwoWayConverter<IntOffset>.intOffset.fromVector([1.6, -1.6]), IntOffset(2, -2))
         XCTAssertEqual(TwoWayConverter<IntSize>.intSize.fromVector([1.6, -3]), IntSize(2, 0))
     }

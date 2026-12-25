@@ -284,7 +284,6 @@ public final class ComposeUiTest {
                     throw ComposeNotIdleException("Not idle after 1000 recomposition passes without a frame: a scope "
                         + "invalidates itself on every pass (e.g. a SideEffect writing state the same scope reads).")
                 }
-                #if os(Android) || os(Linux)
                 // Compose recomposes in a frame, after what waits for that frame has run: with both waiting, the clock goes first.
                 if hasFrameAwaiters && mainClock.autoAdvance {
                     mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
@@ -292,7 +291,6 @@ public final class ComposeUiTest {
                     if frames > 3_750 { throw ComposeNotIdleException("Not idle after 60 s of virtual time.") }
                     frame(sendClock: true); continue
                 }
-                #endif
                 frame(sendClock: false); continue
             }
             passes = 0

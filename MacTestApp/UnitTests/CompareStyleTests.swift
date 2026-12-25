@@ -56,7 +56,7 @@ final class CompareStyleTests: XCTestCase {
         XCTAssertEqual(Breadth.None.lerp(Breadth(10), 0.5) as? Breadth, Breadth(5))
         XCTAssertEqual(StyleFill(Color.black).lerp(StyleFill(Color.white), 0.5) as? StyleFill, StyleFill(lerp(Color.black, .white, 0.5)))
         let shadow = GraphicsShadow(radius: 10)
-        XCTAssertEqual(styleLerp(Shadows.None, Shadows(shadow), 0.5), Shadows(GraphicsShadow(radius: 5, alpha: 0.5)))
+        XCTAssertEqual(styleLerp(Shadows.None, Shadows(shadow), 0.5), Shadows(GraphicsShadow(radius: 10, color: lerp(Color.clear, shadow.color, 0.5))))
         XCTAssertEqual(styleLerp(RoundedCornerShape(0), RoundedCornerShape(10), 0.5), RoundedCornerShape(5))
     }
 

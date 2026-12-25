@@ -28,7 +28,7 @@ struct SizeAnimationElement: ModifierNodeElement {
 }
 
 /// Measures the content at its natural size and animates the reported size toward it.
-final class SizeAnimationNode: ModifierNode, LayoutModifierNode {
+final class SizeAnimationNode: ModifierNode, LayoutModifierNode, LookaheadAwareModifierNode {
     var spec: AnimationSpec
     var alignment: Alignment
     var listener: ((CGSize, CGSize) -> Void)?

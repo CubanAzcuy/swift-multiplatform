@@ -40,6 +40,10 @@ func ContextMenuPopup(popupPositionProvider: PopupPositionProvider, onDismiss: @
                       colors: ContextMenuColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                       contextMenuBuilderBlock: @escaping (ContextMenuScope) -> Void) {
     let colors = colors ?? computeContextMenuColors()
+    #if os(Linux)
+    // It has no focus of its own to be told of Back and Escape.
+    BackHandler(file: file, line: line, column: column &+ 1) { onDismiss() }
+    #endif
     Popup(popupPositionProvider: popupPositionProvider, onDismissRequest: onDismiss, properties: defaultPopupProperties,
           file: file, line: line, column: column) {
         ContextMenuColumnBuilder(modifier: modifier, colors: colors, contextMenuBuilderBlock: contextMenuBuilderBlock)

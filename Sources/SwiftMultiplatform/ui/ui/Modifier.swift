@@ -29,7 +29,7 @@ struct ModifierNodeKinds: OptionSet {
     static let layout = ModifierNodeKinds(rawValue: 1), approach = ModifierNodeKinds(rawValue: 2), layoutAware = ModifierNodeKinds(rawValue: 4)
     static let globalPosition = ModifierNodeKinds(rawValue: 8), measuredSize = ModifierNodeKinds(rawValue: 16), draw = ModifierNodeKinds(rawValue: 32)
     static let parentData = ModifierNodeKinds(rawValue: 64), locals = ModifierNodeKinds(rawValue: 128), unplaced = ModifierNodeKinds(rawValue: 256)
-    static let beyondBounds = ModifierNodeKinds(rawValue: 512)
+    static let beyondBounds = ModifierNodeKinds(rawValue: 512), lookaheadAware = ModifierNodeKinds(rawValue: 1024)
 
     init(rawValue: UInt16) { self.rawValue = rawValue }
     /// Of `node` alone, without what it delegates to.
@@ -43,6 +43,7 @@ struct ModifierNodeKinds: OptionSet {
         if node is CompositionLocalConsumerModifierNode { k.insert(.locals) }
         if node is UnplacedAwareModifierNode { k.insert(.unplaced) }
         if node is BeyondBoundsLayoutProviderModifierNode { k.insert(.beyondBounds) }
+        if node is LookaheadAwareModifierNode { k.insert(.lookaheadAware) }
         self = k
     }
 }

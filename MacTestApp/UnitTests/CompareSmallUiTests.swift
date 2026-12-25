@@ -71,20 +71,18 @@ final class CompareSmallUiTests: XCTestCase {
         }
     }
 
-    #if canImport(UIKit)
-    /// Android and Linux end the grid before such an item, as Compose.
-    func testASpanAboveTheLineIsClampedOnApplePlatforms() throws {
+    /// LazyGridSpanLayoutProvider: such an item fits no line, and the grid ends before it.
+    func testAGridEndsBeforeASpanAboveTheLine() throws {
         try runComposeUiTest { t in
             try t.setContent {
                 LazyVerticalGrid(columns: .fixed(2), Modifier.fillMaxSize()) { l in
-                    l.items(count: 2, span: { s, i in GridItemSpan(i == 0 ? s.maxLineSpan + 3 : 1) }) { i in
+                    l.items(count: 3, span: { s, i in GridItemSpan(i == 1 ? s.maxLineSpan + 3 : 1) }) { i in
                         Box(Modifier.fillMaxWidth().height(20).testTag("cell\(i)")) {}
                     }
                 }
             }
-            try t.onNodeWithTag("cell0").assertWidthIsEqualTo(390)
-            try t.onNodeWithTag("cell1").assertIsDisplayed()
+            try t.onNodeWithTag("cell0").assertIsDisplayed()
+            try t.onNodeWithTag("cell1").assertDoesNotExist()
         }
     }
-    #endif
 }

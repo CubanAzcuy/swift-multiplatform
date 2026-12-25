@@ -214,11 +214,7 @@ public extension TwoWayConverter where T == Double {
 }
 public extension TwoWayConverter where T == Int {
     static var int: TwoWayConverter<T> {
-        #if os(Android) || os(Linux)
         TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0]) })          // toward zero, as Compose
-        #else
-        TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0].rounded()) })
-        #endif
     }
 }
 

@@ -52,7 +52,7 @@ public func CapturedAnimatedVisibility(visibleState: MutableTransitionState<Bool
     let exiting = child.targetState == .postExit
     let layer = rememberGraphicsLayer(file: file, line: line, column: column)
     let box = c.rememberImpl(siteKey(file, line, column) &+ 11, keys: []) { CapturedSize() }
-    let built = modifier.layout { measurable, constraints in
+    let built = modifier.lookaheadAware().layout { measurable, constraints in
         let p = measurable.measure(constraints)
         let gone = exiting && (measurable as? LayoutNode.ChainMeasurable)?.ctx.lookahead == true
         return SwiftMultiplatform.layout(gone ? 0 : p.width, gone ? 0 : p.height) { _ in p.place(.zero) }

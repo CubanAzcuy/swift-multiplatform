@@ -87,8 +87,6 @@ public final class LazyListState: Scrollable, TakesTurns {
     /// Staggered grids: the first item of each lane and how far it is scrolled past (LazyStaggeredGridScrollPosition), saved so that
     /// the lanes come back.
     var laneAnchors: (indices: [Int], offsets: [Double])?
-    /// The keys of those items, and the lanes of the items around them.
-    var laneKeys: [AnyHashable?] = []
     lazy var laneInfo = LazyStaggeredGridLaneInfo()
     private var hasBeenLaidOut = false
     private var layoutWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
@@ -629,11 +627,7 @@ final class LazyItemProvider {
 
     func span(_ i: Int, _ scope: LazyGridItemSpanScope) -> Int {
         let (iv, local) = locate(i)
-        #if os(Android) || os(Linux)
         return iv.span.map { max(1, $0(local, scope)) } ?? 1      // one above maxLineSpan fits no line (prepareLines)
-        #else
-        return iv.span.map { max(1, min(scope.maxLineSpan, $0(local, scope))) } ?? 1
-        #endif
     }
     var hasSpans: Bool { intervals.contains { $0.span != nil } }
 
@@ -646,10 +640,12 @@ final class LazyItemProvider {
     /// `near`: the item to look around first, as Compose does. An item that has gone further is found too (Compose lets go of it),
     /// for which all keys are read once.
     func index(of key: AnyHashable, near: Int? = nil) -> Int? {
-        if let near, keyIndex == nil {
+        // Compose's findIndexByKey: around the place it was at. An item that went further is let go, and the list stays at its index.
+        if let near {
             let range = calculateNearestItemsRange(max(near, 0))
             if nearestKeys?.range != range { nearestKeys = (range, NearestRangeKeyIndexMap(range, list)) }
-            if let i = nearestKeys?.map.getIndex(key), i >= 0 { return i }
+            guard let i = nearestKeys?.map.getIndex(key), i >= 0 else { return nil }
+            return i
         }
         if keyIndex == nil {
             var m: [AnyHashable: Int] = [:]
@@ -1548,22 +1544,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             // The first item's key says where it went (updateScrollPositionIfTheFirstItemWasMoved).
             if let key = state.anchorKey {
                 let found = provider.index(of: key, near: state.index)
-                var moved = found ?? indices[0]
-                #if !(os(Android) || os(Linux))
-                // Items added or removed before all the lanes' first ones: each lane keeps its own, so none changes lanes.
-                if let found, found != state.index, state.laneKeys.count == indices.count {
-                    let delta = found - state.index
-                    if indices.indices.allSatisfy({ l in
-                        let i = indices[l] + delta
-                        return indices[l] < 0 || (i >= 0 && i < n && provider.key(i) == state.laneKeys[l])
-                    }) {
-                        for l in indices.indices where indices[l] >= 0 { indices[l] += delta }
-                        state.laneInfo.shift(by: delta)
-                        moved = found
-                        estimatePosition = true
-                    }
-                }
-                #endif
+                let moved = found ?? indices[0]
                 if !indices.contains(moved) {
                     indices = grid.fillNearestIndices(min(max(moved, 0), n - 1))
                     estimatePosition = true
@@ -1610,7 +1591,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             state.pendingScroll -= asked
             state.laneAnchors = (result.firstVisibleItemIndices, result.firstVisibleItemScrollOffsets.map { Double($0) })
             #if !(os(Android) || os(Linux))
-            state.laneKeys = result.firstVisibleItemIndices.map { $0 >= 0 && $0 < n ? provider.key($0) : nil }
             #endif
             if !barShows(state) || sgLengths.estimate == 0 { sgLengths.updateEstimate() }
             let start = CGFloat(sgLengths.start(index, spacing: 0)) + offset

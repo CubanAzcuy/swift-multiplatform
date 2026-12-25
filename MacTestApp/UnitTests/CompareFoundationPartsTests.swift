@@ -30,14 +30,15 @@ final class CompareFoundationPartsTests: XCTestCase {
         XCTAssertEqual(lazyLayoutKeyIndexMap(2000..<2230, c).getIndex("k1"), -1)
     }
 
-    func testAListStaysAtAnItemThatMovesFarAway() throws {
+    /// Compose looks for the first item's key around its old place only.
+    func testAListLetsGoOfAnItemThatMovesFarAway() throws {
         let data = mutableStateOf(Array(0..<1000)), state = LazyListState()
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
             try t.setContent { LazyColumn(Modifier.empty.fillMaxSize(), state: state) { s in s.items(data.value, key: { AnyHashable($0) }) { i in Box(Modifier.empty.fillMaxWidth().height(20)) {} } } }
             data.value = [-1, -2] + Array(0..<1000); try t.waitForIdle()
             XCTAssertEqual(state.firstVisibleItemIndex, 2)
             data.value = Array(500..<1000) + Array(0..<500); try t.waitForIdle()
-            XCTAssertEqual(state.firstVisibleItemIndex, 500)
+            XCTAssertEqual(state.firstVisibleItemIndex, 2)
         }
     }
 

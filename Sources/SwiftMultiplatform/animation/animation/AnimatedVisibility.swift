@@ -68,7 +68,7 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
             scope.mutableTransformState = tracker?.transformState
             // Compose: leaving content has no size in the lookahead pass, and its content gets the minimum constraints.
             let leaving = !visible(transition.targetState)
-            let outer = modifier.layout { measurable, constraints in
+            let outer = modifier.lookaheadAware().layout { measurable, constraints in
                 let p = measurable.measure(constraints)
                 let gone = leaving && (measurable as? LayoutNode.ChainMeasurable)?.ctx.lookahead == true
                 return SwiftMultiplatform.layout(gone ? 0 : p.width, gone ? 0 : p.height) { _ in p.place(.zero) }

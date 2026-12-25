@@ -1145,7 +1145,10 @@ public final class LayoutNode {
         if modifier.elements.contains(where: {
             switch $0 { case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize: return true; default: return false }
         }) { return true }
-        return modifier.kinds.contains(.node) && slots.contains { $0?.custom?.firstNode(ApproachLayoutModifierNode.self, .approach) != nil }
+        return modifier.kinds.contains(.node) && slots.contains { slot in
+            guard let node = slot?.custom else { return false }
+            return node.kinds.contains(.lookaheadAware) || node.firstNode(ApproachLayoutModifierNode.self, .approach) != nil
+        }
     }
 
     /// Sets scope membership, `approachInSubtree` and `twoPass` (post-order). A LookaheadScope inside this one is part of it, as in

@@ -12,15 +12,18 @@ final class SharedTransitionTests: XCTestCase {
     private func Content(_ big: MutableState<Bool>, _ scopeOut: @escaping (SharedTransitionScope) -> Void, bounds: Bool = false) {
         SharedTransitionLayout(Modifier.size(300, 300).background(Color(1, 1, 1)).testTag("root")) { scope in
             let _ = scopeOut(scope)
-            // It fills the layout, which hands no least size on: smaller, it would cut off what moves. Without the default's scaleIn(0.92), which comes on top of the shared bounds.
+            // It fills the layout: smaller, it would cut off what moves. Without the default's scaleIn(0.92), which comes on top of the shared bounds.
             AnimatedContent(big.value, modifier: Modifier.fillMaxSize(), transitionSpec: { _ in fadeIn().togetherWith(fadeOut()) }) { av, isBig in
                 let state = scope.rememberSharedContentState(key: "card")
                 let shared = bounds ? Modifier.sharedBounds(state, animatedVisibilityScope: av)
                                     : Modifier.sharedElement(state, animatedVisibilityScope: av)
-                if isBig {
-                    Box(Modifier.offset(x: 60, y: 100).then(shared).size(120, 80).background(Color(0, 0, 1)).testTag("to"))
-                } else {
-                    Box(Modifier.offset(x: 10, y: 10).then(shared).size(40, 40).background(Color(1, 0, 0)).testTag("from"))
+                // AnimatedContent hands its least size on, as Compose's does: a box around lets the content be as large as it asks.
+                Box {
+                    if isBig {
+                        Box(Modifier.offset(x: 60, y: 100).then(shared).size(120, 80).background(Color(0, 0, 1)).testTag("to"))
+                    } else {
+                        Box(Modifier.offset(x: 10, y: 10).then(shared).size(40, 40).background(Color(1, 0, 0)).testTag("from"))
+                    }
                 }
             }
             // Drawn after the content: the shared element must still be above it (overlay).

@@ -248,8 +248,8 @@ struct PlatformValues: Equatable {
         let t = view.traitCollection
         let scale = view.window?.screen.scale ?? t.displayScale
         let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: t).pointSize
-        #if targetEnvironment(macCatalyst)
-        let fontScale = body / UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize      // 13 pt is the Mac's normal size
+        #if targetEnvironment(macCatalyst) || os(tvOS)
+        let fontScale = body / UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize      // 13 pt is the Mac's normal size, 29 the Apple TV's
         #else
         let fontScale = body / 17
         #endif

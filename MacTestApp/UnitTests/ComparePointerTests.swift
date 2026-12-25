@@ -58,7 +58,7 @@ final class ComparePointerTests: XCTestCase {
             try t.onNodeWithTag("row").performTouchInput { $0.down(0, CGPoint(x: 50, y: 50)) }
             log.lines = []
             try t.onNodeWithTag("row").performTouchInput { $0.down(1, CGPoint(x: 150, y: 50)) }
-            XCTAssertEqual(log.lines, ["row initial 2", "b initial 1", "b main 1", "a initial 1", "a main 1", "row main 2"])
+            XCTAssertEqual(log.lines, ["row initial 2", "a initial 1", "a main 1", "b initial 1", "b main 1", "row main 2"])
         }
     }
 

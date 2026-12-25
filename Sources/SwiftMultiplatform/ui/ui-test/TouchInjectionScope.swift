@@ -46,7 +46,7 @@ final class PersistentTouchState {
         let vert = vertical, clock = view.recomposer.frameClock
         guard let c = MainActor.assumeIsolated({ ScrollChain(entries: entries, vertical: vert, clock: clock) }) else { panRejected = true; return }
         // UIKit cancels the view's touches when the pan recognizes; Android's handlers go on, with the finger consumed.
-        d.takeDrag(by: view.rootNode.owningNode(of: c.target, at: start, vertical: vert), pointer: PointerId(value: -100 - id))
+        d.takeDrag(by: view.rootNode.owningNode(of: c.target, at: start, vertical: vert), pointer: PointerId(value: -200 + id))
         MainActor.assumeIsolated { c.begin() }
         chain = c
         // The pan's translation starts at recognition: the slop distance isn't scrolled.
@@ -87,7 +87,7 @@ public final class TouchInjectionScope: InjectionScope {
     private func send(history: [Int: [HistoricalChange]] = [:]) {
         // Timeouts (long press, control hold) count from this event: the clock may lag after an idle wait.
         PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
-        let inputs = state.pointers.map { PointerInputDispatcher.Input(id: PointerId(value: -100 - $0.key), position: $0.value, pressed: true,
+        let inputs = state.pointers.map { PointerInputDispatcher.Input(id: PointerId(value: -200 + $0.key), position: $0.value, pressed: true,
                                                            pressure: 1, type: .touch, altitude: nil, azimuth: nil, historical: history[$0.key] ?? []) }
         view.pointerDispatcher.process(inputs, uptime: uptime, platform: nil)
         state.sent = state.pointers
@@ -191,7 +191,7 @@ public final class TouchInjectionScope: InjectionScope {
             let v = state.tracker.calculateVelocity()
             let r = -(state.vertical ? v.y : v.x)
             if view.pointerDispatcher.keepsScrolled {
-                view.pointerDispatcher.process([.init(id: PointerId(value: -100 - pointerId), position: p, pressed: false, pressure: 0,
+                view.pointerDispatcher.process([.init(id: PointerId(value: -200 + pointerId), position: p, pressed: false, pressure: 0,
                                                       type: .touch, altitude: nil, azimuth: nil)], uptime: uptime, platform: nil)
             }
             MainActor.assumeIsolated { c.release(velocity: r) }
@@ -201,7 +201,7 @@ public final class TouchInjectionScope: InjectionScope {
             test.pump()
             return
         }
-        let inputs = [PointerInputDispatcher.Input(id: PointerId(value: -100 - pointerId), position: p, pressed: false, pressure: 0,
+        let inputs = [PointerInputDispatcher.Input(id: PointerId(value: -200 + pointerId), position: p, pressed: false, pressure: 0,
                                               type: .touch, altitude: nil, azimuth: nil)]
         view.pointerDispatcher.process(inputs, uptime: uptime, platform: nil)
         state.pointers.removeValue(forKey: pointerId)

@@ -68,4 +68,18 @@ final class LookaheadPassDelegate {
 
     init(_ node: LayoutNode) { self.node = node }
 }
+
+/// A modifier that answers the lookahead pass otherwise than the pass after it, as an animated size does: a LookaheadScope around one runs
+/// both passes. (Compose always runs both.)
+protocol LookaheadAwareModifierNode: ModifierNode {}
+
+private struct LookaheadAwareElement: ModifierNodeElement {
+    final class Node: ModifierNode, LookaheadAwareModifierNode {}
+    func create() -> Node { Node() }
+    func update(_ node: Node) {}
+}
+extension Modifier {
+    /// For a `layout { }` that asks which pass it is in.
+    func lookaheadAware() -> Modifier { then(LookaheadAwareElement()) }
+}
 #endif
