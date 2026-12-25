@@ -669,7 +669,7 @@ extension CompareTextTests {
     func testMixedAnnotationsList() {
         let text = buildAnnotatedString {
             $0.append("abc")
-            $0.addStyle(SpanStyle(fontWeight: .Bold), start: 0, end: 1)
+            $0.addStyle(SpanStyle(fontWeight: .bold), start: 0, end: 1)
             $0.addStringAnnotation(tag: "t", annotation: "v", start: 1, end: 2)
         }
         XCTAssertEqual(text.annotations.count, 2)
