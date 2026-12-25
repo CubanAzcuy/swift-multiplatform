@@ -22,9 +22,20 @@ import SwiftMultiplatformFoundation
 #endif
 import SwiftMultiplatformRuntime
 
-private let ltrbConverter = TwoWayConverter<CGRect>(visibilityThreshold: 0.5,
+#if os(Android) || os(Linux)
+// Kotlin animates an IntRect of pixels: a pixel's threshold, and whole pixels on the way.
+private var ltrbThreshold: Float { Float(1 / PixelGrid.scale) }
+private func wholePixels(_ r: CGRect) -> CGRect {
+    let l = PixelGrid.round(r.minX), t = PixelGrid.round(r.minY)
+    return CGRect(x: l, y: t, width: PixelGrid.round(r.maxX) - l, height: PixelGrid.round(r.maxY) - t)
+}
+#else
+private let ltrbThreshold: Float = 0.5
+private func wholePixels(_ r: CGRect) -> CGRect { r }
+#endif
+private var ltrbConverter: TwoWayConverter<CGRect> { TwoWayConverter<CGRect>(visibilityThreshold: ltrbThreshold,
     toVector: { [Float($0.minX), Float($0.minY), Float($0.maxX), Float($0.maxY)] },
-    fromVector: { CGRect(x: CGFloat($0[0]), y: CGFloat($0[1]), width: CGFloat($0[2] - $0[0]), height: CGFloat($0[3] - $0[1])) })
+    fromVector: { CGRect(x: CGFloat($0[0]), y: CGFloat($0[1]), width: CGFloat($0[2] - $0[0]), height: CGFloat($0[3] - $0[1])) }) }
 
 /// Where a pane was, where it goes, and where it is at a fraction of the way.
 struct BoundsTracker {
@@ -43,7 +54,7 @@ struct BoundsTracker {
         else if fraction <= 0 { current = origin }
         else {
             let animation = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: ltrbConverter, initialValue: origin, targetValue: target)
-            current = animation.getValueFromNanos(Int64(Double(animation.durationNanos) * Double(fraction)))
+            current = wholePixels(animation.getValueFromNanos(Int64(Double(animation.durationNanos) * Double(fraction))))
         }
         return current!
     }

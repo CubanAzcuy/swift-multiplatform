@@ -18,6 +18,9 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+/// The floating action button's heights: the same four as every component's (Kotlin's own class holds only those).
+public typealias FloatingActionButtonElevation = ComponentElevation
+
 /// The screen's main action, floating over it.
 public func FloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
