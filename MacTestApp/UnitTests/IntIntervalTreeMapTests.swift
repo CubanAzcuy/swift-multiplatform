@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift (XCTest); seeded random numbers of our own.
 
-#if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
 import XCTest
 @testable import SwiftMultiplatform
 
