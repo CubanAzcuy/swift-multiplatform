@@ -178,7 +178,11 @@ final class ObjectWillChangeObserver: RememberObserver {
     func onRemembered() {
         cancellable = subscribe { [weak self] in
             // objectWillChange fires before the mutation: recompose on the next main-queue turn.
-            DispatchQueue.main.async { self?.scope?.invalidate() }
+            DispatchQueue.main.async {
+                // What keeps the result of a block that may have read the object (a lazy list's items) runs it again.
+                NotificationCenter.default.post(name: Notification.Name("SwiftMultiplatform.observedObjectChanged"), object: nil)
+                self?.scope?.invalidate()
+            }
         }
     }
     func onForgotten() { cancellable?.cancel(); cancellable = nil }

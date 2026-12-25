@@ -195,3 +195,30 @@ extension CompareListsTests {
         XCTAssertTrue(ScrollableDefaults.reverseDirection(layoutDirection: .rtl, orientation: .vertical, reverseScrolling: false))
     }
 }
+
+private final class Model: ObservableObject { @Published var rows = 2 }
+extension CompareListsTests {
+    // LazyListIntervalContent is derived state: the block runs again for what it read or captured, not on every composition.
+    func testAListBlockRunsOnlyWhenWhatItReadChanges() throws {
+        let other = mutableStateOf(0), count = mutableStateOf(2), model = Model()
+        var runs = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                _ = other.value
+                observedObject(model)
+                LazyColumn(Modifier.fillMaxSize()) { list in
+                    runs += 1
+                    list.items(count: count.value + model.rows) { i in Box(Modifier.size(100, 10).testTag("r\(i)")) {} }
+                }
+            }
+            XCTAssertEqual(runs, 1)
+            other.value = 1; try t.waitForIdle()
+            XCTAssertEqual(runs, 1)
+            count.value = 3; try t.waitForIdle()
+            XCTAssertEqual(runs, 2)
+            try t.onNodeWithTag("r4").assertExists()
+            model.rows = 4; try t.waitForIdle()
+            try t.onNodeWithTag("r6").assertExists()
+        }
+    }
+}

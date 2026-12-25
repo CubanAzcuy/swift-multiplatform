@@ -736,12 +736,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// Called from the LazyColumn node's update during apply.
     func update(provider: LazyItemProvider, locals: LocalMap, localsUnchanged: Bool, spacing: CGFloat, padding: EdgeInsets,
                 horizontalAlignment: HAlign, userScrollEnabled: Bool, state: LazyListState, cacheWindow: LazyLayoutCacheWindow?, node: LayoutNode) {
-        #if os(Android) || os(Linux)
         // The same items with the same captures: the ones on screen stay as they are.
-        let same = localsUnchanged && generation > 0 && self.provider.isSame(as: provider)
-        #else
-        let same = false
-        #endif
+        let same = localsUnchanged && generation > 0 && (self.provider === provider || self.provider.isSame(as: provider))
         if !same {
             self.provider = provider
             self.locals = locals
@@ -2057,7 +2053,7 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                        cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                       content: (LazyListScope) -> Void) {
+                       content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          crossAlign: horizontalAlignment.offset, arrangement: verticalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
@@ -2070,7 +2066,7 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        userScrollEnabled: Bool = true,
                        cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                       content: (LazyListScope) -> Void) {
+                       content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: spacing, crossAlign: horizontalAlignment.offset, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
@@ -2082,7 +2078,7 @@ public func LazyRow(_ modifier: Modifier = .empty, state: LazyListState? = nil,
                     flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                     cacheWindow: LazyLayoutCacheWindow? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                    content: (LazyListScope) -> Void) {
+                    content: @escaping (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          crossAlign: verticalAlignment.offset, arrangement: horizontalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
@@ -2095,7 +2091,7 @@ public func LazyVerticalGrid(columns: GridCells, _ modifier: Modifier = .empty, 
                              flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                              cacheWindow: LazyLayoutCacheWindow? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                             content: (LazyGridScope) -> Void) {
+                             content: @escaping (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          cells: columns, crossSpacing: horizontalArrangement.spacing, arrangement: verticalArrangement,
                                          crossArrangement: horizontalArrangement, cacheWindow: cacheWindow),
@@ -2109,7 +2105,7 @@ public func LazyHorizontalGrid(rows: GridCells, _ modifier: Modifier = .empty, s
                                flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                cacheWindow: LazyLayoutCacheWindow? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                               content: (LazyGridScope) -> Void) {
+                               content: @escaping (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          cells: rows, crossSpacing: verticalArrangement.spacing, arrangement: horizontalArrangement,
                                          crossArrangement: verticalArrangement, cacheWindow: cacheWindow),
@@ -2128,7 +2124,7 @@ public func LazyVerticalStaggeredGrid(columns: StaggeredGridCells, _ modifier: M
                                       flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                       cacheWindow: LazyLayoutCacheWindow? = nil,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                      content: (LazyStaggeredGridScope) -> Void) {
+                                      content: @escaping (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalItemSpacing, cells: columns,
                          crossSpacing: horizontalArrangement.spacing, crossArrangement: horizontalArrangement)
     cfg.staggered = true; cfg.cacheWindow = cacheWindow
@@ -2142,7 +2138,7 @@ public func LazyHorizontalStaggeredGrid(rows: StaggeredGridCells, _ modifier: Mo
                                         flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                         cacheWindow: LazyLayoutCacheWindow? = nil,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                        content: (LazyStaggeredGridScope) -> Void) {
+                                        content: @escaping (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalItemSpacing, cells: rows,
                          crossSpacing: verticalArrangement.spacing, crossArrangement: verticalArrangement)
     cfg.staggered = true; cfg.cacheWindow = cacheWindow
@@ -2182,7 +2178,7 @@ struct LazyConfig {
 func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfig,
               _ contentPadding: EdgeInsets, _ userScrollEnabled: Bool, _ flingBehavior: FlingBehavior?,
               _ file: StaticString, _ line: UInt, _ column: UInt,
-              _ content: (LazyListScope) -> Void) {
+              _ content: @escaping (LazyListScope) -> Void) {
     guard let c = Composer.current else { preconditionFailure("Lazy layout outside composition") }
     let key = siteKey(file, line, column)
     let listState = state ?? rememberLazyListState(file: file, line: line, column: column &+ 1)
@@ -2191,10 +2187,9 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     let host = c.rememberImpl(key &+ 2, keys: []) { LazyListHost(recomposer: recomposer) }
     LazyListHost.composedCount &+= 1           // lets a parent's prefetch see it contains a lazy layout
     host.connect(parent: LocalSaveableStateRegistry.current, key: c.currentCompositeKeyHash &* 31 &+ key)
-    let scope = LazyListScope()
-    content(scope)
-    let provider = LazyItemProvider(scope.intervals)
     let locals = c.currentLocals, localsUnchanged = c.localsUnchanged
+    let intervalContent = c.rememberImpl(key &+ 3, keys: []) { LazyListItemProviderState() }
+    let provider = intervalContent.provider(content, localsUnchanged: localsUnchanged, scope: c.currentRecomposeScope)
     let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
