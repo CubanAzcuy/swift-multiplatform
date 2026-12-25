@@ -634,7 +634,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         }
                         if let g = c.gesturePreview.value, let l = c.layout, g.range.max <= l.layoutInput.text.length {
                             // A deletion is greyed with the text's colour, a selection shows as one.
-                            let tint = g.deletion ? (textStyle.color ?? LocalContentColor.current).copy(alpha: 0.2) : colors.backgroundColor
+                            let ink = textStyle.color ?? LocalContentColor.current
+                            let tint = g.deletion ? ink.copy(alpha: ink.alpha * 0.2) : colors.backgroundColor
                             s.drawPath(l.getPathForRange(g.range.min, g.range.max), color: tint)
                         }
                         s.drawContent()

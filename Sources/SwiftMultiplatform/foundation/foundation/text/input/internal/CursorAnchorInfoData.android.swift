@@ -19,8 +19,8 @@
 import SwiftMultiplatformFoundation
 
 extension AndroidTextField {
-    /// Selection, composition, the matrix to the view (scale, then offset), the field's and the decoration box's visible
-    /// bounds, the insertion marker, the composing characters' boxes and the visible lines.
+    /// Selection, composition, the field's and the decoration box's visible
+    /// bounds, the insertion marker, the composing characters' boxes, the visible lines and, last, the square the matrix is made of.
     func cursorAnchorWords() -> [Int32] {
         guard let l = layout, textCoordinates != nil else { return [] }
         let px = textScale
@@ -31,10 +31,7 @@ extension AndroidTextField {
         }
         let sel = TextRange(d(state.selection.min), d(state.selection.max))
         let comp = state.composition.map { TextRange(d($0.min), d($0.max)) }
-        // Where the layers around the field put a square at the text's origin.
-        let unit = shown(CGRect(x: textOrigin.x, y: textOrigin.y, width: 100, height: 100))
-        var out: [Int32] = [Int32(sel.min), Int32(sel.max), Int32(comp?.min ?? -1), Int32(comp?.max ?? -1),
-                            f(unit.width / 100), f(unit.height / 100), f(unit.minX * px), f(unit.minY * px)]
+        var out: [Int32] = [Int32(sel.min), Int32(sel.max), Int32(comp?.min ?? -1), Int32(comp?.max ?? -1)]
         out += local(visibleText)
         out += local(CGRect(origin: outerOrigin, size: outerSize))
         let cursor = l.getCursorRect(sel.min)
@@ -58,7 +55,14 @@ extension AndroidTextField {
             }
         }
         out.append(Int32(lines.count / 4))
-        return out + lines
+        // Where the layers around the field put a square at the text's origin, turned or slanted as they are: its side, then
+        // its corners, top left, top right, bottom left, bottom right.
+        var square = [f(100 * px)]
+        for corner in [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100)] {
+            let at = shown(CGPoint(x: textOrigin.x + corner.x, y: textOrigin.y + corner.y))
+            square += [f(at.x * px), f(at.y * px)]
+        }
+        return out + lines + square
     }
 }
 #endif
