@@ -415,12 +415,16 @@ final class SharedElementEntry {
     }
     func unregister(_ n: LayoutNode) { elements.removeAll { $0.value === n || $0.value == nil } }
     func isRegistered(_ n: LayoutNode) -> Bool { elements.contains { $0.value === n } }
-    /// An element other than `node` that has been placed, where it is in the scope.
-    func placedElsewhere(than node: LayoutNode, in scope: SharedTransitionScope) -> CGRect? {
-        guard let base = scope.root?.insideCoordinates.positionInRoot else { return nil }
-        for n in liveElements where n !== node && n.isPlaced && n.sharedRender == .normal && n.frame.size != .zero {
-            let at = n.coordinates(upTo: 0)
-            return CGRect(x: at.positionInRoot.x - base.x, y: at.positionInRoot.y - base.y, width: at.size.width, height: at.size.height)
+    /// The first element that has been placed, where it is in the scope; nil when there is no match. It may be `node`
+    /// itself: then it starts from where it was (Compose takes the first enabled one).
+    func boundsOfFirstPlaced(for node: LayoutNode, in scope: SharedTransitionScope) -> CGRect? {
+        guard liveElements.count > 1, scope.root != nil else { return nil }
+        for n in liveElements where n.isPlaced && n.sharedRender == .normal {
+            // Where the element's place in the chain is: an `offset` before it moves it within the node.
+            guard let k = n.modifier.elements.firstIndex(where: { if case .sharedBounds = $0 { return true } else { return false } }) else { continue }
+            let rect = n.elementRect(k)
+            guard rect.size != .zero else { continue }
+            return CGRect(x: rect.minX - scope.root!.frame.minX, y: rect.minY - scope.root!.frame.minY, width: rect.width, height: rect.height)
         }
         return nil
     }
@@ -636,7 +640,8 @@ public extension Modifier {
                        clipInOverlayDuringTransition: OverlayClip = .ParentClip,
                                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         sharedImpl(sharedContentState, visible: { visible }, boundsTransform, placeHolderSize, renderInOverlayDuringTransition,
-                   zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition, transition: nil, site: siteKey(file, line, column))
+                   zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition, transition: nil, site: siteKey(file, line, column),
+                   callerVisible: visible)
     }
 
     /// Compose's `Modifier.sharedBounds(sharedContentState, animatedVisibilityScope, enter, exit,
@@ -716,10 +721,11 @@ public extension Modifier {
     private func sharedImpl(_ state: SharedContentState, visible: @escaping () -> Bool, _ boundsTransform: BoundsTransform,
                             _ placeHolderSize: PlaceHolderSize, _ overlay: Bool, _ z: CGFloat, onlyVisible: Bool,
                             _ resize: ResizeMode, _ clip: OverlayClip, transition: Transition<EnterExitState>?,
-                            gesture: SharedMutableTransformState? = nil, site: Int) -> Modifier {
+                            gesture: SharedMutableTransformState? = nil, site: Int, callerVisible: Bool? = nil) -> Modifier {
         let spec: SharedElementSpec
         if let c = Composer.current {
-            spec = c.rememberImpl(site, keys: [state.key]) {
+            // Caller managed visibility: another element when it changes, so that the node is measured again.
+            spec = c.rememberImpl(site, keys: [state.key, AnyHashable(callerVisible)]) {
                 SharedElementSpec(state: state, visible: visible, boundsTransform: boundsTransform, placeHolderSize: placeHolderSize,
                                   renderInOverlay: overlay, zIndexInOverlay: z, renderOnlyWhenVisible: onlyVisible, resizeMode: resize)
             }
@@ -790,7 +796,7 @@ extension LayoutNode {
                 let snapped = spec.transition.map { $0.isSeekable && $0.isSettled } ?? false
                 // Compose's obtainBoundsFromLastTarget: with no element visible before, from where the other one is laid out,
                 // drawn or not.
-                if from == nil && previous == nil && !entry.animating { from = entry.placedElsewhere(than: self, in: scope) }
+                if from == nil && previous == nil && !entry.animating { from = entry.boundsOfFirstPlaced(for: self, in: scope) }
                 if snapped {
                     if entry.animating { scope.finish(entry) }
                 } else if let from, from != la || handedOff != nil {

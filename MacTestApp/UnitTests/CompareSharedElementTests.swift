@@ -370,7 +370,7 @@ final class CompareTransitionListsTests: XCTestCase {
 }
 
 extension CompareSharedElementTests {
-    // obtainBoundsFromLastTarget: with no element visible before, the bounds start where the other one is laid out.
+    // obtainBoundsFromLastTarget: with no element visible before, the bounds start where the first one of the key is laid out.
     func testAMatchStartsFromAnElementThatWasNeverTheVisibleOne() throws {
         let shown = mutableStateOf(false)
         try runComposeUiTest(size: size) { t in
@@ -378,8 +378,8 @@ extension CompareSharedElementTests {
                 let on = shown.value
                 SharedTransitionLayout(Modifier.size(300, 300)) { scope in
                     let a = scope.rememberSharedContentState(key: "k"), b = scope.rememberSharedContentState(key: "k")
-                    Box(Modifier.offset(x: 0, y: 0).sharedElementWithCallerManagedVisibility(a, visible: on).size(40, 40).testTag("a"))
                     Box(Modifier.offset(x: 0, y: 200).sharedElementWithCallerManagedVisibility(b, visible: false).size(40, 40).testTag("b"))
+                    Box(Modifier.offset(x: 0, y: 0).sharedElementWithCallerManagedVisibility(a, visible: on).size(40, 40).testTag("a"))
                 }
             }
             t.mainClock.autoAdvance = false

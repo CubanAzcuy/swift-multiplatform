@@ -1649,6 +1649,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let w = isFull ? laneSpan(0, laneSizes.count) : laneSizes[min(max(lane, 0), laneSizes.count - 1)]
         return vertical ? Constraints(minW: w, maxW: w, minH: 0, maxH: .infinity) : Constraints(minW: 0, maxW: .infinity, minH: w, maxH: w)
     }
+    var staggeredLaneInfo: LazyStaggeredGridLaneInfo? { state?.laneInfo }
     /// The lane of an item, -1 for one over all of them; nil when it has none yet.
     func staggeredLane(_ i: Int) -> Int? {
         guard i >= 0, i < provider.count else { return nil }

@@ -74,16 +74,23 @@ final class LazyStaggeredGridCacheWindowScope: CacheWindowScope {
     func getVisibleItemLane(_ i: Int) -> Int { layoutInfo.visibleItemsInfo[i].lane }
     func lastItemIndexInLine(_ currentItemIndex: Int) -> Int { currentItemIndex }
     func getLastItemIndex() -> Int { max(0, totalItemsCount - 1) }
-    /// Past the end when the lane has no more: the window stops there.
+    /// The next item of the lane. It gets the lane here already, so that the other lanes go on to the ones after it.
     func getNextEndItemIndexInLane(_ lane: Int, _ currentItemIndex: Int) -> Int {
-        var i = currentItemIndex + 1
-        while i < totalItemsCount, let l = host?.staggeredLane(i), l >= 0, l != lane { i += 1 }
-        return i
+        guard let host, let info = host.staggeredLaneInfo else { return totalItemsCount }
+        let next = info.findNextItemIndex(currentItemIndex, lane)
+        if next < totalItemsCount { assign(info, next, lane) }
+        return next
     }
     func getNextStartItemIndexInLane(_ lane: Int, _ currentItemIndex: Int) -> Int {
-        var i = currentItemIndex - 1
-        while i >= 0, let l = host?.staggeredLane(i), l >= 0, l != lane { i -= 1 }
-        return i
+        guard let host, let info = host.staggeredLaneInfo, currentItemIndex >= host.laneCount else { return InvalidIndex }
+        var previous = info.findPreviousItemIndex(currentItemIndex, lane)
+        if previous == InvalidIndex { previous = max(0, currentItemIndex - 1) }
+        assign(info, previous, lane)
+        return previous
+    }
+    private func assign(_ info: LazyStaggeredGridLaneInfo, _ index: Int, _ lane: Int) {
+        if isSpanItem(index) { info.setLane(index, LazyStaggeredGridLaneInfo.LaneFullSpan) }
+        else if info.getLane(index) == LazyStaggeredGridLaneInfo.LaneUnset { info.setLane(index, lane) }
     }
     func isSpanItem(_ itemIndex: Int) -> Bool { host?.staggeredLane(itemIndex) == -1 }
 }

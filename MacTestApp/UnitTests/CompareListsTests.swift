@@ -509,14 +509,17 @@ extension CompareListsTests {
                 let r = try t.onNodeWithTag("i\(i)").fetchSemanticsNode().unclippedBoundsInRoot
                 return CGPoint(x: r.minX, y: r.minY)
             }
-            let before = try (key...(key + 4)).map(corner)
+            // Items that show: one between two of them may be above the viewport in the other lane.
+            let shown = state.layoutInfo.visibleItemsInfo.prefix(5).map { ids.value[$0.index] }
+            XCTAssertEqual(shown.first, key)
+            let before = try shown.map(corner)
             ids.value = [-1, -2, -3] + ids.value
             try t.waitForIdle()
             XCTAssertEqual(state.firstVisibleItemIndex, first + 3)
-            XCTAssertEqual(try (key...(key + 4)).map(corner), before)
+            XCTAssertEqual(try shown.map(corner), before)
             ids.value.removeFirst(5)
             try t.waitForIdle()
-            XCTAssertEqual(try (key...(key + 4)).map(corner), before)
+            XCTAssertEqual(try shown.map(corner), before)
         }
     }
 
@@ -587,11 +590,14 @@ extension CompareListsTests {
             t.mainClock.autoAdvance = false
             order.value = [1, 0]
             for _ in 0..<3 { t.mainClock.advanceTimeByFrame(); t.pump() }
-            XCTAssertEqual(try t.onNodeWithTag("still0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
-            XCTAssertLessThan(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+            // The roots of one item are stacked: an item is 100 high.
+            XCTAssertEqual(try t.onNodeWithTag("still0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 150)
+            let moving = try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY
+            XCTAssertGreaterThan(moving, 0)
+            XCTAssertLessThan(moving, 100)
             t.mainClock.autoAdvance = true
             try t.waitForIdle()
-            XCTAssertEqual(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+            XCTAssertEqual(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 100)
         }
     }
 }
