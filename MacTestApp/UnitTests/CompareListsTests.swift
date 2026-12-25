@@ -569,3 +569,29 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // LazyLayoutItemAnimator: each root of an item has its own animation; one without animateItem just jumps.
+    func testEachRootOfAnItemAnimatesByItself() throws {
+        let order = mutableStateOf([0, 1])
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let list = order.value
+                LazyColumn(Modifier.fillMaxSize()) { l in
+                    l.items(list, key: { $0 }) { i in
+                        Box(Modifier.animateItem().size(100, 50).testTag("moving\(i)")) {}
+                        Box(Modifier.size(100, 50).testTag("still\(i)")) {}
+                    }
+                }
+            }
+            t.mainClock.autoAdvance = false
+            order.value = [1, 0]
+            for _ in 0..<3 { t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertEqual(try t.onNodeWithTag("still0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+            XCTAssertLessThan(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("moving0").fetchSemanticsNode().unclippedBoundsInRoot.minY, 50)
+        }
+    }
+}

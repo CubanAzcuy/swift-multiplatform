@@ -39,11 +39,31 @@ public extension Modifier {
 }
 
 extension LayoutNode {
-    /// `animateItem` of an item whose content's roots are this node's children.
+    /// `animateItem` of an item whose content's roots are this node's children: of each kind, the first root's that has one.
     var itemAnimationSpecs: AnimateItemElement? {
-        for c in layoutChildren { if let n = c.parentDataValue as? LazyItemAnimationNode { return n.specs } }
-        return nil
+        var found: AnimateItemElement?
+        for c in layoutChildren {
+            guard let n = c.parentDataValue as? LazyItemAnimationNode else { continue }
+            guard let f = found else { found = n.specs; continue }
+            found = AnimateItemElement(fadeIn: f.fadeIn ?? n.specs.fadeIn, placement: f.placement ?? n.specs.placement,
+                                       fadeOut: f.fadeOut ?? n.specs.fadeOut)
+        }
+        return found
     }
+
+    /// What of an item animates by itself (Compose's animation per placeable): the whole item while it has one root, so that the
+    /// item's own layer moves, else each root with its own specs.
+    var itemAnimationUnits: [(node: LayoutNode, root: Int?, specs: AnimateItemElement?)] {
+        let roots = layoutChildren
+        if roots.count <= 1 { return [(self, nil, itemAnimationSpecs)] }
+        return roots.enumerated().map { ($1, $0, ($1.parentDataValue as? LazyItemAnimationNode)?.specs) }
+    }
+}
+
+/// One root of an item with several.
+struct LazyItemRootKey: Hashable {
+    let item: AnyHashable
+    let root: Int
 }
 
 /// Running animation values for one item key.

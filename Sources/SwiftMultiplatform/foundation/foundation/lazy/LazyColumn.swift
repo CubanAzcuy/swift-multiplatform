@@ -1783,9 +1783,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     }
 
     private func recycle(_ s: Slot) {
-        if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
-            layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
-        }
+        resetAnimations(s)
         let focusOwner = (s.root.rootOwner as? ComposeView ?? state?.node?.rootOwner as? ComposeView)?.focusOwner
         let saved = s.registry.performSave()   // before deactivation unregisters the providers
         if !saved.isEmpty { savedStates[s.key] = saved }
@@ -1904,48 +1902,47 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         func size(_ slot: Slot) -> CGFloat { vertical ? slot.root.measuredSize.height : slot.root.measuredSize.width }
         // Without new data an item may still move, when one before it changes its size.
         if providerChanged || anchored {
-            var fromStart: [(p: Placed, previous: Int, spec: AnimationSpec)] = [], fromEnd: [(p: Placed, previous: Int, spec: AnimationSpec)] = []
+            var fromStart: [(p: Placed, previous: Int)] = [], fromEnd: [(p: Placed, previous: Int)] = []
             for p in placed where providerChanged || !sticky.contains(p.index) {
                 let key = p.slot.key
                 if let old = tracker.last[key] {
                     let dMain = old.main + delta - p.main, dCross = old.cross - p.cross
-                    if abs(dMain) > 0.5 || abs(dCross) > 0.5, let spec = specs(p.slot)?.placement {
-                        startPlacement(p.slot, from: dMain, cross: dCross, spec: spec, clock: clock)
+                    if abs(dMain) > 0.5 || abs(dCross) > 0.5, specs(p.slot)?.placement != nil {
+                        startPlacement(p.slot, from: dMain, cross: dCross, clock: clock)
                     }
                 } else if providerChanged, let node = specs(p.slot) {
                     if let previous = oldProvider?.index(of: key) {
                         // It comes from outside the viewport: in from the edge it was beyond.
-                        if previous != p.index, let spec = node.placement {
-                            if previous < tracker.firstIndex { fromStart.append((p, previous, spec)) } else { fromEnd.append((p, previous, spec)) }
+                        if previous != p.index, node.placement != nil {
+                            if previous < tracker.firstIndex { fromStart.append((p, previous)) } else { fromEnd.append((p, previous)) }
                         }
-                    } else if let spec = node.fadeIn {
-                        startFade(p.slot, from: 0, to: 1, spec: spec, clock: clock, onEnd: nil)
+                    } else if node.fadeIn != nil {
+                        startFade(p.slot, appearing: true, clock: clock, onEnd: nil)
                     }
                 }
             }
             var accumulated: [Int: CGFloat] = [:]
             for item in fromStart.sorted(by: { $0.previous > $1.previous }) {
                 let offset = stack(&accumulated, item.p.lane, laneSpanOf(item.p.index), size(item.p.slot) + spacing)
-                startPlacement(item.p.slot, from: -offset - item.p.main, cross: 0, spec: item.spec, clock: clock)
+                startPlacement(item.p.slot, from: -offset - item.p.main, cross: 0, clock: clock)
             }
             accumulated = [:]
             let viewport = vertical ? lastSize.height : lastSize.width
             for item in fromEnd.sorted(by: { $0.previous < $1.previous }) {
                 let offset = stack(&accumulated, item.p.lane, laneSpanOf(item.p.index), size(item.p.slot) + spacing)
                 let from = viewport + offset - size(item.p.slot) - spacing
-                startPlacement(item.p.slot, from: from - item.p.main, cross: 0, spec: item.spec, clock: clock)
+                startPlacement(item.p.slot, from: from - item.p.main, cross: 0, clock: clock)
             }
         }
         if providerChanged {
             // Removed items that were visible fade out where they were.
             for (key, old) in tracker.last where provider.index(of: key) == nil && tracker.disappearing[key] == nil {
                 tracker.movingAway[key] = nil
-                guard let slot = active[key], let spec = specs(slot)?.fadeOut else { continue }
+                guard let slot = active[key], specs(slot)?.fadeOut != nil else { continue }
                 tracker.disappearing[key] = (slot, old.main, old.cross)
-                startFade(slot, from: tracker.anims[key]?.alpha ?? 1, to: 0, spec: spec, clock: clock) { [weak self] in
+                startFade(slot, appearing: false, clock: clock) { [weak self] in
                     guard let self, let d = self.tracker.disappearing.removeValue(forKey: key) else { return }
-                    self.tracker.anims[key] = nil
-                    d.slot.root.isolationLayer?.props.alpha = 1
+                    self.resetAnimations(d.slot)
                     if self.active[key] === d.slot { self.active[key] = nil; self.recycle(d.slot) }
                     self.state?.node?.requestLayout()
                 }
@@ -1966,7 +1963,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             fading.append(kept(d.slot, d.main + delta, d.cross))
         }
         for (key, m) in tracker.movingAway {
-            guard active[key] === m.slot, !shown.contains(key), (tracker.anims[key]?.placementToken ?? 0) != 0,
+            guard active[key] === m.slot, !shown.contains(key), isPlacing(m.slot),
                   let i = provider.index(of: key) else { tracker.movingAway[key] = nil; continue }
             if m.slot.generation != generation { remeasureLeaving(i) }
             tracker.movingAway[key] = (m.slot, m.main + delta, m.cross)
@@ -1993,12 +1990,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     /// The items the new data put outside the viewport slide out past the edge they went beyond.
     private func startMovingAway(_ shown: Set<AnyHashable>, _ clock: FrameClock?) {
-        var toStart: [(key: AnyHashable, index: Int, slot: Slot, spec: AnimationSpec)] = [], toEnd = toStart
+        var toStart: [(key: AnyHashable, index: Int, slot: Slot)] = [], toEnd = toStart
         for (key, _) in tracker.last where !shown.contains(key) {
             guard let slot = active[key], slot.pass != pass, let new = provider.index(of: key),
                   new != tracker.previousProvider?.index(of: key),
-                  let spec = slot.root.itemAnimationSpecs?.placement else { continue }
-            if new < (state?.index ?? 0) { toStart.append((key, new, slot, spec)) } else { toEnd.append((key, new, slot, spec)) }
+                  slot.root.itemAnimationSpecs?.placement != nil else { continue }
+            if new < (state?.index ?? 0) { toStart.append((key, new, slot)) } else { toEnd.append((key, new, slot)) }
         }
         let viewport = vertical ? lastSize.height : lastSize.width
         let lanes = Dictionary(tracker.lastLanes.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
@@ -2012,7 +2009,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 let offset = stack(&accumulated, lane, span, size)
                 let target = atStart ? -offset : viewport + offset - size
                 tracker.movingAway[item.key] = (item.slot, target, old.cross)
-                startPlacement(item.slot, from: old.main - target, cross: 0, spec: item.spec, clock: clock) { [weak self] in
+                startPlacement(item.slot, from: old.main - target, cross: 0, clock: clock) { [weak self] in
                     self?.tracker.movingAway[item.key] = nil
                     self?.state?.node?.requestLayout()
                 }
@@ -2037,8 +2034,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let a = LazyItemAnim(); tracker.anims[key] = a; return a
     }
 
-    private func applyAnim(_ slot: Slot, _ a: LazyItemAnim) {
-        guard let layer = slot.root.isolationLayer else { return }
+    private func applyAnim(_ node: LayoutNode, _ a: LazyItemAnim) {
+        guard let layer = node.isolationLayer else { return }
         let sign: CGFloat = reverse ? -1 : 1
         // Right to left, what is across a vertical list and along a horizontal one is mirrored.
         let across: CGFloat = state?.node?.layoutDirection == .rtl ? -1 : 1
@@ -2048,9 +2045,46 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         state?.node?.requestDraw()
     }
 
-    private func startPlacement(_ slot: Slot, from dMain: CGFloat, cross dCross: CGFloat, spec: AnimationSpec, clock: FrameClock?,
-                                onEnd: (() -> Void)? = nil) {
-        let key = slot.key
+    private func animKey(_ slot: Slot, _ root: Int?) -> AnyHashable {
+        root.map { AnyHashable(LazyItemRootKey(item: slot.key, root: $0)) } ?? slot.key
+    }
+
+    /// Whether any of the item's roots is still on its way.
+    private func isPlacing(_ slot: Slot) -> Bool {
+        slot.root.itemAnimationUnits.contains { (tracker.anims[animKey(slot, $0.root)]?.placementToken ?? 0) != 0 }
+    }
+
+    /// Forgets the item's animations and puts its layers back.
+    @discardableResult private func resetAnimations(_ slot: Slot) -> Bool {
+        var had = tracker.anims.removeValue(forKey: slot.key) != nil
+        func reset(_ node: LayoutNode) {
+            guard let layer = node.isolationLayer, had || layer.props.alpha != 1 else { return }
+            layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
+        }
+        reset(slot.root)
+        let roots = slot.root.layoutChildren
+        if roots.count > 1 {
+            for (i, node) in roots.enumerated() {
+                had = tracker.anims.removeValue(forKey: animKey(slot, i)) != nil
+                reset(node)
+            }
+        }
+        return had
+    }
+
+    private func startPlacement(_ slot: Slot, from dMain: CGFloat, cross dCross: CGFloat, clock: FrameClock?, onEnd: (() -> Void)? = nil) {
+        var running = 0
+        for unit in slot.root.itemAnimationUnits {
+            guard let spec = unit.specs?.placement else { continue }
+            if unit.root != nil { unit.node.isolate() }
+            running += 1
+            startPlacement(unit.node, animKey(slot, unit.root), from: dMain, cross: dCross, spec: spec, clock: clock,
+                           onEnd: onEnd.map { done in { running -= 1; if running == 0 { done() } } })
+        }
+    }
+
+    private func startPlacement(_ node: LayoutNode, _ key: AnyHashable, from dMain: CGFloat, cross dCross: CGFloat, spec: AnimationSpec,
+                                clock: FrameClock?, onEnd: (() -> Void)?) {
         let a = anim(key)
         // Continue from where a running placement is, with its speed; only a spring can take that over.
         let running = a.placementToken != 0
@@ -2063,7 +2097,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let vertical = vertical
         func set(_ v: [Float]) {
             if vertical { a.ty = CGFloat(v[0]); a.tx = CGFloat(v[1]) } else { a.tx = CGFloat(v[0]); a.ty = CGFloat(v[1]) }
-            applyAnim(slot, a)
+            applyAnim(node, a)
         }
         set(start)
         #if os(Android) || os(Linux)
@@ -2095,19 +2129,36 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
     }
 
-    private func startFade(_ slot: Slot, from: CGFloat, to: CGFloat, spec: AnimationSpec, clock: FrameClock?, onEnd: (() -> Void)?) {
-        let key = slot.key
+    /// Fades the item in, or out: a root without a fade out is gone at once.
+    private func startFade(_ slot: Slot, appearing: Bool, clock: FrameClock?, onEnd: (() -> Void)?) {
+        var running = 0
+        for unit in slot.root.itemAnimationUnits {
+            let spec = appearing ? unit.specs?.fadeIn : unit.specs?.fadeOut
+            if unit.root != nil { unit.node.isolate() }
+            let key = animKey(slot, unit.root)
+            guard let spec else {
+                if !appearing { let a = anim(key); a.alphaToken += 1; a.alpha = 0; applyAnim(unit.node, a) }
+                continue
+            }
+            running += 1
+            startFade(unit.node, key, from: appearing ? 0 : tracker.anims[key]?.alpha ?? 1, to: appearing ? 1 : 0, spec: spec, clock: clock,
+                      onEnd: onEnd.map { done in { running -= 1; if running == 0 { done() } } })
+        }
+    }
+
+    private func startFade(_ node: LayoutNode, _ key: AnyHashable, from: CGFloat, to: CGFloat, spec: AnimationSpec, clock: FrameClock?,
+                           onEnd: (() -> Void)?) {
         let a = anim(key)
         a.alphaToken += 1
         let token = a.alphaToken
-        a.alpha = from; applyAnim(slot, a)
+        a.alpha = from; applyAnim(node, a)
         Task { @MainActor [weak self] in
             _ = await animateScalar(from: from, to: to, velocity: 0, spec: spec, clock: clock,
                                     isCurrent: { a.alphaToken == token && self != nil }) { v in
-                a.alpha = max(0, min(1, v)); self?.applyAnim(slot, a)
+                a.alpha = max(0, min(1, v)); self?.applyAnim(node, a)
             }
             guard a.alphaToken == token else { return }
-            a.alphaToken = 0; a.alpha = to; self?.applyAnim(slot, a)
+            a.alphaToken = 0; a.alpha = to; self?.applyAnim(node, a)
             if let onEnd { onEnd() } else { self?.dropIfIdle(key) }
         }
     }
