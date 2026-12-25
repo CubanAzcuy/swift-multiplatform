@@ -15,8 +15,8 @@ private let dashRegions = ["us-east", "eu-west", "ap-south"]
 @Composable
 func DashboardScreen(cards: Int, live: Bool, full: Bool) {
     let tick = remember { mutableStateOf(0) }
-    LaunchedEffect(live) { clock in
-        while live, !Task.isCancelled { _ = await clock.awaitFrame(); tick.value += 1 }
+    LaunchedEffect(live) { _ in
+        while live, !Task.isCancelled { _ = try? await withFrameNanos { _ in tick.value += 1 } }
     }
     LazyColumn(Modifier.empty.fillMaxSize().background(.white), contentPadding: EdgeInsets(horizontal: 16, vertical: 16), verticalArrangement: .spacedBy(12)) { scope in
         scope.items(count: cards, key: { $0 }, contentType: { _ in "card" }) { i in
