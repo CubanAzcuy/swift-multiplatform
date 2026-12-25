@@ -322,6 +322,27 @@ extension TextLayouter {
     }
 }
 
+public extension TextAutoSize {
+    /// Compose's `StepBased` with TextUnits: an em is that many times the style's own font size.
+    static func StepBased(minFontSize: TextUnit, maxFontSize: TextUnit = .sp(112), stepSize: TextUnit = .sp(0.25)) -> TextAutoSize {
+        precondition(minFontSize.isSpecified && maxFontSize.isSpecified && stepSize.isSpecified, "AutoSize.StepBased: TextUnit.Unspecified is not a valid value")
+        return .Custom(UnitStepBased(min: minFontSize, max: maxFontSize, step: stepSize))
+    }
+}
+
+private struct UnitStepBased: CustomTextAutoSize {
+    let min: TextUnit, max: TextUnit, step: TextUnit
+    func getFontSize(_ scope: any TextAutoSizeLayoutScope, constraints: Constraints, text: AnnotatedString) -> CGFloat {
+        guard let scope = scope as? AutoSizeScope else { return max.value }
+        var input = scope.input
+        input.constraints = constraints; input.text = text
+        let size = input.style.size
+        let autoSize = TextAutoSize.StepBased(minFontSize: min.toPoints(fontSize: size) ?? 0, maxFontSize: max.toPoints(fontSize: size) ?? 0,
+                                              stepSize: step.toPoints(fontSize: size) ?? 0.25)
+        return scope.layouter.layout(input, autoSize: autoSize).layoutInput.style.size
+    }
+}
+
 private struct AutoSizeScope: TextAutoSizeLayoutScope {
     let layouter: TextLayouter, input: TextLayoutInput
     func performLayout(_ constraints: Constraints, _ text: AnnotatedString, fontSize: CGFloat) -> TextLayoutResult {

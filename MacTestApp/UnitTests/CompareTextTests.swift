@@ -680,3 +680,13 @@ extension CompareTextTests {
         XCTAssertEqual(text.flatMapAnnotations { _ in [] }.annotations.count, 0)
     }
 }
+
+extension CompareTextTests {
+    // TextAutoSize.StepBased with TextUnits: an em counts in the style's font size.
+    func testAutoSizeInEm() {
+        let input = TextLayoutInput(text: AnnotatedString("a"), style: TextStyle(size: 10),
+                                    constraints: Constraints(minW: 0, maxW: 1000, minH: 0, maxH: 1000))
+        let size = TextLayouter.shared.layout(input, autoSize: .StepBased(minFontSize: .em(1), maxFontSize: .em(3), stepSize: .sp(1))).layoutInput.style.size
+        XCTAssertEqual(size, 30)
+    }
+}
