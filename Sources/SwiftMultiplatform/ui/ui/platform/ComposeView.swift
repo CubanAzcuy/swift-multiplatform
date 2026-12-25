@@ -1243,12 +1243,43 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
         if redrawAll { markAllDirty(rootNode) } else { Snapshot.sendApplyNotifications() }     // as a frame does before drawing
         let frame = frameBuilder.build(root: rootNode, overlays: overlayNodes, scale: scale, viewportPx: size)
-        guard let full = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height)) else { return nil }
+        let native = interopContainers.filter { !$0.isHidden }
+        guard let drawn = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height),
+                                                 transparent: !native.isEmpty) else { return nil }
+        let full = native.isEmpty ? drawn : withNativeViews(native, drawn, scale: scale) ?? drawn
         guard let r = rect else { return full }
         let px = CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale).integral
             .intersection(CGRect(origin: .zero, size: size))
         return full.cropping(to: px)
     }
+    /// The embedded native views in a capture: those behind Compose show through its holes, the others lie on top, each group
+    /// in draw order. `content` is Compose's own picture with nothing behind it.
+    private func withNativeViews(_ views: [InteropContainerView], _ content: CGImage, scale: CGFloat) -> CGImage? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1; format.preferredRange = .standard
+        let size = CGSize(width: content.width, height: content.height)
+        let ordered = interopDrawOrder().filter { c in views.contains { $0 === c } }
+        let background = renderer.clearColor
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let c = context.cgContext
+            UIColor(red: background.red, green: background.green, blue: background.blue, alpha: background.alpha).setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            func draw(_ view: InteropContainerView) {
+                c.saveGState()
+                c.scaleBy(x: scale, y: scale)
+                let at = view.convert(view.bounds, to: self)
+                c.translateBy(x: at.minX, y: at.minY)
+                c.clip(to: CGRect(origin: .zero, size: at.size))
+                c.translateBy(x: -view.bounds.minX, y: -view.bounds.minY)
+                view.layer.render(in: c)
+                c.restoreGState()
+            }
+            for view in ordered where !view.placedAsOverlay { draw(view) }
+            UIImage(cgImage: content).draw(in: CGRect(origin: .zero, size: size))
+            for view in ordered where view.placedAsOverlay { draw(view) }
+        }.cgImage
+    }
+
     /// The pixels of one recorded layer, with nothing behind them.
     /// What `block` draws, as a picture (the one under the finger of a drag).
     func picture(_ size: CGSize, _ block: (DrawScope) -> Void) -> CGImage? {

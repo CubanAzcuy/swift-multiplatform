@@ -100,4 +100,31 @@ import SwiftMultiplatformRuntime
         s.replaceByApp("AB", TextRange(2))
         XCTAssertEqual(s.text, "AB"); XCTAssertNil(s.composition)
     }
+
+#if canImport(UIKit)
+    /// captureToImage holds the native views too: on top of Compose, and behind it through the hole.
+    func testACaptureHasTheNativeViews() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 100)) { t in
+            func view(_ color: UIColor) -> UIView { let v = UIView(); v.backgroundColor = color; return v }
+            try t.setContent {
+                Box(Modifier.fillMaxSize().testTag("all")) {
+                    UIKitView(factory: { view(.red) }, modifier: Modifier.size(50, 50))
+                    UIKitView(factory: { view(.blue) }, modifier: Modifier.offset(x: 100, y: 0).size(50, 50),
+                              properties: UIKitInteropProperties(placedAsOverlay: false))
+                    Box(Modifier.offset(x: 100, y: 0).size(10, 10).background(Color(0, 1, 0)))
+                }
+            }
+            try t.waitForIdle()
+            let image = try XCTUnwrap(t.onNodeWithTag("all").captureToImage().cgImage), w = image.width, h = image.height
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            let c = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            func pixel(_ x: Int, _ y: Int) -> [Int] { let i = (y * w / 200 * w + x * w / 200) * 4; return (0..<3).map { Int(data[i + $0]) } }
+            XCTAssertGreaterThan(pixel(25, 25)[0], 200, "on top: \(pixel(25, 25))")
+            XCTAssertGreaterThan(pixel(130, 25)[2], 200, "behind, through the hole: \(pixel(130, 25))")
+            XCTAssertGreaterThan(pixel(105, 5)[1], 200, "Compose over the view behind: \(pixel(105, 5))")
+        }
+    }
+#endif
 }
