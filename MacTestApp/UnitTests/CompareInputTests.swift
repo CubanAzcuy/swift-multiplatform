@@ -38,6 +38,7 @@ final class CompareInputTests: XCTestCase {
     }
 
     // CacheDrawModifierNodeImpl.onLayoutDirectionChange / onDensityChange, and layers that live as long as the cache.
+#if canImport(UIKit)
     func testDrawCacheIsBuiltAgain() throws {
         let rtl = mutableStateOf(false), density = mutableStateOf(CGFloat(1)), unrelated = mutableStateOf(0)
         var built: [LayoutDirection] = [], layers: [GraphicsLayer] = []
@@ -64,6 +65,7 @@ final class CompareInputTests: XCTestCase {
             XCTAssertFalse(layers.last!.isReleased)
         }
     }
+#endif
 
     private final class Log: NestedScrollConnection {
         func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint { .zero }
@@ -120,6 +122,7 @@ final class CompareInputTests: XCTestCase {
         func update(_ node: Host) {}
     }
     // DelegatingNode.autoInvalidateInsertedNode
+#if canImport(UIKit)
     func testADelegateThatComesLaterDraws() throws {
         let host = Host(), dot = Dot()
         try run({ Box(Modifier.size(20, 20).then(HostElement(host: host))) {} }) { t in
@@ -128,6 +131,7 @@ final class CompareInputTests: XCTestCase {
             XCTAssertGreaterThan(dot.drawn, 0)
         }
     }
+#endif
 
     private final class Told: ModifierNode, LayoutModifierNode {
         var value = 0, measured = 0
@@ -161,6 +165,7 @@ final class CompareInputTests: XCTestCase {
     }
 
     // MarqueeModifierNode: the delay, the way there, `iterations`, backwards, and only what overflows.
+#if canImport(UIKit)
     func testMarqueeGoesAndStops() throws {
         for backwards in [false, true] {
             var xs: [CGFloat] = []
@@ -185,6 +190,7 @@ final class CompareInputTests: XCTestCase {
             }
         }
     }
+#endif
 }
 private struct DrawnAt: ModifierNodeElement {
     let told: (CGFloat) -> Void

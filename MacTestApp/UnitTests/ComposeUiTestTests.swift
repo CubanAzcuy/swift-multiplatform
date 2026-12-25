@@ -1,8 +1,20 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import SwiftMultiplatform
 
 // androidx.compose.ui.test on SwiftMultiplatform: headless composition, virtual clock, semantics finders.
+
+#if !canImport(UIKit)
+/// Cupertino's Button with a title, which Android does not have: Material's, with the same label and action.
+@Composable
+private func Button(_ label: String, action: @escaping () -> Void) {
+    Button(onClick: action) { Text(label) }
+}
+#endif
 
 @Composable
 func CounterUnderTest() {
@@ -127,6 +139,7 @@ final class ComposeUiTestTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testGeometryAndCapture() throws {
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
             try t.setContent {
@@ -272,6 +285,7 @@ final class ComposeUiTestTests: XCTestCase {
             XCTAssertGreaterThan(try XCTUnwrap(result).getHorizontalPosition(text.length - 1), r.maxX)
         }
     }
+#endif
 
     final class FakeClipboard: ClipboardManager {
         var text: String?
@@ -280,6 +294,7 @@ final class ComposeUiTestTests: XCTestCase {
         func hasText() -> Bool { text != nil }
     }
 
+#if canImport(UIKit)
     func testSelectionContainer() throws {
         let clip = FakeClipboard()
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
@@ -348,6 +363,7 @@ final class ComposeUiTestTests: XCTestCase {
             XCTAssertEqual(b, bs, accuracy: 0.5)
         }
     }
+#endif
 
     func testCollectionsAndNavigation() throws {
         try runComposeUiTest { t in
@@ -362,6 +378,7 @@ final class ComposeUiTestTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testGoldenSnapshot() throws {
         try runComposeUiTest(size: CGSize(width: 240, height: 120)) { t in
             try t.setContent {
@@ -393,9 +410,11 @@ final class ComposeUiTestTests: XCTestCase {
         ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
         return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
     }
+#endif
 }
 
 final class ToolingTests: XCTestCase {
+#if canImport(UIKit)
     func testInspectorJSON() throws {
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
             try t.setContent {
@@ -408,11 +427,13 @@ final class ToolingTests: XCTestCase {
             XCTAssertTrue(json.contains("\"text\" : \"hello\""), json)
         }
     }
+#endif
 }
 
 /// Benchmarks (Compose's Macrobenchmark/Microbenchmark analogue): XCTest metrics on the virtual-clock
 /// host. Baselines can be set in Xcode's test report.
 final class BenchmarkTests: XCTestCase {
+#if canImport(UIKit)
     func testFirstCompositionOf500Rows() throws {
         let opts = XCTMeasureOptions(); opts.iterationCount = 5
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric()], options: opts) {
@@ -441,6 +462,7 @@ final class BenchmarkTests: XCTestCase {
             }
         }
     }
+#endif
 
     func testRecompositionOfOneChangedRow() throws {
         try runComposeUiTest { t in

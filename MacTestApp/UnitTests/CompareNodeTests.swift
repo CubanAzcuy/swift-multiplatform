@@ -75,7 +75,9 @@ final class CompareNodeTests: XCTestCase {
 
     func testKeysBeforeTheKeyboardAndCrowns() throws {
         XCTAssertEqual(Key.android(66), .Enter); XCTAssertEqual(Key.android(160), .NumPadEnter); XCTAssertEqual(Key.android(4), .Back)
+        #if canImport(UIKit)
         XCTAssertEqual(Key.android(29), Key(UIKeyboardHIDUsage.keyboardA)); XCTAssertEqual(Key.F12, Key(UIKeyboardHIDUsage.keyboardF12))
+        #endif
         var log: [String] = [], taken = false
         let requester = FocusRequester()
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
@@ -114,12 +116,14 @@ final class CompareNodeTests: XCTestCase {
         guard case .graphicsLayer(let p)? = Modifier.empty.alpha(0.5).elements.first else { return XCTFail("layer") }
         XCTAssertTrue(p.clip)
     }
+#if canImport(UIKit)
     func testModifierAndButtonBits() {
         let m = PointerKeyboardModifiers([.shift, .command])
         XCTAssertTrue(m.isShiftPressed && m.isMetaPressed && !m.isCtrlPressed && !m.isAltPressed)
         let b = PointerButtons(packedValue: 0b10010)
         XCTAssertEqual(b.indexOfFirstPressed(), 1); XCTAssertEqual(b.indexOfLastPressed(), 4); XCTAssertTrue(b.isForwardPressed); XCTAssertFalse(b.isPressed(0))
     }
+#endif
 
     func testComposedKeepsItsStateForEachElement() throws {
         var made = 0
@@ -192,6 +196,7 @@ final class CompareNodeTests: XCTestCase {
         XCTAssertEqual(TouchBoundsExpansion(start: 5, end: 7).computeLeft(.rtl), 7)
         XCTAssertEqual(TouchBoundsExpansion.Absolute(left: 5, right: 7).computeLeft(.rtl), 5)
     }
+#if canImport(UIKit)
     /// What the modifiers around a text add to its menu and leave out of it, nearest first.
     func testItemsOfYourOwnInTheTextMenu() throws {
         var at: LayoutCoordinates?, clicked = 0, closed = 0
@@ -218,6 +223,7 @@ final class CompareNodeTests: XCTestCase {
             _ = clicked
         }
     }
+#endif
     func testAPinnedItemStaysComposed() throws {
         var container: PinnableContainer?, disposed = false
         let state = LazyListState()
@@ -243,7 +249,9 @@ final class CompareNodeTests: XCTestCase {
         }
     }
     func testContentTypeReachesUIKit() {
+        #if canImport(UIKit)
         XCTAssertEqual(ContentType.EmailAddress.uiTextContentType, .emailAddress)
         XCTAssertEqual((ContentType("unknown") + .NewPassword).uiTextContentType, .newPassword)
+        #endif
     }
 }

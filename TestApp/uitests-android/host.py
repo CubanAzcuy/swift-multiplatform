@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# The computer's side of run.sh: installs the app, starts it, reads what it says, and starts it again after the test it
+# died in or hung in. One start takes under two minutes; UITESTS_LOCK names a lock file to share the phone by.
+import fcntl, os, queue, subprocess, sys, threading, time
+
+APP = 'dev.swiftmultiplatform.uitests.android'
+HERE = os.path.dirname(os.path.abspath(__file__))
+APK = os.path.join(HERE, 'platform/android/app/build/outputs/apk/debug/app-debug.apk')
+SECONDS, HANG = 75, 40
+
+serial, dpi, wanted = sys.argv[1], sys.argv[2], sys.argv[3]
+sdk = os.environ.get('ANDROID_HOME') or os.path.expanduser('~/Library/Android/sdk')
+ADB = [os.path.join(sdk, 'platform-tools/adb'), '-s', serial]
+
+
+def adb(*args, check=True):
+    return subprocess.run(ADB + list(args), capture_output=True, text=True, check=check, timeout=180).stdout
+
+
+def lines_of(process):
+    q = queue.Queue()
+
+    def read():
+        for line in process.stdout:
+            q.put(line.rstrip('\n'))
+    threading.Thread(target=read, daemon=True).start()
+    return q
+
+
+class State:
+    bundle = selected = 0
+    after = ''
+    done = False
+    passed, skipped = [], []
+    failed, crashed = [], []
+    why = {}
+
+
+def start(st):
+    """One start of the app: until it is done, pauses, dies or hangs."""
+    if 'isKeyguardShowing=true' in adb('shell', 'dumpsys', 'window'):
+        sys.exit('The phone is locked. Unlock it and run again.')
+    adb('shell', 'am', 'force-stop', APP)
+    adb('logcat', '-c', check=False)
+    log = subprocess.Popen(ADB + ['logcat', '-v', 'tag', 'MCTEST:V', 'Swift:V', 'SwiftRuntime:V', 'DEBUG:F', 'libc:F', 'AndroidRuntime:E', '*:S'],
+                           stdout=subprocess.PIPE, text=True, errors='replace')
+    q = lines_of(log)
+    running, last, tail = None, time.time(), []
+    adb('shell', f"am start -n {APP}/.TestActivity --es filter '{wanted}' --es after '{st.after}' --ei density {dpi} --ei seconds {SECONDS}")
+    try:
+        while True:
+            try:
+                line = q.get(timeout=1.5)
+            except queue.Empty:
+                alive = adb('shell', 'pidof', APP, check=False).strip()
+                hung = time.time() - last > HANG
+                if alive and not hung:
+                    continue
+                if alive or q.empty():
+                    died(st, running, 'no answer for %d s' % HANG if alive else 'the app died', tail)
+                    return
+                continue
+            tag, _, text = line.partition(': ')
+            if not tag.rstrip().endswith('/MCTEST'):
+                tail = (tail + [line])[-40:]
+                continue
+            last = time.time()
+            text = text.replace('MCTEST ', '', 1)
+            word, _, rest = text.partition(' ')
+            name = rest.split(' ')[0]
+            if word == 'PLAN':
+                numbers = dict(p.split('=') for p in rest.split())
+                st.bundle, st.selected = int(numbers['bundle']), int(numbers['selected'])
+                print(text, flush=True)
+            elif word == 'RUN':
+                running, tail = name, []
+            elif word == 'WHY':
+                st.why.setdefault(name, []).append(rest[len(name) + 1:])
+            elif word in ('PASS', 'FAIL', 'SKIP'):
+                {'PASS': st.passed, 'FAIL': st.failed, 'SKIP': st.skipped}[word].append(name if word != 'SKIP' else rest)
+                st.after, running = name, None
+                print(text, flush=True)
+                if word == 'FAIL':
+                    for m in st.why.get(name, []):
+                        print('    ' + m, flush=True)
+            elif word == 'PAUSE':
+                return
+            elif word == 'DONE':
+                st.done = True
+                return
+    finally:
+        log.kill()
+        adb('shell', 'am', 'force-stop', APP, check=False)
+
+
+def died(st, running, how, tail):
+    if not running:
+        print('The app stopped outside a test: ' + how)
+        for line in tail[-15:]:
+            print('    ' + line)
+        sys.exit(1)
+    printed = adb('shell', 'cat', f'/sdcard/Android/data/{APP}/files/output.txt', check=False).splitlines()
+    said = [l for l in printed if 'Fatal error' in l or 'error:' in l][-3:]
+    said += [l for l in tail if 'Fatal error' in l or 'error:' in l or 'Abort message' in l or 'signal ' in l or 'FATAL' in l]
+    st.crashed.append(running)
+    st.why[running] = [how] + said[:4]
+    st.after = running
+    print(f'CRASH {running} {how}', flush=True)
+    for line in said[:4]:
+        print('    ' + line[:400], flush=True)
+
+
+def locked(work):
+    path = os.environ.get('UITESTS_LOCK')
+    if not path:
+        return work()
+    with open(path, 'a') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)       # as `lockf -k` takes it
+        try:
+            return work()
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+st = State()
+locked(lambda: adb('install', '-r', APK))
+for _ in range(200):
+    locked(lambda: start(st))
+    if st.done:
+        break
+    time.sleep(1)
+ran = len(st.passed) + len(st.failed) + len(st.crashed)
+print(f'\n{st.bundle} tests in the bundle, {st.selected} selected, {ran} ran: {len(st.passed)} passed, {len(st.failed)} failed, '
+      f'{len(st.crashed)} crashed; {len(st.skipped)} skipped')
+for n in st.failed:
+    print('FAILED  ' + n)
+for n in st.crashed:
+    print('CRASHED ' + n)
+with open(os.path.join(HERE, '.build/results.txt'), 'w') as out:
+    for kind, names in (('PASS', st.passed), ('FAIL', st.failed), ('CRASH', st.crashed), ('SKIP', st.skipped)):
+        for n in names:
+            out.write(f'{kind}\t{n}\n')
+            for m in st.why.get(n.split(' ')[0], []):
+                out.write(f'WHY\t{n.split(" ")[0]}\t{m}\n')
+short = ran + len(st.skipped) < st.selected or st.selected == 0
+if short:
+    print(f'Fewer tests ran than selected: {ran + len(st.skipped)} of {st.selected}.')
+sys.exit(1 if st.failed or st.crashed or short else 0)

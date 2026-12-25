@@ -42,6 +42,7 @@ final class CompareSemanticsTests: XCTestCase {
     }
 
     // SemanticsSort: two columns are read by rows, not in the order declared
+#if canImport(UIKit)
     func testReadingOrderGoesByRows() throws {
         try run({
             Row {
@@ -55,6 +56,7 @@ final class CompareSemanticsTests: XCTestCase {
             XCTAssertEqual(sorted.flatMap(\.config.text), ["a", "b", "c", "d"])
         }
     }
+#endif
 
     // RelativeLayoutBounds: the window and the screen, and what is drawn over the element
     func testLayoutRectKnowsTheScreenAndWhatCoversIt() throws {

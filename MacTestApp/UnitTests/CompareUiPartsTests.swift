@@ -10,6 +10,7 @@ final class CompareUiPartsTests: XCTestCase {
             try check(t)
         }
     }
+#if canImport(UIKit)
     /// Red, green and blue of the node's picture, in points.
     private func pixels(_ t: ComposeUiTest, _ tag: String = "all") throws -> (CGFloat, CGFloat) -> [Int] {
         let image = try XCTUnwrap(t.onNodeWithTag(tag).captureToImage().cgImage), w = image.width, h = image.height
@@ -19,8 +20,10 @@ final class CompareUiPartsTests: XCTestCase {
         let scale = CGFloat(w) / 200
         return { x, y in let i = (Int(y * scale) * w + Int(x * scale)) * 4; return (0..<3).map { Int(data[i + $0]) } }
     }
+#endif
 
     // DropShadowTest: behind, moved by the offset, grown by the spread, and the shape isn't cut out.
+#if canImport(UIKit)
     /// A border without a width is one pixel, and one round an own shape has its whole width inside it.
     func testBorders() throws {
         try run({
@@ -36,7 +39,9 @@ final class CompareUiPartsTests: XCTestCase {
             XCTAssertGreaterThan(at(60, 8)[1], 230)
         }
     }
+#endif
 
+#if canImport(UIKit)
     /// `setContent` shows something else, also after the composition was disposed.
     func testContentAfterDisposing() throws {
         try run({ Text("one") }) { t in
@@ -53,7 +58,9 @@ final class CompareUiPartsTests: XCTestCase {
             XCTAssertNotEqual(v.lifecycle.currentStateUntracked, .destroyed)
         }
     }
+#endif
 
+#if canImport(UIKit)
     func testDropShadow() throws {
         try run({
             Box(Modifier.empty.offset(x: 50, y: 50).size(50, 50).dropShadow(.rectangle, GraphicsShadow(radius: 0, color: .red, spread: 5, offset: DpOffset(x: 10, y: 0)))) {}
@@ -77,8 +84,10 @@ final class CompareUiPartsTests: XCTestCase {
             XCTAssertLessThan(try pixels(t)(45, 75)[0], 90); XCTAssertEqual(composed, n)
         }
     }
+#endif
 
     // InnerShadowTest: along the edge, never outside, the middle stays.
+#if canImport(UIKit)
     func testInnerShadow() throws {
         try run({
             Box(Modifier.empty.offset(x: 50, y: 50).size(80, 80).background(.white).innerShadow(.rectangle, GraphicsShadow(radius: 0, color: .black, spread: 8))) {}
@@ -87,8 +96,10 @@ final class CompareUiPartsTests: XCTestCase {
             XCTAssertLessThan(p(54, 90)[0], 60); XCTAssertEqual(p(90, 90), [255, 255, 255]); XCTAssertEqual(p(45, 90), [255, 255, 255])
         }
     }
+#endif
 
     // BlurTest: no blur unless both radii are over zero; a bounded one cuts all the same.
+#if canImport(UIKit)
     func testBlurNeedsBothRadii() throws {
         try run({
             Box(Modifier.empty.offset(x: 50, y: 50).size(40, 40).blur(radiusX: 0, radiusY: 10, edgeTreatment: .Rectangle).drawBehind { $0.drawRect(.red, topLeft: CGPoint(x: -20, y: 0), size: CGSize(width: 80, height: 40)) }) {}
@@ -97,6 +108,7 @@ final class CompareUiPartsTests: XCTestCase {
             XCTAssertEqual(p(40, 70), [255, 255, 255], "cut"); XCTAssertEqual(p(70, 52), p(70, 70), "sharp"); XCTAssertLessThan(p(70, 52)[2], 90)
         }
     }
+#endif
 
     // MultiContentLayoutTest: measured with stand-ins, or answered by the policy.
     func testIntrinsicsOfSeveralContents() throws {

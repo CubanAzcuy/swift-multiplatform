@@ -1,5 +1,9 @@
 import XCTest
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 /// Compose 1.13.1's ui-test input: the injection scopes beside touch.
@@ -281,6 +285,7 @@ final class CompareUiTestInputTests: XCTestCase {
 /// Compose 1.13.1's DeviceConfigurationOverride.
 @MainActor
 final class CompareUiTestOverrideTests: XCTestCase {
+#if canImport(UIKit)
     func testOverrides() throws {
         var direction = LayoutDirection.ltr, night = false, scale: CGFloat = 1, round = false, top: CGFloat = 0, width: CGFloat = 0
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
@@ -306,6 +311,7 @@ final class CompareUiTestOverrideTests: XCTestCase {
             try t.onNodeWithTag("forced").assertIsDisplayed().assertWidthIsEqualTo(600).assertHeightIsEqualTo(800)
         }
     }
+#endif
 }
 
 /// Compose 1.13.1's test configuration, suspending body and frame clock.
@@ -316,6 +322,7 @@ final class CompareUiTestConfigTests: XCTestCase {
         func onTestFailed(_ context: FailureContext) throws { self.context = context }
     }
 
+#if canImport(UIKit)
     func testAFailureKeepsAPictureAndTheHierarchy() throws {
         let handler = Handler()
         let config = ComposeUiTestConfig(failurePolicy: TestFailurePolicy(screenshotCaptureMode: .Enabled, uiHierarchyCaptureMode: .Enabled,
@@ -328,6 +335,7 @@ final class CompareUiTestConfigTests: XCTestCase {
         XCTAssertEqual(artifacts.map(\.type), [.screenshot, .uiHierarchy])
         XCTAssertTrue(try String(contentsOf: artifacts[1].url, encoding: .utf8).contains("here"))
     }
+#endif
 
     func testASuspendingBody() async throws {
         let shown = mutableStateOf(0)
@@ -376,6 +384,7 @@ final class CompareUiTestSemanticsTests: XCTestCase {
     }
 
     // ComposeRootRegistry: a second view on screen is searched too.
+#if canImport(UIKit)
     func testAnotherViewOnScreen() throws {
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
             try t.setContent { Text("one") }
@@ -387,6 +396,7 @@ final class CompareUiTestSemanticsTests: XCTestCase {
             try t.onAllNodes(isRoot()).assertCountEquals(2)
         }
     }
+#endif
 }
 
 @MainActor

@@ -197,9 +197,12 @@ extension CompareListsTests {
     }
 }
 
+#if canImport(UIKit)
 private final class Model: ObservableObject { @Published var rows = 2 }
+#endif
 extension CompareListsTests {
     // LazyListIntervalContent is derived state: the block runs again for what it read or captured, not on every composition.
+#if canImport(UIKit)
     func testAListBlockRunsOnlyWhenWhatItReadChanges() throws {
         let other = mutableStateOf(0), count = mutableStateOf(2), model = Model()
         var runs = 0
@@ -222,6 +225,7 @@ extension CompareListsTests {
             try t.onNodeWithTag("r6").assertExists()
         }
     }
+#endif
 }
 
 extension CompareListsTests {

@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+# Lists the tests of the files in tests.txt: links the files into runner/tests and writes runner/Generated.swift (a folder called swift would stop swiftly). XCTest on
+# Android has no discovery. A test inside an `#if` that is false on Android is listed as skipped.
+import os, re, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+unit = os.path.join(here, '../../MacTestApp/UnitTests')
+
+
+def names():
+    out = []
+    for line in open(os.path.join(here, 'tests.txt')):
+        line = line.split('#')[0].strip()
+        if line:
+            out.append(line)
+    return out
+
+
+def code_only(text):
+    """The text without comments and the insides of strings, line numbers kept, so braces can be counted."""
+    out, i, n = [], 0, len(text)
+    token = re.compile(r'//[^\n]*|/\*|#*"""|#*"', re.S)
+    while i < n:
+        m = token.search(text, i)
+        if not m:
+            out.append(text[i:]); break
+        out.append(text[i:m.start()])
+        t = m.group(0)
+        if t.startswith('//'):
+            i = m.end()
+        elif t == '/*':
+            depth, j = 1, m.end()
+            while depth and j < n:
+                if text.startswith('/*', j): depth += 1; j += 2
+                elif text.startswith('*/', j): depth -= 1; j += 2
+                else: j += 1
+            out.append('\n' * text.count('\n', m.start(), j)); i = j
+        else:
+            i = skip_string(text, m.end(), t)
+            out.append('""' + '\n' * text.count('\n', m.start(), i))
+    return ''.join(out)
+
+
+def skip_string(text, j, opening):
+    hashes = opening.count('#')
+    close = opening.lstrip('#') + '#' * hashes
+    escape = '\\' + '#' * hashes
+    while j < len(text):
+        if text.startswith(close, j):
+            return j + len(close)
+        if text.startswith(escape, j):
+            k = j + len(escape)
+            if text.startswith('(', k):       # an interpolation, which may hold strings
+                depth, k = 1, k + 1
+                while depth and k < len(text):
+                    q = re.match(r'#*"""|#*"', text[k:])
+                    if q: k = skip_string(text, k + len(q.group(0)), q.group(0)); continue
+                    depth += {'(': 1, ')': -1}.get(text[k], 0); k += 1
+                j = k
+            else:
+                j = k + 1
+            continue
+        j += 1
+    return j
+
+
+def holds(condition):
+    """Whether an `#if` condition is true in this build."""
+    c = re.sub(r'canImport\((\w+)\)', lambda m: str(m.group(1) not in ('UIKit', 'AppKit', 'SwiftUI', 'Metal', 'QuartzCore', 'CoreGraphics', 'CoreText', 'ImageIO')), condition)
+    c = re.sub(r'os\((\w+)\)', lambda m: str(m.group(1) == 'Android'), c)
+    c = re.sub(r'targetEnvironment\(\w+\)', 'False', c)
+    c = c.replace('&&', ' and ').replace('||', ' or ').replace('!', ' not ').replace('DEBUG', 'False')
+    return bool(eval(c, {'__builtins__': {}}, {}))
+
+
+def tests(path):
+    """(class, name, is async, why skipped) of each test in the file, in order."""
+    stack, depth, scopes, found, pending = [], 0, [], [], None      # stack: (active, any branch taken) of each #if
+    for line in code_only(open(path).read()).split('\n'):
+        s = line.strip()
+        if s.startswith('#if '):
+            v = holds(s[4:]); stack.append([v, v, s[4:].strip(), depth, None]); continue
+        if s.startswith('#elseif '):
+            top = stack[-1]; v = not top[1] and holds(s[8:]); top[0] = v; top[1] = top[1] or v; depth = top[3]; continue
+        if s == '#else':
+            top = stack[-1]; top[0] = not top[1]; depth = top[3]; continue
+        if s == '#endif':
+            stack.pop(); continue
+        off = next((f for f in stack if not f[0]), None)
+        at = 0
+        events = [(m.start(), 'class', m.group(2), m.group(3)) for m in re.finditer(r'\b(class|extension)\s+(\w+)\s*(?::\s*([\w.]+))?', line)
+                  if not line[m.end(1):].lstrip().startswith('func ')]
+        events += [(m.start(), 'func', m.group(1), m.group(2)) for m in re.finditer(r'\bfunc\s+(test\w*)\s*\(\s*\)\s*(async)?', line)
+                   if not re.search(r'\b(private|fileprivate|static)\b', line[:m.start()])]
+        events += [(i, c, None, None) for i, c in enumerate(line) if c in '{}']
+        for _, kind, a, b in sorted(events, key=lambda e: e[0]):
+            if kind == 'class':
+                pending = (a, b)
+            elif kind == '{':
+                depth += 1
+                if pending:
+                    scopes.append((pending[0], depth, pending[1])); pending = None
+            elif kind == '}':
+                if scopes and scopes[-1][1] == depth: scopes.pop()
+                depth -= 1
+            elif kind == 'func' and scopes and depth == scopes[-1][1]:
+                found.append((scopes[-1][0], a, bool(b), None if not off else 'not on Android: #if ' + off[2]))
+        if off:
+            continue
+    return found
+
+
+def main():
+    files = names()
+    linked = os.path.join(here, 'runner/tests')
+    os.makedirs(linked, exist_ok=True)
+    for f in os.listdir(linked):
+        os.remove(os.path.join(linked, f))
+    lines, total = [], 0
+    for name in files:
+        path = os.path.join(unit, name + '.swift')
+        os.symlink(os.path.relpath(path, linked), os.path.join(linked, name + '.swift'))
+        classes = set(re.findall(r'class\s+(\w+)\s*:\s*XCTestCase\b', code_only(open(path).read())))
+        for cls, func, is_async, why in tests(path):
+            if cls not in classes:
+                sys.exit(f'{name}: {cls}.{func} is in a class this script does not know as a test case')
+            total += 1
+            if why:
+                lines.append(f'    skipped("{cls}", "{func}", "{why}"),')
+            elif is_async:
+                lines.append(f'    asyncTest("{cls}", "{func}") {{ (t: {cls}) in try await t.{func}() }},')
+            else:
+                lines.append(f'    test("{cls}", "{func}") {{ (t: {cls}) in try t.{func}() }},')
+    with open(os.path.join(here, 'runner/Generated.swift'), 'w') as out:
+        out.write('// Written by generate.py.\nimport XCTest\n\nlet allUiTests: [UiTest] = [\n' + '\n'.join(lines) + '\n]\n')
+    print(f'{total} tests in {len(files)} files')
+
+
+main()

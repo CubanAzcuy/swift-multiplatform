@@ -374,6 +374,7 @@ final class CompareTextTests: XCTestCase {
     }
 
     // TextGeometricTransform: scaleX widens what is measured, the caret offsets and the outlines a brush fills.
+#if canImport(UIKit)
     func testScaleXAndSkewX() {
         func lay(_ transform: TextGeometricTransform?) -> TextLayoutResult {
             TextMeasurer().measure("HHHH", style: TextStyle(fontSize: .sp(20), textGeometricTransform: transform))
@@ -389,6 +390,7 @@ final class CompareTextTests: XCTestCase {
         XCTAssertLessThan(a.maxY, plain.size.height + 0.5)
         XCTAssertGreaterThan(a.minY, -0.5)
     }
+#endif
 
     // TextStringSimpleNode.draw: the brush wins, then the producer's colour, then the style's.
     func testColorProducerIsAskedWhileDrawing() {
@@ -437,6 +439,7 @@ final class CompareTextTests: XCTestCase {
     }
 
     // FontSynthesis: a family with only a regular face gets widened letters for bold, unless that is turned off.
+#if canImport(UIKit)
     func testBoldIsMadeUpForAFamilyWithoutABoldFace() {
         let regular = Font("Courier"), family = FontFamily(regular)
         XCTAssertTrue(FontSynthesis.All.synthesizesWeight(regular, .bold))
@@ -451,10 +454,12 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(SpanStyle(fontSynthesis: FontSynthesis.None).merge(SpanStyle()).fontSynthesis, FontSynthesis.None)
         XCTAssertEqual(TextStyle(fontSynthesis: FontSynthesis.Weight).spanStyle.fontSynthesis, FontSynthesis.Weight)
     }
+#endif
 }
 
 extension CompareTextTests {
     // ClipboardUtils: the styles of a copied text come back, in the words of android.os.Parcel.
+#if canImport(UIKit)
     func testACopiedTextKeepsItsStyles() {
         XCTAssertEqual(AnnotatedString("a", spanStyles: [.init(SpanStyle(color: Color(1, 0, 0)), start: 0, end: 1)]).clipSpans,
                        [ClipSpan(start: 0, end: 1, value: "AQAAAAAAAAAAAP//")])
@@ -473,6 +478,7 @@ extension CompareTextTests {
         XCTAssertEqual(clipboard.getAnnotatedText(), AnnotatedString("plain"))
         clipboard.setClip(before)
     }
+#endif
 }
 
 /// Pass 8.
@@ -527,12 +533,14 @@ extension CompareTextLinkTests {
     }
 
     // VerbatimTtsSpan: the part is said sign by sign.
+#if canImport(UIKit)
     func testSpokenLabel() {
         let text = AnnotatedString("code here", ttsAnnotations: [.init(VerbatimTtsAnnotation("AB"), start: 0, end: 4)])
         let spoken = text.spokenLabel()
         XCTAssertEqual(spoken.string, "AB here")
         XCTAssertEqual(spoken.attribute(.accessibilitySpeechSpellOut, at: 0, effectiveRange: nil) as? Bool, true)
     }
+#endif
 
     // LineBreak: the strategy counts, not only the three presets.
     func testMeasurerTakesDensityAndLocale() {

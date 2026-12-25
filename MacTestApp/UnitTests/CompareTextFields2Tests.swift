@@ -1,4 +1,8 @@
+#if canImport(UIKit)
 import UIKit
+#else
+import SwiftMultiplatformFoundation
+#endif
 import XCTest
 @testable import SwiftMultiplatform
 

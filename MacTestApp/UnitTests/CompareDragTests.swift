@@ -4,6 +4,7 @@ import XCTest
 /// Drag and drop, received content and the clipboard, as Compose 1.13.1 has them. UIKit's sessions are played.
 @MainActor
 final class CompareDragTests: XCTestCase {
+#if canImport(UIKit)
     class Session: NSObject, UIDragDropSession {
         var at = CGPoint.zero, items: [UIDragItem]
         init(_ providers: [NSItemProvider]) { items = providers.map(UIDragItem.init) }
@@ -20,6 +21,7 @@ final class CompareDragTests: XCTestCase {
         let progress = Progress()
     }
     final class Drag: Session, UIDragSession { var localContext: Any? }
+#endif
 
     final class Log: DragAndDropTarget {
         let name: String; let out: (String) -> Void
@@ -31,14 +33,17 @@ final class CompareDragTests: XCTestCase {
         func onEnded(_ event: DragAndDropEvent) { out("\(name) ended") }
         func onDrop(_ event: DragAndDropEvent) -> Bool { out("\(name) drop"); return true }
     }
+#if canImport(UIKit)
     private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest, UIKitDragAndDropManager) throws -> Void) throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             try t.setContent { Box(Modifier.empty.fillMaxSize()) { content() } }
             try check(t, try XCTUnwrap(t.view?.uiKitDragAndDropManager))
         }
     }
+#endif
 
     // DragAndDropNodeTest: a target in another.
+#if canImport(UIKit)
     func testTheInnerTargetGetsTheDropAndTheOuterOneIsLeft() throws {
         var log: [String] = []
         let outer = Log("outer") { log.append($0) }, inner = Log("inner") { log.append($0) }, off = Log("off") { log.append($0) }
@@ -97,8 +102,10 @@ final class CompareDragTests: XCTestCase {
             XCTAssertTrue(m.dragInteraction(i, itemsForBeginning: s).isEmpty)
         }
     }
+#endif
 
     // ReceiveContentTest: the inner receiver first, the rest goes on; the outer one is entered once.
+#if canImport(UIKit)
     func testReceiversShareWhatIsDropped() throws {
         final class R: ReceiveContentListener {
             let name: String, takes: MediaType; var log: [String] = []
@@ -134,4 +141,5 @@ final class CompareDragTests: XCTestCase {
         XCTAssertFalse(c.hasMediaType(.PlainText)); XCTAssertFalse(c.hasMediaType(MediaType("video/*"))); XCTAssertTrue(c.hasMediaType(MediaType("image/png")))
         XCTAssertEqual(MediaType("image/*"), .Image)
     }
+#endif
 }

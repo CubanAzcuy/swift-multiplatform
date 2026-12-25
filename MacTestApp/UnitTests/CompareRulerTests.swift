@@ -79,6 +79,7 @@ final class CompareRulerTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
     func testTheKeyboardMovesWhatFitsInside() throws {
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
             var r = CGRect.zero
@@ -90,6 +91,7 @@ final class CompareRulerTests: XCTestCase {
             XCTAssertEqual(r.height, 120)
         }
     }
+#endif
 
     func testCoordinatesWhilePlacing() throws {
         let x = mutableStateOf(CGFloat(10)); var got: CGPoint?

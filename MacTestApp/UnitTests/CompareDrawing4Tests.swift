@@ -10,6 +10,7 @@ final class CompareDrawing4Tests: XCTestCase {
             try check(t)
         }
     }
+#if canImport(UIKit)
     /// Red, green and blue of the node's picture, in points.
     private func pixels(_ t: ComposeUiTest) throws -> (CGFloat, CGFloat) -> [Int] {
         let image = try XCTUnwrap(t.onNodeWithTag("all").captureToImage().cgImage), w = image.width, h = image.height
@@ -19,11 +20,13 @@ final class CompareDrawing4Tests: XCTestCase {
         let scale = CGFloat(w) / 200
         return { x, y in let i = (Int(y * scale) * w + Int(x * scale)) * 4; return (0..<3).map { Int(data[i + $0]) } }
     }
+#endif
     private func close(_ a: [Int], _ b: [Int], _ by: Int = 6, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(zip(a, b).allSatisfy { abs($0 - $1) <= by }, "\(a) is not \(b) \(message)", file: file, line: line)
     }
 
     // RuntimeShader: the AGSL beside the Metal source changes nothing on Apple.
+#if canImport(UIKit)
     func testAShaderWithBothSourcesDrawsWithMetal() throws {
         let shader = RuntimeShader("""
             struct Uniforms { float4 ink; float flags[2]; int on; };
@@ -44,6 +47,7 @@ final class CompareDrawing4Tests: XCTestCase {
             close(p(50, 50), [0, 0, 255]); close(p(150, 50), [255, 255, 255])
         }
     }
+#endif
 
     func testARenderEffectTellsWhenItsShadersUniformsChange() {
         let shader = RuntimeShader("struct Uniforms { float a; }; float4 effect(float2 p, Content c, constant Uniforms& u) { return c.eval(p); }")
@@ -55,6 +59,7 @@ final class CompareDrawing4Tests: XCTestCase {
     }
 
     // CanvasDrawScopeTest / AndroidCanvas: concat keeps the perspective, and an earlier clip stays.
+#if canImport(UIKit)
     func testConcatWithPerspective() throws {
         var m = Matrix()
         m[0, 3] = 0.01                     // w = 1 + x / 100: x = 100 lands at 50, height 100 becomes 50 there
@@ -78,8 +83,10 @@ final class CompareDrawing4Tests: XCTestCase {
             close(p(160, 160), [0, 0, 255], 6, "plain again after restore")
         }
     }
+#endif
 
     // Vertices: the paint's RuntimeShader is read at the texture coordinates and multiplies the corner colours.
+#if canImport(UIKit)
     func testARuntimeShaderOnAMesh() throws {
         let shader = RuntimeShader("""
             float4 effect(float2 p, Content content, constant Uniforms& u) {
@@ -100,4 +107,5 @@ final class CompareDrawing4Tests: XCTestCase {
             close(p(20, 20), [255, 0, 0]); close(p(90, 180), [255, 0, 0]); close(p(110, 20), [0, 0, 255]); close(p(180, 180), [0, 0, 255])
         }
     }
+#endif
 }

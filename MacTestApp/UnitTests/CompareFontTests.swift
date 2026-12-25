@@ -66,6 +66,7 @@ final class CompareFontTests: XCTestCase {
         XCTAssertEqual(loader.loads, 1)
     }
 
+#if canImport(UIKit)
     func testLoadedAndGenericFamilies() {
         XCTAssertEqual(width(FontFamily(Typeface(name: "Courier"))), courier, accuracy: 0.01)
         XCTAssertEqual(width(FontFamily(Typeface(ctFont: CTFontCreateWithName("Courier" as CFString, 4, nil)))), courier, accuracy: 0.01)
@@ -76,4 +77,5 @@ final class CompareFontTests: XCTestCase {
         XCTAssertEqual(width(.SansSerif), plain, accuracy: 0.01)
         XCTAssertEqual(Font("x", variationSettings: FontVariation.Settings(FontVariation.opticalSizing(12.sp))).densityAxes, ["opsz"])
     }
+#endif
 }

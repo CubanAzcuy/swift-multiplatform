@@ -81,6 +81,7 @@ final class CompareUiTests: XCTestCase {
     }
 
     // placeWithLayer in Modifier.layout.
+#if canImport(UIKit)
     func testALayoutModifiersLayerIsDrawn() throws {
         try run({
             Box(Modifier.empty.testTag("box").size(40, 40).background(.white)) {
@@ -97,6 +98,7 @@ final class CompareUiTests: XCTestCase {
             XCTAssertGreaterThan(px[0], 240)
         }
     }
+#endif
 
     // VelocityTracker: a finger that rested for 40 ms before it left throws nothing.
     func testAFingerThatRestsThrowsNothing() throws {
@@ -119,6 +121,7 @@ final class CompareUiTests: XCTestCase {
     }
 
     // lastLocalKeyInputNode: key modifiers after the focused target.
+#if canImport(UIKit)
     func testKeysReachAModifierAfterTheTarget() throws {
         let r = FocusRequester(); var keys = 0
         try run({
@@ -129,9 +132,11 @@ final class CompareUiTests: XCTestCase {
             XCTAssertEqual(keys, 1)
         }
     }
+#endif
 
     // MARK: the node chain
 
+#if canImport(UIKit)
     /// The colour in the middle of what `tag` shows: red, green, blue.
     private func colour(_ t: ComposeUiTest, _ tag: String) throws -> [UInt8] {
         let image = try t.onNodeWithTag(tag).captureToImage()
@@ -140,8 +145,10 @@ final class CompareUiTests: XCTestCase {
         c.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return Array(px[0..<3])
     }
+#endif
 
     // ZComparator: the child placed last is in front; a new zIndex alone draws again.
+#if canImport(UIKit)
     func testTheOneThatIsPlacedLastIsInFront() throws {
         let front = mutableStateOf(CGFloat(0))
         try run({
@@ -158,6 +165,7 @@ final class CompareUiTests: XCTestCase {
             XCTAssertGreaterThan(try colour(t, "box")[2], 200, "blue has the higher zIndex now")
         }
     }
+#endif
 
     private final class Paint: ModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
         func draw(_ s: ContentDrawScope) { s.drawRect(currentValueOf(LocalTestInk)); s.drawContent() }
@@ -170,6 +178,7 @@ final class CompareUiTests: XCTestCase {
         func update(_ n: Delegating) {}
     }
     // DelegatingNode.delegate, and LayoutNode.compositionLocalMap's setter.
+#if canImport(UIKit)
     func testADelegateDrawsWithTheLocalOfNow() throws {
         let ink = mutableStateOf(Color(1, 0, 0))
         try run({
@@ -180,6 +189,7 @@ final class CompareUiTests: XCTestCase {
             XCTAssertGreaterThan(try colour(t, "box")[2], 200); XCTAssertLessThan(try colour(t, "box")[0], 60)
         }
     }
+#endif
 
     // MyersDiff: what stands between two changes keeps its node.
     func testANodeBetweenTwoChangesStays() throws {
@@ -388,6 +398,7 @@ final class CompareUiTreeTests: XCTestCase {
     }
 
     // ShaderBrush.applyTo: the gradient belongs to the drawing, not to the shape
+#if canImport(UIKit)
     func testGradientsCountInPointsOfTheWholeDrawing() throws {
         try run({
             Column {
@@ -407,8 +418,10 @@ final class CompareUiTreeTests: XCTestCase {
             XCTAssertGreaterThan(try red("points", 75), 247)
         }
     }
+#endif
 
     // BorderModifierNode.draw
+#if canImport(UIKit)
     func testABorderIsDrawnOverTheBackgroundThatFollows() throws {
         try run({ Box(Modifier.empty.testTag("b").size(20, 20).border(4, .black).background(.white)) {} }) { t in
             let image = try t.onNodeWithTag("b").captureToImage().cgImage!
@@ -418,6 +431,7 @@ final class CompareUiTreeTests: XCTestCase {
             XCTAssertLessThan(px[0], 40)
         }
     }
+#endif
 
     // PopupProperties.focusable
     func testAFocusablePopupKeepsTapsFromWhatIsUnder() throws {

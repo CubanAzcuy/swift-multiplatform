@@ -104,6 +104,7 @@ final class CompareHostTests: XCTestCase {
 /// Where a host view that is scaled puts its content in the window.
 @MainActor
 final class CompareHostTransformTests: XCTestCase {
+#if canImport(UIKit)
     func testAScaledHostViewScalesWindowPositions() throws {
         var coordinates: LayoutCoordinates?
         let host = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), content: {
@@ -142,4 +143,5 @@ final class CompareHostTransformTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(global.last), first - 30, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(rects.last), first - 30, accuracy: 0.01)
     }
+#endif
 }
