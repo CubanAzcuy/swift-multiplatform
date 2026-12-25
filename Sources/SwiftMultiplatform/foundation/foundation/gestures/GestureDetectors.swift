@@ -58,7 +58,12 @@ public extension AwaitPointerEventScope {
     func awaitFirstDown(requireUnconsumed: Bool = true, pass: PointerEventPass = .main) async throws -> PointerInputChange {
         while true {
             let e = try await awaitPointerEvent(pass)
-            if !e.isSecondaryOnly, e.changes.allSatisfy({ requireUnconsumed ? $0.changedToDown : $0.changedToDownIgnoreConsumed }) {
+            #if os(Android)
+            let secondaryOnly = false          // Google's Android starts a gesture with any mouse button
+            #else
+            let secondaryOnly = e.isSecondaryOnly
+            #endif
+            if !secondaryOnly, e.changes.allSatisfy({ requireUnconsumed ? $0.changedToDown : $0.changedToDownIgnoreConsumed }) {
                 return e.changes[0]
             }
         }
@@ -103,9 +108,13 @@ public extension AwaitPointerEventScope {
         try await awaitSlop(pointerId, .touch, orientation: orientation, onTouchSlopReached)
     }
 
-    /// Compose's awaitPointerSlopOrCancellation. `moved`: how far it came before.
+    /// Compose's awaitPointerSlopOrCancellation. `moved`: how far it came before. `defers`: whether a way past the slop is
+    /// left to someone around for now.
     internal func awaitSlop(_ pointerId: PointerId, _ type: PointerType, orientation: Orientation?, moved: CGPoint = .zero,
+                            defers: ((CGPoint) -> Bool)? = nil,
                             _ onTouchSlopReached: (PointerInputChange, CGPoint) -> Void) async throws -> PointerInputChange? {
+        // Already up: don't wait for the next gesture's event.
+        if !currentEvent.changes.contains(where: { $0.id == pointerId && $0.pressed }) { return nil }
         var pointer = pointerId
         var total = moved
         let slop = viewConfiguration.pointerSlop(type)
@@ -129,7 +138,7 @@ public extension AwaitPointerEventScope {
             case .vertical?: distance = abs(total.y)
             case nil: distance = hypot(total.x, total.y)
             }
-            if distance >= slop {
+            if distance >= slop, defers?(total) != true {
                 let over: CGPoint
                 switch orientation {
                 #if os(Android) || os(Linux)
@@ -498,7 +507,7 @@ public extension PointerInputScope {
     }
 
     /// `alongAxis`: the drag's amounts are only along `orientation`.
-    internal func dragGesture(_ orientation: Orientation?, alongAxis: Bool,
+    internal func dragGesture(_ orientation: Orientation?, alongAxis: Bool, yields: ((_ total: CGPoint, _ at: CGPoint) -> Bool)? = nil,
                              _ onDragStart: @escaping (PointerInputChange, PointerInputChange, CGPoint) -> Void,
                              _ onDragEnd: @escaping (PointerInputChange) -> Void, _ onDragCancel: @escaping () -> Void,
                              immediately: @escaping () -> Bool, _ onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
@@ -520,7 +529,8 @@ public extension PointerInputScope {
                 onDragStart(down, down, .zero)
                 onDrag(down, .zero)
             }
-            var slopped = now ? down : try await scope.awaitSlop(down.id, down.type, orientation: orientation) { change, over in
+            let defers: ((CGPoint) -> Bool)? = yields.map { ask in { ask($0, down.position) } }
+            var slopped = now ? down : try await scope.awaitSlop(down.id, down.type, orientation: orientation, defers: defers) { change, over in
                 change.consume()
                 overSlop = over
             }
@@ -530,7 +540,7 @@ public extension PointerInputScope {
                 repeat { e = try await scope.awaitPointerEvent(.final) } while e.changes.contains(where: { $0.isConsumed }) && e.changes.contains(where: { $0.pressed })
                 guard e.changes.contains(where: { $0.pressed }) else { break }
                 let at = e.changes[0].position
-                slopped = try await scope.awaitSlop(down.id, down.type, orientation: orientation, moved: CGPoint(x: at.x - down.position.x, y: at.y - down.position.y)) { change, _ in
+                slopped = try await scope.awaitSlop(down.id, down.type, orientation: orientation, moved: CGPoint(x: at.x - down.position.x, y: at.y - down.position.y), defers: defers) { change, _ in
                     change.consume()
                     overSlop = change.positionChangeIgnoreConsumed()
                     if alongAxis, orientation == .horizontal { overSlop.y = 0 } else if alongAxis, orientation == .vertical { overSlop.x = 0 }
@@ -584,21 +594,20 @@ public extension PointerInputScope {
 public extension PointerEvent {
     /// Of the pointers that were down before and still are: one that lands or lifts moves nothing.
     func calculateCentroid(useCurrent: Bool = true) -> CGPoint {
-        let pressed = changes.filter { $0.pressed && $0.previousPressed }
-        guard !pressed.isEmpty else { return CGPoint(x: CGFloat.nan, y: .nan) }
-        var x: CGFloat = 0, y: CGFloat = 0
-        for c in pressed { let p = useCurrent ? c.position : c.previousPosition; x += p.x; y += p.y }
-        return CGPoint(x: x / CGFloat(pressed.count), y: y / CGFloat(pressed.count))
+        var x: CGFloat = 0, y: CGFloat = 0, n = 0
+        for c in changes where c.pressed && c.previousPressed { let p = useCurrent ? c.position : c.previousPosition; x += p.x; y += p.y; n += 1 }
+        guard n > 0 else { return CGPoint(x: CGFloat.nan, y: .nan) }
+        return CGPoint(x: x / CGFloat(n), y: y / CGFloat(n))
     }
     func calculateCentroidSize(useCurrent: Bool = true) -> CGFloat {
         let centroid = calculateCentroid(useCurrent: useCurrent)
         guard !centroid.x.isNaN else { return 0 }
-        let pressed = changes.filter { $0.pressed && $0.previousPressed }
-        let total = pressed.reduce(CGFloat(0)) { acc, c in
+        var total: CGFloat = 0, n = 0
+        for c in changes where c.pressed && c.previousPressed {
             let p = useCurrent ? c.position : c.previousPosition
-            return acc + hypot(p.x - centroid.x, p.y - centroid.y)
+            total += hypot(p.x - centroid.x, p.y - centroid.y); n += 1
         }
-        return total / CGFloat(max(1, pressed.count))
+        return total / CGFloat(max(1, n))
     }
     func calculatePan() -> CGPoint {
         let cur = calculateCentroid(useCurrent: true), prev = calculateCentroid(useCurrent: false)
@@ -611,11 +620,12 @@ public extension PointerEvent {
     }
     /// Degrees.
     func calculateRotation() -> CGFloat {
-        let pressed = changes.filter { $0.previousPressed && $0.pressed }
-        guard pressed.count >= 2 else { return 0 }
+        var n = 0
+        for c in changes where c.previousPressed && c.pressed { n += 1 }
+        guard n >= 2 else { return 0 }
         let cur = calculateCentroid(useCurrent: true), prev = calculateCentroid(useCurrent: false)
         var rotation: CGFloat = 0, weight: CGFloat = 0
-        for c in pressed {
+        for c in changes where c.previousPressed && c.pressed {
             let a0 = atan2(c.previousPosition.y - prev.y, c.previousPosition.x - prev.x)
             let a1 = atan2(c.position.y - cur.y, c.position.x - cur.x)
             var d = a1 - a0

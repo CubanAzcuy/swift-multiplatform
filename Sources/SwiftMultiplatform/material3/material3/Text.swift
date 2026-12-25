@@ -89,19 +89,28 @@ func withThemeLinkStyles(_ text: AnnotatedString) -> AnnotatedString {
 
 /// Compose's `Text(color: ColorProducer)`: the colour is asked for while drawing.
 public func Text(_ text: AnnotatedString, color: @escaping ColorProducer, modifier: Modifier = .empty, style: TextStyle? = nil,
+                 fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
+                 fontFamily: FontFamily? = nil, letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
+                 textAlign: TextAlign = .unspecified, lineHeight: TextUnit = .unspecified,
                  overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil, inlineContent: [String: InlineTextContent] = [:],
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    BasicText(withThemeLinkStyles(text), modifier: modifier, style: style ?? LocalTextStyle.current, onTextLayout: onTextLayout, overflow: overflow,
+    let s = (style ?? LocalTextStyle.current).copy(fontWeight: fontWeight, italic: italic, design: fontDesign, fontSize: fontSize, fontFamily: fontFamily,
+                                                   letterSpacing: letterSpacing, textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight)
+    BasicText(withThemeLinkStyles(text), modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow,
               softWrap: softWrap, maxLines: maxLines, minLines: minLines, color: color, autoSize: autoSize, inlineContent: inlineContent,
               file: file, line: line, column: column)
 }
 
 public func Text(_ string: String, color: @escaping ColorProducer, modifier: Modifier = .empty, style: TextStyle? = nil,
+                 fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
+                 fontFamily: FontFamily? = nil, letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
+                 textAlign: TextAlign = .unspecified, lineHeight: TextUnit = .unspecified,
                  overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Text(AnnotatedString(string), color: color, modifier: modifier, style: style, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
+    Text(AnnotatedString(string), color: color, modifier: modifier, style: style, fontSize: fontSize, fontWeight: fontWeight, italic: italic,
+         fontDesign: fontDesign, fontFamily: fontFamily, letterSpacing: letterSpacing, textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
          minLines: minLines, onTextLayout: onTextLayout, autoSize: autoSize, file: file, line: line, column: column)
 }
 

@@ -61,8 +61,8 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
                 // Only whether there is any text matters here, so that typing doesn't restart the decoration.
                 let empty = remember(ObjectIdentifier(state)) { derivedStateOf { state.text.isEmpty } }.value
                 var isEmpty = empty
-                if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); isEmpty = b.text.isEmpty } else if let visual, !empty { isEmpty = visual.filter(AnnotatedString(state.text)).text.text.isEmpty }
-                commonDecorationBox(isEmpty, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors, visualText: {
+                if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); isEmpty = b.text.isEmpty } else if let visual { isEmpty = visual.filter(AnnotatedString(state.text)).text.text.isEmpty }
+                commonDecorationBox(isEmpty, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors, outlined: outlined, visualText: {
                     if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); return b.text }
                     return visual?.filter(AnnotatedString(state.text)).text.text ?? state.text
                 }) {
@@ -77,7 +77,7 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
 private enum InputPhase { case focused, unfocusedEmpty, unfocusedNotEmpty }
 
 func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ singleLine: Bool, _ enabled: Bool, _ isError: Bool, _ source: InteractionSource,
-                                 _ padding: EdgeInsets, _ colors: TextFieldColors, visualText: (() -> String)? = nil, _ container: @escaping () -> Void) {
+                                 _ padding: EdgeInsets, _ colors: TextFieldColors, outlined: Bool = false, visualText: (() -> String)? = nil, _ container: @escaping () -> Void) {
     let focused = source.collectIsFocusedAsState().value, type = LocalMaterialTypography.current, large = type.bodyLarge, small = type.bodySmall
     let change = updateTransition(focused ? InputPhase.focused : isEmpty ? .unfocusedEmpty : .unfocusedNotEmpty, label: "TextFieldInputState"), expands = slots.label != nil && position.showExpandedLabel
     let spatial = MotionSchemeKeyTokens.fastSpatial, fast = MotionSchemeKeyTokens.fastEffects, slow = MotionSchemeKeyTokens.slowEffects
@@ -150,7 +150,7 @@ func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ posit
                 }
             }
             func row(_ h: CGFloat) -> CGFloat {
-                if label != nil, !cut { return over + padTop + (above ? 0 : labelHigh) }
+                if label != nil, !cut, !outlined { return over + padTop + (above ? 0 : labelHigh) }
                 let y = singleLine ? middle(h) : padTop
                 return cut ? max(y, PixelGrid.halved(labelHigh)) : y
             }

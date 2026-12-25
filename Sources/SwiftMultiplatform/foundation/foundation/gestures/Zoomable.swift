@@ -427,7 +427,6 @@ public final class ZoomableState: @unchecked Sendable {
     /// Back to `minScale`, content centered.
     @MainActor public func resetZoom(animated: Bool = true) async {
         await setZoomScale(minScale, animated: animated)
-        if !animated { rawOffset = .zero; publish() }
     }
 
     // MARK: Animation plumbing

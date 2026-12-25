@@ -92,8 +92,10 @@ final class ImeEditCommandScope {
     func deleteSurroundingTextInCodePoints(_ before: Int, _ after: Int) {
         guard before >= 0, after >= 0 else { return }
         edit { b in
-            let u = Array(b.text.utf16), sel = b.selection
-            func pair(_ i: Int) -> Bool { UTF16.isLeadSurrogate(u[i]) && UTF16.isTrailSurrogate(u[i + 1]) }
+            // Read where needed: no copy of the whole text for each key.
+            let u = b.text.utf16, count = u.count, sel = b.selection
+            func unit(_ i: Int) -> UInt16 { u[u.index(u.startIndex, offsetBy: i)] }
+            func pair(_ i: Int) -> Bool { UTF16.isLeadSurrogate(unit(i)) && UTF16.isTrailSurrogate(unit(i + 1)) }
             var back = 0, ahead = 0
             for _ in 0..<before {
                 back += 1
@@ -101,7 +103,7 @@ final class ImeEditCommandScope {
             }
             for _ in 0..<after {
                 ahead += 1
-                if sel.max + ahead < u.count { if pair(sel.max + ahead - 1) { ahead += 1 } } else { ahead = u.count - sel.max; break }
+                if sel.max + ahead < count { if pair(sel.max + ahead - 1) { ahead += 1 } } else { ahead = count - sel.max; break }
             }
             b.imeDelete(sel.max, sel.max + ahead)
             b.imeDelete(sel.min - back, sel.min)
@@ -158,11 +160,11 @@ struct ComposingStyles: Equatable {
 extension TextFieldBuffer {
     /// Replaces a range, leaving what the old and new text have in common at both ends alone, from the left first.
     func imeReplace(_ start: Int, _ end: Int, _ text: String) {
-        let lo = min(start, end), hi = max(start, end), new = Array(text.utf16), old = Array(self.text.utf16)
-        var i = 0, a = lo
-        while a < hi, i < new.count, new[i] == old[a] { i += 1; a += 1 }
-        var j = new.count, z = hi
-        while z > a, j > i, new[j - 1] == old[z - 1] { j -= 1; z -= 1 }
+        let lo = min(start, end), hi = max(start, end), new = Array(text.utf16), old = self.text.utf16
+        var i = 0, a = lo, p = old.index(old.startIndex, offsetBy: lo)
+        while a < hi, i < new.count, new[i] == old[p] { i += 1; a += 1; old.formIndex(after: &p) }
+        var j = new.count, z = hi, q = old.index(old.startIndex, offsetBy: hi)
+        while z > a, j > i, new[j - 1] == old[old.index(before: q)] { j -= 1; z -= 1; old.formIndex(before: &q) }
         // Swift strings hold no half surrogate pairs: never cut one in two.
         if i > 0, UTF16.isLeadSurrogate(new[i - 1]) { i -= 1; a -= 1 }
         if j < new.count, UTF16.isTrailSurrogate(new[j]) { j += 1; z += 1 }

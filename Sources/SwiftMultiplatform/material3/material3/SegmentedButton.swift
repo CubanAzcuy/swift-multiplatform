@@ -89,7 +89,7 @@ public func SingleChoiceSegmentedButtonRow(_ modifier: Modifier = .empty, space:
     restartable(siteKey(file, line, column), [modifier, space, SameFunction(content)]) {
         Row(modifier.selectableGroup().defaultMinSize(minHeight: OutlinedSegmentedButtonTokens.containerHeight).width(.min),
             horizontalArrangement: .spacedBy(-space), verticalAlignment: .center, file: file, line: line, column: column) {
-            content(SingleChoiceSegmentedButtonRowScope())
+            content(remember(file: file, line: line, column: column) { SingleChoiceSegmentedButtonRowScope() })
         }
     }
 }
@@ -101,7 +101,7 @@ public func MultiChoiceSegmentedButtonRow(_ modifier: Modifier = .empty, space: 
     restartable(siteKey(file, line, column), [modifier, space, SameFunction(content)]) {
         Row(modifier.defaultMinSize(minHeight: OutlinedSegmentedButtonTokens.containerHeight).width(.min),
             horizontalArrangement: .spacedBy(-space), verticalAlignment: .center, file: file, line: line, column: column) {
-            content(MultiChoiceSegmentedButtonRowScope())
+            content(remember(file: file, line: line, column: column) { MultiChoiceSegmentedButtonRowScope() })
         }
     }
 }
@@ -152,6 +152,19 @@ public enum SegmentedButtonDefaults {
                               disabledActiveContainerColor: Color? = nil, disabledActiveContentColor: Color? = nil,
                               disabledActiveBorderColor: Color? = nil, disabledInactiveContainerColor: Color? = nil,
                               disabledInactiveContentColor: Color? = nil, disabledInactiveBorderColor: Color? = nil) -> SegmentedButtonColors {
+        // Compose's takeOrElse: an unspecified colour means the default.
+        let activeContainerColor = activeContainerColor.specified
+        let activeContentColor = activeContentColor.specified
+        let activeBorderColor = activeBorderColor.specified
+        let inactiveContainerColor = inactiveContainerColor.specified
+        let inactiveContentColor = inactiveContentColor.specified
+        let inactiveBorderColor = inactiveBorderColor.specified
+        let disabledActiveContainerColor = disabledActiveContainerColor.specified
+        let disabledActiveContentColor = disabledActiveContentColor.specified
+        let disabledActiveBorderColor = disabledActiveBorderColor.specified
+        let disabledInactiveContainerColor = disabledInactiveContainerColor.specified
+        let disabledInactiveContentColor = disabledInactiveContentColor.specified
+        let disabledInactiveBorderColor = disabledInactiveBorderColor.specified
         let s = LocalMaterialColorScheme.current
         typealias T = OutlinedSegmentedButtonTokens
         let disabledText = T.disabledLabelTextColor(s).copy(alpha: T.disabledLabelTextOpacity)

@@ -29,7 +29,7 @@ public extension Shape {
         func size(_ v: CGFloat, _ percent: Bool) -> CornerSize {
             if !percent { return CornerSize(size: v) }
             if v == v.rounded(), v >= 0, v <= 100 { return CornerSize(percent: Int(v)) }
-            return CornerSize(toPx: { size, _ in min(size.width, size.height) * v / 100 })
+            return CornerSize(exactPercent: v)
         }
         switch kind {
         case .circle: return (Array(repeating: CornerSize(percent: 50), count: 4), false, false)

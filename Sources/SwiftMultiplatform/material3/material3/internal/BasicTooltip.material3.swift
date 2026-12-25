@@ -25,7 +25,7 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
     // Tab from the anchor of a tooltip with an action makes the popup focusable, so that the keyboard reaches the action.
     let keyboard = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let focusable = focusable || keyboard.value || hasAction && (LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning)
-    let consumed = remember(file: file, line: line, column: column) { Ref(false) }
+    let consumed = remember(file: file, line: line, column: column) { Ref(0) }
     Box(file: file, line: line, column: column) {
         if state.isVisible {
             Popup(popupPositionProvider: positionProvider, onDismissRequest: { if let onDismissRequest { onDismissRequest() } else if state.isVisible { state.dismiss(); keyboard.value = false } }, properties: PopupProperties(focusable: focusable, clippingEnabled: false)) {

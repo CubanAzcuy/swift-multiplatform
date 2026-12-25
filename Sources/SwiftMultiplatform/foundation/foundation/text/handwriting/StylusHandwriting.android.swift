@@ -22,7 +22,8 @@ extension Modifier {
     /// A pen that moves past the handwriting slop calls `onHandwritingSlopExceeded` and keeps the rest of the gesture.
     /// Writing started near the element counts too (HandwritingBoundsExpansion). The slop is 0 where Android has no
     /// handwriting (before 14).
-    func stylusHandwriting(_ key: AnyHashable, showHoverIcon: Bool = true, slop: @escaping @MainActor () -> CGFloat,
+    func stylusHandwriting(_ key: AnyHashable, showHoverIcon: Bool = true, focused: @escaping @MainActor () -> Bool = { false },
+                           slop: @escaping @MainActor () -> CGFloat,
                            _ onHandwritingSlopExceeded: @escaping @MainActor () -> Void) -> Modifier {
         // TextPointerIcon.android.kt's handwritingPointerIcon (PointerIcon.TYPE_HANDWRITING), where there is handwriting.
         var supported = false
@@ -33,10 +34,11 @@ extension Modifier {
             try await scope.awaitEachGesture { s in
                 let down = try await s.awaitFirstDown(requireUnconsumed: true, pass: .initial)
                 guard down.type == .stylus || down.type == .eraser else { return }
-                var most: CGFloat = 0
-                assumeMainActor { most = slop() }
+                var most: CGFloat = 0, has = false
+                assumeMainActor { most = slop(); has = focused() }
                 guard most > 0 else { return }
-                let pass: PointerEventPass = down.position.x >= 0 && down.position.x < s.size.width && down.position.y >= 0 && down.position.y < s.size.height ? .initial : .main
+                let inside = down.position.x >= 0 && down.position.x < s.size.width && down.position.y >= 0 && down.position.y < s.size.height
+                let pass: PointerEventPass = has || inside ? .initial : .main
                 while true {
                     let e = try await s.awaitPointerEvent(pass)
                     guard let ch = e.changes.first(where: { !$0.isConsumed && $0.id == down.id && $0.pressed }),

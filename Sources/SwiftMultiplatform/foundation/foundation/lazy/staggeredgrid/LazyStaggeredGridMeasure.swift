@@ -384,7 +384,7 @@ struct LazyStaggeredGridMeasureContext {
             if item.lane != laneIndex { continue }
             let spanRange = item.lane..<(item.lane + item.span)
             let mainAxisOffset = maxInRange(itemScrollOffsets, spanRange)
-            if mainAxisOffset + item.mainAxisSize > minOffset + slop && mainAxisOffset < maxOffset - slop {
+            if mainAxisOffset + item.mainAxisSize >= minOffset - slop && mainAxisOffset <= maxOffset + slop {     // touching an edge counts, as Compose
                 positionedItems.append((item, mainAxisOffset))
             }
             for lane in spanRange { itemScrollOffsets[lane] = mainAxisOffset + item.mainAxisSizeWithSpacings }

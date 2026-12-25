@@ -387,6 +387,12 @@ public final class SliderState: DraggableState {
 public struct SliderColors: Equatable {
     public var thumbColor, activeTrackColor, activeTickColor, inactiveTrackColor, inactiveTickColor, disabledThumbColor, disabledActiveTrackColor, disabledActiveTickColor, disabledInactiveTrackColor,
         disabledInactiveTickColor: Color
+    public init(thumbColor: Color, activeTrackColor: Color, activeTickColor: Color, inactiveTrackColor: Color, inactiveTickColor: Color, disabledThumbColor: Color, disabledActiveTrackColor: Color, disabledActiveTickColor: Color, disabledInactiveTrackColor: Color, disabledInactiveTickColor: Color) {
+        self.thumbColor = thumbColor; self.activeTrackColor = activeTrackColor; self.activeTickColor = activeTickColor; self.inactiveTrackColor = inactiveTrackColor; self.inactiveTickColor = inactiveTickColor; self.disabledThumbColor = disabledThumbColor; self.disabledActiveTrackColor = disabledActiveTrackColor; self.disabledActiveTickColor = disabledActiveTickColor; self.disabledInactiveTrackColor = disabledInactiveTrackColor; self.disabledInactiveTickColor = disabledInactiveTickColor
+    }
+    public func copy(thumbColor: Color? = nil, activeTrackColor: Color? = nil, activeTickColor: Color? = nil, inactiveTrackColor: Color? = nil, inactiveTickColor: Color? = nil, disabledThumbColor: Color? = nil, disabledActiveTrackColor: Color? = nil, disabledActiveTickColor: Color? = nil, disabledInactiveTrackColor: Color? = nil, disabledInactiveTickColor: Color? = nil) -> SliderColors {
+        SliderColors(thumbColor: thumbColor.specified ?? self.thumbColor, activeTrackColor: activeTrackColor.specified ?? self.activeTrackColor, activeTickColor: activeTickColor.specified ?? self.activeTickColor, inactiveTrackColor: inactiveTrackColor.specified ?? self.inactiveTrackColor, inactiveTickColor: inactiveTickColor.specified ?? self.inactiveTickColor, disabledThumbColor: disabledThumbColor.specified ?? self.disabledThumbColor, disabledActiveTrackColor: disabledActiveTrackColor.specified ?? self.disabledActiveTrackColor, disabledActiveTickColor: disabledActiveTickColor.specified ?? self.disabledActiveTickColor, disabledInactiveTrackColor: disabledInactiveTrackColor.specified ?? self.disabledInactiveTrackColor, disabledInactiveTickColor: disabledInactiveTickColor.specified ?? self.disabledInactiveTickColor)
+    }
     func thumb(_ enabled: Bool) -> Color { enabled ? thumbColor : disabledThumbColor }
     func track(_ enabled: Bool, active: Bool) -> Color { enabled ? (active ? activeTrackColor : inactiveTrackColor) : active ? disabledActiveTrackColor : disabledInactiveTrackColor }
     func tick(_ enabled: Bool, active: Bool) -> Color { enabled ? (active ? activeTickColor : inactiveTickColor) : active ? disabledActiveTickColor : disabledInactiveTickColor }
@@ -397,6 +403,17 @@ public enum SliderDefaults {
     public static let TickSize = SliderTokens.stopIndicatorSize
     public static func colors(thumbColor: Color? = nil, activeTrackColor: Color? = nil, activeTickColor: Color? = nil, inactiveTrackColor: Color? = nil, inactiveTickColor: Color? = nil, disabledThumbColor: Color? = nil,
                               disabledActiveTrackColor: Color? = nil, disabledActiveTickColor: Color? = nil, disabledInactiveTrackColor: Color? = nil, disabledInactiveTickColor: Color? = nil) -> SliderColors {
+        // Compose's takeOrElse: an unspecified colour means the default.
+        let thumbColor = thumbColor.specified
+        let activeTrackColor = activeTrackColor.specified
+        let activeTickColor = activeTickColor.specified
+        let inactiveTrackColor = inactiveTrackColor.specified
+        let inactiveTickColor = inactiveTickColor.specified
+        let disabledThumbColor = disabledThumbColor.specified
+        let disabledActiveTrackColor = disabledActiveTrackColor.specified
+        let disabledActiveTickColor = disabledActiveTickColor.specified
+        let disabledInactiveTrackColor = disabledInactiveTrackColor.specified
+        let disabledInactiveTickColor = disabledInactiveTickColor.specified
         typealias T = SliderTokens
         let c = LocalMaterialColorScheme.current
         let offActive = T.disabledActiveTrackColor(c).copy(alpha: T.disabledActiveTrackOpacity), offInactive = T.disabledInactiveTrackColor(c).copy(alpha: T.disabledInactiveTrackOpacity)

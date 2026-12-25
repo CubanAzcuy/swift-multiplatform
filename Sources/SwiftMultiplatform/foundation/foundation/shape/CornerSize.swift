@@ -27,7 +27,7 @@ public struct CornerSize: Equatable, CustomStringConvertible {
         let toPx: (CGSize, CGFloat) -> CGFloat
         init(_ toPx: @escaping (CGSize, CGFloat) -> CGFloat) { self.toPx = toPx }
     }
-    private enum Kind { case dp(Dp), px(CGFloat), percent(Int), custom(Custom), zero }
+    private enum Kind { case dp(Dp), px(CGFloat), percent(Int), fraction(CGFloat), custom(Custom), zero }
     private let kind: Kind
 
     public init(size: Dp) { kind = .dp(size) }
@@ -39,6 +39,8 @@ public struct CornerSize: Equatable, CustomStringConvertible {
     }
     /// Any other rule: the shape's size in pixels and the density give the corner in pixels.
     public init(toPx: @escaping (_ shapeSize: CGSize, _ density: CGFloat) -> CGFloat) { kind = .custom(Custom(toPx)) }
+    /// A percent with a fraction, of the shape factories that take one.
+    init(exactPercent: CGFloat) { kind = .fraction(exactPercent) }
     private init() { kind = .zero }
     public static let Zero = CornerSize()
 
@@ -47,6 +49,7 @@ public struct CornerSize: Equatable, CustomStringConvertible {
         case .dp(let size): return size * density
         case .px(let size): return size
         case .percent(let percent): return min(shapeSize.width, shapeSize.height) * (CGFloat(percent) / 100)
+        case .fraction(let percent): return min(shapeSize.width, shapeSize.height) * percent / 100
         case .custom(let custom): return custom.toPx(shapeSize, density)
         case .zero: return 0
         }
@@ -57,6 +60,7 @@ public struct CornerSize: Equatable, CustomStringConvertible {
         case let (.dp(x), .dp(y)): return x == y
         case let (.px(x), .px(y)): return x == y
         case let (.percent(x), .percent(y)): return x == y
+        case let (.fraction(x), .fraction(y)): return x == y
         case let (.custom(x), .custom(y)): return x === y
         case (.zero, .zero): return true
         default: return false
@@ -68,6 +72,7 @@ public struct CornerSize: Equatable, CustomStringConvertible {
         case .dp(let size): return "CornerSize(size = \(size).dp)"
         case .px(let size): return "CornerSize(size = \(size).px)"
         case .percent(let percent): return "CornerSize(size = \(percent)%)"
+        case .fraction(let percent): return "CornerSize(size = \(percent)%)"
         case .custom: return "CornerSize(custom)"
         case .zero: return "ZeroCornerSize"
         }

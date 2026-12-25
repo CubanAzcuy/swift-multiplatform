@@ -104,7 +104,7 @@ final class NonInteractiveScrollbarNode: ModifierNode, DrawModifierNode, Observe
     private var lastOffset: CGFloat = 0
     private var fadeJob: Task<Void, Never>?
     private var fading = false
-    private var scrollEvents = 0
+    private var lastScroll = ContinuousClock.now
 
     init(_ element: NonInteractiveScrollbarElement) {
         self.element = element
@@ -123,7 +123,7 @@ final class NonInteractiveScrollbarNode: ModifierNode, DrawModifierNode, Observe
         if content <= viewport || viewport == 0 { return }
         if element.isFadeEnabled && offset != lastOffset {
             lastOffset = offset
-            scrollEvents += 1
+            lastScroll = ContinuousClock.now
             if alpha.targetValue == 0 || !fading { show() }
         }
         let a = element.isFadeEnabled ? shown : 1
@@ -142,10 +142,11 @@ final class NonInteractiveScrollbarNode: ModifierNode, DrawModifierNode, Observe
         fadeJob = coroutineScope.launch { [weak self] in
             guard let self else { return }
             alpha.snapTo(1)
-            var seen = -1
-            while seen != scrollEvents {
-                seen = scrollEvents
-                try? await Task.sleep(nanoseconds: UInt64(max(element.fadeDelayMillis, 0)) * 1_000_000)
+            // The delay starts again at every scroll: it ends that long after the last.
+            while true {
+                let left = lastScroll + .milliseconds(max(element.fadeDelayMillis, 0)) - ContinuousClock.now
+                if left <= .zero { break }
+                try? await Task.sleep(for: left)
                 if Task.isCancelled { return }
             }
             await alpha.animateTo(0, animationSpec: tween(durationMillis: element.fadeDurationMillis))

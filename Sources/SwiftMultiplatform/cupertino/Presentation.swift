@@ -649,7 +649,7 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                     .onTap { _ in }
                     .graphicsLayer {
                         let p = presence.value
-                        if CupertinoMotion.reduceMotion { $0.alpha = p } else { $0.translationY = (1 - p) * 400 }
+                        if CupertinoMotion.reduceMotion { $0.alpha = p } else { $0.translationY = (1 - p) * max(400, $0.size.height + bottom) }     // a taller one by its own height, or it pops in
                     }
                     .semantics { $0.paneTitle = title ?? message ?? "Actions" }, spacing: 8) {
                 // More actions than fit scroll; Cancel stays.

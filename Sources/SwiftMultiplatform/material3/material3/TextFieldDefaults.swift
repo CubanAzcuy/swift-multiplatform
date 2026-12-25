@@ -194,6 +194,7 @@ public extension Modifier {
 
 public enum OutlinedTextFieldDefaults {
     public static let MinHeight: CGFloat = 56, MinWidth: CGFloat = 280
+    public static var roundedShape: Shape { LocalMaterialShapes.current.fromToken(.cornerMedium) }
     /// Material's decoration around a `BasicTextField` of your own: `value` is its text, `innerTextField` what its decoration box gives.
     public static func DecorationBox(value: String, innerTextField: @escaping () -> Void, enabled: Bool, singleLine: Bool, visualTransformation: VisualTransformation?,
                                      interactionSource: InteractionSource, isError: Bool = false, label: (() -> Void)? = nil, placeholder: (() -> Void)? = nil,
@@ -204,7 +205,7 @@ public enum OutlinedTextFieldDefaults {
             let colors = colors ?? OutlinedTextFieldDefaults.colors()
             let text = visualTransformation.map { $0.filter(AnnotatedString(value)).text.text } ?? value
             commonDecorationBox(text.isEmpty, innerTextField, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), singleLine, enabled, isError, interactionSource,
-                                contentPadding ?? OutlinedTextFieldDefaults.contentPaddingWithoutLabel(), colors, visualText: { text }, container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
+                                contentPadding ?? OutlinedTextFieldDefaults.contentPaddingWithoutLabel(), colors, outlined: true, visualText: { text }, container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, shape: shape) })
         }
     }
     /// The same as a decorator for a `BasicTextField` over a `TextFieldState`.
@@ -220,7 +221,7 @@ public enum OutlinedTextFieldDefaults {
             var inside = false
             if case .inside = labelPosition { inside = true }
             commonDecorationBox(text.isEmpty, inner, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), lineLimits == .singleLine, enabled, isError, interactionSource,
-                                contentPadding ?? (label != nil && inside ? OutlinedTextFieldDefaults.contentPaddingWithLabel() : OutlinedTextFieldDefaults.contentPaddingWithoutLabel()), colors, visualText: { text },
+                                contentPadding ?? (label != nil && inside ? OutlinedTextFieldDefaults.contentPaddingWithLabel() : OutlinedTextFieldDefaults.contentPaddingWithoutLabel()), colors, outlined: true, visualText: { text },
                                 container ?? { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors) })
         }
     }

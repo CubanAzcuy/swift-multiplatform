@@ -150,6 +150,17 @@ public func HorizontalMultiBrowseCarousel(state: CarouselState, preferredItemWid
     }
 }
 
+/// The same with `modifier` by its name, as Compose writes it.
+public func HorizontalMultiBrowseCarousel(state: CarouselState, preferredItemWidth: CGFloat, modifier: Modifier,
+                                          itemSpacing: CGFloat = CarouselDefaults.ItemSpacing, flingBehavior: FlingBehavior? = nil,
+                                          userScrollEnabled: Bool = true, minSmallItemWidth: CGFloat = CarouselDefaults.MinSmallItemSize,
+                                          maxSmallItemWidth: CGFloat = CarouselDefaults.MaxSmallItemSize,
+                                          contentPadding: EdgeInsets = CarouselDefaults.ContentPadding,
+                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                          content: @escaping (CarouselItemScope, Int) -> Void) {
+    HorizontalMultiBrowseCarousel(state: state, preferredItemWidth: preferredItemWidth, modifier, itemSpacing: itemSpacing, flingBehavior: flingBehavior, userScrollEnabled: userScrollEnabled, minSmallItemWidth: minSmallItemWidth, maxSmallItemWidth: maxSmallItemWidth, contentPadding: contentPadding, file: file, line: line, column: column, content: content)
+}
+
 /// A carousel of items of one size that scrolls freely; items at the end are cut off and shrink as they leave.
 public func HorizontalUncontainedCarousel(state: CarouselState, itemWidth: CGFloat, _ modifier: Modifier = .empty,
                                           itemSpacing: CGFloat = CarouselDefaults.ItemSpacing, flingBehavior: FlingBehavior? = nil,
@@ -163,6 +174,15 @@ public func HorizontalUncontainedCarousel(state: CarouselState, itemWidth: CGFlo
                  flingBehavior: flingBehavior ?? CarouselDefaults.noSnapFlingBehavior(),
                  userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
     }
+}
+
+/// The same with `modifier` by its name, as Compose writes it.
+public func HorizontalUncontainedCarousel(state: CarouselState, itemWidth: CGFloat, modifier: Modifier,
+                                          itemSpacing: CGFloat = CarouselDefaults.ItemSpacing, flingBehavior: FlingBehavior? = nil,
+                                          userScrollEnabled: Bool = true, contentPadding: EdgeInsets = CarouselDefaults.ContentPadding,
+                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                          content: @escaping (CarouselItemScope, Int) -> Void) {
+    HorizontalUncontainedCarousel(state: state, itemWidth: itemWidth, modifier, itemSpacing: itemSpacing, flingBehavior: flingBehavior, userScrollEnabled: userScrollEnabled, contentPadding: contentPadding, file: file, line: line, column: column, content: content)
 }
 
 /// A carousel with one large item between two small ones. `preferredItemWidth` nil: as large as fits.
@@ -182,6 +202,17 @@ public func HorizontalCenteredHeroCarousel(state: CarouselState, _ modifier: Mod
                  flingBehavior: flingBehavior ?? CarouselDefaults.singleAdvanceFlingBehavior(state: state),
                  userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
     }
+}
+
+/// The same with `modifier` by its name, as Compose writes it.
+public func HorizontalCenteredHeroCarousel(state: CarouselState, modifier: Modifier, preferredItemWidth: CGFloat? = nil,
+                                           itemSpacing: CGFloat = CarouselDefaults.ItemSpacing, flingBehavior: FlingBehavior? = nil,
+                                           userScrollEnabled: Bool = true, minSmallItemWidth: CGFloat = CarouselDefaults.MinSmallItemSize,
+                                           maxSmallItemWidth: CGFloat = CarouselDefaults.MaxSmallItemSize,
+                                           contentPadding: EdgeInsets = CarouselDefaults.ContentPadding,
+                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                           content: @escaping (CarouselItemScope, Int) -> Void) {
+    HorizontalCenteredHeroCarousel(state: state, modifier, preferredItemWidth: preferredItemWidth, itemSpacing: itemSpacing, flingBehavior: flingBehavior, userScrollEnabled: userScrollEnabled, minSmallItemWidth: minSmallItemWidth, maxSmallItemWidth: maxSmallItemWidth, contentPadding: contentPadding, file: file, line: line, column: column, content: content)
 }
 
 /// Only horizontal: Compose's public carousels are all horizontal.
@@ -208,7 +239,7 @@ func Carousel(state: CarouselState, inputs: [CGFloat],
     HorizontalPager(state: state.pagerState, modifier.semantics(file: file, line: line, column: column) { $0.role = .carousel },
                     contentPadding: EdgeInsets(top: contentPadding.top, bottom: contentPadding.bottom),
                     beyondViewportPageCount: maxNonFocalVisibleItemCount, pageSpacing: itemSpacing, flingBehavior: flingBehavior,
-                    userScrollEnabled: userScrollEnabled, file: file, line: line, column: column) { page in
+                    userScrollEnabled: userScrollEnabled, snapPosition: KeylineSnapPosition(pageSize: pageSize), file: file, line: line, column: column) { page in
         let info = remember(ObjectIdentifier(state)) { CarouselItemDrawInfoImpl(state) }
         let scope = remember(ObjectIdentifier(info)) { CarouselItemScopeImpl(info) }
         if info.index.untrackedValue != page { info.index.value = page }

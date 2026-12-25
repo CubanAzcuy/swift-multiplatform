@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The texts are read from the container's selection rather than kept; the Saver keeps the anchors.
+// Modified for SwiftMultiplatform: translated to Swift. The texts are read from the container's selection rather than kept; the Saver keeps the anchors and the texts.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -51,15 +51,19 @@ public final class SelectionState {
     /// The container's selection, as it was last: what the Saver keeps.
     var selection: Selection?
 
-    /// Compose's `SelectionState.Saver`. The texts follow from the anchors, so they are not saved.
+    /// What a restored state reports until its container has texts of its own to tell.
+    private var restoredTexts: [AnnotatedString] = []
+
+    /// Compose's `SelectionState.Saver`: the anchors, then the selected texts (without their styles).
     public static var Saver: SwiftMultiplatformRuntime.Saver<SelectionState, Any> {
         SwiftMultiplatformRuntime.Saver(save: { state -> Any? in
             guard let s = state.selection else { return nil }
             func words(_ a: Selection.AnchorInfo) -> [Int] { [a.offset, Int(a.selectableId), a.direction == .rtl ? 1 : 0] }
-            return words(s.start) + words(s.end) + [s.handlesCrossed ? 1 : 0]
+            return (words(s.start) + words(s.end) + [s.handlesCrossed ? 1 : 0]) as [Any] + state.selectedTexts.map(\.text) as [Any]
         }, restore: { saved in
             let state = SelectionState()
-            if let w = saved as? [Int], w.count == 7 {
+            if let all = saved as? [Any], all.count >= 7, case let w = all.prefix(7).compactMap({ $0 as? Int }), w.count == 7 {
+                state.restoredTexts = all.dropFirst(7).compactMap { ($0 as? String).map { AnnotatedString($0) } }
                 func anchor(_ i: Int) -> Selection.AnchorInfo {
                     .init(direction: w[i + 2] == 1 ? .rtl : .ltr, offset: w[i], selectableId: Int64(w[i + 1]))
                 }
@@ -69,7 +73,10 @@ public final class SelectionState {
         })
     }
 
-    public var selectedTexts: [AnnotatedString] { host.value?.selectedTexts ?? [] }
+    public var selectedTexts: [AnnotatedString] {
+        let live = host.value?.selectedTexts ?? []
+        return live.isEmpty && selection != nil ? restoredTexts : live
+    }
     public func selectAll() { manager?.selectAll() }
     public func clear() { manager?.clearSelection() }
     public func extendSelectionByWord() { manager?.extendSelectionByWord() }

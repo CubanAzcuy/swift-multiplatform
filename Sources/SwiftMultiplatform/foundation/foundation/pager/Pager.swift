@@ -102,7 +102,7 @@ public final class PagerState {
         if let programmaticTargetPage { return programmaticTargetPage }
         let stride = pageStride, page = listState.layoutInfo.visibleItemsInfo.first?.size ?? 0
         guard page > 0, abs(currentPageOffsetFraction) >= min(56, page / 2) / page else { return currentPage }
-        let p = pagePosition, forward = p > CGFloat(lastSettled)
+        let p = pagePosition, forward = listState.lastScrolledForward
         return clamp(Int((p - snapOffset(listState.layoutInfoState.untrackedValue) / stride).rounded(.down)) + (forward ? 1 : 0))
     }
     private func clamp(_ page: Int) -> Int { min(max(0, page), max(0, pageCount - 1)) }
@@ -174,7 +174,17 @@ public final class PagerState {
             _ = await listState.clock?.awaitFrame()
         }
         #endif
-        let distance = (CGFloat(target) + pageOffsetFraction - pagePositionNow) * stride
+        // A snap position may differ from page to page: the target's own counts, not that of the page now.
+        let info = listState.layoutInfoState.untrackedValue
+        var uneven: CGFloat = 0
+        if !(snapPosition is SnapPositionStart), let size = info.visibleItemsInfo.first?.size {
+            func snap(_ page: Int) -> CGFloat {
+                snapPosition.position(layoutSize: info.singleAxisViewportSize, itemSize: size, beforeContentPadding: info.beforeContentPadding,
+                                      afterContentPadding: info.afterContentPadding, itemIndex: page, itemCount: pageCount)
+            }
+            uneven = snap(listState.index) - snap(target)
+        }
+        let distance = (CGFloat(target) + pageOffsetFraction - pagePositionNow) * stride + uneven
         listState.setScrollInProgress(true)
         defer { listState.setScrollInProgress(false) }
         var applied: CGFloat = 0
@@ -271,9 +281,14 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
                 target = (crossed > snapPositionalThreshold) == (p >= CGFloat(state.lastSettled)) ? low + 1 : low
             }
         } else {
-            // Where the throw would end (UIScrollView's rate), as far as the snap distance lets it.
+            // Where the throw would end (UIScrollView's rate; Android's decay there), as far as the snap distance lets it.
             let low = (p + 1e-6).rounded(.down), high = (p - 1e-6).rounded(.up)
-            let start = Int(v > 0 ? low : low + 1), suggested = Int((p + v / 2 / stride).rounded())
+            let start = Int(v > 0 ? low : low + 1)
+            #if os(Android) || os(Linux)
+            let suggested = start + Int(CGFloat(splineBasedDecay().calculateTargetValue(initialValue: 0, initialVelocity: Float(v))) / stride)
+            #else
+            let suggested = Int((p + v / 2 / stride).rounded())
+            #endif
             let page = stride - state.listState.layoutInfoState.untrackedValue.mainAxisItemSpacing
             let to = CGFloat(pagerSnapDistance.calculateTargetPage(start, suggested, v, page, stride - page))
             target = v > 0 ? max(to, low + 1) : min(to, high - 1)

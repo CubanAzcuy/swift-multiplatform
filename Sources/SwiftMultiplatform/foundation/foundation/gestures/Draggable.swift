@@ -182,6 +182,10 @@ public extension Modifier {
             let session = DragSession()
             // The speed is the finger's: positions inside the element are no use when it moves along with the finger.
             var way: CGFloat = 0
+            let turns = state as? DragTurns
+            var turn: MutatorMutex.Turn?
+            // Compose sends the deltas inside `state.drag`: none while a mutation that goes first runs, or once one has taken over.
+            let hasState = { turns == nil || turn?.isOver == false }
             let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in
                 way += d
                 // The samples between two frames, from the finger's place now.
@@ -190,11 +194,9 @@ public extension Modifier {
                     session.track(h.uptimeMillis, vertical ? CGPoint(x: 0, y: way + back) : CGPoint(x: way + back, y: 0))
                 }
                 session.track(change.uptimeMillis, vertical ? CGPoint(x: 0, y: way) : CGPoint(x: way, y: 0))
-                state.dispatchRawDelta(d * sign)
+                if hasState() { state.dispatchRawDelta(d * sign) }
             }
             var active = false
-            let turns = state as? DragTurns
-            var turn: MutatorMutex.Turn?
             let start: (CGPoint) -> Void = { p in
                 active = true; way = 0; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p, scope.node.coroutineScope)
             }
@@ -213,7 +215,7 @@ public extension Modifier {
             scope.node.indirectDrag = IndirectPointerInputDragCycleDetector(IndirectDrag(
                 orientation: orientation, startDragImmediately: immediately,
                 started: { p in start(p) },
-                dragged: { d in let d = vertical ? d.y : d.x; way += d; state.dispatchRawDelta(d * sign) },
+                dragged: { d in let d = vertical ? d.y : d.x; way += d; if hasState() { state.dispatchRawDelta(d * sign) } },
                 stopped: { v in
                     active = false
                     turns?.dragMutex.end(turn)
@@ -223,7 +225,11 @@ public extension Modifier {
                 cancelled: { finish(true) }))
             #if os(Android) || os(Linux)
             // Compose's DragStarted: where the slop was crossed, less what went past it.
-            try await scope.dragGesture(vertical ? .vertical : .horizontal, alongAxis: true,
+            // A horizontal one leaves a drag steeper than 30 degrees to a vertical scroller at that place (Compose's processAwaitTouchSlop).
+            let yields: (CGPoint, CGPoint) -> Bool = { total, at in
+                !vertical && abs(total.y) > abs(total.x) * steepTangent && scope.isOverScrollContainer(at, horizontal: false)
+            }
+            try await scope.dragGesture(vertical ? .vertical : .horizontal, alongAxis: true, yields: yields,
                                         { _, change, over in start(CGPoint(x: change.position.x - over.x, y: change.position.y - over.y)) },
                                         { _ in finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
             #else
@@ -262,10 +268,11 @@ public extension Modifier {
                 stopped.fn(cancelled ? .Zero : v * sign)
             }
             defer { if active { finish(true) } }
+            let hasState = { turns == nil || turn?.isOver == false }
             let start: (CGPoint) -> Void = { p in active = true; way = .zero; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p) }
             scope.node.indirectDrag = IndirectPointerInputDragCycleDetector(IndirectDrag(
                 orientation: nil, startDragImmediately: { given.fn() }, started: start,
-                dragged: { d in state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign)) },
+                dragged: { d in if hasState() { state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign)) } },
                 stopped: { v in
                     active = false
                     turns?.dragMutex.end(turn)
@@ -276,7 +283,7 @@ public extension Modifier {
             let moved: (PointerInputChange, CGPoint) -> Void = { change, d in
                 way.x += d.x; way.y += d.y
                 session.track(change.uptimeMillis, way)
-                state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign))
+                if hasState() { state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign)) }
             }
             #if os(Android) || os(Linux)
             // Compose's DragStarted: where the slop was crossed, less what went past it.
@@ -309,13 +316,13 @@ public struct DraggableAnchors<T: Hashable>: Equatable {
     public func positionOf(_ value: T) -> CGFloat { anchors.first { $0.value == value }?.position ?? .nan }
     public func hasAnchorFor(_ value: T) -> Bool { anchors.contains { $0.value == value } }
     public var size: Int { anchors.count }
-    public func minAnchor() -> CGFloat { anchors.map(\.position).min() ?? .nan }
-    public func maxAnchor() -> CGFloat { anchors.map(\.position).max() ?? .nan }
+    public func minAnchor() -> CGFloat { anchors.lazy.map(\.position).min() ?? .nan }
+    public func maxAnchor() -> CGFloat { anchors.lazy.map(\.position).max() ?? .nan }
     public func closestAnchor(_ position: CGFloat) -> T? {
         anchors.min { abs($0.position - position) < abs($1.position - position) }?.value
     }
     public func closestAnchor(_ position: CGFloat, searchUpwards: Bool) -> T? {
-        let candidates = anchors.filter { searchUpwards ? $0.position >= position : $0.position <= position }
+        let candidates = anchors.lazy.filter { searchUpwards ? $0.position >= position : $0.position <= position }
         return candidates.min { abs($0.position - position) < abs($1.position - position) }?.value
     }
 }

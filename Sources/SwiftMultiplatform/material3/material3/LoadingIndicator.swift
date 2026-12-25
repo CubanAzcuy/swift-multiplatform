@@ -57,9 +57,10 @@ private final class Morphs {
         for q in polygons { let b = q.calculateBounds(), m = q.calculateMaxBounds(); s = min(s, max((b[2] - b[0]) / (m[2] - m[0]), (b[3] - b[1]) / (m[3] - m[1]))) }
         scale = CGFloat(s) * LoadingIndicatorDefaults.ActiveIndicatorScale
     }
+    private let path = Path()
     func draw(_ d: DrawScope, _ index: Int, _ progress: Float, _ rotation: Float, _ color: Color) {
         d.rotate(CGFloat(rotation)) {
-            let path = Path()
+            path.rewind()
             path.addCubics(sequence[index].asCubics(progress), d.size, scale)
             d.drawPath(path, color: color)
         }

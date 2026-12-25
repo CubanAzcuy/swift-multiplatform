@@ -29,9 +29,9 @@ public final class CupertinoPages {
         onBack = back
         let stack = keys.map(page)
         SideEffect { [self] in
+            let above = Array(stack.dropFirst()), before = nav.pages.value, rootChanged = nav.root !== stack.first
             nav.root = stack.first
-            let above = Array(stack.dropFirst()), before = nav.pages.value
-            guard above.count != before.count || !zip(above, before).allSatisfy({ $0 === $1 }) else { return }
+            guard rootChanged || above.count != before.count || !zip(above, before).allSatisfy({ $0 === $1 }) else { return }
             // The page that leaves keeps the look it had: it is still asked whether its title is large.
             if let last = before.last, !stack.contains(where: { $0 === last }) { nav.outgoing.value = last }
             else if let o = nav.outgoing.value, stack.contains(where: { $0 === o }) { nav.outgoing.value = nil }

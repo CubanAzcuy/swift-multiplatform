@@ -46,8 +46,23 @@ struct ToolbarEntry {
 final class ToolbarEntries {
     let version = mutableStateOf(0)
     private(set) var list: [ToolbarEntry] = []
+    /// Items that are new in this pass of the composition: they go before the next known one composed after them.
+    private var fresh: [Int] = []
     func upsert(_ e: ToolbarEntry) {
-        if let i = list.firstIndex(where: { $0.key == e.key }) { list[i] = e } else { list.append(e) }
+        if let i = list.firstIndex(where: { $0.key == e.key }) {
+            list[i] = e
+            if !fresh.isEmpty, !fresh.contains(e.key) {
+                let moved = list.filter { fresh.contains($0.key) }
+                list.removeAll { fresh.contains($0.key) }
+                list.insert(contentsOf: moved, at: list.firstIndex { $0.key == e.key } ?? list.count)
+            }
+            fresh = []
+        } else {
+            list.append(e)
+            // The side effects of one pass run together, before this.
+            if fresh.isEmpty { DispatchQueue.main.async { [weak self] in self?.fresh = [] } }
+            fresh.append(e.key)
+        }
         changed()
     }
     func remove(_ key: Int) { list.removeAll { $0.key == key }; changed() }

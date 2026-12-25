@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. CarouselState uses the offset directly (our pager has no SnapPosition of its own).
+// Modified for SwiftMultiplatform: translated to Swift. CarouselState uses the offset directly; the pager takes it as a SnapPosition.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -36,5 +36,13 @@ func getSnapPositionOffset(_ strategy: Strategy, _ itemIndex: Int, _ itemCount: 
         offset = PixelGrid.round(strategy.endKeylineSteps[step].lastFocal.unadjustedOffset - half)
     }
     return offset
+}
+
+/// The pager's own snapping, for accessibility paging, bring into view and nested scrolling.
+struct KeylineSnapPosition: SnapPosition {
+    let pageSize: CarouselPageSize
+    func position(layoutSize: CGFloat, itemSize: CGFloat, beforeContentPadding: CGFloat, afterContentPadding: CGFloat, itemIndex: Int, itemCount: Int) -> CGFloat {
+        getSnapPositionOffset(pageSize.strategy, itemIndex, itemCount)
+    }
 }
 #endif

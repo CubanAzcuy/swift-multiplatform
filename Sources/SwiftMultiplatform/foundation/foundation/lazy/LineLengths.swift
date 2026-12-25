@@ -45,9 +45,13 @@ struct LineLengths {
     /// The data changed: lines are found again by their key. `line` is where a key is now, nil when it no longer begins a line.
     mutating func adopt(_ n: Int, key: (Int) -> AnyHashable, line: (AnyHashable) -> Int?) {
         if n == count, keys.allSatisfy({ key($0.key) == $0.value }) { return }
-        let old = keys.map { ($0.value, sizes[$0.key]) }
+        let old = keys.map { (at: $0.key, key: $0.value, size: sizes[$0.key]) }
         reset(n)
-        for (k, size) in old { if let l = line(k), l < n { set(l, size, key: k) } }
+        for o in old {
+            // Where it was, as after an append: no look-up, which needs every key.
+            if o.at < n, key(o.at) == o.key { set(o.at, o.size, key: o.key) }
+            else if let l = line(o.key), l < n { set(l, o.size, key: o.key) }
+        }
     }
 
     /// Where a line starts, `spacing` between the lines. `start(count)` is the end of the last one and the space after it.

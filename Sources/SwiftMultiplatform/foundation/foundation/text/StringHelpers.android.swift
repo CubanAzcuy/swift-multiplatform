@@ -24,9 +24,10 @@ import SwiftMultiplatformFoundation
 extension String {
     /// The start of the grapheme before `index`; -1 at the start.
     func findPrecedingBreak(_ index: Int) -> Int {
-        let i = String.Index(utf16Offset: index, in: self)
-        guard i > startIndex else { return -1 }
-        return self.index(before: i).utf16Offset(in: self)
+        guard index > 0 else { return -1 }
+        // The cluster that holds the unit before: from inside one, its own start.
+        let i = String.Index(utf16Offset: Swift.min(index, utf16.count) - 1, in: self)
+        return self.index(before: self.index(after: i)).utf16Offset(in: self)
     }
     /// The end of the grapheme at `index`; -1 at the end.
     func findFollowingBreak(_ index: Int) -> Int {
@@ -38,7 +39,8 @@ extension String {
     func findCodePointOrEmojiStartBefore(_ index: Int, _ ifNotFound: Int) -> Int {
         guard index > 0 else { return ifNotFound }
         let from = findPrecedingBreak(index), c = self[String.Index(utf16Offset: from, in: self)]
-        if c.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F || $0.value == 0x200D }) { return from }
+        // A joined emoji has one of these; a joiner alone also stands in Indic conjuncts, which go a code point at a time.
+        if c.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }) { return from }
         return index - (c.unicodeScalars.last.map { $0.value > 0xFFFF ? 2 : 1 } ?? 1)
     }
 }

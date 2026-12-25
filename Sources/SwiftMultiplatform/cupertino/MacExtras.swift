@@ -429,7 +429,8 @@ public func TokenField(tokens: some BindingConvertible<[String]>, placeholder: S
         }
         // As wide as what is typed: a field that filled the line would go under the tokens.
         let shown = text.value.isEmpty && b.wrappedValue.isEmpty ? placeholder : text.value
-        let wide = max(16, (shown as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13)]).width.rounded(.up) + 12)
+        let size = Mac.isOn ? 13 : LocalTypography.current.body.size      // the size the field draws with
+        let wide = max(16, (shown as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size)]).width.rounded(.up) + 12)
         TextField(b.wrappedValue.isEmpty ? placeholder : "", text: Binding(get: { text.value }, set: { v in
             if v.contains(",") { text.value = v.replacingOccurrences(of: ",", with: ""); take() } else { text.value = v }
         }), style: .plain, modifier: Modifier.width(wide).onPreviewKeyEvent { e in
@@ -558,7 +559,9 @@ public enum MenuBar {
     }
     @MainActor public static func build(with builder: UIMenuBuilder) {
         guard builder.system == .main else { return }
-        for e in entries { builder.insertSibling(UIMenu(title: e.title, identifier: .init("compose.\(e.id)"), children: elements(e.items, path: [e.id])), beforeMenu: .window) }
+        // One menu a title: two windows showing the same screen each add theirs. The latest wins.
+        var seen = Set<String>()
+        for e in entries.reversed().filter({ seen.insert($0.title).inserted }).reversed() { builder.insertSibling(UIMenu(title: e.title, identifier: .init("compose.\(e.id)"), children: elements(e.items, path: [e.id])), beforeMenu: .window) }
     }
     #endif
 }

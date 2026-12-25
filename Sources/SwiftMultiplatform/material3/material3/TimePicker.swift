@@ -209,7 +209,7 @@ public struct TimePickerColors: Equatable {
 
     public func copy(clockDialColor: Color? = nil, selectorColor: Color? = nil, containerColor: Color? = nil, periodSelectorBorderColor: Color? = nil, clockDialSelectedContentColor: Color? = nil, clockDialContentColor: Color? = nil, periodSelectorSelectedContainerColor: Color? = nil, periodSelectorContainerColor: Color? = nil, periodSelectorSelectedContentColor: Color? = nil, periodSelectorContentColor: Color? = nil, timeSelectorSelectedContainerColor: Color? = nil, timeSelectorContainerColor: Color? = nil, timeSelectorSelectedContentColor: Color? = nil, timeSelectorContentColor: Color? = nil) -> TimePickerColors {
         var c = self
-        c.clockDialColor = clockDialColor ?? c.clockDialColor
+        c.clockDialColor = clockDialColor ?? c.containerColor      // Compose's default, odd as it is
         c.selectorColor = selectorColor ?? c.selectorColor
         c.containerColor = containerColor ?? c.containerColor
         c.periodSelectorBorderColor = periodSelectorBorderColor ?? c.periodSelectorBorderColor

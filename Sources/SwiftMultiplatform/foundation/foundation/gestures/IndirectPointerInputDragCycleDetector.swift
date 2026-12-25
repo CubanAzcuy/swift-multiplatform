@@ -217,7 +217,7 @@ final class IndirectScrollNode: ModifierNode, IndirectPointerInputModifierNode {
     }
     @MainActor private func end(_ velocity: CGFloat) { chain?.release(velocity: velocity); chain = nil }
     func onIndirectPointerEvent(_ event: IndirectPointerEvent, pass: PointerEventPass) {
-        detector.process(event, pass: pass, viewConfiguration: ViewConfiguration())
+        detector.process(event, pass: pass, viewConfiguration: owner.map { LocalViewConfiguration.value(in: $0.compositionLocals) } ?? ViewConfiguration())
     }
     func onCancelIndirectPointerInput() { detector.resetDragDetectionState() }
 }

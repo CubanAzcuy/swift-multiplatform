@@ -255,6 +255,9 @@ public struct WideNavigationRailColors: Equatable {
         self.containerColor = containerColor; self.contentColor = contentColor; self.modalContainerColor = modalContainerColor
         self.modalScrimColor = modalScrimColor; self.modalContentColor = modalContentColor
     }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, modalContainerColor: Color? = nil, modalScrimColor: Color? = nil, modalContentColor: Color? = nil) -> WideNavigationRailColors {
+        WideNavigationRailColors(containerColor: containerColor.specified ?? self.containerColor, contentColor: contentColor.specified ?? self.contentColor, modalContainerColor: modalContainerColor.specified ?? self.modalContainerColor, modalScrimColor: modalScrimColor.specified ?? self.modalScrimColor, modalContentColor: modalContentColor.specified ?? self.modalContentColor)
+    }
 }
 
 public enum WideNavigationRailDefaults {

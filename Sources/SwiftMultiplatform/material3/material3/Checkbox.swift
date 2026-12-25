@@ -67,13 +67,14 @@ private func CheckboxImpl(_ state: ToggleableState, _ onClick: (() -> Void)?, _ 
             animateValueAsState(color, converter: .color, animationSpec: enabled || always ? colorSpec : .snap(), file: file, line: line, column: column &+ i)
         }
         let mark = animated(state == .off ? c.uncheckedCheckmarkColor : c.checkedCheckmarkColor, 2, always: true)
-        let box = animated(c.box(enabled, state), 3), border = animated(c.border(enabled, state), 4)
+        // Only while enabled, as Compose: enabled again, the box has its colours at once.
+        let box = enabled ? animated(c.box(true, state), 3) : nil, border = enabled ? animated(c.border(true, state), 4) : nil
         let paths = remember(file: file, line: line, column: column) { CheckDrawingCache() }
         let px = PixelGrid.scale, width = (CheckboxDefaults.StrokeWidth * px).rounded(.down) / px
         let outline = outlineStroke ?? .stroke(width: width), checkmark = checkmarkStroke ?? .styled(StrokeStyle(width: width, cap: .square))
         let stroke = outline.strokeStyle?.width ?? 0
         Canvas(m.padding(2).wrapContentSize(.center).requiredSize(20), file: file, line: line, column: column) { s in
-            let fill = enabled ? box.value : c.box(false, state), edge = enabled ? border.value : c.border(false, state), w = s.size.width, radius: CGFloat = 2
+            let fill = box?.value ?? c.box(false, state), edge = border?.value ?? c.border(false, state), w = s.size.width, radius: CGFloat = 2
             if fill == edge { s.drawRoundRect(fill, size: CGSize(width: w, height: w), cornerRadius: radius) } else {
                 s.drawRoundRect(fill, topLeft: CGPoint(x: stroke, y: stroke), size: CGSize(width: w - stroke * 2, height: w - stroke * 2), cornerRadius: max(0, radius - stroke))
                 s.drawRoundRect(edge, topLeft: CGPoint(x: stroke / 2, y: stroke / 2), size: CGSize(width: w - stroke, height: w - stroke), cornerRadius: radius - stroke / 2, style: outline)
