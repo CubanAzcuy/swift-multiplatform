@@ -14,16 +14,25 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. 
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 func getSelectionHandleCoordinates(_ l: TextLayoutResult, offset: Int, isStart: Bool, areHandlesCrossed: Bool) -> CGPoint? {
     let line = l.getLineForOffset(offset)
     guard line < l.lineCount else { return nil }
     // Android's primary or secondary horizontal, by the run of the selected character next to the handle (as the text field asks).
     let before = !(isStart != areHandlesCrossed)
+    #if os(Android) || os(Linux)
     let x = min(max(l.getHandleHorizontal(offset, before: before), 0), l.size.width)
+    #else
+    let x = min(max(l.getHorizontalPosition(offset, usePrimaryDirection: !before), 0), l.size.width)
+    #endif
     let y = min(max(l.getLineBottom(line), 0), l.size.height)
     return CGPoint(x: x, y: y)
 }

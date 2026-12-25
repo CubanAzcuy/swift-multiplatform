@@ -239,7 +239,7 @@ public func SearchBar(inputField: @escaping () -> Void, expanded: Bool, onExpand
             let fromW = mix(startWidth, PixelGrid.round(k.maxW * SearchBarPredictiveBackMinScale), pulled), fromH = mix(top + startHeight, PixelGrid.round(k.maxH * SearchBarPredictiveBackMinScale), pulled)
             let height = mix(fromH, k.maxH, f), above = mix(top, 0, f), below = mix(0, pad, f)
             let bar = field.measure(Constraints(minW: mix(fromW, k.maxW, f), maxW: k.maxW, minH: startHeight, maxH: startHeight)), w = bar.width
-            let surface = part(.surface)!.measure(Constraints(minW: w, maxW: w, minH: height - above, maxH: height - above))
+            let surface = part(.surface)!.measure(Constraints(minW: w, maxW: w, minH: max(0, height - above), maxH: max(0, height - above)))
             let results = part(.content)?.measure(Constraints(minW: w, maxW: w, minH: 0, maxH: k.maxH.isFinite ? max(0, k.maxH - (top + startHeight + pad)) : k.maxH))
             return scope.layout(w, height) { _ in
                 var x: CGFloat = 0, y: CGFloat = 0

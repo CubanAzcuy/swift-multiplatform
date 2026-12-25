@@ -427,6 +427,7 @@ public final class TextLayouter {
         // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme
         // change (a new colour alone needs no new layout), and `color` would lose to it.
         var base = style.spanStyle
+        base.fontSize = .sp(style.size)      // the size it is laid out at
         base.foreground = TextForegroundStyle(color: nil)
         base.drawStyle = nil
         var spans: [ResolvedSpan] = []
@@ -513,6 +514,7 @@ public final class TextLayouter {
     /// The font of the text a placeholder stands in: PlaceholderSpan reads its size and metrics from the paint there.
     static func placeholderFont(_ text: AnnotatedString, style: TextStyle, at offset: Int) -> CTFont {
         var s = style.spanStyle
+        s.fontSize = .sp(style.size)
         for r in text.spanStyles where r.start <= offset && r.end > offset { s = s.merge(r.item) }
         return FontResolver.shared.font(size: s.fontSize.toPoints(fontSize: style.size) ?? style.size, weight: s.fontWeight ?? style.role.weight,
                                         italic: (s.fontStyle ?? (style.role.italic ? .italic : .normal)) == .italic,

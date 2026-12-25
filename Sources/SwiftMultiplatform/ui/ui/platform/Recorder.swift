@@ -180,6 +180,13 @@ final class Recorder {
     static let noClip = SIMD4<Float>(0, 0, -1, -1)
     var colorFilter: ColorFilter?
     private(set) var segments: [Segment] = []
+    /// What of `segments` was drawn between `enableZ` and `disableZ`, and where an open section began.
+    private var zClosed: [Range<Int>] = [], zStart: Int?
+    var zSections: [Range<Int>] { zStart.map { zClosed + [$0..<segments.count] } ?? zClosed }
+    func setZ(_ on: Bool) {
+        if on { zStart = zStart ?? segments.count }
+        else if let from = zStart { zClosed.append(from..<segments.count); zStart = nil }
+    }
     var transform = CGAffineTransform.identity
     let atlas: GlyphAtlas
     let scale: CGFloat
@@ -211,6 +218,7 @@ final class Recorder {
         swap(&rects, &other.rects); swap(&glyphs, &other.glyphs)
         swap(&images, &other.images); swap(&segments, &other.segments)
         swap(&segmentBlend, &other.segmentBlend)
+        swap(&zClosed, &other.zClosed); swap(&zStart, &other.zStart)
     }
 
     /// Records a Liquid Glass lens (`GlassSpec.rect` in DrawScope coordinates).

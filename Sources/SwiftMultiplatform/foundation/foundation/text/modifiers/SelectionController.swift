@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Drawn by the text's own drawBehind in a layer of its own; the selectable is subscribed from a DisposableEffect.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Coordinates and layout node of a modifier chain (Compose's LayoutCoordinates, which here is a copy from the last placement).
 final class SelectionNodeRef {
@@ -72,6 +77,7 @@ func selectableTextModifier(_ manager: SelectionManager, _ modifier: Modifier, _
         registrar.subscribe(selectable)
         return { registrar.unsubscribe(selectable) }
     }
+    #if os(Android) || os(Linux)
     let gestures = remember(ObjectIdentifier(selectable), file: file, line: line, column: column &+ 4) {
         (mouse: DefaultMouseSelectionObserver(registrar, id) { [weak selectable] in selectable?.getLayoutCoordinates() },
          touch: DefaultLongPressDragObserver(registrar, id) { [weak selectable] in selectable?.getLayoutCoordinates() })
@@ -89,6 +95,13 @@ func selectableTextModifier(_ manager: SelectionManager, _ modifier: Modifier, _
             if l.layoutInput.overflow != .visible && l.hasVisualOverflow { s.clipRect { s.drawPath(path, color: color) } }
             else { s.drawPath(path, color: color) }
         }
+    #else
+    // The container's touches and its highlight are its own (SelectionContainer.swift): a text says where it is and what it shows.
+    let mod = modifier
+        .then(SelectionNodeElement(ref: selectable.ref))
+        .bringIntoViewRequester(selectable.bringIntoViewRequester)
+        .pointerHoverIcon(.Text)
+    #endif
     let onLayout: (TextLayoutResult) -> Void = { [weak registrar] l in
         // A text that changes under a selection gives it up.
         let changed = selectable.reported.map { $0.layoutInput.text != l.layoutInput.text } ?? false

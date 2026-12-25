@@ -37,7 +37,7 @@ public enum PaneAdaptedValue: Equatable, CustomStringConvertible {
         switch (a, b) {
         case (.expanded, .expanded), (.hidden, .hidden): return true
         case let (.reflowed(x), .reflowed(y)): return x == y
-        case let (.levitated(x, s, d), .levitated(y, t, e)): return x == y && closuresEqual(in: s, t) && d === e
+        case let (.levitated(x, s, d), .levitated(y, t, e)): return x == y && SameClosure(f: s) == SameClosure(f: t) && d === e
         default: return false
         }
     }

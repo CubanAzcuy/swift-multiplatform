@@ -11,7 +11,6 @@ import SwiftMultiplatformRuntime
 // SelectionAdjustment.CharacterWithWordAccelerate, TextFieldMagnifier. Kotlin shows what `overlays` says: each handle in a window of
 // its own, the menu as Android's floating toolbar.
 
-enum TextHandleKind: Int32 { case cursor = 0, start, end }
 enum TextToolbarState { case none, cursor, selection }
 /// The numbers are AndroidTextContextMenuToolbarProvider's.
 public enum TextMenuItem: Int32 {
@@ -269,6 +268,13 @@ final class AndroidTextFieldSelection {
         let system = systemItems(availableItems())
         if field.secure { return system }
         return platformTextContextMenuItems(system, text: field.shownText, selection: shownSelection, editable: field.editable)
+    }
+    /// What the floating toolbar gives other apps and the text classifier: the text as shown and the selection in it, as
+    /// Compose's `getContextTextAndSelection`; nothing of a password. (The keyboard's text is the value's own in a value-based field.)
+    var menuText: String {
+        if field.secure { return "0 0\t" }
+        let s = shownSelection
+        return "\(s.min) \(s.max)\t\(field.shownText)"
     }
     func contextMenuData() -> TextContextMenuData {
         let system = dropdownItems()

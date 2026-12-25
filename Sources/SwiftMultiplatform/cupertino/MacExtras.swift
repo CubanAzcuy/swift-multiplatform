@@ -412,7 +412,7 @@ public func TokenField(tokens: some BindingConvertible<[String]>, placeholder: S
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = tokens.binding, dark = LocalColorScheme.current.isDark, text = remember(file: file, line: line, column: column) { mutableStateOf("") }, tint = currentTint
     func take() { let t = text.value.trimmingCharacters(in: .whitespaces); if !t.isEmpty { b.wrappedValue.append(t) }; text.value = "" }
-    FlowRow(modifier.fillMaxWidth().macField(.continuous(7), dark: dark, minHeight: 24).padding(horizontal: 10.5, vertical: 4), horizontalArrangement: .spacedBy(6.5), verticalArrangement: .spacedBy(3), itemVerticalAlignment: .center) {
+    FlowRow(modifier.fillMaxWidth().macField(.continuous(7), dark: dark, minHeight: 24).padding(horizontal: 10.5, vertical: 4), horizontalArrangement: .exactly(6.5), verticalArrangement: .spacedBy(3), itemVerticalAlignment: .center) {
         for (i, t) in b.wrappedValue.enumerated() {
             key(i) { Box(Modifier.background(tint.copy(alpha: dark ? 0.4 : 0.3), shape: .continuous(3)).padding(horizontal: 16)) { Text(t, style: Mac.text(.regular), color: Mac.label(dark), maxLines: 1) } }
         }

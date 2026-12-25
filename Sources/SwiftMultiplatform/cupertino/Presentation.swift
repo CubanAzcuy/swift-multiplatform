@@ -502,7 +502,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                     .semantics { $0.paneTitle = title }) {
                 Column(Modifier.fillMaxWidth().padding(start: glass ? 30 : 16, top: glass ? 22 : 19, end: glass ? 30 : 16,
                                                        bottom: glass ? (textFields.isEmpty ? 20 : 16.3) : 17),
-                       spacing: glass ? 7.33 : 2, horizontalAlignment: left ? .start : .center) {
+                       verticalArrangement: .exactly(glass ? 7.33 : 2), horizontalAlignment: left ? .start : .center) {
                     Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.headline,
                          fontWeight: .semiBold, color: colors.label, textAlign: left ? .start : .center)
                     if let message {

@@ -42,7 +42,7 @@ public enum AdaptStrategy: Equatable {
         switch (a, b) {
         case (.hide, .hide): return true
         case let (.reflow(x), .reflow(y)): return x == y
-        case let (.levitate(x, s, d), .levitate(y, t, e)): return x == y && closuresEqual(in: s, t) && d === e
+        case let (.levitate(x, s, d), .levitate(y, t, e)): return x == y && SameClosure(f: s) == SameClosure(f: t) && d === e
         default: return false
         }
     }

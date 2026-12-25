@@ -171,12 +171,8 @@ public final class PlacementScope {
     func place(_ p: Placeable, at position: CGPoint, zIndex: CGFloat,
                layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool, graphics: GraphicsLayer? = nil) {
         var pos = position
-        // Compose doesn't mirror in a parent without width. Apple keeps doing so.
-        #if os(Android) || os(Linux)
+        // As Compose: not in a parent without width.
         let mirrors = mirror && layoutDirection == .rtl && parentWidth != 0
-        #else
-        let mirrors = mirror && layoutDirection == .rtl
-        #endif
         if mirrors { pos.x = parentWidth - p.width - position.x }
         switch p.target {
         case .node(let n)?:
@@ -458,13 +454,15 @@ public final class SubcomposeMeasureScope: MeasureScopeDensity {
     public let layoutDirection: LayoutDirection
     public let density: CGFloat
     let ctx: MeasureContext
+    /// Which run of the policy this is, for the check that measures a Measurable once in it (debug builds).
+    var run: UInt = 0
     init(host: SubcomposeHost, layoutDirection: LayoutDirection, density: CGFloat, ctx: MeasureContext) {
         self.host = host; self.layoutDirection = layoutDirection; self.density = density; self.ctx = ctx
     }
     /// Composes `content` for `slotId` (reusing the slot's composition) and returns its root measurables.
     public func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] {
         host.checkUnused(slotId)
-        return host.subcompose(slotId, content, ctx)
+        return host.subcompose(slotId, content, ctx, run)
     }
     /// For layouts here that ask for a slot again while trying what fits.
     func subcomposeAgain(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] { host.subcompose(slotId, content, ctx) }
@@ -561,7 +559,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         #endif
     }
 
-    func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext) -> [Measurable] {
+    func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext, _ run: UInt = 0) -> [Measurable] {
         let slot: Slot
         if let s = slots[slotId] {
             slot = s
@@ -581,7 +579,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         }
         slot.precomposed = false
         if !usedOrder.contains(slotId) { usedOrder.append(slotId) }
-        return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }
+        return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) }
     }
 
     private func compose(_ slot: Slot, _ content: @escaping () -> Void) {
@@ -664,6 +662,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         usedOrder.removeAll()
         let scope = SubcomposeMeasureScope(host: self, layoutDirection: node.layoutDirection, density: ctx.scale, ctx: ctx)
         measuring = true
+        LayoutNode.policyRuns &+= 1
+        scope.run = LayoutNode.policyRuns
         let r = policy?(scope, c) ?? MeasureResult(width: 0, height: 0)
         measuring = false
         lastResult = r
@@ -929,11 +929,25 @@ public extension Modifier {
 
 // MARK: - Measurables
 
+extension Measurable {
+    /// For our own layouts that measure a child again (flow and flex layouts): not the app's mistake that is checked for.
+    func measureAgain(_ constraints: Constraints) -> Placeable { (self as? NodeMeasurable)?.unchecked(constraints) ?? measure(constraints) }
+}
+
 /// A child node as seen by a parent layout.
 struct NodeMeasurable: Measurable {
     let node: LayoutNode
     let ctx: MeasureContext
+    /// The run of the measure policy it was made for; 0 where measuring again is not checked (subcomposed content, our own).
+    var run: UInt = 0
     func measure(_ constraints: Constraints) -> Placeable {
+        // Compose stops here in every build; checked in debug builds only, so that it costs nothing otherwise.
+        assert(node.firstMeasure(in: run), "measure() may not be called multiple times on the same Measurable. If you want to "
+            + "get the content size of the Measurable before calculating the final constraints, please use methods like "
+            + "minIntrinsicWidth()/maxIntrinsicWidth() and minIntrinsicHeight()/maxIntrinsicHeight()")
+        return unchecked(constraints)
+    }
+    func unchecked(_ constraints: Constraints) -> Placeable {
         let s = node.measure(constraints, ctx)
         return Placeable(width: s.width, height: s.height, target: .node(node), measured: node.measuredRaw)
     }

@@ -1134,7 +1134,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
             Row(Modifier.weight(1).height(h)
                     .then(bare ? .empty : Modifier.background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
-                    .padding(start: docked ? 18 : atEnd ? 16 : mac ? 10 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : atEnd ? 6.5 : mac ? 5 : glass ? 7 : 6, verticalAlignment: .center) {
+                    .padding(start: docked ? 18 : atEnd ? 16 : mac ? 10 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), horizontalArrangement: .exactly(docked ? 8 : atEnd ? 6.5 : mac ? 5 : glass ? 7 : 6), verticalAlignment: .center) {
                 Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? 13 : 17, weight: glass && !docked ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
                 // Token capsules between the magnifier and the text (UISearchToken).
                 if let tokens, tokenCount > 0 {

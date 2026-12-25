@@ -1068,7 +1068,10 @@ public final class MetalRenderer {
             var u = [r0, r1, r2, r3, off, SIMD4(dstSize.x, dstSize.y, 0, 0)]
             enc.setFragmentBytes(&u, length: u.count * 16, index: 0)
         case let .progressive(u, mask):
-            enc.setFragmentBytes(u, length: u.count * 4, index: 0)
+            u.withUnsafeBytes {     // ProgU's 16 words, then the stops
+                enc.setFragmentBytes($0.baseAddress!, length: 64, index: 0)
+                enc.setFragmentBytes($0.baseAddress! + 64, length: $0.count - 64, index: 1)
+            }
             enc.setFragmentTexture(mask ?? fx.src, index: 1)
         case let .shift(delta):
             var u = SIMD4(delta.x, delta.y, dstSize.x, dstSize.y)
@@ -1205,7 +1208,7 @@ final class EffectPipelines {
         return p
     }
 
-    /// A RuntimeShader over the triangles of `drawVertices`. `code`: the blend mode; the advanced ones blend as srcOver here.
+    /// A RuntimeShader over the triangles of `drawVertices`. `code`: the blend mode.
     func mesh(_ shader: RuntimeShader, _ format: MTLPixelFormat, _ code: Int) -> MTLRenderPipelineState? {
         let key = "mesh/\(format.rawValue)/\(code)/" + shader.source
         lock.lock(); defer { lock.unlock() }
@@ -1218,15 +1221,20 @@ final class EffectPipelines {
         let p = runtimeLibs[source]!.flatMap { lib -> MTLRenderPipelineState? in
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: "meshVertex")
-            d.fragmentFunction = lib.makeFunction(name: "mc_mesh")
             let c = d.colorAttachments[0]!
             c.pixelFormat = format
+            d.stencilAttachmentPixelFormat = StencilSupport.format
+            if code >= 15 {
+                d.fragmentFunction = lib.makeFunction(name: "mc_meshFB")
+                c.isBlendingEnabled = false
+                if let p = try? device.makeRenderPipelineState(descriptor: d) { return p }
+            }
+            d.fragmentFunction = lib.makeFunction(name: "mc_mesh")
             c.isBlendingEnabled = true
             let f = BlendPipelines.factors(code)
             c.sourceRGBBlendFactor = f.0; c.destinationRGBBlendFactor = f.1
             c.sourceAlphaBlendFactor = f.2; c.destinationAlphaBlendFactor = f.3
             c.rgbBlendOperation = f.4; c.alphaBlendOperation = f.4
-            d.stencilAttachmentPixelFormat = StencilSupport.format
             return try? device.makeRenderPipelineState(descriptor: d)
         }
         runtimeCache[key] = p

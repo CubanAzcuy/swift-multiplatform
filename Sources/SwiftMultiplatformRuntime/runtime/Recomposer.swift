@@ -257,10 +257,8 @@ public final class Recomposer {
     private var closed = false
     let effects = EffectJobs()
     private var joiners: [CheckedContinuation<Void, Never>] = []
-    #if os(Android) || os(Linux)
     /// Closed, and still recomposing while effects run.
     private var closing = false
-    #endif
     /// Movable content on its way between compositions.
     let movableStore = MovableContentStore()
     public let frameClock = FrameClock()
@@ -402,18 +400,13 @@ public final class Recomposer {
         return compositions.isEmpty ? .inactive : .idle
     }
 
-    /// Android and Linux, as Compose: recomposes on until the effects' tasks have ended, then shuts down. Apple: stops at once,
-    /// as it always has here, and the effects go on until their composition is disposed.
+    /// Compose's `close`: recomposes on until the effects' tasks have ended, then shuts down.
     public func close() {
-        #if os(Android) || os(Linux)
         guard !closed, !closing else { return }
         closing = true
         effects.whenEmpty { [weak self] in
             if Thread.isMainThread { self?.shutDown() } else { DispatchQueue.main.async { self?.shutDown() } }
         }
-        #else
-        shutDown()
-        #endif
     }
 
     /// Stops recomposing and cancels the tasks of the effects (Compose's `cancel`).

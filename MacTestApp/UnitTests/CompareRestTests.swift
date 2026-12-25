@@ -8,17 +8,24 @@ import SwiftMultiplatformRuntime
     private final class Log { var lines: [String] = [] }
 
     private func scrim(_ n: Int) -> () -> Void { { _ = n } }
+    // One place each that hands the closure over: every place may wrap it in its own way.
+    private func levitate(_ n: Int) -> AdaptStrategy { .Levitate(scrim: scrim(n)) }
+    private func levitated(_ n: Int) -> PaneAdaptedValue { .levitated(alignment: .center, scrim: scrim(n)) }
 
     func testScrimsAreComparedByWhatTheyCaptured() {
-        let a = AdaptStrategy.Levitate(scrim: scrim(1))
-        XCTAssertEqual(a, AdaptStrategy.Levitate(scrim: scrim(1)))
-        XCTAssertNotEqual(a, AdaptStrategy.Levitate(scrim: scrim(2)))
+        let a = levitate(1)
+        XCTAssertEqual(a, levitate(1))
+        XCTAssertNotEqual(a, levitate(2))
         XCTAssertNotEqual(a, AdaptStrategy.Levitate())
         XCTAssertEqual(AdaptStrategy.Levitate(), AdaptStrategy.Levitate())
-        let v = PaneAdaptedValue.levitated(alignment: .center, scrim: scrim(1))
-        XCTAssertEqual(v, .levitated(alignment: .center, scrim: scrim(1)))
-        XCTAssertNotEqual(v, .levitated(alignment: .center, scrim: scrim(2)))
+        let v = levitated(1)
+        XCTAssertEqual(v, levitated(1))
+        XCTAssertNotEqual(v, levitated(2))
         XCTAssertNotEqual(v, .levitated(alignment: .center, scrim: nil))
+        #if os(Android) || os(Linux)
+        // These builds are optimized: the wrappers of two places are found equal.
+        XCTAssertEqual(AdaptStrategy.Levitate(scrim: scrim(1)), AdaptStrategy.Levitate(scrim: scrim(1)))
+        #endif
     }
 
     func testAScopeKeepsTheReadsOfEachCallback() {

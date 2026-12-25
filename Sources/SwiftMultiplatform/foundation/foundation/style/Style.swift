@@ -115,7 +115,7 @@ private final class StyleScopeOnCommonStyle: StyleScope, CommonStyleScope {
         if let v = value.textDecoration { textDecoration(v) }
         if let v = value.fontFamily { fontFamily(v) }
         if let v = value.paragraph.textIndent { textIndent(v) }
-        if value.given.contains(.size) { fontSize(.sp(value.size)) }
+        if value.given.contains(.size) { fontSize(value.fontSize) }
         if value.lineHeight.isSpecified { lineHeight(value.lineHeight) }
         if value.letterSpacing.isSpecified { letterSpacing(value.letterSpacing) }
         if let v = value.baselineShift { baselineShift(v) }

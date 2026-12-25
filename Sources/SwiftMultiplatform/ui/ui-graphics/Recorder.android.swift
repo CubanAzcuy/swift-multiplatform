@@ -20,6 +20,8 @@ enum Op {
     static let runtimeShader: Int32 = 42, freeShader: Int32 = 12
     /// A save with a matrix that has perspective; and android.graphics.Canvas's enableZ and disableZ.
     static let project: Int32 = 43, z: Int32 = 44
+    /// Among a brush's words (not a drawing command): two brushes in one. The blend mode, the destination's length, then both.
+    static let composeShader: Int32 = 46
     /// One patch of a mesh gradient for android.graphics.Mesh; and in the frame, that a renderer's meshes are gone.
     static let mesh: Int32 = 45, freeMesh: Int32 = 13
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
@@ -122,11 +124,12 @@ final class Recorder {
         return Int32(bitPattern: c.toArgb())
     }
     /// Before a shape in a colour that sRGB doesn't hold: the parts as they are, which the player gives the paint as an extended
-    /// sRGB long. Shown on a window in the wide colour mode; elsewhere Android clips it. Not for gradients or text.
+    /// sRGB long. Shown on a window in the wide colour mode; elsewhere Android clips it. A gradient sends its own
+    /// (`putGradient`); a text's solid colour stays sRGB, as AndroidTextPaint.setColor's.
     func putWide(_ brush: Brush, _ alpha: Float = 1) {
         guard brush.kind == .solid else { return }
         let c = colorFilter?.apply(brush.start) ?? brush.start
-        guard c.r > 1.001 || c.g > 1.001 || c.b > 1.001 || c.r < -0.001 || c.g < -0.001 || c.b < -0.001 else { return }
+        guard c.isWideGamut else { return }
         put(Op.wideColor); for v in [c.r, c.g, c.b, c.a * alphaMultiplier * alpha] { put(Int32(bitPattern: v.bitPattern)) }
     }
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
@@ -197,7 +200,9 @@ final class Recorder {
         }
         switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
         let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
-        put(Op.gradient); put(kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
+        // A gradient with a colour that sRGB doesn't hold also sends every colour's parts, for Android's ColorLongs.
+        let wide = st.contains { (colorFilter?.apply($0.color) ?? $0.color).isWideGamut }
+        put(Op.gradient); put(wide ? kind | 16 : kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
         func at(_ p: SIMD2<Float>) {
             if b.absolute { put((CGFloat(p.x) + dx) * scale); put((CGFloat(p.y) + dy) * scale); return }
             put((r.minX + dx + CGFloat(p.x) * r.width) * scale); put((r.minY + dy + CGFloat(p.y) * r.height) * scale)
@@ -206,6 +211,12 @@ final class Recorder {
         if b.kind == .linear { at(b.to) } else { put((b.to.x > 0 ? CGFloat(b.to.x) : min(r.width, r.height) / 2) * scale); put(CGFloat(0)) }
         for s in st { put(argb(s.color)) }
         for s in st { put(CGFloat(s.offset)) }
+        if wide {
+            for s in st {
+                let c = colorFilter?.apply(s.color) ?? s.color
+                for v in [c.r, c.g, c.b, c.a * alphaMultiplier] { put(Int32(bitPattern: v.bitPattern)) }
+            }
+        }
     }
     #if os(Android)
     /// The words of a text: how many, then its UTF-16 units.
@@ -240,10 +251,23 @@ final class Recorder {
         words[start] = Int32(words.count - start - 1)
     }
     #endif
-    /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one. Nothing for one that
-    /// android.graphics has no shader for.
+    /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one, a composite is
+    /// Android's ComposeShader. Nothing for one that android.graphics has no shader for.
     func putBrushShader(_ b: Brush, _ size: CGSize) {
         var b = b
+        if b.kind == .composite || b.kind == .custom { b = b.placed(in: CGRect(origin: .zero, size: size)) }
+        if let c = b.extra?.composite {
+            let start = words.count
+            put(Op.composeShader); put(Int32(BlendMode.allCases.firstIndex(of: c.mode)!))
+            let at = words.count; put(Int32(0))
+            putBrushShader(c.dst, size)
+            let dst = words.count - at - 1
+            words[at] = Int32(dst)
+            putBrushShader(c.src, size)
+            // A part without a shader leaves none for the two.
+            if dst == 0 || words.count == at + 1 + dst { words.removeSubrange(start...) }
+            return
+        }
         if b.kind == .solid { b = Brush(kind: .linear, start: b.start, end: b.start, from: .zero, to: SIMD2(1, 0)) }
         putGradient(b, CGRect(origin: .zero, size: size), 0, 0)
     }
@@ -413,7 +437,39 @@ final class Recorder {
         transform = .identity; clip = Recorder.noClip; open += 1
         return { [self] in put(Op.restore); open -= 1; (transform, clip) = was; drain() }
     }
-    func setZ(_ on: Bool) { put(Op.z); put(on ? 1 : Int32(0)); drain() }
+    func setZ(_ on: Bool) {
+        #if os(Linux)
+        // Skia's player keeps no order of its own, so it is made here (ViewGroup's between enableZ and disableZ).
+        if on { if raised == nil { raised = [] } } else { endZ() }
+        #endif
+        put(Op.z); put(on ? 1 : Int32(0)); drain()
+    }
+    #if os(Linux)
+    /// Between `enableZ` and `disableZ`: the layers with an elevation, held back until the rest of the section is drawn.
+    private var raised: [(CGFloat, [Int32])]?
+    /// The held layers, the lowest first and then as they were drawn, so each casts its shadow on those below.
+    func endZ() {
+        guard let held = raised else { return }
+        raised = nil
+        for layer in held.enumerated().sorted(by: { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }) { words += layer.element.1 }
+        drain()
+    }
+    #endif
+    private func putLayer(_ l: RenderNode) {
+        #if os(Linux)
+        // Read here, so that a changed elevation records this layer, and its order, again.
+        if raised != nil, case let elevation = l.resolvedProps().shadowElevation, elevation > 0 {
+            let start = words.count
+            open += 1       // nothing goes to a bitmap's sink from in between
+            with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+            open -= 1
+            raised?.append((elevation, Array(words[start...])))
+            words.removeSubrange(start...)
+            return
+        }
+        #endif
+        with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+    }
     func beginClipPath(_ p: CGPath, origin: CGPoint, difference: Bool) -> () -> Void {
         put(Op.clipPath); put(difference ? 1 : Int32(0))
         var t = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(transform)
@@ -436,7 +492,7 @@ final class Recorder {
     /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
     func addLayer(_ l: RenderNode) {
         let was = transform; transform = base.inverted().concatenating(was); defer { transform = was }
-        children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+        children.append(l); putLayer(l)
     }
 
     /// How drawing coordinates map to the layer being recorded, apart from the transforms of the drawing itself.
@@ -458,7 +514,7 @@ final class Recorder {
     }
     func addRecorded(_ l: RenderNode, at o: CGPoint) {
         let was = transform; transform = CGAffineTransform(translationX: o.x, y: o.y).concatenating(was); defer { transform = was }
-        children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+        children.append(l); putLayer(l)
     }
     /// `paint`: the whole style's brush and draw style. `area`: what its gradient spans, when `l` is one paragraph of a longer text.
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil,
@@ -661,7 +717,12 @@ final class FrameWriter {
         if l.isDirty, let node = l.node {
             let r = Recorder(atlas: atlas, scale: s)
             r.node = node; r.layer = l; r.layerOrigin = b.origin
-            observer.draw(l) { node.recordLayer(l, into: r, RecordContext(observer: observer, layer: l)) }
+            observer.draw(l) {
+                node.recordLayer(l, into: r, RecordContext(observer: observer, layer: l))
+                #if os(Linux)
+                r.endZ()        // a section left open ends with the recording
+                #endif
+            }
             l.isDirty = false; l.children = r.children; l.words = []; recorded += 1
             out.append(Op.record); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
         }

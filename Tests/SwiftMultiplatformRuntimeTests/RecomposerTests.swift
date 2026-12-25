@@ -81,14 +81,7 @@ final class RecomposerTests: CompositionTestCase {
         await own.awaitIdle()
         own.close()
         await own.awaitIdle()
-        #if os(Android) || os(Linux)
         XCTAssertFalse(runner.done(), "runner is still active")
-        #else
-        // On Apple `close()` stops at once, as it always has here (see `Recomposer.close`).
-        XCTExpectFailure("close() on Apple does not wait for the effects") {
-            XCTAssertEqual(.shuttingDown, own.currentState)
-        }
-        #endif
         await own.join()
         XCTAssertTrue(ended)
         XCTAssertEqual(.shutDown, own.currentState, "recomposer state")

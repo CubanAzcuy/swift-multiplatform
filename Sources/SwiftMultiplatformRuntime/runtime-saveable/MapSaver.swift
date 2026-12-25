@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; saved as a dictionary, not as a list of names and values. A value that
-// can't be saved is an error on Android and Linux, as in Compose; on Apple's platforms the map is left out, as it always was there.
+// can't be saved is an error on Android and Linux, as in Compose; on Apple's platforms debug builds stop too, and release builds leave the map out.
 
 /// Saves a value as names with things that can be saved. An empty one saves nothing.
 public func mapSaver<Original>(save: @escaping (Original) -> [String: Any], restore: @escaping ([String: Any]) -> Original?) -> Saver<Original, [String: Any]> {
@@ -27,9 +27,10 @@ public func mapSaver<Original>(save: @escaping (SaverScope, Original) -> [String
         let map = save(scope, value)
         #if os(Android) || os(Linux)
         for (name, item) in map { precondition(scope.canBeSaved(item), "value of \(name) can't be saved: \(item)") }
-        #elseif DEBUG
-        // Apple leaves such a value out, as before; while developing it is said (Compose fails).
-        for (name, item) in map where !scope.canBeSaved(item) { print("mapSaver: value of \(name) can't be saved: \(item)") }
+        #else
+        for (name, item) in map {
+            requireSaveable(scope.canBeSaved(item) || SavedValue.serializableInCompose(item), "value of \(name) can't be saved: \(item)")
+        }
         #endif
         return map.isEmpty ? nil : map
     }, restore: restore)

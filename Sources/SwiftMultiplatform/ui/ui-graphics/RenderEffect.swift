@@ -370,11 +370,20 @@ public final class RuntimeShader: Equatable {
         namespace mc_user {
         \(userSource)
         }
-        fragment float4 mc_mesh(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]], constant MeshU& m [[buffer(1)]],
-                                constant mc_user::Uniforms& own [[buffer(2)]], texture2d<float> white [[texture(0)]]) {
+        static float4 mc_meshColor(VMesh in, constant LayerUniforms& u, constant MeshU& m, constant mc_user::Uniforms& own, texture2d<float> white) {
             mc_user::Content c{white, float2(1.0), float2(0.5), 0.0, m.params.yz};
             float4 s = mc_user::effect(m.gradient.xy + in.texture * m.params.yz, c, own);
             return in.color * s * (m.params.w * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, m.clip));
+        }
+        fragment float4 mc_mesh(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]], constant MeshU& m [[buffer(1)]],
+                                constant mc_user::Uniforms& own [[buffer(2)]], texture2d<float> white [[texture(0)]]) {
+            return mc_meshColor(in, u, m, own, white);
+        }
+        // The advanced blend modes read the destination, as the renderer's own shapes do.
+        fragment float4 mc_meshFB(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]], constant MeshU& m [[buffer(1)]],
+                                  constant mc_user::Uniforms& own [[buffer(2)]], texture2d<float> white [[texture(0)]],
+                                  float4 dst [[color(0)]]) {
+            return blendAdvanced(mc_meshColor(in, u, m, own, white), dst, int(u.viewport.z + 0.5));
         }
         """
     }

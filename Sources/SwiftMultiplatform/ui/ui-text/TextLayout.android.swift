@@ -367,9 +367,13 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
             if let v = i.brush, v.kind == .linear || v.kind == .radial || v.kind == .sweep {
                 let stops = v.stops ?? [ColorStop(0, v.start), ColorStop(1, v.end)]
                 let places = [v.from.x, v.from.y, v.to.x, v.to.y].map { bits(CGFloat($0) * s) }
-                let values: [Int32] = [v.kind == .linear ? 0 : v.kind == .radial ? 1 : 2, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8),
+                var values: [Int32] = [v.kind == .linear ? 0 : v.kind == .radial ? 1 : 2, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8),
                                        bits(i.alpha ?? .nan)] + places + [Int32(stops.count)]
                     + stops.map { Int32(bitPattern: $0.color.toArgb()) } + stops.map { bits(CGFloat($0.offset)) }
+                // As Recorder.putGradient: the parts too where sRGB doesn't hold a colour.
+                if stops.contains(where: \.color.isWideGamut) {
+                    values += stops.flatMap { [$0.color.r, $0.color.g, $0.color.b, $0.color.a].map { Int32(bitPattern: $0.bitPattern) } }
+                }
                 record(8, a, b, [Int32(values.count)] + values)
             }
             // DrawStyleSpan.
