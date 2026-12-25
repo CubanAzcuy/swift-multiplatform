@@ -15,6 +15,31 @@ final class CompareHostTests: XCTestCase {
         var node: ModifierNode? { drawing }
     }
     private final class DrawingNode: ModifierNode {}
+    private struct TakingFactory: OverscrollFactory {
+        let effect: Taking
+        static func == (a: Self, b: Self) -> Bool { a.effect === b.effect }
+        func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(effect)) }
+        func createOverscrollEffect() -> OverscrollEffect { effect }
+    }
+
+    func testAFactorysEffectWithANodeIsDrawnByListsAndVerticalScroll() throws {
+        let listed = Taking(), scrolled = Taking()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                Column {
+                    CompositionLocalProvider(LocalOverscrollFactory.provides(TakingFactory(effect: listed))) {
+                        LazyColumn(Modifier.size(100)) { $0.items(count: 3) { _ in Box(Modifier.size(50)) {} } }
+                    }
+                    CompositionLocalProvider(LocalOverscrollFactory.provides(TakingFactory(effect: scrolled))) {
+                        Box(Modifier.size(100).verticalScroll(rememberScrollState())) {}
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertTrue(listed.drawing.isAttached)
+            XCTAssertTrue(scrolled.drawing.isAttached)
+        }
+    }
 
     func testAnOverscrollEffectCanBeHeardWithoutBeingShownAndShownWithoutHearing() {
         let effect = Taking()
@@ -101,7 +126,7 @@ final class CompareHostTransformTests: XCTestCase {
         var global: [CGFloat] = [], rects: [CGFloat] = []
         let host = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), content: {
             Box(Modifier.size(50, 50)
-                .onGloballyPositioned { global.append($0.positionInWindow().y) }
+                .onGloballyPositioned { global.append($0.positionInWindow.y) }
                 .onLayoutRectChanged(throttleMillis: 0, debounceMillis: 0) { rects.append($0.positionInWindow.y) }) {}
         }))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))

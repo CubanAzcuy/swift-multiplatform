@@ -598,6 +598,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private weak var frontWindow: LayoutNode?
     /// The wheel's scroll that is under way (MouseWheelScrollingLogic.swift).
     var wheel: DesktopWheelScroll?
+    /// The same on a `scrollable2D` (Scrollable2D.swift).
+    var wheel2D: DesktopWheelScroll2D?
     private(set) var frameMillis = 0.0
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var vertical = true
@@ -617,11 +619,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #if os(Android)
     /// Carries the wheel's scroll on by a frame.
     @MainActor func stepWheel() {
+        if let w = wheel2D { if !w.step(frameMillis) { wheel2D = nil }; requestFrame() }
         guard let w = wheel else { return }
         if !w.step(frameMillis) { wheel = nil }
         requestFrame()
     }
-    @MainActor func stopWheel() { wheel?.stop(); wheel = nil }
+    @MainActor func stopWheel() { wheel?.stop(); wheel = nil; wheel2D?.stop(); wheel2D = nil }
 #endif
     func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
     /// 0 the wheel: handlers first, then what scrolls under the pointer. 1 hovering, 2 gone.
@@ -637,8 +640,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse, id: v > 0 ? Int(v) - 1 : -1); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
         let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
+        DesktopWheelScroll2D.heard = nil
         if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now, consumed: takenOver), !takenOver { return true }
         let delta = CGPoint(x: CGFloat(h * hf) / scale, y: CGFloat(-v * vf) / scale)
+        if !takenOver, let heard = DesktopWheelScroll2D.heard?.logic, DesktopWheelScroll2D.takes(heard, delta, at: p, on: front(p)) {
+            if wheel2D?.logic !== heard { stopWheel(); wheel2D = DesktopWheelScroll2D(heard) }
+            wheel2D?.add(delta, precise: h != h.rounded() || v != v.rounded(), now: CACurrentMediaTime() * 1000)
+            return true
+        }
         let vertical = takenOver ? wheel!.vertical : abs(delta.y) >= abs(delta.x)
         let d = NonTouchScrollingLogic.component(delta, vertical: vertical)
         guard d != 0 else { return takenOver }

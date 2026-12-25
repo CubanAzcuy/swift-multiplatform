@@ -23,19 +23,26 @@ import SwiftMultiplatformRuntime
 public struct AndroidOverscrollFactory: OverscrollFactory {
     /// The colour of the glow before Android 12, as 0xAARRGGBB; the stretch has none.
     var glowColor: UInt32 = 0xff666666
+    /// Where the glow begins at each edge: left, top, right, bottom, in points; empty for none. `glowMirrors`: left and right are start and end.
+    var glowPadding: [CGFloat] = [], glowMirrors = false
     public init() {}
-    public func createOverscrollEffect() -> OverscrollEffect { AndroidEdgeEffectOverscrollEffect(glowColor) }
+    public func createOverscrollEffect() -> OverscrollEffect { AndroidEdgeEffectOverscrollEffect(glowColor, padding: glowPadding, mirrors: glowMirrors) }
 }
 
-/// Compose's `rememberPlatformOverscrollFactory(glowColor)`: Android's effect with a themed glow.
-public func rememberPlatformOverscrollFactory(glowColor: Color) -> AndroidOverscrollFactory {
+/// Compose's `rememberPlatformOverscrollFactory(glowColor, glowDrawPadding)`: Android's effect with a themed glow, which begins
+/// `glowDrawPadding` inside the edges.
+public func rememberPlatformOverscrollFactory(glowColor: Color, glowDrawPadding: PaddingValues = PaddingValues.Zero) -> AndroidOverscrollFactory {
     var factory = AndroidOverscrollFactory()
     factory.glowColor = glowColor.toArgb()
+    if glowDrawPadding != PaddingValues.Zero {
+        factory.glowPadding = [glowDrawPadding.left, glowDrawPadding.top, glowDrawPadding.right, glowDrawPadding.bottom]
+        factory.glowMirrors = glowDrawPadding.isRelative
+    }
     return factory
 }
 
 /// What Swift asks of an edge effect in Kotlin (`OverscrollEffects.change`).
-enum EdgeCall: Int32 { case pull, distance, absorb, release, isFinished, finish, releaseWithOppositeDelta, invalidate, absorbToRelax, glowColor }
+enum EdgeCall: Int32 { case pull, distance, absorb, release, isFinished, finish, releaseWithOppositeDelta, invalidate, absorbToRelax, glowColor, glowPadding }
 nonisolated(unsafe) var changeEdge: (_ id: Int32, _ what: EdgeCall, _ side: Int32, _ a: Float, _ b: Float) -> Float = { _, _, _, _, _ in 0 }
 
 final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
@@ -49,9 +56,13 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
 
     /// Not yet told to Kotlin; nil for the default.
     private var glowColor: UInt32?
-    init(_ color: UInt32 = 0xff666666) {
+    private let padding: [CGFloat], mirrors: Bool
+    /// The direction the padding was told for.
+    private var paddedFor: LayoutDirection?
+    init(_ color: UInt32 = 0xff666666, padding: [CGFloat] = [], mirrors: Bool = false) {
         id = Self.next; Self.next += 1
         glowColor = color == 0xff666666 ? nil : color
+        self.padding = padding; self.mirrors = mirrors
     }
     deinit { Freed.edges.append(id) }
 
@@ -59,6 +70,13 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
         host = node; self.vertical = vertical
         // In halves: a float holds 16 bits exactly.
         if let c = glowColor { glowColor = nil; _ = call(.glowColor, 0, Float(c >> 16), Float(c & 0xffff)) }
+        if !padding.isEmpty, let direction = node?.layoutDirection, direction != paddedFor {
+            paddedFor = direction
+            let swap = mirrors && direction == .rtl
+            for (side, value) in [padding[swap ? 2 : 0], padding[1], padding[swap ? 0 : 2], padding[3]].enumerated() {
+                _ = call(.glowPadding, Int32(side), Float(value * PixelGrid.scale))
+            }
+        }
         if self.layer !== layer { self.layer = layer; layer?.edges = id; layer?.markDirty() }
     }
 

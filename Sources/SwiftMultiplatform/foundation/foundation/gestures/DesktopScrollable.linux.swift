@@ -36,7 +36,17 @@ extension ComposeView {
         let delta = shift && notchesX == 0 ? CGPoint(x: notchesY, y: 0) : CGPoint(x: notchesX, y: notchesY)
         defer { requestFrame() }
         let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
+        DesktopWheelScroll2D.heard = nil
         if pointerDispatcher.scroll(at: p, delta: delta, uptime: Int64(now), consumed: takenOver), !takenOver { return }
+        if !takenOver, let (heard, size) = DesktopWheelScroll2D.heard {
+            let points = CGPoint(x: LinuxGnomeConfig.calculateMouseWheelScroll(delta.x, bounds: size.width * scale) / scale,
+                                 y: LinuxGnomeConfig.calculateMouseWheelScroll(delta.y, bounds: size.height * scale) / scale)
+            if DesktopWheelScroll2D.takes(heard, points, at: p, on: front(p)) {
+                if wheel2D?.logic !== heard { stopWheel(); wheel2D = DesktopWheelScroll2D(heard) }
+                wheel2D?.add(points, precise: precise, now: now)
+                return
+            }
+        }
         let vertical = takenOver ? wheel!.vertical : abs(delta.y) >= abs(delta.x)
         let notches = NonTouchScrollingLogic.component(delta, vertical: vertical)
         guard notches != 0 else { return }
@@ -58,10 +68,11 @@ extension ComposeView {
     }
     /// Carries the wheel's scroll on by a frame.
     @MainActor func stepWheel() {
+        if let w = wheel2D { if !w.step(frameMillis) { wheel2D = nil }; requestFrame() }
         guard let w = wheel else { return }
         if !w.step(frameMillis) { wheel = nil }
         requestFrame()
     }
-    @MainActor func stopWheel() { wheel?.stop(); wheel = nil }
+    @MainActor func stopWheel() { wheel?.stop(); wheel = nil; wheel2D?.stop(); wheel2D = nil }
 }
 #endif

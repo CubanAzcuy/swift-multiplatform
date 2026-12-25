@@ -427,7 +427,8 @@ public extension Modifier {
         state.overscroll.isVertical = { true }
         let scrolls = scrollIndicator(state, vertical: true)
         // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
-        let drawn = overscrollEffect?.node != nil ? scrolls.overscroll(overscrollEffect) : scrolls
+        let own = overscrollEffect === FactoryOverscrollEffect.shared ? state.ends.nodeEffectOfFactory() : overscrollEffect
+        let drawn = own?.node != nil ? scrolls.overscroll(own) : scrolls
         return drawn.adding(.scroll(state, vertical: true))
     }
     /// Compose's `horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
@@ -443,7 +444,8 @@ public extension Modifier {
         state.overscroll.isVertical = { false }
         let scrolls = scrollIndicator(state, vertical: false)
         // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
-        let drawn = overscrollEffect?.node != nil ? scrolls.overscroll(overscrollEffect) : scrolls
+        let own = overscrollEffect === FactoryOverscrollEffect.shared ? state.ends.nodeEffectOfFactory() : overscrollEffect
+        let drawn = own?.node != nil ? scrolls.overscroll(own) : scrolls
         return drawn.adding(.scroll(state, vertical: false))
     }
 }

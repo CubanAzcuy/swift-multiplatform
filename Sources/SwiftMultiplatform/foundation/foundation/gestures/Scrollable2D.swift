@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, on draggable2D and nested scrolling. A trackpad's pans are taken on Android and Linux; a mouse wheel scrolls one axis at a time and doesn't come here.
+// Modified for SwiftMultiplatform: translated to Swift, on draggable2D and nested scrolling. A trackpad's pans and the mouse wheel are taken on Android and Linux.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -22,6 +22,62 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
+
+#if os(Android) || os(Linux)
+/// The wheel on a `scrollable2D` (MouseWheel2DScrollingLogic): as DesktopWheelScroll, both ways at once. Distances are points,
+/// positive toward the end.
+@MainActor
+final class DesktopWheelScroll2D {
+    /// Who heard the event now being handled, and its size.
+    static var heard: (logic: ScrollingLogic2D, size: CGSize)?
+    let logic: ScrollingLogic2D
+    private var left = CGPoint.zero, speed: CGFloat = 0, last = 0.0, idleSince = 0.0
+
+    init(_ logic: ScrollingLogic2D) { self.logic = logic; logic.dragStarted() }
+
+    /// Whether `logic` takes `points` of the wheel at `p`: it can go that way, and nothing that scrolls inside it can.
+    static func takes(_ logic: ScrollingLogic2D, _ points: CGPoint, at p: CGPoint, on root: LayoutNode) -> Bool {
+        guard logic.state?.canScroll(CGPoint(x: -points.x, y: -points.y)) == true else { return false }
+        let vertical = abs(points.y) >= abs(points.x)
+        let inner = NonTouchScrollingLogic.chain(at: p, on: root, vertical: vertical, delta: vertical ? points.y : points.x, clock: nil)
+        return inner?.entries.contains { if case .connection(let c) = $0 { return c === logic } else { return false } } != true
+    }
+
+    func add(_ delta: CGPoint, precise: Bool, now: Double) {
+        left.x += delta.x; left.y += delta.y
+        idleSince = 0
+        let size = hypot(left.x, left.y)
+        if precise { dispatch(size); speed = 0 }
+        else {
+            if speed == 0 { dispatch(min(size, 6)); last = now }
+            let rest = hypot(left.x, left.y)
+            speed = rest > 0 ? rest / min(max(rest.rounded(), 1), 100) : 0
+        }
+    }
+    /// `distance` of what is left, its way.
+    private func dispatch(_ distance: CGFloat) {
+        let size = hypot(left.x, left.y)
+        guard distance > 0, size > 0 else { return }
+        let part = min(distance / size, 1), d = CGPoint(x: left.x * part, y: left.y * part)
+        left.x -= d.x; left.y -= d.y
+        logic.scrollByWheel(CGPoint(x: -d.x, y: -d.y))         // the state counts the way a finger goes
+    }
+    /// One frame at `now` milliseconds; false when the scroll is over.
+    func step(_ now: Double) -> Bool {
+        if hypot(left.x, left.y) > 0.5 {
+            dispatch(speed * CGFloat(max(0, now - last)))
+            last = now
+            return true
+        }
+        left = .zero; speed = 0
+        if idleSince == 0 { idleSince = now }
+        if now - idleSince < 50 { return true }
+        logic.wheelStopped()
+        return false
+    }
+    func stop() { left = .zero; logic.wheelStopped() }
+}
+#endif
 
 public extension Modifier {
     /// Scrolls both ways at once. A finger moving down and right gives positive points to `state`.
@@ -34,7 +90,10 @@ public extension Modifier {
             logic.overscroll = overscrollEffect
             var m = m
             #if os(Android) || os(Linux)
-            if enabled { m = m.pointerInput(ObjectIdentifier(logic)) { try await logic.receiveTrackpad($0) } }
+            if enabled {
+                m = m.pointerInput(ObjectIdentifier(logic)) { try await logic.receiveTrackpad($0) }
+                    .pointerInput(ObjectIdentifier(logic)) { try await logic.hearWheel($0) }
+            }
             #endif
             return m.nestedScroll(logic, dispatcher: logic.dispatcher)
                 .draggable2D(logic, enabled: enabled, interactionSource: interactionSource, onDragStarted: { _ in logic.dragStarted() },
@@ -92,6 +151,11 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     func dispatchRawDelta(_ delta: CGPoint) {
         guard let scope else { waiting.x += delta.x; waiting.y += delta.y; return }
         _ = scrollWithOverscroll(delta, .userInput) { scope.scrollBy($0) }
+    }
+    /// A wheel's step: no overscroll, as a wheel stops at the end.
+    func scrollByWheel(_ delta: CGPoint) {
+        guard let scope else { waiting.x += delta.x; waiting.y += delta.y; return }
+        _ = performScroll(delta, .userInput) { scope.scrollBy($0) }
     }
     func dragStopped(_ velocity: Velocity) {
         drags?.finish(); drags = nil
@@ -164,6 +228,22 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
             }
         }
     }
+    #endif
+
+    #if os(Android) || os(Linux)
+    /// The wheel: the innermost scrollable2D that an event nobody consumed passes is remembered for the host.
+    @PointerInputActor func hearWheel(_ scope: PointerInputScope) async throws {
+        try await scope.awaitPointerEventScope { events in
+            while true {
+                let e = try await events.awaitPointerEvent()
+                guard e.type == .scroll, let c = e.changes.first, !c.isConsumed else { continue }
+                let size = events.size
+                assumeMainActor { if DesktopWheelScroll2D.heard == nil { DesktopWheelScroll2D.heard = (self, size) } }
+            }
+        }
+    }
+    /// The wheel's scroll is over: no fling (shouldBeTriggeredByMouseWheel is for flings that settle somewhere).
+    func wheelStopped() { drags?.finish(); drags = nil }
     #endif
 
     // What a scroll container inside has left over (ScrollableNestedScrollConnection).

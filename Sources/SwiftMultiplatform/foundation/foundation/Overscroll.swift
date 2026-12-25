@@ -130,6 +130,17 @@ final class ContainerOverscroll {
     private(set) var made: OverscrollEffect?
     private var factory: AnyHashable?
 
+    /// The effect of `LocalOverscrollFactory` if it draws with a node of its own, for the container's element (Compose's
+    /// `rememberOverscrollEffect()` there). Made now rather than at the first gesture.
+    func nodeEffectOfFactory() -> OverscrollEffect? {
+        guard Composer.current != nil, let f = LocalOverscrollFactory.current, !(f is IOSOverscrollFactory) else { return nil }
+        #if os(Android)
+        if f is AndroidOverscrollFactory { return nil }        // draws in the container's layer
+        #endif
+        if factory != AnyHashable(f) { factory = AnyHashable(f); made = f.createOverscrollEffect() }
+        return made?.node == nil ? nil : made
+    }
+
     func effect(on node: LayoutNode?, layer: @autoclosure () -> RenderNode?, vertical: Bool) -> OverscrollEffect? {
         let f = node.map { LocalOverscrollFactory.value(in: $0.compositionLocals) } ?? LocalOverscrollFactory.defaultValue
         guard let f else { return nil }
