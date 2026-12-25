@@ -113,6 +113,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// Frames actually submitted to the GPU (stays constant while idle).
     public private(set) var renderedFrameCount = 0
+    /// Counts the layouts and moves, drawn or not.
+    private(set) var layoutGeneration = 0
     /// True while the display link is paused (nothing to recompose, lay out, animate or draw).
     public var isIdle: Bool { link?.isPaused ?? true }
     /// Layers re-recorded in the last frame (0 while only transforms/alpha animate).
@@ -1105,6 +1107,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
             positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
+        if laidOut || moved { layoutGeneration &+= 1 }
         return laidOut
     }
 
