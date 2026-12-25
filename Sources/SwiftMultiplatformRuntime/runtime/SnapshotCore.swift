@@ -42,9 +42,19 @@ class StateRecord {
 
 final class ValueRecord<T>: StateRecord {
     var value: T
+    /// How often a state list was changed in size (Compose's structuralChange): what its iterators and views check.
+    var structure = 0
     init(_ snapshotId: Int, _ value: T) { self.value = value; super.init(snapshotId) }
-    override func assign(from other: StateRecord) { value = (other as! ValueRecord<T>).value }
-    override func cloned(_ snapshotId: Int) -> StateRecord { ValueRecord(snapshotId, value) }
+    override func assign(from other: StateRecord) {
+        let other = other as! ValueRecord<T>
+        value = other.value
+        structure = other.structure
+    }
+    override func cloned(_ snapshotId: Int) -> StateRecord {
+        let copy = ValueRecord(snapshotId, value)
+        copy.structure = structure
+        return copy
+    }
 }
 
 /// A state object whose value lives in snapshot records (MutableState, state list/map/set).
