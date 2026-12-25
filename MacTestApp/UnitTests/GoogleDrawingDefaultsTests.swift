@@ -24,3 +24,17 @@ final class GoogleDrawingDefaultsTests: XCTestCase {
         XCTAssertFalse(Color.Unspecified.isSpecified)
     }
 }
+extension GoogleDrawingDefaultsTests {
+    // AndroidPaint.android.kt: the paint's alpha is its colour's; whichever was set last holds.
+    func testPaintAlphaIsTheColoursAlpha() {
+        let paint = Paint()
+        paint.alpha = 0.5
+        XCTAssertEqual(paint.color.a, 0.5)
+        paint.color = Color(1, 0, 0)
+        XCTAssertEqual(paint.alpha, 1)
+        paint.color = Color(1, 0, 0, 0.25)
+        XCTAssertEqual(paint.alpha, 0.25)
+        paint.alpha = 0.75
+        XCTAssertEqual(paint.color, Color(1, 0, 0, 0.75))
+    }
+}
