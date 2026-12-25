@@ -280,4 +280,38 @@ final class CompareTextTests: XCTestCase {
         app.copy?()
         XCTAssertEqual(copied, 1); XCTAssertEqual(closed, 1); XCTAssertEqual(app.hidden, 1)
     }
+
+    // SpanStyle.kt and ParagraphStyle.kt: lerp.
+    func testSpanAndParagraphStyleLerp() {
+        let a = SpanStyle(fontSize: .sp(10), fontWeight: .W200), b = SpanStyle(fontSize: .sp(20), fontWeight: .W600, fontStyle: .italic)
+        let m = lerp(a, b, 0.5)
+        XCTAssertEqual(m.fontSize, .sp(15))
+        XCTAssertEqual(m.fontWeight, .W400)
+        XCTAssertEqual(m.fontStyle, .italic)
+        XCTAssertNil(m.color)
+        let p = lerp(ParagraphStyle(textAlign: .left, lineHeight: .sp(10)), ParagraphStyle(textAlign: .right, lineHeight: .sp(30)), 0.25)
+        XCTAssertEqual(p.textAlign, .left)
+        XCTAssertEqual(p.lineHeight, .sp(15))
+    }
+
+    // FontVariation.Settings.merge: the same axis is replaced in place.
+    func testFontVariationMerge() {
+        let s = FontVariation.Settings(FontVariation.weight(300), FontVariation.italic(0))
+        let m = s.merge(FontVariation.weight(700), FontVariation.grade(10))
+        XCTAssertEqual(m.settings.map(\.axisName), ["wght", "ital", "GRAD"])
+        XCTAssertEqual(m.settings[0].value, 700)
+    }
+
+    // TextFieldState.commitEditAsUser: a move of the selection goes through the InputTransformation.
+    func testTransformationSeesSelectionOnlyEdits() {
+        final class Seen { var count = 0 }
+        struct Count: InputTransformation {
+            let seen: Seen
+            func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) { seen.count += 1 }
+        }
+        let s = TextFieldState(initialText: "abc"), seen = Seen()
+        s.commit(TextFieldBuffer(text: s.text, selection: TextRange(1)), undoable: false, transformation: Count(seen: seen))
+        XCTAssertEqual(seen.count, 1)
+        XCTAssertEqual(s.selection, TextRange(1))
+    }
 }

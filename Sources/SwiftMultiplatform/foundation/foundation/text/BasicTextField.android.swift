@@ -162,7 +162,7 @@ public final class AndroidTextField {
     func hideTyped() { hiding?.cancel(); hiding = nil; if reveal.value != -1 { reveal.value = -1 } }
     func select(_ r: TextRange) {
         guard r != state.selection else { return }
-        state.commit(TextFieldBuffer(text: state.text, selection: r, composition: state.composition), undoable: false, transformation: nil)
+        state.commit(TextFieldBuffer(text: state.text, selection: r, composition: state.composition), undoable: false, transformation: transformation)
         notifyKeyboard(restart: false)
         onValueChange?(state)
     }
@@ -219,7 +219,8 @@ public final class AndroidTextField {
             }
         }
         let def: () -> Void = { perform(action) }
-        if let h = onImeAction { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
+        // As onImeActionPerformed: the handler is not asked about no action (Enter where none was set).
+        if let h = onImeAction, action != .none, action != .default { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
     }
     var effectiveAction: ImeAction { options.imeAction == .unspecified ? .default : options.imeAction }
 

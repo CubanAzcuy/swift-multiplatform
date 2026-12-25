@@ -275,6 +275,10 @@ public struct Placeholder: Hashable {
     public init(width: TextUnit, height: TextUnit, placeholderVerticalAlign: PlaceholderVerticalAlign) {
         self.width = width; self.height = height; self.placeholderVerticalAlign = placeholderVerticalAlign
     }
+    public func copy(width: TextUnit? = nil, height: TextUnit? = nil, placeholderVerticalAlign: PlaceholderVerticalAlign? = nil) -> Placeholder {
+        Placeholder(width: width ?? self.width, height: height ?? self.height,
+                    placeholderVerticalAlign: placeholderVerticalAlign ?? self.placeholderVerticalAlign)
+    }
 }
 
 /// Compose's InlineTextContent: a placeholder plus the composable drawn in it (given the alternate text).
