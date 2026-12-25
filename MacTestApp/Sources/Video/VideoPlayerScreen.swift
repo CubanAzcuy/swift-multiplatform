@@ -34,7 +34,6 @@ private let accents: [(String, Color)] = [
 func VideoPlayerScreen() {
     let player = LocalVideoPlayer.current
     let accent = remember { mutableStateOf(0) }
-    let chrome = PlayerChrome(accent: accents[accent.value].1, scrubberHeight: 4, cornerRadius: 14, accentName: accents[accent.value].0)
 
     // First visit: start the generated demo clip.
     LaunchedEffect("autoload") { _ in
@@ -45,9 +44,7 @@ func VideoPlayerScreen() {
         ScreenHeader(title: "Video player",
                      subtitle: "AVPlayerLayer behind Compose, Compose controls on top. Leave the screen or background the app: playback continues.")
 
-        CompositionLocalProvider(LocalPlayerChrome.provides(chrome)) {
-            VideoSurface(Modifier.widthIn(max: 720).fillMaxWidth().aspectRatio(16.0 / 9.0))
-        }
+        ChromedSurface(accent: accent)
 
         Row(spacing: 10) {
             Button("Demo clip (offline)") { player.loadDemoClip() }
@@ -70,6 +67,15 @@ func VideoPlayerScreen() {
 
 /// The video with Compose chrome. Tapping the video shows or hides the controls; they fade out after 3 s
 /// of playback.
+/// The only reader of the accent: a pick recomposes this and the readers of the local, not the screen.
+@Composable
+private func ChromedSurface(accent: MutableState<Int>) {
+    let a = accents[accent.value]
+    CompositionLocalProvider(LocalPlayerChrome.provides(PlayerChrome(accent: a.1, scrubberHeight: 4, cornerRadius: 14, accentName: a.0))) {
+        VideoSurface(Modifier.widthIn(max: 720).fillMaxWidth().aspectRatio(16.0 / 9.0))
+    }
+}
+
 @Composable
 func VideoSurface(_ modifier: Modifier) {
     let player = LocalVideoPlayer.current

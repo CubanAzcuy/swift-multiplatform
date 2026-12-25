@@ -141,7 +141,7 @@ extension IPadPages {
             ToolbarItem(placement: .topBarTrailing, sharedBackgroundVisibility: .hidden) { ToolbarButton("Flag", systemImage: "flag") {} }
             ToolbarItem(placement: .topBarTrailing) { ToolbarButton("Add", systemImage: "plus") {} }
             ToolbarItem(placement: .topBarTrailing) { ToolbarButton("Pin", systemImage: "pin") {} }
-            ToolbarItem(placement: .topBarLeading, sharedBackgroundVisibility: .hidden) { ToolbarButton("Plain") {} }
+            ToolbarItem(placement: .topBarLeading, sharedBackgroundVisibility: .hidden) { Text("Plain") }
             rows(5)
         }
     }
@@ -246,7 +246,7 @@ extension IPadPages {
                     SwiftUI.Text("Stripe \(i) of the page under the bar").foregroundStyle(.white).padding(.leading, 16)
                         .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: .leading)
                         .listRowInsets(SwiftUI.EdgeInsets()).listRowSeparator(.hidden)
-                        .listRowBackground(i % 2 == 0 ? SwiftUI.Color.red : SwiftUI.Color.blue)
+                        .listRowBackground(i % 2 == 0 ? SwiftUI.Color(.sRGB, red: 1, green: 0.22, blue: 0.235) : SwiftUI.Color(.sRGB, red: 0, green: 0.533, blue: 1))
                 }
                 .listStyle(.plain)
                 .task { try? await Task.sleep(for: .seconds(0.7)); proxy.scrollTo(5, anchor: .top) }
@@ -312,7 +312,7 @@ extension IPadPages {
         TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: .tabBar) {
             Tab("Watch", systemImage: "play") {
                 let i = WindowInsets.systemBars
-                Box(Modifier.fillMaxSize().systemBarsPadding().background(SwiftMultiplatform.Color(0.8, 0.9, 1)), contentAlignment: .center) {
+                Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(0.8, 0.9, 1)).systemBarsPadding(), contentAlignment: .center) {
                     Text("top \(Int(i.top)) bottom \(Int(i.bottom))")
                 }
             }

@@ -39,14 +39,14 @@ import SwiftUI
             SwiftMultiplatform.List {
                 SwiftMultiplatform.Section("Controls") {
                     Text(log.value, modifier: Modifier.testTag("log"))
-                    ListRow(title: "Plain", onClick: { log.value = "plain" })
+                    SwiftMultiplatform.Button("Plain") { log.value = "plain" }
                     SwiftMultiplatform.Button("Bordered", style: .bordered) { log.value = "bordered" }
                     SwiftMultiplatform.Toggle("Toggle", isOn: on)
                     SwiftMultiplatform.Slider(value: value)
                     SwiftMultiplatform.Stepper("Steps \(steps.value)", value: steps)
                     SegmentedControl(selection: seg, segments: ["One", "Two", "Three"])
                     SwiftMultiplatform.TextField("Name", text: text)
-                    ListRow(title: "Alert", onClick: { alert.value = true })
+                    SwiftMultiplatform.Button("Alert") { alert.value = true }
                 }
                 SwiftMultiplatform.Section("Rows") { for i in 0..<30 { SwiftMultiplatform.NavigationLink("Row \(i)") { SwiftMultiplatform.Text("Page \(i)") } } }
             }

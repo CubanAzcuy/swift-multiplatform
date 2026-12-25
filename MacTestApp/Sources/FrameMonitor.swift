@@ -283,8 +283,10 @@ final class FrameMonitorPanel: UIView {
         • Idle (0 Hz): nothing to do, the display link is paused. It should return to idle after \
         every interaction; "Awake because" says why it isn't.
         • Recompositions: how many times each tracked composable body ran. Skipped calls don't count.
-        • Timings are from a Debug build. Use Release for real numbers.
         """
+        #if DEBUG
+        helpLabel.text? += "\n• Timings are from a Debug build. Use Release for real numbers."
+        #endif
 
         let helpButton = UIButton(configuration: .plain())
         helpButton.setTitle("What does this mean?", for: .normal)

@@ -125,7 +125,7 @@ extension IPadPages {
     static func OurKeyboard(_ kind: String, _ mode: String) {
         let text = remember { mutableStateOf(kind == "editor" ? (0..<80).map { "Line \($0)" }.joined(separator: "\n") : "Some text") }
         let m: SwiftMultiplatform.ScrollDismissesKeyboardMode = switch mode { case "now": .immediately; case "with": .interactively; case "never": .never; default: .automatic }
-        func field() { SwiftMultiplatform.TextField("Name", text: text) }
+        func field() { SwiftMultiplatform.TextField("Name", text: text, style: kind == "scroll" ? .roundedBorder : .automatic) }
         func rows() { for i in 0..<40 { if kind == "scroll" { Box(Modifier.padding(vertical: 10)) { SwiftMultiplatform.Text("Row \(i)") } } else { SwiftMultiplatform.ListRow(title: "Row \(i)") } } }
         let insets = WindowInsets.ime
         let state = rememberScrollState()
