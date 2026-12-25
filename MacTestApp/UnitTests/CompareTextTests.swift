@@ -588,4 +588,15 @@ extension CompareTextLinkTests {
         XCTAssertEqual(h.undo()?.text, "abc")
         XCTAssertNil(h.undo())
     }
+
+    // TextFieldState.Saver keeps the styles added to the text.
+    func testSavedStyles() {
+        let state = TextFieldState(initialText: "hello")
+        state.edit { $0.addStyle(SpanStyle(fontWeight: .bold), 1, 3) }
+        let restored = TextFieldState()
+        restored.restore(from: state.savedValue)
+        XCTAssertEqual(restored.text, "hello")
+        XCTAssertEqual(restored.textStyles.getSpanStyles(TextRange(0, 5)), state.textStyles.getSpanStyles(TextRange(0, 5)))
+        XCTAssertEqual(restored.textStyles.getSpanStyles(TextRange(0, 5)).count, 1)
+    }
 }

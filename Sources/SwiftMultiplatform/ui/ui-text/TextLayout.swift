@@ -251,6 +251,9 @@ public final class TextMeasurer {
                         layoutDirection: LayoutDirection? = nil,
                         placeholders: [AnnotatedString.Range<Placeholder>] = [], density: Density? = nil,
                         fontFamilyResolver: (any FontFamily.Resolver)? = nil, skipCache: Bool = false, defaultLocaleList: LocaleList? = nil) -> TextLayoutResult {
+#if os(Android) || os(Linux)
+        precondition(maxLines >= 1, "maxLines should be greater than 0")     // AndroidParagraph's
+#endif
         // `skipCache` changes nothing: the one cache is the layouter's, keyed by all that a layout depends on.
         var style = style
         if style.localeList == nil { style.localeList = defaultLocaleList }

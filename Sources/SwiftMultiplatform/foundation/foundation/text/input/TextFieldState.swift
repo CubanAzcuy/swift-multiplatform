@@ -47,7 +47,7 @@ public final class TextFieldState {
     /// The styles added with `TextFieldBuffer.addStyle`.
     public var textStyles: TextFieldTextStyles { stylesState.value }
     var styleBuffer: TextStyleBuffer? { stylesState.value.buffer }
-    private func setStyles(_ buffer: TextStyleBuffer?, _ length: Int) {
+    fileprivate func setStyles(_ buffer: TextStyleBuffer?, _ length: Int) {
         let new = TextFieldTextStyles(buffer: buffer.flatMap { $0.isEmpty ? nil : $0 }, length: length)
         if stylesState.value != new { stylesState.value = new }
     }
@@ -398,9 +398,9 @@ public func rememberTextFieldState(_ initialText: String = "", initialSelection:
     }
 }
 
-/// TextFieldState.Saver: [text, selectionStart, selectionEnd, history] (property-list values, so process restoration works).
+/// TextFieldState.Saver: [text, selectionStart, selectionEnd, history, styles] (property-list values, so process restoration works).
 extension TextFieldState: RestorableValue {
-    public var savedValue: Any { [text, selection.start, selection.end, undoState.textUndoManager.saved] as [Any] }
+    public var savedValue: Any { [text, selection.start, selection.end, undoState.textUndoManager.saved, styleBuffer?.saved ?? []] as [Any] }
     public func restore(from saved: Any) {
         guard let a = saved as? [Any], let t = a.first as? String else { return }
         let len = t.utf16.count
@@ -410,6 +410,7 @@ extension TextFieldState: RestorableValue {
         textState.value = t
         selectionState.value = TextRange(start, end)
         compositionState.value = nil
+        if a.count > 4, let styles = a[4] as? [Any], !styles.isEmpty { setStyles(TextStyleBuffer(saved: styles), len) }
     }
 }
 

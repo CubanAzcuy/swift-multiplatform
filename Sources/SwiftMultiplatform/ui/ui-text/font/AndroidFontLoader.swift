@@ -75,18 +75,19 @@ extension Font {
     /// What Kotlin's Bridge knows a face by: its name, file or resource, and the variation settings.
     var spec: String {
         var settings = variationSettings
+        let weighted: Bool
+        switch source { case .resource, .file: weighted = true; default: weighted = false }
         for axis in densityAxes { settings[axis]? *= TextLayouter.shared.fontScale }
         let name: String
         switch source {
         case .name(let n): name = n
         case .resource(let id): name = "res:\(id)"
-        case .file(let url):
-            name = url.path
-            // PlatformFontVariationSettings: the Bold text setting moves the weight axis too.
-            if androidFontWeightAdjustment != 0 {
-                settings["wght"] = min(max((settings["wght"] ?? 400) + CGFloat(androidFontWeightAdjustment), 1), 1000)
-            }
+        case .file(let url): name = url.path
         case .custom: name = ""
+        }
+        // PlatformFontVariationSettings: the Bold text setting moves the weight axis of a resource or a file too.
+        if androidFontWeightAdjustment != 0, weighted {
+            settings["wght"] = min(max((settings["wght"] ?? 400) + CGFloat(androidFontWeightAdjustment), 1), 1000)
         }
         return name + "\t" + settings.sorted { $0.key < $1.key }.map { "'\($0.key)' \($0.value)" }.joined(separator: ", ")
     }

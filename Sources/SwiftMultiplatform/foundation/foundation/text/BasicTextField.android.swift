@@ -436,8 +436,8 @@ public final class AndroidTextField {
     func mouseMenu(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
         ui.mouse = true; ui.showCursorHandle = false
-        let o = s(l.getOffsetForPosition(toText(root))), sel = state.selection
-        if sel.collapsed || o < sel.min || o > sel.max { select(TextRange(o)) }
+        let p = toText(root), sel = state.selection
+        if !l.isPositionInsideSelection(p, TextRange(d(sel.min), d(sel.max))) { select(TextRange(s(l.getOffsetForPosition(p)))) }
         ui.toolbar = .none
         if ui.showDropdownMenu(root) { return }
         contextMenu?.status = .open(offset: CGPoint(x: root.x - outerOrigin.x, y: root.y - outerOrigin.y))

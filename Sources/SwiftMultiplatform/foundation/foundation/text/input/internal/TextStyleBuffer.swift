@@ -38,6 +38,27 @@ final class TextStyleBuffer {
     func copy() -> TextStyleBuffer { let c = TextStyleBuffer(); c.all = all; c.nextId = nextId; return c }
     var isEmpty: Bool { all.isEmpty }
 
+    /// TextStyleBuffer.Saver: [start, end, startExpands, endExpands, the style as a saved AnnotatedString] for each.
+    var saved: [Any] {
+        all.map { e in
+            let span = (e.item.base as? SpanStyle).map { [AnnotatedString.Range($0, start: 0, end: 0)] } ?? []
+            let paragraph = (e.item.base as? ParagraphStyle).map { [AnnotatedString.Range($0, start: 0, end: 0)] } ?? []
+            let carrier = AnnotatedString("", spanStyles: span, paragraphStyles: paragraph)
+            return [e.start, e.end, e.startExpands, e.endExpands, saveAnnotatedString(carrier)] as [Any]
+        }
+    }
+    convenience init(saved: [Any]) {
+        self.init()
+        for entry in saved {
+            guard let a = entry as? [Any], a.count == 5, let start = a[0] as? Int, let end = a[1] as? Int,
+                  let startExpands = a[2] as? Bool, let endExpands = a[3] as? Bool, let carrier = restoreAnnotatedString(a[4]),
+                  let item = carrier.spanStyles.first.map({ AnyHashable($0.item) }) ?? carrier.paragraphStyles.first.map({ AnyHashable($0.item) })
+            else { continue }
+            nextId += 1
+            all.append(Entry(id: nextId, item: item, start: start, end: end, startExpands: startExpands, endExpands: endExpands))
+        }
+    }
+
     @discardableResult
     func add(_ item: AnyHashable, _ start: Int, _ end: Int, _ policy: ExpandPolicy) -> Int {
         nextId += 1
