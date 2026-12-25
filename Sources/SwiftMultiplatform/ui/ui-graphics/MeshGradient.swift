@@ -43,7 +43,7 @@ public extension MeshGradientScope {
 public final class MeshGradientPainter: Painter {
     private let block: (MeshGradientScope) -> Void
     private let gradientConfig: MeshGradientConfig
-    private let gradientRenderer = DefaultMeshGradientRenderer()
+    private let gradientRenderer = makeMeshGradientRenderer()
 
     public init(rows: Int, columns: Int, hasBicubicColor: Bool = false, _ block: @escaping (MeshGradientScope) -> Void) {
         self.block = block

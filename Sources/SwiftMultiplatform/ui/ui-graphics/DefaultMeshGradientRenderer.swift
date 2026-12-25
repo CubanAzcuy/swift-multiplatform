@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. With MeshGradientRendererImpl.android.kt, whose drawing this is on Android too.
+// Modified for SwiftMultiplatform: translated to Swift. With MeshGradientRendererImpl.android.kt, whose drawing this is on Android too (below Android 14).
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -23,7 +23,7 @@ import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-final class DefaultMeshGradientRenderer: BaseMeshGradientRenderer {
+final class DefaultMeshGradientRenderer: BaseMeshGradientRenderer, MeshGradientRenderer {
     private let paint = Paint()
     override func drawTriangles(_ scope: DrawScope, _ positions: [Float], _ colors: [Int32], _ indices: [Int16]) {
         let vertices = Vertices(vertexMode: .Triangles, positions: positions, textureCoordinates: positions, colors: colors, indices: indices)

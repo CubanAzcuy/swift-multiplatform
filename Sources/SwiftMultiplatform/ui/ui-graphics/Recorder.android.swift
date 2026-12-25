@@ -20,6 +20,8 @@ enum Op {
     static let runtimeShader: Int32 = 42, freeShader: Int32 = 12
     /// A save with a matrix that has perspective; and android.graphics.Canvas's enableZ and disableZ.
     static let project: Int32 = 43, z: Int32 = 44
+    /// One patch of a mesh gradient for android.graphics.Mesh; and in the frame, that a renderer's meshes are gone.
+    static let mesh: Int32 = 45, freeMesh: Int32 = 13
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
     static let windows: Int32 = 60
 }
@@ -84,7 +86,7 @@ final class RenderNode {
     deinit { Freed.layers.append(id) }
 }
 
-enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [], shaders: [Int32] = [] }
+enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [], shaders: [Int32] = [], meshes: [Int32] = [] }
 
 final class Recorder {
     /// The chain element whose `drawBehind` block is running.
@@ -585,6 +587,8 @@ final class FrameWriter {
         for id in Freed.edges { out.append(Op.freeEdges); out.append(id) }
         for id in Freed.shaders { out.append(Op.freeShader); out.append(id) }
         Freed.shaders.removeAll(keepingCapacity: true)
+        for id in Freed.meshes { out.append(Op.freeMesh); out.append(id) }
+        Freed.meshes.removeAll(keepingCapacity: true)
         Freed.edges.removeAll(keepingCapacity: true); Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
     }
     private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
