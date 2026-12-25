@@ -46,4 +46,19 @@ import SwiftMultiplatformRuntime
         Snapshot.sendApplyNotifications()
         XCTAssertEqual(log.lines.count, 3)
     }
+
+    func testAnnotationsComeInTheOrderAdded() {
+        let text = buildAnnotatedString { b in
+            b.addStringAnnotation(tag: "a", annotation: "1", start: 0, end: 0)
+            b.withStyle(SpanStyle(fontWeight: .bold)) { $0.append("ab") }
+            b.addStringAnnotation(tag: "b", annotation: "2", start: 1, end: 2)
+        }
+        func kinds(_ t: AnnotatedString) -> [String] { t.annotations.map { $0.item.base is SpanStyle ? "span" : $0.tag } }
+        XCTAssertEqual(kinds(text), ["a", "span", "b"])
+        XCTAssertEqual(kinds(AnnotatedString("ab", annotations: text.annotations)), ["a", "span", "b"])
+        XCTAssertEqual(AnnotatedString("ab", annotations: text.annotations), text)
+        XCTAssertEqual(kinds(text.subSequence(1, 2)), ["span", "b"])
+        XCTAssertEqual(kinds(AnnotatedString("x") + text), ["a", "span", "b"])
+        XCTAssertEqual(kinds(text.mapAnnotations { $0 }), ["a", "span", "b"])
+    }
 }
