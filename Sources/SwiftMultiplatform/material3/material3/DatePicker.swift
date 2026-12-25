@@ -52,7 +52,7 @@ public enum DisplayMode: Int, Hashable, CustomStringConvertible {
     public var description: String { self == .picker ? "Picker" : "Input" }
 }
 
-public func rememberDatePickerState(initialSelectedDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = nil, yearRange: ClosedRange<Int> = DatePickerDefaults.YearRange,
+public func rememberDatePickerState(initialSelectedDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = Int64.min, yearRange: ClosedRange<Int> = DatePickerDefaults.YearRange,
                                     initialDisplayMode: DisplayMode = .picker, selectableDates: SelectableDates = DatePickerDefaults.AllDates,
                                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> DatePickerState {
     let locale = defaultLocale()
@@ -175,6 +175,80 @@ public struct DatePickerColors: Equatable {
         disabledSelectedDayContainerColor, todayContentColor, todayDateBorderColor, dayInSelectionRangeContainerColor, dayInSelectionRangeContentColor, dividerColor: Color
     public var dateTextFieldColors: TextFieldColors
 
+    public init(containerColor: Color, titleContentColor: Color, headlineContentColor: Color,
+                weekdayContentColor: Color, subheadContentColor: Color, navigationContentColor: Color,
+                yearContentColor: Color, disabledYearContentColor: Color, currentYearContentColor: Color,
+                selectedYearContentColor: Color, disabledSelectedYearContentColor: Color, selectedYearContainerColor: Color,
+                disabledSelectedYearContainerColor: Color, dayContentColor: Color, disabledDayContentColor: Color,
+                selectedDayContentColor: Color, disabledSelectedDayContentColor: Color, selectedDayContainerColor: Color,
+                disabledSelectedDayContainerColor: Color, todayContentColor: Color, todayDateBorderColor: Color,
+                dayInSelectionRangeContainerColor: Color, dayInSelectionRangeContentColor: Color, dividerColor: Color,
+                dateTextFieldColors: TextFieldColors) {
+        self.containerColor = containerColor
+        self.titleContentColor = titleContentColor
+        self.headlineContentColor = headlineContentColor
+        self.weekdayContentColor = weekdayContentColor
+        self.subheadContentColor = subheadContentColor
+        self.navigationContentColor = navigationContentColor
+        self.yearContentColor = yearContentColor
+        self.disabledYearContentColor = disabledYearContentColor
+        self.currentYearContentColor = currentYearContentColor
+        self.selectedYearContentColor = selectedYearContentColor
+        self.disabledSelectedYearContentColor = disabledSelectedYearContentColor
+        self.selectedYearContainerColor = selectedYearContainerColor
+        self.disabledSelectedYearContainerColor = disabledSelectedYearContainerColor
+        self.dayContentColor = dayContentColor
+        self.disabledDayContentColor = disabledDayContentColor
+        self.selectedDayContentColor = selectedDayContentColor
+        self.disabledSelectedDayContentColor = disabledSelectedDayContentColor
+        self.selectedDayContainerColor = selectedDayContainerColor
+        self.disabledSelectedDayContainerColor = disabledSelectedDayContainerColor
+        self.todayContentColor = todayContentColor
+        self.todayDateBorderColor = todayDateBorderColor
+        self.dayInSelectionRangeContainerColor = dayInSelectionRangeContainerColor
+        self.dayInSelectionRangeContentColor = dayInSelectionRangeContentColor
+        self.dividerColor = dividerColor
+        self.dateTextFieldColors = dateTextFieldColors
+    }
+    /// nil keeps the colour.
+    public func copy(containerColor: Color? = nil, titleContentColor: Color? = nil, headlineContentColor: Color? = nil,
+                     weekdayContentColor: Color? = nil, subheadContentColor: Color? = nil, navigationContentColor: Color? = nil,
+                     yearContentColor: Color? = nil, disabledYearContentColor: Color? = nil, currentYearContentColor: Color? = nil,
+                     selectedYearContentColor: Color? = nil, disabledSelectedYearContentColor: Color? = nil, selectedYearContainerColor: Color? = nil,
+                     disabledSelectedYearContainerColor: Color? = nil, dayContentColor: Color? = nil, disabledDayContentColor: Color? = nil,
+                     selectedDayContentColor: Color? = nil, disabledSelectedDayContentColor: Color? = nil, selectedDayContainerColor: Color? = nil,
+                     disabledSelectedDayContainerColor: Color? = nil, todayContentColor: Color? = nil, todayDateBorderColor: Color? = nil,
+                     dayInSelectionRangeContainerColor: Color? = nil, dayInSelectionRangeContentColor: Color? = nil, dividerColor: Color? = nil,
+                     dateTextFieldColors: TextFieldColors? = nil) -> DatePickerColors {
+        var c = self
+        if let containerColor { c.containerColor = containerColor }
+        if let titleContentColor { c.titleContentColor = titleContentColor }
+        if let headlineContentColor { c.headlineContentColor = headlineContentColor }
+        if let weekdayContentColor { c.weekdayContentColor = weekdayContentColor }
+        if let subheadContentColor { c.subheadContentColor = subheadContentColor }
+        if let navigationContentColor { c.navigationContentColor = navigationContentColor }
+        if let yearContentColor { c.yearContentColor = yearContentColor }
+        if let disabledYearContentColor { c.disabledYearContentColor = disabledYearContentColor }
+        if let currentYearContentColor { c.currentYearContentColor = currentYearContentColor }
+        if let selectedYearContentColor { c.selectedYearContentColor = selectedYearContentColor }
+        if let disabledSelectedYearContentColor { c.disabledSelectedYearContentColor = disabledSelectedYearContentColor }
+        if let selectedYearContainerColor { c.selectedYearContainerColor = selectedYearContainerColor }
+        if let disabledSelectedYearContainerColor { c.disabledSelectedYearContainerColor = disabledSelectedYearContainerColor }
+        if let dayContentColor { c.dayContentColor = dayContentColor }
+        if let disabledDayContentColor { c.disabledDayContentColor = disabledDayContentColor }
+        if let selectedDayContentColor { c.selectedDayContentColor = selectedDayContentColor }
+        if let disabledSelectedDayContentColor { c.disabledSelectedDayContentColor = disabledSelectedDayContentColor }
+        if let selectedDayContainerColor { c.selectedDayContainerColor = selectedDayContainerColor }
+        if let disabledSelectedDayContainerColor { c.disabledSelectedDayContainerColor = disabledSelectedDayContainerColor }
+        if let todayContentColor { c.todayContentColor = todayContentColor }
+        if let todayDateBorderColor { c.todayDateBorderColor = todayDateBorderColor }
+        if let dayInSelectionRangeContainerColor { c.dayInSelectionRangeContainerColor = dayInSelectionRangeContainerColor }
+        if let dayInSelectionRangeContentColor { c.dayInSelectionRangeContentColor = dayInSelectionRangeContentColor }
+        if let dividerColor { c.dividerColor = dividerColor }
+        if let dateTextFieldColors { c.dateTextFieldColors = dateTextFieldColors }
+        return c
+    }
+
     func dayContentColor(isToday: Bool, selected: Bool, inRange: Bool, enabled: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Color {
         let target = selected && enabled ? selectedDayContentColor : selected ? disabledSelectedDayContentColor : inRange && enabled ? dayInSelectionRangeContentColor
             : inRange ? disabledDayContentColor : isToday && enabled ? todayContentColor : enabled ? dayContentColor : disabledDayContentColor
@@ -198,15 +272,15 @@ public struct DatePickerColors: Equatable {
 // MARK: - State
 
 /// What the date pickers' states share.
-public class BaseDatePickerState {
-    public internal(set) var yearRange: ClosedRange<Int>
+open class BaseDatePickerState {
+    open internal(set) var yearRange: ClosedRange<Int>
     public let locale: CalendarLocale
     let calendarModel: CalendarModel
     private let dates: MutableState<SelectableDates>
     let displayed: MutableState<CalendarMonth>
 
-    public var selectableDates: SelectableDates { get { dates.value } set { dates.value = newValue } }
-    public var displayedMonthMillis: Int64 {
+    open var selectableDates: SelectableDates { get { dates.value } set { dates.value = newValue } }
+    open var displayedMonthMillis: Int64 {
         get { displayed.value.startUtcTimeMillis }
         set { let month = calendarModel.getMonth(newValue); if yearRange.contains(month.year), displayed.untrackedValue != month { displayed.value = month } }
     }
@@ -229,20 +303,22 @@ public class BaseDatePickerState {
 }
 
 /// What a date picker remembers. Dates are milliseconds since 1970 at midnight UTC.
-public final class DatePickerState: BaseDatePickerState, RestorableValue {
+/// Kotlin's interface and factory in one: an app's own state subclasses it and overrides the properties.
+open class DatePickerState: BaseDatePickerState, RestorableValue {
     private let selected: MutableState<CalendarDate?>
     private let mode: MutableState<DisplayMode>
 
-    public init(locale: CalendarLocale, initialSelectedDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = nil, yearRange: ClosedRange<Int> = DatePickerDefaults.YearRange,
+    public init(locale: CalendarLocale, initialSelectedDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = Int64.min, yearRange: ClosedRange<Int> = DatePickerDefaults.YearRange,
                 initialDisplayMode: DisplayMode = .picker, selectableDates: SelectableDates = DatePickerDefaults.AllDates) {
         selected = mutableStateOf(nil)
         mode = mutableStateOf(initialDisplayMode)
-        super.init(initialDisplayedMonthMillis ?? initialSelectedDateMillis, yearRange, selectableDates, locale)
+        // Left out, the month of the selected date; an explicit nil is this month.
+        super.init(initialDisplayedMonthMillis == Int64.min ? initialSelectedDateMillis : initialDisplayedMonthMillis, yearRange, selectableDates, locale)
         selected.value = date(initialSelectedDateMillis)
     }
 
-    public var selectedDateMillis: Int64? { get { selected.value?.utcTimeMillis } set { let d = date(newValue); if selected.untrackedValue != d { selected.value = d } } }
-    public var displayMode: DisplayMode {
+    open var selectedDateMillis: Int64? { get { selected.value?.utcTimeMillis } set { let d = date(newValue); if selected.untrackedValue != d { selected.value = d } } }
+    open var displayMode: DisplayMode {
         get { mode.value }
         set {
             if let millis = selectedDateMillis { displayedMonthMillis = calendarModel.getMonth(millis).startUtcTimeMillis }
@@ -415,7 +491,7 @@ private func HorizontalMonthsList(lazyListState: LazyListState, selectedDateMill
     let today = calendarModel.today, firstMonth = calendarModel.getMonth(year: yearRange.lowerBound, month: 1)
     ProvideTextStyle(DatePickerModalTokens.dateLabelTextFont(LocalMaterialTypography.current)) {
         BoxWithConstraints { constraints in
-            LazyRow(state: lazyListState, flingBehavior: MonthSnapFlingBehavior(state: lazyListState)) { list in
+            LazyRow(Modifier.empty.semantics { $0.horizontalScrollAxisRange = ScrollAxisRange(value: { 0 }, maxValue: { 0 }) }, state: lazyListState, flingBehavior: MonthSnapFlingBehavior(state: lazyListState)) { list in
                 list.items(count: numberOfMonthsInRange(yearRange)) { index in
                     let month = calendarModel.plusMonths(firstMonth, index)
                     Box(Modifier.empty.width(constraints.maxW)) {

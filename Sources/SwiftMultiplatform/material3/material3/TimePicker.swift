@@ -285,8 +285,9 @@ public enum TimePickerSelectionMode: Int, Hashable {
 private let maxHourValue = 23, maxMinuteValue = 59
 
 /// What a time picker remembers: the time, whether the clock has 24 hours, and which of hour and minute is being set.
-public class TimePickerState: RestorableValue {
-    public var is24hour: Bool
+/// Kotlin's interface and factory in one: an app's own state subclasses it and overrides the properties.
+open class TimePickerState: RestorableValue {
+    open var is24hour: Bool
     private let selectionState: MutableState<TimePickerSelectionMode>
     private let hourState, minuteState, hourInputState, minuteInputState: MutableState<Int>
 
@@ -299,11 +300,11 @@ public class TimePickerState: RestorableValue {
         hourInputState = mutableStateOf(initialHour); minuteInputState = mutableStateOf(initialMinute)
     }
 
-    public var selection: TimePickerSelectionMode { get { selectionState.value } set { if selectionState.untrackedValue != newValue { selectionState.value = newValue } } }
-    public var minute: Int { get { minuteState.value } set { minuteState.value = newValue; minuteInputState.value = newValue } }
-    public var hour: Int { get { hourState.value } set { hourState.value = newValue; hourInputState.value = newValue } }
-    public var hourInput: Int { get { hourInputState.value } set { if isValidHour(newValue) { hour = newValue }; hourInputState.value = newValue } }
-    public var minuteInput: Int { get { minuteInputState.value } set { if (0...maxMinuteValue).contains(newValue) { minute = newValue }; minuteInputState.value = newValue } }
+    open var selection: TimePickerSelectionMode { get { selectionState.value } set { if selectionState.untrackedValue != newValue { selectionState.value = newValue } } }
+    open var minute: Int { get { minuteState.value } set { minuteState.value = newValue; minuteInputState.value = newValue } }
+    open var hour: Int { get { hourState.value } set { hourState.value = newValue; hourInputState.value = newValue } }
+    open var hourInput: Int { get { hourInputState.value } set { if isValidHour(newValue) { hour = newValue }; hourInputState.value = newValue } }
+    open var minuteInput: Int { get { minuteInputState.value } set { if (0...maxMinuteValue).contains(newValue) { minute = newValue }; minuteInputState.value = newValue } }
 
     public var savedValue: Any { [hourState.untrackedValue, minuteState.untrackedValue, is24hour, selectionState.untrackedValue.rawValue] as [Any] }
     public func restore(from saved: Any) {
@@ -1065,7 +1066,7 @@ private func TimePickerTextField(modifier: Modifier, textFieldState: TextFieldSt
             let ink = shapes.orVibrant(scheme.primary, colors.timeSelectorContentColor(true))
             var textStyle = LocalTextStyle.current
             textStyle.color = textColor
-            CoreTextField(state: textFieldState, modifier: Modifier.empty.focusRequester(focusRequester).size(width, height).semantics { $0.contentDescription = description },
+            CoreTextField(state: textFieldState, modifier: Modifier.empty.focusRequester(focusRequester).size(width, height).semantics { $0.contentDescription = description; $0.maxTextLength = 2 },
                           enabled: true, readOnly: false, inputTransformation: inputTransformation, textStyle: textStyle, keyboardOptions: keyboardOptions,
                           onKeyboardAction: onKeyboardAction, lineLimits: .singleLine, onTextLayout: nil,
                           cursorBrush: Brush.verticalGradient(colorStops: [ColorStop(0, .clear), ColorStop(0.1, .clear), ColorStop(0.1, ink), ColorStop(0.9, ink),

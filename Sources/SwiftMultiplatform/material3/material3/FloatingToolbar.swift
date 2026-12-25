@@ -162,21 +162,23 @@ public func rememberFloatingToolbarState(initialOffsetLimit: CGFloat = -.greates
             FloatingToolbarState(initialOffsetLimit: initialOffsetLimit, initialOffset: initialOffset, initialContentOffset: initialContentOffset)
         }
 }
-public final class FloatingToolbarState {
+/// Kotlin's interface and factory in one: an app's own state subclasses it and overrides the properties.
+open class FloatingToolbarState {
     private let limit: MutableState<CGFloat>, shift: MutableState<CGFloat>, content: MutableState<CGFloat>
     /// How far the toolbar can leave, as a negative number.
-    public var offsetLimit: CGFloat { get { limit.value } set { limit.value = newValue } }
+    open var offsetLimit: CGFloat { get { limit.value } set { limit.value = newValue } }
     public init(initialOffsetLimit: CGFloat = -.greatestFiniteMagnitude, initialOffset: CGFloat = 0, initialContentOffset: CGFloat = 0) {
         limit = mutableStateOf(initialOffsetLimit); shift = mutableStateOf(initialOffset); content = mutableStateOf(initialContentOffset)
     }
     /// How far the toolbar has left: 0 in place, `offsetLimit` gone.
-    public var offset: CGFloat { get { shift.value } set { shift.value = min(max(newValue, offsetLimit), 0) } }
-    public var contentOffset: CGFloat { get { content.value } set { content.value = newValue } }
+    open var offset: CGFloat { get { shift.value } set { shift.value = min(max(newValue, offsetLimit), 0) } }
+    open var contentOffset: CGFloat { get { content.value } set { content.value = newValue } }
     var collapsedFraction: CGFloat { offsetLimit != 0 ? offset / offsetLimit : 0 }
 }
 
 /// Give it to the toolbar, and to `nestedScroll` around the scrolling content.
-public final class FloatingToolbarScrollBehavior: NestedScrollConnection {
+/// An app's own behaviour subclasses it and overrides the connection's methods or the modifier.
+open class FloatingToolbarScrollBehavior: NestedScrollConnection {
     public let exitDirection: FloatingToolbarExitDirection, state: FloatingToolbarState
     public internal(set) var snapAnimationSpec: AnimationSpec, flingAnimationSpec: DecayAnimationSpec
     private lazy var drag = DefaultDraggableState { [unowned self] d in
@@ -188,13 +190,18 @@ public final class FloatingToolbarScrollBehavior: NestedScrollConnection {
         }
     }
     private var rtl = false
-    init(_ d: FloatingToolbarExitDirection, _ s: FloatingToolbarState, _ snap: AnimationSpec, _ fling: DecayAnimationSpec) { exitDirection = d; state = s; snapAnimationSpec = snap; flingAnimationSpec = fling }
+    public init(_ exitDirection: FloatingToolbarExitDirection, _ state: FloatingToolbarState, _ snapAnimationSpec: AnimationSpec, _ flingAnimationSpec: DecayAnimationSpec) {
+        self.exitDirection = exitDirection; self.state = state; self.snapAnimationSpec = snapAnimationSpec; self.flingAnimationSpec = flingAnimationSpec
+    }
 
-    public func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
+    open func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint { .zero }
+    @MainActor open func onPreFling(_ available: Velocity) async -> Velocity { .Zero }
+
+    open func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
         state.contentOffset += consumed.y; state.offset += consumed.y
         return .zero
     }
-    @MainActor public func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
+    @MainActor open func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
         if available.y > 0, state.offset == 0 || state.offset == state.offsetLimit { state.contentOffset = 0 }
         return await settle(available.y)
     }
@@ -217,7 +224,7 @@ public final class FloatingToolbarScrollBehavior: NestedScrollConnection {
         return Velocity(0, remaining)
     }
     /// Puts the behaviour on a component of your own. Call it while composing.
-    public func floatingScrollBehaviorModifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    open func floatingScrollBehaviorModifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         modifier(rememberCoroutineScope(file: file, line: line, column: column), LocalLayoutDirection.current == .rtl, file: file, line: line, column: column)
     }
     /// Moves the toolbar, lets it be dragged and finds out how far it can go.

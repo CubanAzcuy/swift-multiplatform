@@ -234,7 +234,15 @@ private let emphasizedAccelerate = CubicBezierEasing(0.3, 0, 0.8, 0.15)
 private func LabelStyle(_ progress: TransitionAnimationState<Float>, _ ink: TransitionAnimationState<Color>, _ styleInk: TransitionAnimationState<Color>?, _ large: TextStyle, _ small: TextStyle, _ content: @escaping () -> Void) {
     var style = lerp(large, small, progress.value)
     if let styleInk { style.color = styleInk.value }
-    ProvideContentColorTextStyle(ink.value, style, content: content)
+    let scope = remember { AnimatedLabelScope(progress) }
+    scope.progress = progress
+    ProvideContentColorTextStyle(ink.value, style) { CompositionLocalProvider(LocalTextFieldLabelScope.provides(scope), content: content) }
+}
+
+private final class AnimatedLabelScope: TextFieldLabelScope {
+    var progress: TransitionAnimationState<Float>
+    init(_ p: TransitionAnimationState<Float>) { progress = p }
+    var labelMinimizedProgress: Float { progress.value }
 }
 
 /// Half the height of the label's line when it is small.

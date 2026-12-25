@@ -1643,6 +1643,8 @@ public final class LayoutNode {
                 let y: CGFloat
                 if let line = ch.modifier.alignByLine, let (above, _) = extent, let b = ch.alignmentLinePosition(line) {
                     y = above - b
+                } else if PlatformAlignBy.atStart, ch.modifier.alignByLine != nil {
+                    y = 0
                 } else {
                     let v = ch.modifier.parentAlignment?.v ?? va
                     y = v.align(ch.measured.height, size.height)
@@ -1656,12 +1658,22 @@ public final class LayoutNode {
                 if let line = ch.modifier.alignByLine, let (before, _) = extent, let x = ch.alignmentLinePosition(line) {
                     return CGPoint(x: mirror(before - x, ch.measured.width), y: ys[i])
                 }
+                if PlatformAlignBy.atStart, ch.modifier.alignByLine != nil { return CGPoint(x: 0, y: ys[i]) }
                 let h = ch.modifier.parentAlignment?.h ?? ha
                 return CGPoint(x: h.align(ch.measured.width, size.width, layoutDirection), y: ys[i])
             }
         default:
             return list.map { $0.frame.origin.applying(.init(translationX: -contentRect.minX, y: -contentRect.minY)) }
         }
+    }
+
+    /// Compose puts an `alignBy` child that lacks the line at 0; Apple keeps the container's alignment.
+    private enum PlatformAlignBy {
+        #if os(Android) || os(Linux)
+        static let atStart = true
+        #else
+        static let atStart = false
+        #endif
     }
 
     /// For a Row or Column with `alignBy` children: the largest distance before and after the shared line.

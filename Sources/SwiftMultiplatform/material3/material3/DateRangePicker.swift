@@ -20,7 +20,7 @@ import SwiftMultiplatformRuntime
 
 // MARK: - Public types
 
-public func rememberDateRangePickerState(initialSelectedStartDateMillis: Int64? = nil, initialSelectedEndDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = nil,
+public func rememberDateRangePickerState(initialSelectedStartDateMillis: Int64? = nil, initialSelectedEndDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = Int64.min,
                                          yearRange: ClosedRange<Int> = DatePickerDefaults.YearRange, initialDisplayMode: DisplayMode = .picker,
                                          selectableDates: SelectableDates = DatePickerDefaults.AllDates, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> DateRangePickerState {
     let locale = defaultLocale()
@@ -106,21 +106,22 @@ public enum DateRangePickerDefaults {
 }
 
 /// What a date range picker remembers.
-public final class DateRangePickerState: BaseDatePickerState, RestorableValue {
+/// Kotlin's interface and factory in one: an app's own state subclasses it and overrides these.
+open class DateRangePickerState: BaseDatePickerState, RestorableValue {
     private let start: MutableState<CalendarDate?>, end: MutableState<CalendarDate?>
     private let mode: MutableState<DisplayMode>
 
-    public init(locale: CalendarLocale, initialSelectedStartDateMillis: Int64? = nil, initialSelectedEndDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = nil,
+    public init(locale: CalendarLocale, initialSelectedStartDateMillis: Int64? = nil, initialSelectedEndDateMillis: Int64? = nil, initialDisplayedMonthMillis: Int64? = Int64.min,
                 yearRange: ClosedRange<Int> = DatePickerDefaults.YearRange, initialDisplayMode: DisplayMode = .picker, selectableDates: SelectableDates = DatePickerDefaults.AllDates) {
         start = mutableStateOf(nil); end = mutableStateOf(nil)
         mode = mutableStateOf(initialDisplayMode)
-        super.init(initialDisplayedMonthMillis ?? initialSelectedStartDateMillis, yearRange, selectableDates, locale)
+        super.init(initialDisplayedMonthMillis == Int64.min ? initialSelectedStartDateMillis : initialDisplayedMonthMillis, yearRange, selectableDates, locale)
         setSelection(startDateMillis: initialSelectedStartDateMillis, endDateMillis: initialSelectedEndDateMillis)
     }
 
-    public var selectedStartDateMillis: Int64? { start.value?.utcTimeMillis }
-    public var selectedEndDateMillis: Int64? { end.value?.utcTimeMillis }
-    public var displayMode: DisplayMode {
+    open var selectedStartDateMillis: Int64? { start.value?.utcTimeMillis }
+    open var selectedEndDateMillis: Int64? { end.value?.utcTimeMillis }
+    open var displayMode: DisplayMode {
         get { mode.value }
         set {
             if let millis = selectedStartDateMillis { displayedMonthMillis = calendarModel.getMonth(millis).startUtcTimeMillis }
@@ -129,7 +130,7 @@ public final class DateRangePickerState: BaseDatePickerState, RestorableValue {
     }
 
     /// An end before the start clears both.
-    public func setSelection(startDateMillis: Int64?, endDateMillis: Int64?) {
+    open func setSelection(startDateMillis: Int64?, endDateMillis: Int64?) {
         let a = date(startDateMillis), b = date(endDateMillis)
         let valid = a.map { a in b.map { a <= $0 } ?? true } ?? false
         let first = valid ? a : nil, last = valid ? b : nil
@@ -201,7 +202,7 @@ private func VerticalMonthsList(lazyListState: LazyListState, selectedStartDateM
         }
         let actions = customScrollActions(lazyListState, coroutineScope, composeString("m3c_date_range_picker_scroll_to_previous_month", "Scroll to show the previous month"), composeString("m3c_date_range_picker_scroll_to_next_month", "Scroll to show the next month"))
         let subheadStyle = DatePickerModalTokens.rangeSelectionMonthSubheadFont(LocalMaterialTypography.current)
-        LazyColumn(state: lazyListState) { list in
+        LazyColumn(Modifier.empty.semantics { $0.verticalScrollAxisRange = ScrollAxisRange(value: { 0 }, maxValue: { 0 }) }, state: lazyListState) { list in
             list.items(count: numberOfMonthsInRange(yearRange)) { index in
                 let month = calendarModel.plusMonths(firstMonth, index)
                 Column(Modifier.empty.fillMaxWidth()) {

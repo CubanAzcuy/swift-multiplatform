@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not here yet: the focus ring and translated labels. Touch counts as the input mode: a field that gets the focus opens the bar.
+// Modified for SwiftMultiplatform: translated to Swift. Touch counts as the input mode: a field that gets the focus opens the bar.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -60,8 +60,8 @@ public func AppBarWithSearch(state: SearchBarState, inputField: @escaping () -> 
         let over = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { derivedStateOf { (scrollBehavior?.overlappedFraction() ?? 0) > 0.01 } }.value
         let back = animateColorAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
         let bar = over ? c.scrolledSearchBarContainerColor ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
-        Surface(modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().background(back).windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true }, color: .clear,
-                contentColor: LocalContentColor.current, tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
+        Surface(backgroundColor: { back }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
+                tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
             Row(Modifier.empty.paddingRelative(contentPadding), verticalAlignment: .center) {
                 if let navigationIcon {
                     Box(Modifier.empty.padding(start: AppBarWithSearchHorizontalPadding)) { CompositionLocalProvider(LocalContentColor.provides(c.appBarNavigationIconColor), content: navigationIcon) }
@@ -176,8 +176,8 @@ private func expandedDocked(_ state: SearchBarState, _ properties: PopupProperti
         let focus = remember { FocusRequester() }
         let field = { Box(Modifier.empty.focusRequester(focus), propagateMinConstraints: true, content: inputField) }
         if hasScrim, let scrim {
-            Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(scrim.copy(alpha: scrim.alpha * state.progress)) }.focusProperties { $0.canFocus = false }.clickable(interactionSource: nil, indication: nil, onClick: close)) {
-                Box(Modifier.empty.absoluteOffset { state.collapsed.value.origin }) { content(field) }
+            Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(scrim.copy(alpha: scrim.alpha * state.progress)) }.clickable { close() }) {
+                Box(Modifier.empty.offset { state.collapsed.value.origin }) { content(field) }
             }
         } else {
             content(field)
@@ -217,9 +217,10 @@ public func SearchBar(inputField: @escaping () -> Void, expanded: Bool, onExpand
         let c = colors ?? SearchBarDefaults.colors(), standard = SearchBarDefaults.inputFieldShape, shape = shape ?? standard, open = SearchBarDefaults.fullScreenShape, insets = windowInsets ?? SearchBarDefaults.windowInsets
         let showContent = remember(file: file, line: line, column: column) { derivedStateOf { progress.value > 0 } }.value
         swipe.isRtl = LocalLayoutDirection.current == .rtl
-        Layout(modifier.zIndex(1), file: file, line: line, column: column, content: {
+        let unconsumed = remember(file: file, line: line, column: column) { mutableStateOf(WindowInsets()) }
+        Layout(modifier.zIndex(1).onConsumedWindowInsetsChanged { let left = insets.exclude($0); if unconsumed.untrackedValue != left { unconsumed.value = left } }.consumeWindowInsets(insets), file: file, line: line, column: column, content: {
             morphingSurface(.surface, c.containerColor, tonalElevation, shadowElevation) { shape == standard ? .rounded(SearchBarCornerRadius * CGFloat(1 - progress.value)) : progress.value == 1 ? open : shape }
-            Box(Modifier.empty.layoutId(SearchPart.field), propagateMinConstraints: true) { CompositionLocalProvider(LocalContentColor.provides(contentColorFor(c.containerColor)), content: inputField) }
+            Box(Modifier.empty.layoutId(SearchPart.field), propagateMinConstraints: true, content: inputField)
             if showContent {
                 Column(Modifier.empty.layoutId(SearchPart.content).graphicsLayer { g in g.alpha = CGFloat(progress.value) }) {
                     HorizontalDivider(color: c.dividerColor)
@@ -228,7 +229,7 @@ public func SearchBar(inputField: @escaping () -> Void, expanded: Bool, onExpand
             }
         }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
             func part(_ p: SearchPart) -> Measurable? { parts.first { $0.layoutId == AnyHashable(p) } }
-            let f = CGFloat(progress.value), field = part(.field)!, pad = PixelGrid.round(SearchBarVerticalPadding), top = insets.top + pad
+            let f = CGFloat(progress.value), field = part(.field)!, pad = PixelGrid.round(SearchBarVerticalPadding), top = PixelGrid.round(unconsumed.value.top) + pad
             let startWidth = k.constrainWidth(field.maxIntrinsicWidth(k.maxH)), startHeight = k.constrainHeight(field.minIntrinsicHeight(k.maxW))
             let final = swipe.final.value, pulled: CGFloat = swipe.current.value == nil ? 0 : final.isNaN ? 1 : final <= 0 ? 0 : f / CGFloat(final)
             let fromW = mix(startWidth, PixelGrid.round(k.maxW * SearchBarPredictiveBackMinScale), pulled), fromH = mix(top + startHeight, PixelGrid.round(k.maxH * SearchBarPredictiveBackMinScale), pulled)
@@ -315,16 +316,22 @@ public final class SearchBarState {
         if target.untrackedValue != to { target.value = to }
         let end: Float = to == .Expanded ? 1 : 0, content = contentAnimatable
         let fading = Task { @MainActor in _ = await content.animateTo(end, animationSpec: fade) }
-        _ = await animatable.animateTo(end, animationSpec: spec)
-        await fading.value
+        await withTaskCancellationHandler {
+            _ = await animatable.animateTo(end, animationSpec: spec)
+            await fading.value
+        } onCancel: { fading.cancel() }
     }
     @MainActor public func snapTo(_ fraction: Float) { animatable.snapTo(fraction); target.value = fraction == 1 ? .Expanded : .Collapsed }
 }
 
 private func searchBarState(_ initial: SearchBarValue, _ expand: AnimationSpec, _ collapse: AnimationSpec, _ fadeIn: AnimationSpec, _ fadeOut: AnimationSpec, _ file: StaticString, _ line: UInt, _ column: UInt) -> SearchBarState {
-    rememberSaveable(saver: Saver<SearchBarState, [Double]>(save: { [Double($0.progress), Double($0.contentProgress)] }, restore: { SearchBarState(Float($0[0]), Float($0[1]), expand, collapse, fadeIn, fadeOut) }), file: file, line: line, column: column) {
+    rememberSaveable(initial, SpecKeys(specs: [expand, collapse, fadeIn, fadeOut]), saver: Saver<SearchBarState, [Double]>(save: { [Double($0.progress), Double($0.contentProgress)] }, restore: { SearchBarState(Float($0[0]), Float($0[1]), expand, collapse, fadeIn, fadeOut) }), file: file, line: line, column: column) {
         SearchBarState(initialValue: initial, animationSpecForExpand: expand, animationSpecForCollapse: collapse, animationSpecForContentFadeIn: fadeIn, animationSpecForContentFadeOut: fadeOut)
     }
+}
+private struct SpecKeys: Hashable {
+    let specs: [AnimationSpec]
+    func hash(into h: inout Hasher) { h.combine(specs.count) }
 }
 public func rememberSearchBarState(initialValue: SearchBarValue = .Collapsed, animationSpecForExpand: AnimationSpec? = nil, animationSpecForCollapse: AnimationSpec? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SearchBarState {
     searchBarState(initialValue, animationSpecForExpand ?? MotionSchemeKeyTokens.slowSpatial, animationSpecForCollapse ?? MotionSchemeKeyTokens.defaultSpatial, .snap(), .snap(), file, line, column)
@@ -352,9 +359,12 @@ public final class SearchBarScrollState {
     public var scrollOffsetLimit: CGFloat { get { limit.value } set { if limit.untrackedValue != newValue { limit.value = newValue } } }
     public var contentOffset: CGFloat { get { content.value } set { content.value = newValue } }
 }
-public func rememberSearchBarScrollState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SearchBarScrollState {
+public func rememberSearchBarScrollState(initialScrollOffsetLimit: CGFloat = -.greatestFiniteMagnitude, initialScrollOffset: CGFloat = 0, initialContentOffset: CGFloat = 0,
+                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SearchBarScrollState {
     rememberSaveable(saver: Saver<SearchBarScrollState, [Double]>(save: { [Double($0.scrollOffsetLimit), Double($0.scrollOffset), Double($0.contentOffset)] },
-        restore: { SearchBarScrollState(initialScrollOffsetLimit: CGFloat($0[0]), initialScrollOffset: CGFloat($0[1]), initialContentOffset: CGFloat($0[2])) }), file: file, line: line, column: column) { SearchBarScrollState() }
+        restore: { SearchBarScrollState(initialScrollOffsetLimit: CGFloat($0[0]), initialScrollOffset: CGFloat($0[1]), initialContentOffset: CGFloat($0[2])) }), file: file, line: line, column: column) {
+        SearchBarScrollState(initialScrollOffsetLimit: initialScrollOffsetLimit, initialScrollOffset: initialScrollOffset, initialContentOffset: initialContentOffset)
+    }
 }
 
 /// How a bar with search follows the content under it.
@@ -377,7 +387,9 @@ private final class SearchBarDragState: DraggableState {
 }
 
 private final class EnterAlwaysSearchBarScrollBehavior: SearchBarScrollBehavior, NestedScrollConnection {
-    let scrollState: SearchBarScrollState, canScroll: () -> Bool, reverseLayout: Bool, snapSpec: AnimationSpec, flingSpec: DecayAnimationSpec
+    let scrollState: SearchBarScrollState
+    var canScroll: () -> Bool
+    let reverseLayout: Bool, snapSpec: AnimationSpec, flingSpec: DecayAnimationSpec
     private let drag: SearchBarDragState
     var nestedScrollConnection: NestedScrollConnection { self }
     init(_ s: SearchBarScrollState, _ canScroll: @escaping () -> Bool, _ reverse: Bool, _ snap: AnimationSpec, _ fling: DecayAnimationSpec) {
@@ -389,7 +401,7 @@ private final class EnterAlwaysSearchBarScrollBehavior: SearchBarScrollBehavior,
             .clipToBounds()
             .layout { m, k in
                 let p = m.measure(k), offset = PixelGrid.round(s.scrollOffset)
-                return SwiftMultiplatform.layout(p.width, max(0, p.height + offset)) { _ in p.place(x: 0, y: offset) }
+                return SwiftMultiplatform.layout(p.width, max(0, p.height + offset)) { _ in p.placeWithLayer(x: 0, y: offset, layerBlock: { _ in }) }
             }
             .onSizeChanged { s.scrollOffsetLimit = -$0.height }
     }
@@ -447,9 +459,12 @@ public enum SearchBarDefaults {
     public static func enterAlwaysSearchBarScrollBehavior(_ scrollState: SearchBarScrollState? = nil, canScroll: @escaping () -> Bool = { true }, snapAnimationSpec: AnimationSpec? = nil, flingAnimationSpec: DecayAnimationSpec? = nil,
                                                           reverseLayout: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SearchBarScrollBehavior {
         let own = rememberSearchBarScrollState(file: file, line: line, column: column), s = scrollState ?? own
-        return remember(ObjectIdentifier(s), reverseLayout, file: file, line: line, column: column) {
-            EnterAlwaysSearchBarScrollBehavior(s, canScroll, reverseLayout, snapAnimationSpec ?? MotionSchemeKeyTokens.defaultEffects, flingAnimationSpec ?? splineBasedDecay())
+        let snap = snapAnimationSpec ?? MotionSchemeKeyTokens.defaultEffects
+        let behavior = remember(ObjectIdentifier(s), SpecKeys(specs: [snap]), reverseLayout, file: file, line: line, column: column) {
+            EnterAlwaysSearchBarScrollBehavior(s, canScroll, reverseLayout, snap, flingAnimationSpec ?? splineBasedDecay())
         }
+        behavior.canScroll = canScroll       // the newest one, as a new lambda makes a new behaviour in Kotlin
+        return behavior
     }
     public static func colors(containerColor: Color? = nil, dividerColor: Color? = nil, inputFieldColors: TextFieldColors? = nil) -> SearchBarColors {
         let c = LocalMaterialColorScheme.current
@@ -521,7 +536,7 @@ public enum SearchBarDefaults {
         if let icon = given.leading { slots.leading = { Box(Modifier.empty.offset(x: SearchBarIconOffsetX), content: icon) } }
         if let icon = given.trailing { slots.trailing = { Box(Modifier.empty.offset(x: -SearchBarIconOffsetX), content: icon) } }
         let m = modifier.onPreviewKeyEvent(file: file, line: line, column: column) { e in
-            guard e.key == .DirectionDown, expanded || (touchOnly && modes.inputMode != .touch) else { return false }
+            guard touchOnly, e.key == .DirectionDown || e.key == .NumPadDirectionDown, expanded || modes.inputMode != .touch else { return false }
             if e.type == .keyDown { if expanded { focus.moveFocus(.down) } else { expand() } }
             return true
         }
@@ -538,7 +553,9 @@ public enum SearchBarDefaults {
                 if let output { let b = TextFieldBuffer(text: shown, selection: state.selection); output.transformOutput(b); shown = b.text }
                 commonDecorationBox(shown.isEmpty, inner, .inside(), slots, lines == .singleLine, enabled, false, source, TextFieldDefaults.contentPaddingWithoutLabel(), colors) {
                     let back = animateColorAsState(colors.container(enabled, false, focused), animationSpec: MotionSchemeKeyTokens.fastEffects)
-                    Box(Modifier.empty.background(back, shape: shape)) {}
+                    let ring = isInsetFocusRingTheme && (!touchOnly || modes.inputMode != .touch)
+                    let indication = touchOnly ? ripple(focusRingShape: shape, enablePressIndication: false, enableFocusIndication: true, enableHoverIndication: false, enableDragIndication: false) : ripple(focusRingShape: shape)
+                    Box(Modifier.empty.background(back, shape: shape).then(ring ? Modifier.empty.indication(source, indication) : .empty)) {}
                 }
             }, secure: nil, onValueChange: nil, interactionSource: source, file: file, line: line, column: column)
         }
@@ -563,10 +580,22 @@ public enum SearchBarDefaults {
 }
 private final class LengthBox { var value: Int; init(_ v: Int) { value = v } }
 
-public struct SearchBarColors: Equatable { public var containerColor: Color, dividerColor: Color, inputFieldColors: TextFieldColors }
+public struct SearchBarColors: Equatable {
+    public var containerColor: Color, dividerColor: Color, inputFieldColors: TextFieldColors
+    public init(containerColor: Color, dividerColor: Color, inputFieldColors: TextFieldColors) {
+        self.containerColor = containerColor; self.dividerColor = dividerColor; self.inputFieldColors = inputFieldColors
+    }
+    public func copy(containerColor: Color? = nil, dividerColor: Color? = nil, inputFieldColors: TextFieldColors? = nil) -> SearchBarColors {
+        SearchBarColors(containerColor: containerColor ?? self.containerColor, dividerColor: dividerColor ?? self.dividerColor, inputFieldColors: inputFieldColors ?? self.inputFieldColors)
+    }
+}
 /// Without a scrolled colour the bar keeps its colour while content is under it.
 public struct AppBarWithSearchColors: Equatable {
     public var searchBarColors: SearchBarColors, scrolledSearchBarContainerColor: Color?, appBarContainerColor: Color, scrolledAppBarContainerColor: Color?, appBarNavigationIconColor: Color, appBarActionIconColor: Color
+    public init(searchBarColors: SearchBarColors, scrolledSearchBarContainerColor: Color? = nil, appBarContainerColor: Color, scrolledAppBarContainerColor: Color? = nil, appBarNavigationIconColor: Color, appBarActionIconColor: Color) {
+        self.searchBarColors = searchBarColors; self.scrolledSearchBarContainerColor = scrolledSearchBarContainerColor; self.appBarContainerColor = appBarContainerColor
+        self.scrolledAppBarContainerColor = scrolledAppBarContainerColor; self.appBarNavigationIconColor = appBarNavigationIconColor; self.appBarActionIconColor = appBarActionIconColor
+    }
 }
 
 private enum SearchPart: Hashable { case field, surface, content }
@@ -576,10 +605,12 @@ private func mix(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + Pixe
 /// A Surface whose shape changes while it is drawn, without composing it again.
 private func morphingSurface(_ part: SearchPart, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat, _ shape: @escaping () -> Shape) {
     let scheme = LocalMaterialColorScheme.current
-    Box(Modifier.empty.layoutId(part).graphicsLayer { g in g.shape = shape(); g.clip = true; g.shadowElevation = shadow }.background(color == scheme.surface && LocalTonalElevationEnabled.current ? scheme.surfaceColorAtElevation(tonal) : color).pointerInput(true) { _ in }) {}
+    Box(Modifier.empty.layoutId(part).graphicsLayer { g in g.shape = shape(); g.clip = true; g.shadowElevation = shadow }.background(color == scheme.surface && LocalTonalElevationEnabled.current ? scheme.surfaceColorAtElevation(tonal) : color).semantics { $0.isTraversalGroup = true }.pointerInput(true) { _ in }) {}
 }
 
 private func dockedLayout(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ modifier: Modifier, _ shape: Shape, _ dropdown: (shape: Shape, gap: CGFloat)?, _ c: SearchBarColors, _ tonal: CGFloat, _ shadow: CGFloat, _ content: @escaping () -> Void) {
+    let scope = rememberCoroutineScope()
+    BackHandler(enabled: state.isExpanded) { _ = scope.launch { await state.animateToCollapsed() } }
     Surface(modifier.imePadding(), shape: dropdown == nil ? shape : .rectangle, color: dropdown == nil ? c.containerColor : .clear, contentColor: contentColorFor(c.containerColor), tonalElevation: tonal, shadowElevation: shadow) {
         let most = LocalConfiguration.current.screenHeightDp * (dropdown == nil ? DockedExpandedTableMaxHeightScreenRatio : DockedExpandedWithGapTableMaxHeightScreenRatio), least = min(DockedExpandedTableMinHeight, most)
         Layout(contents: [
@@ -613,8 +644,9 @@ private func dockedLayout(_ state: SearchBarState, _ inputField: @escaping () ->
 
 private func fullScreenLayout(_ state: SearchBarState, _ back: SearchBarBack, _ inputField: @escaping () -> Void, _ fieldPadding: CGFloat, _ modifier: Modifier, _ collapsedShape: Shape, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat, _ insets: WindowInsets,
                               _ contained: Bool, _ content: @escaping () -> Void) {
-    let open = SearchBarDefaults.fullScreenShape, ink = contentColorFor(color)
-    Layout(modifier, content: {
+    let open = SearchBarDefaults.fullScreenShape
+    let unconsumed = remember { mutableStateOf(WindowInsets()) }, nonTop = unconsumed.value.only([.left, .right, .bottom])
+    Layout(modifier.onConsumedWindowInsetsChanged { let left = insets.exclude($0); if unconsumed.untrackedValue != left { unconsumed.value = left } }.consumeWindowInsets(insets), content: {
         morphingSurface(.surface, color, tonal, shadow) {
             if collapsedShape == .circle, open == .rectangle {
                 let radius = SearchBarCornerRadius * CGFloat(max(1 - state.progress, back.progress))
@@ -622,10 +654,8 @@ private func fullScreenLayout(_ state: SearchBarState, _ back: SearchBarBack, _ 
             }
             return state.progress < 0.5 ? collapsedShape : open
         }
-        CompositionLocalProvider(LocalContentColor.provides(ink)) {
-            Box(Modifier.empty.layoutId(SearchPart.field).padding(insets.only(.horizontal).asEdgeInsets).clip(collapsedShape), propagateMinConstraints: true, content: inputField)
-        }
-        Column(Modifier.empty.layoutId(SearchPart.content).graphicsLayer { g in g.alpha = CGFloat(contained ? state.contentProgress : state.progress) }.padding(insets.only([.left, .right, .bottom]).asEdgeInsets), content: content)
+        Box(Modifier.empty.layoutId(SearchPart.field).padding(nonTop.only(.horizontal).asEdgeInsets).clip(collapsedShape), propagateMinConstraints: true, content: inputField)
+        Column(Modifier.empty.layoutId(SearchPart.content).graphicsLayer { g in g.alpha = CGFloat(contained ? state.contentProgress : state.progress) }.padding(nonTop.asEdgeInsets), content: content)
     }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
         func part(_ p: SearchPart) -> Measurable { parts.first { $0.layoutId == AnyHashable(p) }! }
         let closed = state.collapsed.value, progress = CGFloat(state.progress), raw = CGFloat(state.animatable.value)
@@ -636,7 +666,7 @@ private func fullScreenLayout(_ state: SearchBarState, _ back: SearchBarBack, _ 
         let width = contained ? shrunkW : k.constrainWidth(mix(closedW, shrunkW, progress)), height = contained ? shrunkH : k.constrainHeight(mix(closedH, shrunkH, progress))
         let surface = part(.surface).measure(Constraints(minW: width, maxW: width, minH: height, maxH: height))
         let fieldW = max(0, mix(closedW, width - 2 * PixelGrid.round(fieldPadding), raw)), field = part(.field).measure(Constraints(minW: fieldW, maxW: fieldW, minH: closedH, maxH: closedH))
-        let vertical = PixelGrid.round(SearchBarVerticalPadding), topPadding = PixelGrid.round(insets.top) + (contained ? PixelGrid.round(AppBarWithSearchVerticalPadding) : vertical)
+        let vertical = PixelGrid.round(SearchBarVerticalPadding), topPadding = PixelGrid.round(unconsumed.value.top) + (contained ? PixelGrid.round(AppBarWithSearchVerticalPadding) : vertical)
         let top = mix(0, topPadding, min(progress, 1 - pulled)), bottom = contained ? vertical : mix(0, vertical, progress)
         let results = part(.content).measure(Constraints(minW: width, maxW: width, minH: 0, maxH: max(0, height - (field.height + top + bottom))))
         return scope.layout(k.maxW, k.maxH) { _ in

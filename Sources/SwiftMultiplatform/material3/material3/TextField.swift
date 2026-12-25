@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. A label is a plain closure: the original's TextFieldLabelScope and the scroll state are not here yet.
+// Modified for SwiftMultiplatform: translated to Swift. A label is a plain closure and reads LocalTextFieldLabelScope where the original has a receiver; no scroll state yet.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime

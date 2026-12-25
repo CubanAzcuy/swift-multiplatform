@@ -30,6 +30,21 @@ public func Surface(_ modifier: Modifier = .empty, shape: Shape = .rectangle, co
     }
 }
 
+/// A bar's sheet whose colour changes while it is drawn. No shape, no content colour of its own, and touches go through.
+func Surface(backgroundColor: @escaping () -> Color, modifier: Modifier, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0,
+             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let elevation = LocalAbsoluteTonalElevation.current + tonalElevation, tinted = LocalTonalElevationEnabled.current, scheme = LocalMaterialColorScheme.current
+    var m = modifier
+    if shadowElevation > 0 { var g = GraphicsLayerScope(); g.shadowElevation = shadowElevation; m = m.graphicsLayer(g) }
+    m = m.drawBehind {
+        let color = backgroundColor()
+        $0.drawRect(color == scheme.surface && tinted ? scheme.surfaceColorAtElevation(tonalElevation) : color)
+    }
+    CompositionLocalProvider(LocalAbsoluteTonalElevation.provides(elevation), file: file, line: line, column: column) {
+        Box(m, content: content)
+    }
+}
+
 /// A sheet of material that can be clicked.
 public func Surface(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
                     tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,

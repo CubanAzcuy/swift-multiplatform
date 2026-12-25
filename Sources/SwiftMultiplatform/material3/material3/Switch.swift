@@ -24,12 +24,15 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
     restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, SameClosure(f: thumbContent), enabled, colors as Any, interactionSource as Any]) {
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
         let c = colors ?? SwitchDefaults.colors(), shape = SwitchTokens.trackShape(LocalMaterialShapes.current)
-        let px = PixelGrid.scale, pressed = source.collectIsPressedAsState().value, hasContent = thumbContent != nil
+        // Content that draws nothing keeps the small thumb, which only measuring it tells.
+        let drawn = remember(file: file, line: line, column: column) { mutableStateOf(Optional<Bool>.none) }, settled = remember(file: file, line: line, column: column &+ 2) { ThumbSettled() }
+        let px = PixelGrid.scale, pressed = source.collectIsPressedAsState().value, hasContent = thumbContent != nil && drawn.value != false
         // In pixels, as Compose animates them.
         let size = (pressed ? SwitchTokens.pressedHandleWidth : hasContent || checked ? SwitchTokens.selectedHandleWidth : SwitchTokens.unselectedHandleWidth) * px
         let outline = SwitchTokens.trackOutlineWidth * px, most = (SwitchTokens.trackWidth - SwitchTokens.selectedHandleWidth - (SwitchTokens.trackHeight - SwitchTokens.selectedHandleWidth) / 2) * px
         let offset = pressed ? (checked ? most - outline : outline) : checked ? most : (SwitchTokens.trackHeight * px - size) / 2
-        let spec = pressed ? AnimationSpec.snap() : MotionSchemeKeyTokens.fastSpatial
+        let spec = pressed || (thumbContent != nil && !settled.value) ? AnimationSpec.snap() : MotionSchemeKeyTokens.fastSpatial
+        if drawn.value != nil { SideEffect { settled.value = true } }
         let sizeNow = animateFloatState(Float(size), animationSpec: spec, file: file, line: line, column: column)
         let offsetNow = animateFloatState(Float(offset), animationSpec: spec, file: file, line: line, column: column &+ 1)
         var m = modifier
@@ -41,7 +44,11 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
             .border(SwitchTokens.trackOutlineWidth, c.border(enabled, checked), shape: shape).background(c.track(enabled, checked), shape: shape)
             .then(isInsetFocusRingTheme ? Modifier.empty.indication(source, ripple(focusRingShape: shape, enablePressIndication: false, enableFocusIndication: true, enableHoverIndication: false, enableDragIndication: false)) : .empty), file: file, line: line, column: column) {
             Box(Modifier.empty.align(.centerStart)
-                .layout { measurable, _ in
+                .layout { measurable, k in
+                    if thumbContent != nil {
+                        let has = measurable.maxIntrinsicHeight(k.maxW) != 0 && measurable.maxIntrinsicWidth(k.maxH) != 0
+                        if drawn.untrackedValue != has { drawn.value = has }
+                    }
                     let s = CGFloat(sizeNow.value).rounded(.down) / px
                     let p = measurable.measure(Constraints(minW: s, maxW: s, minH: s, maxH: s))
                     return SwiftMultiplatform.layout(s, s) { _ in p.placeRelative(x: CGFloat(offsetNow.value).rounded(.down) / px, y: 0) }
@@ -53,6 +60,8 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
         }
     }
 }
+
+private final class ThumbSettled { var value = false }
 
 public struct SwitchColors: Equatable {
     public var checkedThumbColor, checkedTrackColor, checkedBorderColor, checkedIconColor,
