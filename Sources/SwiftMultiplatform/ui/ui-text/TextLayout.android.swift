@@ -43,23 +43,30 @@ extension TextLayoutResult {
 
     public func getBidiRunDirection(_ offset: Int) -> ResolvedTextDirection {
         guard !lines.isEmpty, let id = rendered?.id else { return .ltr }
+        if let p = part(at: offset) { return p.result.getBidiRunDirection(offset - p.start) }
         return queryText(id, .rtl, Int32(Swift.min(Swift.max(0, offset), length)), 0) != 0 ? .rtl : .ltr
     }
     /// x of a selection handle: on the side of the character that is selected (`before`: the one in front of `offset`).
     func getHandleHorizontal(_ offset: Int, before: Bool) -> CGFloat {
         guard let id = rendered?.id else { return 0 }
+        if let p = part(at: offset) { return p.result.getHandleHorizontal(offset - p.start, before: before) }
         return CGFloat(queryText(id, .handle, Int32(Swift.min(Swift.max(0, offset), length)), before ? 1 : 0)) / textScale
     }
 
     /// x of the caret before `offset` (Compose's `getHorizontalPosition`).
     public func getHorizontalPosition(_ offset: Int, usePrimaryDirection: Bool = true) -> CGFloat {
         guard let id = rendered?.id else { return 0 }
+        if let p = part(at: offset) { return p.result.getHorizontalPosition(offset - p.start, usePrimaryDirection: usePrimaryDirection) }
         return CGFloat(queryText(id, .horizontal, Int32(Swift.min(Swift.max(0, offset), length)), usePrimaryDirection ? 0 : 1)) / textScale
     }
 
     /// Character offset nearest to `position` (Compose's `getOffsetForPosition`).
     public func getOffsetForPosition(_ position: CGPoint) -> Int {
         guard let id = rendered?.id, !lines.isEmpty else { return 0 }
+        if let parts = rendered?.parts, !parts.isEmpty {
+            let p = parts.last { $0.top <= position.y } ?? parts[0]
+            return p.start + p.result.getOffsetForPosition(CGPoint(x: position.x, y: position.y - p.top))
+        }
         return Int(queryText(id, .offsetAt, Int32(getLineForVerticalPosition(position.y)), Float(position.x * textScale)))
     }
 
@@ -76,6 +83,9 @@ extension TextLayoutResult {
     public func getSelectionRects(_ start: Int, _ end: Int) -> [CGRect] {
         let a = Swift.min(Swift.max(0, Swift.min(start, end)), length), b = Swift.min(Swift.max(0, Swift.max(start, end)), length)
         guard a < b, !lines.isEmpty, let id = rendered?.id else { return [] }
+        if let parts = rendered?.parts, !parts.isEmpty {
+            return parts.flatMap { p in p.result.getSelectionRects(a - p.start, b - p.start).map { $0.offsetBy(dx: 0, dy: p.top) } }
+        }
         return querySelection(id, Int32(a), Int32(b)).compactMap { line, left, right in
             guard line < lines.count else { return nil }
             let l = lines[line], x = CGFloat(left) / textScale
@@ -87,12 +97,20 @@ extension TextLayoutResult {
     public func getWordBoundary(_ offset: Int) -> TextRange {
         guard let id = rendered?.id else { return TextRange(0) }
         let o = Int32(Swift.min(Swift.max(0, offset), length))
+        if let p = part(at: offset) { let w = p.result.getWordBoundary(offset - p.start); return TextRange(w.start + p.start, w.end + p.start) }
         return TextRange(Int(queryText(id, .wordStart, o, 0)), Int(queryText(id, .wordEnd, o, 0)))
     }
 
+    /// The paragraph that `offset` is in; nil for text that is one layout.
+    private func part(at offset: Int) -> (result: TextLayoutResult, start: Int, top: CGFloat)? {
+        rendered.flatMap { r in r.parts.last { $0.start <= offset } ?? r.parts.first }
+    }
     /// Where Android's PlaceholderSpan at `offset` landed (AndroidParagraph.placeholderRects).
-    func placeholderRect(_ p: Placeholder, at offset: Int, _ line: LayoutLine) -> CGRect? {
-        rendered?.placeholders[offset].map { CGRect(x: $0.minX / textScale, y: $0.minY / textScale, width: $0.width / textScale, height: $0.height / textScale) }
+    func placeholderRect(_ spot: Placeholder, at offset: Int, _ line: LayoutLine) -> CGRect? {
+        if let p = part(at: offset) {
+            return p.result.placeholderRect(spot, at: offset - p.start, line).map { $0.offsetBy(dx: 0, dy: p.top) }
+        }
+        return rendered?.placeholders[offset].map { CGRect(x: $0.minX / textScale, y: $0.minY / textScale, width: $0.width / textScale, height: $0.height / textScale) }
     }
 }
 
@@ -102,7 +120,10 @@ final class TextHandle {
     let id: Int32
     /// The inline content's places, in pixels, by the offset where each starts; one that is cut off has none.
     var placeholders: [Int: CGRect] = [:]
-    init(_ id: Int32) { self.id = id }; deinit { Freed.texts.append(id) }
+    /// Text with paragraph styles is one Android layout a paragraph (Compose's MultiParagraph), and `id` is -1: each with
+    /// the offset where it starts and how far down it is, in points.
+    var parts: [(result: TextLayoutResult, start: Int, top: CGFloat)] = []
+    init(_ id: Int32) { self.id = id }; deinit { if id > 0 { Freed.texts.append(id) } }
 }
 
 /// One paragraph laid out by Android's StaticLayout. Pixels.
@@ -298,6 +319,11 @@ public final class TextLayouter {
         if let c = cache[key] ?? cachePrev[key] { cache[key] = c; return sized(c, input) }
         misses += 1
         if cache.count >= 1500 { cachePrev = cache; cache.removeAll(keepingCapacity: true) }
+        if !input.text.paragraphStyles.isEmpty {
+            let r = paragraphs(key)
+            cache[key] = r
+            return sized(r, input)
+        }
         let s = textScale, w = key.constraints.maxW, wrap = input.softWrap && w.isFinite, st = input.style
         // One style over the whole text is part of the base style; anything else becomes Android spans.
         let whole = input.text.linkAnnotations.isEmpty && input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
@@ -334,6 +360,48 @@ public final class TextLayouter {
         r.rendered = handle
         cache[key] = r
         return sized(r, input)
+    }
+    /// Compose's MultiParagraph: the text cut where its paragraph styles begin and end, each piece laid out with its own
+    /// style in the width they have together, one under the other until the lines run out.
+    private func paragraphs(_ input: TextLayoutInput) -> TextLayoutResult {
+        let text = input.text, length = text.length
+        let ranges = text.paragraphStyles.filter { $0.start >= 0 && $0.start <= $0.end && $0.end <= length }
+        let cuts = Set([0, length] + ranges.flatMap { [$0.start, $0.end] }).sorted()
+        func piece(_ a: Int, _ b: Int, _ width: (CGFloat, CGFloat), _ maxLines: Int) -> TextLayoutInput {
+            var style = input.style
+            for r in ranges where r.start <= a && r.end >= b { style = style.merge(r.item) }
+            let cut = text.subSequence(a, b)
+            var part = AnnotatedString(cut.text, spanStyles: cut.spanStyles, linkAnnotations: cut.linkAnnotations)
+            part.placeholders = cut.placeholders
+            var i = TextLayoutInput(text: part, style: style, maxLines: maxLines, softWrap: input.softWrap, overflow: input.overflow,
+                                    constraints: Constraints(minW: width.0, maxW: width.1, minH: 0, maxH: .infinity), layoutDirection: input.layoutDirection)
+            i.fontScale = input.fontScale
+            return i
+        }
+        let pieces = length == 0 ? [(0, 0)] : Array(zip(cuts, cuts.dropFirst()))
+        let widest = pieces.map { layout(piece($0.0, $0.1, (0, .infinity), .max)).size.width }.max() ?? 0
+        let most = input.softWrap || input.overflow != .clip && input.overflow != .visible ? input.constraints.maxW : .infinity
+        let width = min(max(widest, input.constraints.minW), most)
+        var lines: [LayoutLine] = [], parts: [(result: TextLayoutResult, start: Int, top: CGFloat)] = []
+        var top: CGFloat = 0, intrinsic: CGFloat = 0, exceeded = false
+        for (n, (a, b)) in pieces.enumerated() {
+            if lines.count >= input.maxLines { exceeded = true; break }
+            let r = layout(piece(a, b, (width, width), input.maxLines - lines.count))
+            parts.append((r, a, top))
+            lines += r.lines.map { l in
+                LayoutLine(start: l.start + a, end: l.end + a, visibleEnd: l.visibleEnd + a, base: a, x: l.x, width: l.width, top: l.top + top,
+                           baseline: l.baseline + top, bottom: l.bottom + top, isEllipsized: l.isEllipsized, rtl: l.rtl, paragraph: n)
+            }
+            top += r.paragraphSize.height; intrinsic = max(intrinsic, r.maxIntrinsicWidth)
+            if r.didExceedMaxLines { exceeded = true; break }
+        }
+        let size = CGSize(width: width, height: top)
+        let spans = [ResolvedSpan(color: nil, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
+        let out = TextLayoutResult(input: input, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: intrinsic, didExceedMaxLines: exceeded)
+        let handle = TextHandle(-1)
+        handle.parts = parts
+        out.rendered = handle
+        return out
     }
     /// MinLinesConstrainer.coerceMinLines: one line, and what each further line adds.
     private func minHeight(_ input: TextLayoutInput) -> CGFloat {
@@ -372,11 +440,8 @@ public final class TextLayouter {
             at = next
         }
         cut(at)
-        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map { piece in
-            var part = text.subSequence(piece.start, piece.end)
-            part.placeholders = text.placeholders.filter { $0.start >= piece.start && $0.end <= piece.end }
-                .map { AnnotatedString.Range($0.item, start: $0.start - piece.start, end: $0.end - piece.start, tag: $0.tag) }
-            return layout(TextLayoutInput(text: part, style: style, constraints: Constraints())).maxIntrinsicWidth
+        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map {
+            layout(TextLayoutInput(text: text.subSequence($0.start, $0.end), style: style, constraints: Constraints())).maxIntrinsicWidth
         }.max() ?? 0
     }
 }
