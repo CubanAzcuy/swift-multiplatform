@@ -333,21 +333,28 @@ final class CompareRuntimeTests: XCTestCase {
     // MARK: CompositionContext.kt, CompositionErrorContext.kt, ProduceState.kt
 
     func testASubcompositionGoesOnFromTheKeyHashAndProvidesAnErrorContext() {
-        var context: CompositionContext?, outer = 0, inner = 0, error: CompositionErrorContext?
+        var here: CompositionContext?, there: CompositionContext?, outer = 0, error: CompositionErrorContext?
         comp.setContent {
             restartable(904, []) {
-                context = rememberCompositionContext()
+                here = rememberCompositionContext()
                 outer = Composer.current!.currentCompositeKeyHash
                 error = LocalCompositionErrorContext.current
             }
+            restartable(906, []) { there = rememberCompositionContext() }
         }
         XCTAssertNotNil(error)
         XCTAssertNil(LocalCompositionErrorContext.value(in: [:]), "none outside a composition")
-        let subRoot = TNode("sub"), sub = Composition(rootNode: subRoot, applier: TApplier(subRoot), parent: context!)
-        sub.setContent { inner = Composer.current!.currentCompositeKeyHash }
-        XCTAssertNotEqual(outer, 0)
-        XCTAssertEqual(inner, outer)
-        sub.dispose()
+        XCTAssertEqual(here?.compositeKeyHash, outer)
+        // As in Compose, the root's own group is mixed in at the top of the content: compared between subcompositions.
+        func top(_ context: CompositionContext) -> Int {
+            var hash = 0
+            let subRoot = TNode("sub"), sub = Composition(rootNode: subRoot, applier: TApplier(subRoot), parent: context)
+            sub.setContent { hash = Composer.current!.currentCompositeKeyHash }
+            sub.dispose()
+            return hash
+        }
+        XCTAssertEqual(top(here!), top(here!))
+        XCTAssertNotEqual(top(here!), top(there!))
     }
 
     @MainActor
