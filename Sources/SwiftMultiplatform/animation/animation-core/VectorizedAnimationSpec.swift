@@ -145,6 +145,9 @@ public struct VectorizedDurationBasedSpec: VectorizedAnimationSpec {
         return SpecEngine.sample(spec, i, t, d.map { min(p, $0) } ?? p)
     }
     public func getVelocityFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> [Float] {
+        #if os(Android) || os(Linux)
+        if case .snap = spec { return v.count == i.count ? v : i.map { _ in 0 } }       // Compose: a snap keeps the speed it was given
+        #endif
         if let d = spec.durationNanos, p >= d { return i.map { _ in 0 } }
         return SpecEngine.timed(spec, i, t, p).1
     }
