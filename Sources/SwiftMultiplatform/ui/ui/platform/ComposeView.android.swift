@@ -119,6 +119,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private(set) var darkSystemBarIcons: Bool?
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
+    /// AndroidComposeView.onMeasure: the constraints of MeasureSpecs that leave a side open (`wrap_content`, a ScrollView),
+    /// and the size Android was last told; nil while both sides are given.
+    private var wrapping: Constraints?, wrapped = CGSize.zero
     private var boundaries: [Weak<LayoutNode>] = []
     private(set) var size = CGSize.zero, scale: CGFloat = 1
     private let platformState: MutableState<PlatformValues>
@@ -202,6 +205,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
     }
 
+    /// The root measured with Android's MeasureSpecs, in pixels; -1 is no bound. Returns its size in pixels.
+    public func measure(minW: Int32, maxW: Int32, minH: Int32, maxH: Int32) -> (Int32, Int32) {
+        let c = Constraints(minW: points(minW), maxW: points(maxW), minH: points(minH), maxH: points(maxH))
+        wrapping = c.minW == c.maxW && c.minH == c.maxH ? nil : c
+        recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
+        let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
+        wrapped = rootNode.measure(c, ctx)
+        needsLayout = true; needsDraw = true
+        requestFrame()
+        return (Int32((wrapped.width * scale).rounded()), Int32((wrapped.height * scale).rounded()))
+    }
+    private func points(_ px: Int32) -> CGFloat { px < 0 ? .infinity : CGFloat(px) / scale }
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
     public func update(_ window: AndroidWindow) {
         let resized = apply(window)
@@ -397,7 +413,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                     defer { boundaries.removeAll() }
                     return boundaries
                 }) {
-                    rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
+                    rootNode.measure(wrapping ?? Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
                     rootNode.place(at: .zero, ctx)
                 }
                 layoutOverlayNodes(ctx)
@@ -408,6 +424,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             passes += 1
         } while recomposer.finishMovableContent() && needsLayout && passes < 3
         if !removedNodes.isEmpty { detachRemovedNodes() }
+        // The content that Android wraps grew or shrank: it measures again.
+        if laidOut, wrapping != nil, rootNode.measuredSize != wrapped { wrapped = rootNode.measuredSize; ime(.requestLayout) }
         if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()

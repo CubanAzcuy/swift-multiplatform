@@ -550,6 +550,13 @@ public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jf
 public func fontFace(_ e: JNIEnvironment, _ cls: jclass, _ code: jint) -> jstring? { FontFaces.spec(Int(code)).flatMap(javaString) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_measure")
+public func measureContent(_ e: JNIEnvironment, _ cls: jclass, _ minW: jint, _ maxW: jint, _ minH: jint, _ maxH: jint) -> jlong {
+    MainActor.assumeIsolated {
+        let size = host.measure(minW: minW, maxW: maxW, minH: minH, maxH: maxH)
+        return jlong(size.0) << 32 | jlong(UInt32(bitPattern: size.1))
+    }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_lifecycle")
