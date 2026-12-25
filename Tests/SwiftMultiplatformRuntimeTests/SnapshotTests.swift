@@ -19,7 +19,7 @@ import XCTest
 
 final class SnapshotTests: XCTestCase {
     private var openSnapshots = 0
-    private func openSnapshotCount() -> Int { SnapshotEngine.withLock { (0..<SnapshotEngine.nextId).reduce(0) { $0 + (SnapshotEngine.open.contains($1) ? 1 : 0) } } }
+    private func openSnapshotCount() -> Int { SnapshotEngine.withLock { var n = 0; SnapshotEngine.open.forEach { _ in n += 1 }; return n } }
     override func setUp() {
         _ = Snapshot.current
         openSnapshots = openSnapshotCount()

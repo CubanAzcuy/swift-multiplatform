@@ -20,7 +20,7 @@ import XCTest
 final class ComputedSnapshotStateTests: XCTestCase {
     // Validate that the tests do not change the number of open snapshots
     private var count = 0
-    private func openSnapshotCount() -> Int { SnapshotEngine.withLock { (0..<SnapshotEngine.nextId).reduce(0) { $0 + (SnapshotEngine.open.contains($1) ? 1 : 0) } } }
+    private func openSnapshotCount() -> Int { SnapshotEngine.withLock { var n = 0; SnapshotEngine.open.forEach { _ in n += 1 }; return n } }
     override func setUp() {
         _ = Snapshot.current
         count = openSnapshotCount()
