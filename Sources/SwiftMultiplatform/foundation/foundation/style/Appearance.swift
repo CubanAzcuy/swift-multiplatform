@@ -93,7 +93,7 @@ final class AppearanceNode: ModifierNode, ObserverModifierNode, DrawModifierNode
 
 /// What `styleable` and `appearance` draw: drop shadows, background, content, foreground, border, inner shadows.
 struct StylePainter {
-    /// The clip of the inner shadows, kept while shape and bounds stay.
+    /// The clip of the inner shadows (Android, Linux), kept while shape and bounds stay.
     private var clipShape: Shape?
     private var clipSize: CGSize = .zero
     private var clipDirection: LayoutDirection = .ltr
@@ -113,6 +113,11 @@ struct StylePainter {
             let width = PixelGrid.border(borderWidth == 0 ? 1 / PixelGrid.scale : borderWidth, rect.size)
             scope.recorder.addShape(rect, shape: shape, brush: border, stroke: width, layoutDirection: direction)
         }
+        #if !(os(Android) || os(Linux))
+        for i in 0..<innerShadow.count {
+            if let shadow = innerShadow[at: i] { drawInnerShadow(scope, rect, shape, direction, shadow) }
+        }
+        #else
         if innerShadow.count > 0 {
             if clipShape != shape || clipSize != scope.size || clipDirection != direction {
                 clipShape = shape
@@ -129,8 +134,26 @@ struct StylePainter {
                 }
             }
         }
+        #endif
     }
 }
+
+#if !(os(Android) || os(Linux))
+/// Compose's two shadow painters: a rectangle with one corner radius by the fragment shader, another outline as a mask blurred
+/// once and kept.
+private func drawGaussianShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow, inner: Bool) {
+    let alpha = max(0, min(1, shadow.alpha))
+    let at = inner ? rect.origin : CGPoint(x: rect.minX + shadow.offset.x, y: rect.minY + shadow.offset.y)
+    if let corner = ShadowRenderer.simpleCorner(shape, rect.size, direction) {
+        let brush = shadow.brush?.multipliedAlpha(alpha) ?? .solid(shadow.color.copy(alpha: shadow.color.a * alpha))
+        ShadowRenderer.gaussian(scope, CGRect(origin: at, size: rect.size), corner: corner, cornerStyle: shape.cornerStyle,
+                                shadow: shadow, offset: shadow.offset, brush: brush, inner: inner)
+    } else {
+        LayerGraphicsContext.shadows.renderer(shape, rect.size, direction, shadow, inner: inner)
+            .drawShadow(scope, at: at, shadow: shadow, alpha: alpha, colorFilter: nil)
+    }
+}
+#endif
 
 func drawDropShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
 #if os(Android) || os(Linux)
@@ -139,50 +162,16 @@ func drawDropShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direct
         .drawShadow(scope, at: CGPoint(x: rect.minX + shadow.offset.x, y: rect.minY + shadow.offset.y), shadow: shadow,
                     alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
 #else
-    let spread = shadow.spread
-    let brush = shadow.brush?.multipliedAlpha(shadow.alpha) ?? .solid(shadow.color.copy(alpha: shadow.color.a * shadow.alpha))
-    if shape.isFreeForm, shape.genericPath(size: rect.size, layoutDirection: direction) != nil {
-        // An outline that is a path: Compose's painter, its mask blurred once and kept.
-        LayerGraphicsContext.shadows.renderer(shape, rect.size, direction, shadow, inner: false)
-            .drawShadow(scope, at: CGPoint(x: rect.minX + shadow.offset.x, y: rect.minY + shadow.offset.y), shadow: shadow,
-                        alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
-        return
-    }
-    let at = rect.insetBy(dx: -spread, dy: -spread).offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
-    var radii = shape.radii(for: rect.size, direction)
-    for i in 0..<4 where radii[i] != 0 { radii[i] = max(0, abs(radii[i]) + Float(spread)) * (radii[i] < 0 ? -1 : 1) }
-    scope.recorder.addRect(at, brush: brush, radii: radii, softEdge: max(0, shadow.radius), cornerStyle: shape.cornerStyle)
+    drawGaussianShadow(scope, rect, shape, direction, shadow, inner: false)
 #endif
 }
 
-/// A blurred edge out of a few rings, each lighter than the whole: there is no inner blur in the renderer.
 func drawInnerShadow(_ scope: DrawScope, _ rect: CGRect, _ shape: Shape, _ direction: LayoutDirection, _ shadow: GraphicsShadow) {
 #if os(Android) || os(Linux)
     ShadowRenderer(shape.createOutline(size: rect.size, layoutDirection: direction), shadow, inner: true)
         .drawShadow(scope, at: rect.origin, shadow: shadow, alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
 #else
-    let radius = max(0, shadow.radius), spread = shadow.spread
-    let steps = radius > 0 ? 8 : 1
-    let alpha = 1 - pow(1 - max(0, min(1, shadow.color.a * shadow.alpha)), 1 / Float(steps))
-    let brush = shadow.brush?.multipliedAlpha(1 - pow(1 - max(0, min(1, shadow.alpha)), 1 / Float(steps))) ?? .solid(shadow.color.copy(alpha: alpha))
-    if shape.isFreeForm, shape.genericPath(size: rect.size, layoutDirection: direction) != nil {
-        LayerGraphicsContext.shadows.renderer(shape, rect.size, direction, shadow, inner: true)
-            .drawShadow(scope, at: rect.origin, shadow: shadow, alpha: max(0, min(1, shadow.alpha)), colorFilter: nil)
-        return
-    }
-    let base = shape.radii(for: rect.size, direction)
-    let corner = CGFloat(max(abs(base.x), abs(base.y), abs(base.z), abs(base.w)))
-    // Wide enough to cover the shape's corners whatever the offset.
-    let ring = 2 * (abs(shadow.offset.x) + abs(shadow.offset.y) + max(0, spread) + radius) + corner + 1
-    for i in 0..<steps {
-        let inset = spread + (steps == 1 ? 0 : radius * (CGFloat(i) / CGFloat(steps - 1) - 0.5))
-        let hole = rect.insetBy(dx: min(inset, rect.width / 2), dy: min(inset, rect.height / 2))
-            .offsetBy(dx: shadow.offset.x, dy: shadow.offset.y)
-        var radii = base
-        for k in 0..<4 { radii[k] = max(0, abs(radii[k]) - Float(inset)) + Float(ring) }
-        scope.recorder.addRect(hole.insetBy(dx: -ring, dy: -ring), brush: brush, radii: radii, stroke: ring,
-                               cornerStyle: shape.cornerStyle)
-    }
+    drawGaussianShadow(scope, rect, shape, direction, shadow, inner: true)
 #endif
 }
 #endif

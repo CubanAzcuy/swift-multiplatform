@@ -157,7 +157,7 @@ enum Shaders {
         RectInstance r = inst[iid];
         float2 corner = float2(vid & 1, vid >> 1);
         float soft = r.params.z;
-        float2 grow = float2(soft);                           // room for a soft edge outside the shape
+        float2 grow = float2(max(soft, 0.0));                 // room for a soft edge outside the shape
         float2 local = corner * (r.rect.zw + 2.0 * grow) - grow;
         float2 lp = affine(r.m, r.t, r.rect.xy + local);
         VOut o;
@@ -171,12 +171,66 @@ enum Shaders {
         return o;
     }
 
+    static float shGauss(float x, float s) { return exp(-(x * x) / (2.0 * s * s)) / (2.50662827463 * s); }
+    static float2 shErf(float2 x) {
+        float2 s = sign(x), a = abs(x);
+        float2 t = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
+        t *= t;
+        return s - s / (t * t);
+    }
+    // How much of a Gaussian centred on x lies between a and b.
+    static float shSpan(float x, float a, float b, float sigma) {
+        float2 i = shErf((float2(b, a) - x) * (0.70710678 / sigma));
+        return 0.5 * (i.x - i.y);
+    }
+
+    // A rounded rectangle of half size h and corner radius r, blurred by a Gaussian, at p from its centre: the straight band
+    // in closed form, the two bands of the corners by 8-point Gauss-Legendre over the corner's angle. Within 1/255.
+    static float shRoundRect(float2 p, float2 h, float r, float sigma) {
+        if (h.x <= 0.0 || h.y <= 0.0) return 0.0;
+        r = clamp(r, 0.0, min(h.x, h.y));
+        float straight = h.y - r;
+        float v = shSpan(p.x, -h.x, h.x, sigma) * shSpan(p.y, -straight, straight, sigma);
+        if (r <= 0.0) return v;
+        const float node[4] = { 0.1834346425, 0.5255324099, 0.7966664774, 0.9602898565 };
+        const float weight[4] = { 0.3626837834, 0.3137066459, 0.2223810345, 0.1012285363 };
+        for (int side = 0; side < 2; side++) {
+            float y = side == 0 ? p.y : -p.y;
+            float lo = clamp((y - 3.0 * sigma - straight) / r, 0.0, 1.0), hi = clamp((y + 3.0 * sigma - straight) / r, 0.0, 1.0);
+            if (hi <= lo) continue;
+            float from = asin(lo), to = asin(hi), mid = 0.5 * (from + to), half_ = 0.5 * (to - from);
+            for (int i = 0; i < 8; i++) {
+                float angle = mid + half_ * (i < 4 ? node[i] : -node[i - 4]);
+                float c = cos(angle), w = h.x - r + r * c;
+                v += weight[i & 3] * half_ * r * c * shGauss(y - straight - r * sin(angle), sigma) * shSpan(p.x, -w, w, sigma);
+            }
+        }
+        return v;
+    }
+
+    // Compose's drop and inner shadows of a rectangle with one corner radius (ShadowRenderer.swift). params.z is -sigma.
+    // Drop (radii.w 0): the box lies params.x inside the drawn rectangle, which crops it, and radii.x is its corner.
+    // Inner (radii.w 1): inside the drawn shape, what the blurred hole leaves; the hole is the shape shrunk by params.x and
+    // moved by radii.yz.
+    static float shadowCover(float2 p, float2 h, float4 radii, float4 params) {
+        float sigma = -params.z, corner = radii.x;
+        if (radii.w < 0.5) return shRoundRect(p, h - params.x, corner, sigma);
+        float shape = coverage(sdRoundRect(p, h, float4(corner), params.w));
+        float2 hole = max(h - params.x, float2(0.0)), q = p - radii.yz;
+        float inside = sigma < 0.01
+            ? (min(hole.x, hole.y) > 0.0 ? coverage(sdRoundRect(q, hole, float4(min(corner, min(hole.x, hole.y))), 0.0)) : 0.0)
+            : shRoundRect(q, hole, corner, sigma);
+        return shape * (1.0 - inside);
+    }
+
     static float4 rectShade(VOut in, constant LayerUniforms& u, texture2d<float> ramp) {
         float2 h = in.size * 0.5;
-        float d = sdRoundRect(in.local - h, h, in.radii, in.params.w);
         float stroke = in.params.x, soft = in.params.z;
+        float d = soft < 0.0 ? 0.0 : sdRoundRect(in.local - h, h, in.radii, in.params.w);
         float cov;
-        if (soft > 0.0) {
+        if (soft < 0.0) {
+            cov = shadowCover(in.local - h, h, in.radii, in.params);
+        } else if (soft > 0.0) {
             cov = 1.0 - smoothstep(-soft * 0.5, soft, d);     // soft shadow falloff
         } else if (stroke > 0.0) {
             cov = coverage(abs(d + stroke * 0.5) - stroke * 0.5);
@@ -480,13 +534,6 @@ enum Shaders {
     // (Evan Wallace, "Fast rounded rectangle shadows"): exact along x via erf, 4 samples along y.
     struct ShadowU { float4 rect; float4 radii; float4 ambient; float4 spot; float4 geo; };   // geo: σa, σs, spot dy, outside only
 
-    static float shGauss(float x, float s) { return exp(-(x * x) / (2.0 * s * s)) / (2.50662827463 * s); }
-    static float2 shErf(float2 x) {
-        float2 s = sign(x), a = abs(x);
-        float2 t = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
-        t *= t;
-        return s - s / (t * t);
-    }
     static float shRow(float x, float y, float sigma, float corner, float2 h) {
         float delta = min(h.y - corner - abs(y), 0.0);
         float curved = h.x - corner + sqrt(max(0.0, corner * corner - delta * delta));

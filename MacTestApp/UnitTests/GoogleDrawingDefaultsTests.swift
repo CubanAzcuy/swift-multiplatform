@@ -1,4 +1,5 @@
 import XCTest
+import Metal
 @testable import SwiftMultiplatform
 
 /// Drawing's defaults on Apple as Compose 1.13.1's.
@@ -139,4 +140,82 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertTrue(q.contains(CGPoint(x: 30.5, y: 0.5)))
         XCTAssertTrue(q.contains(CGPoint(x: 4, y: 36.5)))
     }
+}
+// A rounded rectangle of half size `h` blurred by brute force: rows of y, each exact in x.
+private func blurredRoundRect(_ p: CGPoint, _ h: CGSize, _ r: Double, _ s: Double) -> Double {
+    let px = Double(p.x), py = Double(p.y), hx = Double(h.width), hy = Double(h.height)
+    let a = max(-hy, py - 6 * s), b = min(hy, py + 6 * s)
+    if b <= a { return 0 }
+    let n = 2000, step = (b - a) / Double(n), root = s * 2.0.squareRoot()
+    var v = 0.0
+    for i in 0..<n {
+        let y = a + (Double(i) + 0.5) * step, d = max(abs(y) - (hy - r), 0)
+        let w = hx - r + max(0, r * r - d * d).squareRoot()
+        v += 0.5 * (erf((w - px) / root) - erf((-w - px) / root)) * exp(-(y - py) * (y - py) / (2 * s * s)) / (s * (2 * Double.pi).squareRoot()) * step
+    }
+    return v
+}
+
+extension GoogleDrawingDefaultsTests {
+    // Modifier.dropShadow: the fragment shader's blur against the reference, within 2 of 255.
+#if canImport(UIKit)
+    func testTheShadowShaderBlursAsAGaussian() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let library = try device.makeLibrary(source: Shaders.source + """
+
+        kernel void probe(const device float4* at [[buffer(0)]], const device float4* shape [[buffer(1)]], device float* out [[buffer(2)]],
+                          uint i [[thread_position_in_grid]]) {
+            out[i] = shRoundRect(at[i].xy, shape[i].xy, shape[i].z, shape[i].w);
+        }
+        """, options: Shaders.options)
+        let pipe = try device.makeComputePipelineState(function: try XCTUnwrap(library.makeFunction(name: "probe")))
+        var points: [SIMD4<Float>] = [], shapes: [SIMD4<Float>] = [], wanted: [Double] = []
+        for (hx, hy) in [(50.0, 30.0), (20, 20), (100, 8)] {
+            for r in [0.0, 4, 12, 30] where r <= min(hx, hy) {
+                for s in [0.5, 2.3, 17.8] {
+                    for f in [(0.0, 0.0), (0.85, 0.85), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.1, 0.5), (1.6, 1.6)] {
+                        let p = CGPoint(x: f.0 * hx + 0.13, y: f.1 * hy - 0.21)
+                        points.append(SIMD4(Float(p.x), Float(p.y), 0, 0)); shapes.append(SIMD4(Float(hx), Float(hy), Float(r), Float(s)))
+                        wanted.append(blurredRoundRect(p, CGSize(width: hx, height: hy), r, s))
+                    }
+                }
+            }
+        }
+        let a = try XCTUnwrap(device.makeBuffer(bytes: points, length: points.count * 16)), b = try XCTUnwrap(device.makeBuffer(bytes: shapes, length: shapes.count * 16))
+        let out = try XCTUnwrap(device.makeBuffer(length: points.count * 4))
+        let commands = try XCTUnwrap(device.makeCommandQueue()?.makeCommandBuffer()), encoder = try XCTUnwrap(commands.makeComputeCommandEncoder())
+        encoder.setComputePipelineState(pipe)
+        encoder.setBuffer(a, offset: 0, index: 0); encoder.setBuffer(b, offset: 0, index: 1); encoder.setBuffer(out, offset: 0, index: 2)
+        let one = MTLSize(width: 1, height: 1, depth: 1)
+        encoder.dispatchThreadgroups(MTLSize(width: points.count, height: 1, depth: 1), threadsPerThreadgroup: one)
+        encoder.endEncoding(); commands.commit(); commands.waitUntilCompleted()
+        let got = out.contents().bindMemory(to: Float.self, capacity: points.count)
+        for i in 0..<points.count { XCTAssertEqual(Double(got[i]), wanted[i], accuracy: 2.0 / 255, "\(points[i]) in \(shapes[i])") }
+    }
+
+    // The same on the screen: a drop shadow of a square, black on white, beside what Compose's blur of it gives.
+    func testADropShadowIsBlurredAsCompose() throws {
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Box(Modifier.empty.fillMaxSize().background(.white).testTag("all")) {
+                    Box(Modifier.empty.offset(x: 30, y: 30).size(40, 40).dropShadow(.rectangle, GraphicsShadow(radius: 8))) {}
+                }
+            }
+            let image = try XCTUnwrap(t.onNodeWithTag("all").captureToImage().cgImage), w = image.width, h = image.height
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            let c = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let scale = Double(w) / 100, sigma = 8 * scale * 0.57735 + 0.5
+            for x in [50.0, 32, 29, 26, 23] {
+                let px = (x * scale).rounded(.down), py = (50 * scale).rounded(.down)
+                let cover = blurredRoundRect(CGPoint(x: px + 0.5 - 50 * scale, y: py + 0.5 - 50 * scale),
+                                             CGSize(width: 20 * scale, height: 20 * scale), 0, sigma)
+                XCTAssertEqual(Double(data[(Int(py) * w + Int(px)) * 4]), 255 * (1 - cover), accuracy: 3, "at \(x)")
+            }
+            // Compose's picture of the shadow ends the radius beyond the shape.
+            XCTAssertEqual(data[(Int(50 * scale) * w + Int(20 * scale)) * 4], 255)
+        }
+    }
+#endif
 }
