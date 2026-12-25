@@ -67,7 +67,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private(set) var bridge: jclass!
-nonisolated(unsafe) private var edgeID: jmethodID!, watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
+nonisolated(unsafe) private var edgeID: jmethodID!, watchFramesID: jmethodID!, frameRateID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 private var host: ComposeView! { ComposeView.current }
 nonisolated(unsafe) private var selectViewID: jmethodID!
@@ -171,6 +171,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         bridge = jni.pointee.NewGlobalRef!(e, cls)
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "(I)V")
         watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(IZ)V")
+        frameRateID = jni.pointee.GetStaticMethodID!(e, cls, "preferFrameRate", "(IF)V")
         selectViewID = jni.pointee.GetStaticMethodID!(e, cls, "selectView", "(I)I")
         measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZIIIFFIF)I")
         rippleID = jni.pointee.GetStaticMethodID!(e, cls, "ripple", "(IIFFIIIIZ)V")
@@ -284,6 +285,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
     AndroidDrags.requestPermission = { jni.pointee.CallStaticVoidMethodA!(env, bridge, permissionID, nil) }
     host.requestFrame = { var a = jvalue(i: view); jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, &a) }
     host.watchFrames = { jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, [jvalue(i: view), jvalue(z: $0 ? 1 : 0)]) }
+    host.preferFrameRate = { jni.pointee.CallStaticVoidMethodA!(env, bridge, frameRateID, [jvalue(i: view), jvalue(f: $0)]) }
     if host.onFrame != nil { host.watchFrames(true) }      // asked for while the content was first composed
 }
 nonisolated(unsafe) private var vm: UnsafeMutablePointer<JavaVM?>!

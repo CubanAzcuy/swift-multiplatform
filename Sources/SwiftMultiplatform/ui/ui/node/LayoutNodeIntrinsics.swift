@@ -37,7 +37,10 @@ extension LayoutNode {
 
     /// Position of `line` relative to the node's top-left (outer bounds); nil if not provided.
     func alignmentLinePosition(_ line: AlignmentLine) -> CGFloat? {
-        chainAlignmentLine(from: 0, line)
+        if let own = line as? BlockAlignmentLine {
+            return own.position(Placeable(width: measured.width, height: measured.height, target: .node(self), measured: measuredRaw))
+        }
+        return chainAlignmentLine(from: 0, line)
     }
 
     /// Position of `line` relative to the origin of chain element `k` (k == count: the content).

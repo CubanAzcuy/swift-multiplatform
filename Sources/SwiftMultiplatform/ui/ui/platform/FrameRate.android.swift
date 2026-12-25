@@ -11,19 +11,18 @@ import SwiftMultiplatformRuntime
 public enum FrameRateCategory: Equatable {
     /// No preference: the view's default (up to 120 Hz on ProMotion while busy).
     case `default`
-    /// Normal-speed animation: 60 Hz.
+    /// Normal-speed animation.
     case normal
-    /// Fast motion that benefits from ProMotion: 120 Hz.
+    /// Fast motion.
     case high
+    /// Android's codes for them, as Compose passes: REQUESTED_FRAME_RATE_CATEGORY_NORMAL and _HIGH.
     var fps: Float? {
-        switch self { case .default: return nil; case .normal: return 60; case .high: return 120 }
+        switch self { case .default: return nil; case .normal: return -3; case .high: return -4 }
     }
 }
 
-/// Compose's `Modifier.preferredFrameRate`: while this element is in the composition and the view is
-/// animating, the display link asks for this rate (`CADisplayLink.preferredFrameRateRange`). A slow
-/// pulse at 30 fps saves ProMotion power; touch-driven scrolling always runs at the full rate. The
-/// highest vote among attached elements wins.
+/// Compose's `Modifier.preferredFrameRate`: while this element is in the composition, the view asks Android for this rate
+/// (`View.requestedFrameRate`, Android 15 on). The highest vote among attached elements wins; a view casts one.
 public extension Modifier {
     func preferredFrameRate(_ frameRate: Float) -> Modifier { then(FrameRateElement(fps: frameRate)) }
     func preferredFrameRate(_ category: FrameRateCategory) -> Modifier {
@@ -53,7 +52,9 @@ enum FrameRateVotes {
         var best: Float?
         for w in nodes {
             guard let n = w.value, n.isAttached, let ln = n.owner, ln.isAttached(to: root) else { continue }
-            best = max(best ?? 0, n.fps)
+            // The high category (-4) before any rate, a rate before the normal category (-3).
+            if let b = best, b == -4 || n.fps != -4 && n.fps <= b { continue }
+            best = n.fps
         }
         return best
     }

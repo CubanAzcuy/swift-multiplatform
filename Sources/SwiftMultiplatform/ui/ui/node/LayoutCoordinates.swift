@@ -362,6 +362,18 @@ final class PositionWatch {
         return r
     }
 
+    /// After a layout: what is inside something that changed its size hears its position again (Compose's OnPositionedDispatcher
+    /// dispatches the whole subtree).
+    func reportResized(_ owner: LayoutOwner, _ queue: PostLayoutQueue) {
+        if LayoutNode.resizedInThisPass {
+            for weak in nodes.values {
+                if let n = weak.value, n.rootOwner === owner, n.isPlaced, n.sitsInResized { n.reportPositionsAgain(queue) }
+            }
+            LayoutNode.resizedInThisPass = false
+        }
+        LayoutNode.layoutPass &+= 1
+    }
+
     /// Queues the callbacks of what moved and lays out popups whose anchor did.
     func report(_ owner: LayoutOwner, _ queue: PostLayoutQueue) {
         changed = false

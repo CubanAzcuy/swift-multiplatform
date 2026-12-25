@@ -87,7 +87,9 @@ public extension Modifier {
     static func fitInside(_ rulers: RectRulers) -> Modifier { empty.fitInside(rulers) }
     static func fitOutside(_ rulers: RectRulers) -> Modifier { empty.fitOutside(rulers) }
     static func visible(_ visible: Bool) -> Modifier { empty.visible(visible) }
+    static func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { empty.onConsumedWindowInsetsChanged(block) }
     static func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { empty.windowInsetsPadding(insets) }
+    static func windowInsetsPadding(_ insets: MutableWindowInsets) -> Modifier { empty.windowInsetsPadding(insets) }
     static func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { empty.consumeWindowInsets(insets) }
     static func consumeWindowInsets(_ paddingValues: EdgeInsets) -> Modifier { empty.consumeWindowInsets(paddingValues) }
     static func safeDrawingPadding() -> Modifier { empty.safeDrawingPadding() }
@@ -287,6 +289,7 @@ public extension Modifier {
     static func requiredHeight(_ intrinsic: IntrinsicSize) -> Modifier { empty.requiredHeight(intrinsic) }
     static func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { empty.alignBy(line) }
     static func alignBy(_ line: VerticalAlignmentLine) -> Modifier { empty.alignBy(line) }
+    static func alignBy(_ alignmentLineBlock: @escaping (Placeable) -> CGFloat) -> Modifier { empty.alignBy(alignmentLineBlock) }
     static func alignByBaseline() -> Modifier { empty.alignByBaseline() }
     static func paddingFrom(_ line: AlignmentLine, before: CGFloat = 0, after: CGFloat = 0) -> Modifier { empty.paddingFrom(line, before: before, after: after) }
     static func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier { empty.paddingFromBaseline(top: top, bottom: bottom) }

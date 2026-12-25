@@ -998,6 +998,59 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         var layoutEnd: CFTimeInterval = 0, recordEnd: CFTimeInterval = 0, encodeEnd: CFTimeInterval = 0
     }
 
+    /// The pending layout and what hears of it: callbacks, positions and rects.
+    private func runLayout(_ ctx: MeasureContext) -> Bool {
+        isLayingOut = true
+        defer { isLayingOut = false }
+        // Movable content that layout moved, or that waited for it, is put in and laid out in the same frame.
+        var laidOut = false, passes = 0
+        repeat {
+            if needsLayout {
+                needsLayout = false   // cleared first: requests made during this pass keep it set
+                // The root, then the relayout boundaries that pass didn't reach (their ancestors were clean).
+                LayoutNode.remeasureBoundaries(under: rootNode, ctx, pending: {
+                    needsLayout = false
+                    defer { relayoutBoundaries.removeAll() }
+                    return relayoutBoundaries
+                }) {
+                    rootNode.measure(Constraints(minW: bounds.width, maxW: bounds.width,
+                                                 minH: bounds.height, maxH: bounds.height), ctx)
+                    rootNode.place(at: .zero, ctx)
+                }
+                layoutOverlays(ctx)
+                needsDraw = true
+                laidOut = true
+            }
+            passes += 1
+        } while recomposer.finishMovableContent() && needsLayout && passes < 3
+        if !removedNodes.isEmpty { detachRemovedNodes() }
+        if laidOut { positionWatch.reportResized(self, postLayout) }
+        if laidOut, !postLayout.isEmpty {
+            // onSizeChanged / onGloballyPositioned: after layout, before drawing. State they
+            // write schedules recomposition for the next frame, as in Compose.
+            postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
+        }
+        let moved = positionWatch.changed
+        if moved {
+            // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
+            positionWatch.report(self, postLayout)
+            postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
+        }
+        if laidOut || moved {
+            let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
+            positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y)))
+        }
+        return laidOut
+    }
+
+    /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.
+    func measureAndLayout() {
+        guard needsLayout, !isLayingOut else { return }
+        PixelGrid.scale = max(1, contentScaleFactor)
+        _ = runLayout(MeasureContext(atlas: atlas, scale: contentScaleFactor, observer: observer, postLayout: postLayout))
+    }
+    private var isLayingOut = false
+
     /// Layout (if requested) and draw (if needed). `transactional`: present inside the current
     /// CATransaction (resize) instead of on the next vsync.
     private func layoutAndDraw(transactional: Bool) -> DrawResult {
@@ -1017,43 +1070,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             PixelGrid.scale = max(1, scale)
             BoldText.use(traitCollection)
             let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
-            // Movable content that layout moved, or that waited for it, is put in and laid out in the same frame.
-            var laidOut = false, passes = 0
-            repeat {
-                if needsLayout {
-                    needsLayout = false   // cleared first: requests made during this pass keep it set
-                    // The root, then the relayout boundaries that pass didn't reach (their ancestors were clean).
-                    LayoutNode.remeasureBoundaries(under: rootNode, ctx, pending: {
-                        needsLayout = false
-                        defer { relayoutBoundaries.removeAll() }
-                        return relayoutBoundaries
-                    }) {
-                        rootNode.measure(Constraints(minW: bounds.width, maxW: bounds.width,
-                                                     minH: bounds.height, maxH: bounds.height), ctx)
-                        rootNode.place(at: .zero, ctx)
-                    }
-                    layoutOverlays(ctx)
-                    needsDraw = true
-                    laidOut = true
-                }
-                passes += 1
-            } while recomposer.finishMovableContent() && needsLayout && passes < 3
-            if !removedNodes.isEmpty { detachRemovedNodes() }
-            if laidOut, !postLayout.isEmpty {
-                // onSizeChanged / onGloballyPositioned: after layout, before drawing. State they
-                // write schedules recomposition for the next frame, as in Compose.
-                postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
-            }
-            let moved = positionWatch.changed
-            if moved {
-                // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
-                positionWatch.report(self, postLayout)
-                postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
-            }
-            if laidOut || moved {
-                let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
-                positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y)))
-            }
+            let laidOut = runLayout(ctx)
             r.layoutEnd = CACurrentMediaTime()
             r.recordEnd = r.layoutEnd; r.encodeEnd = r.layoutEnd
             windDownEDRIfIdle()

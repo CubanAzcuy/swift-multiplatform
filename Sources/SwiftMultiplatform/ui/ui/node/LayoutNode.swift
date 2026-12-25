@@ -89,6 +89,7 @@ protocol LayoutOwner: AnyObject {
     /// A relayout boundary (fixed constraints) needs measuring without its ancestors.
     func onRelayoutBoundaryRequested(_ node: LayoutNode)
     func onSemanticsChanged()
+    func measureAndLayout()
     var positionWatch: PositionWatch { get }
     var modifierLocalManager: ModifierLocalManager { get }
     /// Taken out of the tree, for good or on the way to another place in it.
@@ -148,6 +149,8 @@ public final class LayoutNode {
 
     private(set) var frame: CGRect = .zero
     private(set) var measured: CGSize = .zero
+    /// What the outermost part that measures came to, before it was held to its constraints (Compose's `measuredSize`).
+    private(set) var measuredRaw: CGSize = .zero
     var lastConstraints: Constraints?
     private(set) var needsMeasure = true
     /// Counts this node's measures; a child that hears two different constraints in one of them can't be measured again on its own.
@@ -185,6 +188,8 @@ public final class LayoutNode {
     var placementZIndex: CGFloat = 0
     /// Its place in the order its parent's block placed the children in; 0: placed by a container of our own, in order.
     var placeOrder = 0
+    /// Where it was placed under `withMotionFrameOfReferencePlacement`.
+    var motionOffset: CGPoint?
     /// Result of a `.layout` policy (placement block, alignment lines).
     var layoutResult: MeasureResult?
     /// Context of the last measure (precompose premeasure).
@@ -377,6 +382,17 @@ public final class LayoutNode {
         requestDraw()
     }
     private var placedWithLayer = false
+    /// The layout passes, and the one this last changed its size in or last told of its position.
+    static var layoutPass: UInt32 = 1, resizedInThisPass = false
+    private var resizedInPass: UInt32 = 0, toldInPass: UInt32 = 0
+
+    /// Whether something above changed its size in this pass, and this one hasn't told of its position since.
+    var sitsInResized: Bool {
+        guard toldInPass != LayoutNode.layoutPass else { return false }
+        var n = parent
+        while let x = n { if x.resizedInPass == LayoutNode.layoutPass { return true }; n = x.parent }
+        return false
+    }
     private func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?, at k: Int) {
         guard k < slots.count, let slot = slots[k] else { return }
         if let block {
@@ -395,9 +411,26 @@ public final class LayoutNode {
     }
     func placementLayer(at k: Int) -> RenderNode? { slots[k].flatMap { $0.placed ? $0.layer : nil } }
 
+    /// The layer around what `m` wraps: its own element's in the chain before it, or the node's for the outermost.
+    private func layer(around m: ModifierNode) -> (Int, RenderNode)? {
+        let k = chainIndex(of: m)
+        if k == 0 { return placedWithLayer ? isolationLayer.map { (-1, $0) } : nil }
+        return placementLayer(at: k - 1).map { (k - 1, $0) }
+    }
+    func invalidateLayer(of m: ModifierNode) {
+        guard let (_, l) = layer(around: m) else { return }
+        l.markDirty()
+        requestDraw()
+    }
+    func updateLayerBlock(_ block: ((inout GraphicsLayerScope) -> Void)?, of m: ModifierNode) {
+        guard m.isAttached, let (k, _) = layer(around: m) else { return }
+        if k < 0 { setPlacementLayer(block) } else { setPlacementLayer(block, at: k) }
+    }
+
     /// Frames a group node (multi-content Layout, subcompose slot) without measuring it.
     func placeAsGroup(_ rect: CGRect) {
         measured = rect.size
+        measuredRaw = rect.size
         frame = rect
         lastConstraints = Constraints.fixed(width: rect.width, height: rect.height)
         needsMeasure = false
@@ -430,6 +463,7 @@ public final class LayoutNode {
         compositionLocals = new
         if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalDensity.value(in: old) != LocalDensity.value(in: new) {
             for m in allModifierNodes { m.onDensityChange() }
+            requestLayout()
         }
         if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalViewConfiguration.value(in: old) != LocalViewConfiguration.value(in: new) {
             for case let m as PointerInputModifierNode in allModifierNodes { m.onViewConfigurationChange() }
@@ -774,6 +808,13 @@ public final class LayoutNode {
 
     public func requestLayout() { requestLayout(approachOnly: false) }
 
+    /// Compose's `forceRemeasure`: measures and places now, for what reads the result on its next line. While a layout runs it
+    /// can only be asked for again.
+    public func forceRemeasure() {
+        requestLayout()
+        rootOwner?.measureAndLayout()
+    }
+
     /// `approachOnly`: an approach animation frame; the lookahead targets are unchanged, so the scope's
     /// lookahead pass is skipped.
     func requestLayout(approachOnly: Bool) {
@@ -814,16 +855,17 @@ public final class LayoutNode {
     /// anything: when that changes, `setModifier` asks the parent.
     private func standsAlone(in p: LayoutNode) -> Bool {
         guard !askedForMore, !measuredTwice, isPlaced, lastConstraints != nil, rootOwner != nil else { return false }
+        // What a slot or a content lambda holds is the child of the layout around it, as far as Compose is concerned.
         switch kind { case .layoutGroup: return false; default: break }
-        switch p.kind { case .layoutGroup, .lazyColumn, .subcompose: return false; default: return true }
+        switch p.kind { case .lazyColumn, .subcompose: return false; default: return true }
     }
 
     /// Re-measures a relayout boundary at its last constraints and places it where it was. True if its size changed, so that its parent
     /// has to be measured too.
     func remeasureAsBoundary(_ ctx: MeasureContext) -> Bool {
         guard needsMeasure, let c = lastConstraints else { return false }
-        let old = frame.size
-        if measure(c, ctx) != old, let p = parent, !isRelayoutBoundary(parent: p) { p.requestLayout(); return true }
+        let old = frame.size, oldRaw = measuredRaw
+        if measure(c, ctx) != old || measuredRaw != oldRaw, let p = parent, !isRelayoutBoundary(parent: p) { p.requestLayout(); return true }
         place(at: frame.origin, ctx)
         return false
     }
@@ -862,7 +904,9 @@ public final class LayoutNode {
 
     @discardableResult
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
-        if let p = parent {
+        if var p = parent {
+            // A group isn't measured itself: the runs that count are those of the layout around it.
+            if case .layoutGroup = p.kind, let around = p.parent { p = around }
             if askedInRun == p.measureRun, lastConstraints != c { measuredTwice = true }
             askedInRun = p.measureRun
         }
@@ -883,6 +927,7 @@ public final class LayoutNode {
         needsPlacement = true
         measuredInLookahead = ctx.lookahead
         if ctx.lookahead, approachInSubtree { return measured }
+        if let queue = ctx.postLayout { reportSizes(queue) }       // placed or not, as Compose
         if modifier.kinds.contains(.node) {
             // Each hears the size at its place in the chain, when that changes and once when it is new.
             for k in slots.indices {
@@ -975,7 +1020,7 @@ public final class LayoutNode {
         let ctx: MeasureContext
         func measure(_ constraints: Constraints) -> Placeable {
             let s = node.measureChain(index, constraints, ctx)
-            return Placeable(width: s.width, height: s.height, target: .chain(node, index))
+            return Placeable(width: s.width, height: s.height, target: .chain(node, index), measured: node.measuredRaw)
         }
         func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.minWidth, from: index, height, ctx) }
         func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.maxWidth, from: index, height, ctx) }
@@ -1028,7 +1073,8 @@ public final class LayoutNode {
                                  _ block: (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> CGSize {
         let theirs = approachLookaheadConstraints[k] ?? c, moving = inProgress(lookahead), needed = moving || c != theirs
         if needed { arrived.remove(k) } else { arrived.insert(k); forcedLookahead = k + 1 }
-        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection),
+        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection,
+                                           density: ctx.scale, scopeRoot: lookaheadScopeNode),
                       ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
         forcedLookahead = nil
         if !needed, lookaheadSizes.indices.contains(k + 1), chainSizes[k + 1] == lookaheadSizes[k + 1], CGSize(width: r.width, height: r.height) != lookahead {
@@ -1057,13 +1103,18 @@ public final class LayoutNode {
         let elems = modifier.elements
         var size: CGSize
         if k == elems.count {
-            size = c.constrain(measureContent(c, ctx))
+            let raw = measureContent(c, ctx)
+            size = c.constrain(raw)
+            // Only a policy of one's own reports a size past its constraints; Compose's Box, Row and Column hold theirs to them.
+            switch kind { case .layout, .subcompose: measuredRaw = raw; default: measuredRaw = size }
             chainSizes[k] = size
             if k < 64 { unplacedMask &= (1 << UInt64(k)) - 1 }
             return size
         }
         childOffsets[k] = .zero
         if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
+        // For `measuredRaw`: an element that only wraps leaves what is inside it standing.
+        var raw: CGSize?, measures = true
         switch elems[k] {
         case .padding(let dp):
             let p = PixelGrid.dimension(dp)
@@ -1101,6 +1152,7 @@ public final class LayoutNode {
                 if ih == nil { cc.minH = 0; cc.maxH = .infinity }
                 let s = measureChain(k + 1, cc, ctx)
                 size = c.constrain(s)
+                raw = s
                 centreOversize(k, s, size)
             } else {
                 size = measureChain(k + 1, cc, ctx)
@@ -1148,6 +1200,7 @@ public final class LayoutNode {
         case .sharedOverlay(let spec):
             if !ctx.lookahead { spec.scope.watchOverlay(self) }          // drawn there or not is asked when placing
             size = measureChain(k + 1, c, ctx)
+            measures = false
         case .skipToLookaheadSize(let spec):
             if ctx.lookahead {
                 size = measureChain(k + 1, c, ctx)
@@ -1185,6 +1238,7 @@ public final class LayoutNode {
                 size = s
             } else {
                 size = c.constrain(s)          // requiredSize: center content that breaks the constraints
+                raw = s
                 childOffsets[k] = CGPoint(x: PixelGrid.round((size.width - s.width) / 2), y: PixelGrid.round((size.height - s.height) / 2))
             }
         case let .fillMax(fw, fh):
@@ -1226,6 +1280,7 @@ public final class LayoutNode {
             if let fixed = found {
                 let s = measureChain(k + 1, Constraints.fixed(width: fixed.width, height: fixed.height), ctx)
                 size = c.constrain(s)
+                raw = s
                 centreOversize(k, s, size)
             } else {
                 size = measureChain(k + 1, c, ctx)          // no size satisfies the ratio: ignore it
@@ -1252,6 +1307,7 @@ public final class LayoutNode {
             keepLines(k, r)
             childOffsets[k] = chainOffset(r, k)
             size = c.constrain(CGSize(width: r.width, height: r.height))
+            raw = CGSize(width: r.width, height: r.height)
             centreOversize(k, r, size)
         case .node:
             if let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self), ctx.lookahead || lookaheadElements[k] != nil {
@@ -1263,13 +1319,17 @@ public final class LayoutNode {
                 keepLines(k, r)
                 childOffsets[k] = chainOffset(r, k)
                 size = c.constrain(CGSize(width: r.width, height: r.height))
+                raw = CGSize(width: r.width, height: r.height)
                 centreOversize(k, r, size)
             } else {
                 size = measureChain(k + 1, c, ctx)
+                measures = false
             }
         default:
             size = measureChain(k + 1, c, ctx)
+            measures = false
         }
+        if measures { measuredRaw = raw ?? size }
         chainSizes[k] = size
         return size
     }
@@ -1399,6 +1459,7 @@ public final class LayoutNode {
             }
         }
         needsPlacement = false
+        if !ctx.lookahead, frame.size != measured, frame.size != .zero { resizedInPass = LayoutNode.layoutPass; LayoutNode.resizedInThisPass = true }
         frame = CGRect(origin: origin, size: measured)
         let elems = modifier.elements
         let n = elems.count
@@ -1447,8 +1508,10 @@ public final class LayoutNode {
                 // Positions in the scope's coordinates (Compose: lookaheadScopeCoordinates), so moving
                 // the whole scope (scrolling) doesn't animate. Target: the lookahead position.
                 let base = lookaheadBase ?? .zero
-                var current = CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y)
-                var target = (lookaheadScopeNode != nil ? lookaheadElements[k]?.origin : nil) ?? current
+                // In the scope asked for, what moves the nearer one inside it is animated too.
+                let given = spec.scope?.root?.frame.origin ?? base
+                var current = CGPoint(x: origin.x + o.x - given.x, y: origin.y + o.y - given.y)
+                var target = (lookaheadScopeNode != nil ? lookaheadElements[k].map { CGPoint(x: $0.minX + base.x - given.x, y: $0.minY + base.y - given.y) } : nil) ?? current
                 // What scrolling moved is taken out of both, so it isn't animated.
                 if !spec.motionFrame {
                     let scrolled = scrollMotion(to: lookaheadScopeNode)
@@ -1480,7 +1543,6 @@ public final class LayoutNode {
         }
         if real, let queue = ctx.postLayout { reportPlacement(queue) }      // before its children, as Compose
         placeContent(CGPoint(x: origin.x + o.x, y: origin.y + o.y), chainSizes[n], ctx)
-        if real, let queue = ctx.postLayout { reportSizes(queue) }          // after them
     }
 
     /// Queues onSizeChanged / onGloballyPositioned / onPlaced callbacks for elements of this node.
@@ -1525,8 +1587,8 @@ public final class LayoutNode {
     private func reportSizes(_ queue: PostLayoutQueue) {
         guard modifier.hasPlacementCallbacks else { return }
         for (k, e) in modifier.elements.enumerated().reversed() {
-            guard case .onSizeChanged(let l) = e else { continue }
-            let rect = elementRect(k), size = rect.size
+            guard case .onSizeChanged(let l) = e, k < chainSizes.count else { continue }
+            let size = chainSizes[k], rect = CGRect(origin: .zero, size: size)
             if reportedRects[k]?.size != size { reportedRects[k] = rect; queue.addSize { l.fn(size) } }
         }
     }
@@ -1535,6 +1597,7 @@ public final class LayoutNode {
         if !concentricUses.isEmpty { checkConcentric() }
         guard modifier.hasPlacementCallbacks else { return }
         let parentOrigin = parent?.frame.origin ?? .zero
+        lazy var inWindow = rootOwner?.rootOffsetInWindow ?? .zero
         for (k, e) in modifier.elements.enumerated() {
             let rect = elementRect(k)
             switch e {
@@ -1542,15 +1605,16 @@ public final class LayoutNode {
                 watchPosition()
                 if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }
             case .onPlaced(let l):
-                queue.add { [self] w in l.fn(LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w)) }
+                // While placing, as Compose: a sibling placed later can use what it wrote.
+                let c = LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: inWindow)
+                Snapshot.withoutReadObservation { l.fn(c) }
             case .node:
                 guard let custom = slots[k]?.custom else { break }
                 var moved: Bool?
                 for m in custom.flattened {
                     if let la = m as? LayoutAwareModifierNode {
-                        queue.add { [self] w in
-                            la.onPlaced(LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w))
-                        }
+                        let c = LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: inWindow)
+                        Snapshot.withoutReadObservation { la.onPlaced(c) }
                     }
                     if let g = m as? GlobalPositionAwareModifierNode {
                         watchPosition()
@@ -1590,6 +1654,19 @@ public final class LayoutNode {
         positionWatch = watch
     }
 
+    /// The global position callbacks of what an ancestor's new size may have clipped or uncovered, though its own place stayed.
+    func reportPositionsAgain(_ queue: PostLayoutQueue) {
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onGloballyPositioned(let l): queueGlobal(queue, k, elementRect(k), l.fn)
+            case .node:
+                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                for case let g as GlobalPositionAwareModifierNode in custom.flattened { queueGlobal(queue, k, elementRect(k), g.onGloballyPositioned) }
+            default: break
+            }
+        }
+    }
+
     /// Records what element `k` is about to report; false when it reported that already.
     private func positionChanged(_ k: Int, _ rect: CGRect) -> Bool {
         let shown = positionWatch?.shown(rect, of: self, upTo: k) ?? rect
@@ -1600,6 +1677,7 @@ public final class LayoutNode {
     }
 
     private func queueGlobal(_ queue: PostLayoutQueue, _ k: Int, _ rect: CGRect, _ callback: @escaping (LayoutCoordinates) -> Void) {
+        toldInPass = LayoutNode.layoutPass
         let parentOrigin = parent?.frame.origin ?? .zero
         #if os(Android) || os(Linux)
         let around = parent?.frame.size ?? .zero
@@ -1697,7 +1775,7 @@ public final class LayoutNode {
                 return a.align(ch.measured, size, layoutDirection)
             }
         case .row(let arrangement, let va):
-            let xs = arrangement.arrange(size.width, list.map { $0.measured.width })
+            let xs = arrangement.arrange(size.width, list.map { $0.measured.width }, layoutDirection)
             let extent = hasAlignByChild ? baselineExtent(list, horizontal: true) : nil
             return list.enumerated().map { i, ch in
                 let y: CGFloat

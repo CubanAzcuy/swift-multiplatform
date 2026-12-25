@@ -706,6 +706,11 @@ extension LayoutNode {
     /// How far the scrolling around this node, up to the scope, has moved it.
     func scrollMotion(to root: LayoutNode?) -> CGPoint {
         var o = CGPoint.zero
+        var placed: LayoutNode? = self
+        while let x = placed, x !== root {
+            if let m = x.motionOffset { o.x += m.x; o.y += m.y }
+            placed = x.parent
+        }
         var up = parent
         while let x = up, x !== root {
             for case let .scroll(state, vertical) in x.modifier.elements {

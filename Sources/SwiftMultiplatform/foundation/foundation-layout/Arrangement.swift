@@ -13,7 +13,22 @@ import SwiftMultiplatformFoundation
 /// Main-axis placement for Row/Column/LazyColumn (Compose's Arrangement.Horizontal/Vertical).
 /// One type serves both axes; `top`/`bottom` are aliases of `start`/`end`.
 public struct Arrangement: Equatable {
-    enum Mode: Equatable { case start, end, center, spaceBetween, spaceAround, spaceEvenly, aligned(CGFloat) }
+    public typealias Arrange = (_ totalSize: CGFloat, _ sizes: [CGFloat], _ layoutDirection: LayoutDirection) -> [CGFloat]
+    enum Mode: Equatable { case start, end, center, spaceBetween, spaceAround, spaceEvenly, aligned(CGFloat), custom(Own)
+        static func == (a: Mode, b: Mode) -> Bool {
+            switch (a, b) {
+            case (.start, .start), (.end, .end), (.center, .center), (.spaceBetween, .spaceBetween), (.spaceAround, .spaceAround), (.spaceEvenly, .spaceEvenly): true
+            case let (.aligned(x), .aligned(y)): x == y
+            case let (.custom(x), .custom(y)): x == y
+            default: false
+            }
+        }
+    }
+    struct Own: Equatable {
+        let arrange: Arrange
+        static func == (a: Own, b: Own) -> Bool { SameFunction(a.arrange) == SameFunction(b.arrange) }
+    }
+    var isCustom: Bool { if case .custom = mode { true } else { false } }
     let mode: Mode
     /// Fixed gap between items (Compose's `Arrangement.spacing`); 0 for the space* arrangements.
     public let spacing: CGFloat
@@ -22,6 +37,11 @@ public struct Arrangement: Equatable {
     let absolute: Bool
 
     init(_ mode: Mode, spacing: CGFloat = 0, absolute: Bool = false) { self.mode = mode; self.spacing = spacing; self.absolute = absolute }
+
+    /// An arrangement of your own (Compose's `Arrangement.Horizontal` / `Vertical` written by hand): where each item starts, from
+    /// the room there is, their sizes and the layout direction. Positions are from the left, as Compose's `outPositions`.
+    /// `spacing` is what a Row or Column leaves between items when it measures.
+    public init(spacing: CGFloat = 0, _ arrange: @escaping Arrange) { self.init(.custom(Own(arrange: arrange)), spacing: spacing, absolute: true) }
 
     public static let start = Arrangement(.start)
     public static let end = Arrangement(.end)
@@ -62,9 +82,10 @@ public struct Arrangement: Equatable {
     }
 
     /// Offsets of each item along the main axis (rounded to pixels, as Compose).
-    public func arrange(_ total: CGFloat, _ sizes: [CGFloat]) -> [CGFloat] {
+    public func arrange(_ total: CGFloat, _ sizes: [CGFloat], _ layoutDirection: LayoutDirection = .ltr) -> [CGFloat] {
         let n = sizes.count
         guard n > 0 else { return [] }
+        if case .custom(let own) = mode { return own.arrange(total, sizes, layoutDirection).map { PixelGrid.round($0) } }
         let sum = sizes.reduce(0, +)
         var out = [CGFloat](repeating: 0, count: n)
         func lay(start: CGFloat, gap: CGFloat) {
@@ -73,6 +94,7 @@ public struct Arrangement: Equatable {
         }
         let spacing = PixelGrid.dimension(self.spacing)
         switch mode {
+        case .custom: break
         case .start, .end, .center, .aligned:
             // Where the group goes in the room that is left.
             let part: CGFloat

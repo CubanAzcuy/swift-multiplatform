@@ -77,24 +77,4 @@ extension Modifier {
 extension WindowInsets {
     static var systemBarsForVisualComponents: WindowInsets { systemBars.union(displayCutout) }
 }
-
-extension Modifier {
-    /// Tells which insets something further out has already taken, before the content is measured.
-    func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { then(ConsumedInsetsElement(block: block)) }
-}
-struct ConsumedInsetsElement: ModifierNodeElement {
-    let block: (WindowInsets) -> Void
-    static func == (a: Self, b: Self) -> Bool { false }
-    func create() -> ConsumedInsetsNode { let n = ConsumedInsetsNode(); n.block = block; return n }
-    func update(_ node: ConsumedInsetsNode) { node.block = block }
-}
-final class ConsumedInsetsNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
-    var block: (WindowInsets) -> Void = { _ in }
-    var providedLocals: [ObjectIdentifier: Any] = [:]
-    func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
-        block(current(ModifierLocalConsumedWindowInsets))
-        let p = measurable.measure(c)
-        return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
-    }
-}
 #endif

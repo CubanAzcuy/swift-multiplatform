@@ -48,6 +48,12 @@ public final class VerticalAlignmentLine: AlignmentLine {
     public init(merger: @escaping (CGFloat, CGFloat) -> CGFloat) { super.init(horizontal: false, merger: merger) }
 }
 
+/// The line of `alignBy` with a block: asked of the child itself, in a Row or a Column.
+final class BlockAlignmentLine: AlignmentLine {
+    let position: (Placeable) -> CGFloat
+    init(_ position: @escaping (Placeable) -> CGFloat) { self.position = position; super.init(horizontal: true, merger: { a, _ in a }) }
+}
+
 /// Baseline of the first line of text.
 public let FirstBaseline = HorizontalAlignmentLine(merger: { min($0, $1) })
 /// Baseline of the last line of text.
@@ -118,6 +124,15 @@ public final class PlacementScope {
         self.ctx = ctx; self.dryRun = dryRun; self.parent = parent
     }
 
+    private var motionFrame = false
+    /// Compose's `withMotionFrameOfReferencePlacement`: what `block` places moves the frame of reference (as scrolling does), so
+    /// `animateBounds` follows it at once unless it animates the motion frame of reference.
+    public func withMotionFrameOfReferencePlacement(_ block: () -> Void) {
+        motionFrame = true
+        block()
+        motionFrame = false
+    }
+
     /// Coordinates of the layout being placed (Compose's `PlacementScope.coordinates`).
     public var coordinates: LayoutCoordinates? { usesPosition(); return isMeasuring ? nil : parent?.levelCoordinates(level) }
 
@@ -131,7 +146,13 @@ public final class PlacementScope {
     func place(_ p: Placeable, at position: CGPoint, zIndex: CGFloat,
                layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool) {
         var pos = position
-        if mirror, layoutDirection == .rtl { pos.x = parentWidth - p.width - position.x }
+        // Compose doesn't mirror in a parent without width. Apple keeps doing so.
+        #if os(Android) || os(Linux)
+        let mirrors = mirror && layoutDirection == .rtl && parentWidth != 0
+        #else
+        let mirrors = mirror && layoutDirection == .rtl
+        #endif
+        if mirrors { pos.x = parentWidth - p.width - position.x }
         switch p.target {
         case .node(let n)?:
             if dryRun { positions[ObjectIdentifier(n)] = pos; return }
@@ -141,6 +162,7 @@ public final class PlacementScope {
                 (parent ?? n.parent)?.invalidateDrawContent()
             }
             n.setPlacementLayer(layer)
+            n.motionOffset = motionFrame ? pos : nil
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
@@ -276,6 +298,9 @@ public extension Modifier {
     func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
     /// In a Column: align this child so its `line` lines up with the other `alignBy` children.
     func alignBy(_ line: VerticalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
+    /// Compose's `alignBy { measured -> }` (RowScope, ColumnScope): the line's position is what the block says for this child, from
+    /// its top in a Row and its start in a Column.
+    func alignBy(_ alignmentLineBlock: @escaping (Placeable) -> CGFloat) -> Modifier { adding(.alignBy(BlockAlignmentLine(alignmentLineBlock))) }
     /// Compose's `Modifier.alignByBaseline()` (RowScope).
     func alignByBaseline() -> Modifier { alignBy(FirstBaseline) }
 
@@ -381,6 +406,11 @@ public struct PrecomposedSlotHandle {
     let countBlock: () -> Int
     let premeasureBlock: (Int, Constraints) -> Void
     let sizeBlock: (Int) -> CGSize
+    var traverseBlock: (AnyHashable, (TraversableNode) -> TraversalDecision) -> Void = { _, _ in }
+    /// The nodes with this key in what the slot composed, depth first.
+    public func traverseDescendants(_ key: AnyHashable, _ block: (TraversableNode) -> TraversalDecision) {
+        withoutActuallyEscaping(block) { traverseBlock(key, $0) }
+    }
     init(dispose: @escaping () -> Void, count: @escaping () -> Int, premeasure: @escaping (Int, Constraints) -> Void, size: @escaping (Int) -> CGSize) {
         disposeBlock = dispose; countBlock = count; premeasureBlock = premeasure; sizeBlock = size
     }
@@ -561,7 +591,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     fileprivate func handle(_ slotId: AnyHashable, _ slot: Slot) -> PrecomposedSlotHandle {
-        PrecomposedSlotHandle(dispose: { [weak self] in
+        var handle = PrecomposedSlotHandle(dispose: { [weak self] in
             guard let self, let s = self.slots[slotId], s.precomposed else { return }
             self.slots[slotId] = nil
             s.composition.disposeReleasingMovableContent()
@@ -570,6 +600,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             let ctx = n.lastMeasureContext
             if let ctx { _ = slot.root.layoutChildren[i].measure(c, ctx) }
         }, size: { i in i < slot.root.layoutChildren.count ? slot.root.layoutChildren[i].measuredSize : .zero })
+        handle.traverseBlock = { key, block in ModifierNode().traverse(key, slot.root.layoutChildren, block) }
+        return handle
     }
     /// The root of a slot that is there, and whether it was only composed ahead.
     func present(_ slotId: AnyHashable) -> (root: LayoutNode, isAhead: Bool)? { slots[slotId].map { ($0.root, $0.precomposed) } }
@@ -656,6 +688,13 @@ public func BoxWithConstraints(_ modifier: Modifier = .empty, contentAlignment: 
     }
 }
 
+/// What Compose's BoxWithConstraintsScope answers; the content of `BoxWithConstraints` is given the constraints themselves, which
+/// have `minWidth`, `maxWidth`, `minHeight` and `maxHeight`. The scope's BoxScope functions are on `Modifier`.
+public typealias BoxWithConstraintsScope = Constraints
+public extension Constraints {
+    var constraints: Constraints { self }
+}
+
 // MARK: - Lookahead
 
 /// Compose's LookaheadScope. The scope's root layout node first runs a lookahead pass over its subtree
@@ -702,13 +741,15 @@ public struct BoundsTransform: Equatable {
     /// `animateBounds`: whether scrolling is animated too, and whether the content is left to be measured as the constraints say
     /// (the outer half when a modifier stands between).
     var motionFrame = false, passesConstraints = false
+    /// `animateBounds`: the scope asked for, whose coordinates the position is animated in; nil: the nearest.
+    weak var scope: LookaheadScopeRef?
     public init(stiffness: CGFloat = 400) { self.stiffness = stiffness; function = nil }
     public init(_ transform: @escaping (_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec) { stiffness = 0; function = Function(transform) }
     public func transform(_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec {
         function?.f(initialBounds, targetBounds) ?? .spring(stiffness: Float(stiffness), visibilityThreshold: 0.17)
     }
     public static func == (a: BoundsTransform, b: BoundsTransform) -> Bool {
-        a.motionFrame == b.motionFrame && a.passesConstraints == b.passesConstraints && a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
+        a.motionFrame == b.motionFrame && a.scope === b.scope && a.passesConstraints == b.passesConstraints && a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
     }
 }
 
@@ -718,9 +759,22 @@ public struct ApproachMeasureScope {
     public let lookaheadSize: CGSize
     public let lookaheadConstraints: Constraints
     public let layoutDirection: LayoutDirection
-    public func layout(_ width: CGFloat, _ height: CGFloat,
+    /// Pixels per point.
+    public let density: CGFloat
+    /// Never: this is the pass that goes there.
+    public var isLookingAhead: Bool { false }
+    let scopeRoot: LayoutNode?
+    public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
-        SwiftMultiplatform.layout(width, height, placementBlock)
+        SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, placementBlock)
+    }
+    /// The element's coordinates where the lookahead pass put it.
+    public func toLookaheadCoordinates(_ coordinates: LayoutCoordinates) -> LayoutCoordinates { coordinates.lookahead }
+    /// Of the LookaheadScope itself, in a placement block.
+    public func lookaheadScopeCoordinates(_ scope: PlacementScope) -> LayoutCoordinates {
+        scope.usesPosition()
+        guard let scopeRoot else { preconditionFailure("Requesting lookaheadScopeCoordinates is not permitted from outside of a LookaheadScope.") }
+        return scopeRoot.levelCoordinates(scopeRoot.modifier.elements.count)
     }
 }
 
@@ -789,6 +843,7 @@ public extension Modifier {
                        animateMotionFrameOfReference: Bool = false) -> Modifier {
         var transform = boundsTransform
         transform.motionFrame = animateMotionFrameOfReference
+        transform.scope = lookaheadScope
         if modifier == .empty { return adding(.animateBounds(transform)) }
         var outer = transform
         outer.passesConstraints = true
@@ -821,7 +876,7 @@ struct NodeMeasurable: Measurable {
     let ctx: MeasureContext
     func measure(_ constraints: Constraints) -> Placeable {
         let s = node.measure(constraints, ctx)
-        return Placeable(width: s.width, height: s.height, target: .node(node))
+        return Placeable(width: s.width, height: s.height, target: .node(node), measured: node.measuredRaw)
     }
     func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.minWidth, from: 0, height, ctx) }
     func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.maxWidth, from: 0, height, ctx) }
