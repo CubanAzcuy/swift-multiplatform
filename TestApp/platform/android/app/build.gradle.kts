@@ -20,3 +20,5 @@ android {
     }
 }
 dependencies { rootProject.childProjects.values.filter { it.name != "app" }.forEach { implementation(project(it.path)) } }       // see settings.gradle.kts
+// EmojiCompat, which the library uses where the app has it (GoogleWindowsScreen).
+dependencies { implementation("androidx.emoji2:emoji2:1.4.0") }

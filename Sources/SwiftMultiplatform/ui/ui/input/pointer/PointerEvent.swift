@@ -792,6 +792,29 @@ final class PointerInputDispatcher {
     /// The latest batch moved a pointer and something consumed it (ProcessResult.anyMovementConsumed).
     var anyMovementConsumed = false
 
+    /// Compose's scrollable takes a drag by consuming the finger's changes: the handlers go on getting every event. So on Android
+    /// and Linux; on Apple's systems the handlers are cancelled, as UIKit does when a pan is recognised. A test sets it elsewhere.
+    #if os(Android) || os(Linux)
+    var keepsScrolled = true
+    #else
+    var keepsScrolled = false
+    #endif
+    /// The finger whose drag the host's scroll chain has, the node that scrolls, and whether that one was still moving when the
+    /// finger landed (`startDragImmediately`: then it takes the finger before anything else does).
+    private var scrolled: (node: LayoutNode?, pointer: PointerId, caught: Bool)?
+
+    /// A scroll chain takes `pointer`'s drag: handlers inside `node` have its moves unconsumed in the Initial and Main passes and
+    /// consumed in the Final one, those outside it have them consumed from the Main pass on.
+    func takeDrag(by node: LayoutNode?, pointer: PointerId, caught: Bool = false) {
+        guard keepsScrolled else { return cancelAll() }
+        scrolled = (node, pointer, caught)
+    }
+
+    private func consumeScrolled(_ changes: [PointerInputChange]) {
+        guard let s = scrolled else { return }
+        for c in changes where c.id == s.pointer && c.pressed && (c.previousPressed || s.caught) { c.consume() }
+    }
+
     init(root: LayoutNode) { self.root = root }
 
     var hasActivePointers: Bool { !tracked.isEmpty }
@@ -916,6 +939,7 @@ final class PointerInputDispatcher {
         #if os(Android) || os(Linux)
         PointerInteropFilterNode.suppressMovementConsumption = false
         #endif
+        if scrolled?.caught == true { consumeScrolled(changes) }
         dispatch(changes, type: type, platform: platform, buttons: changes.contains { $0.pressed } ? buttons : PointerButtons())
         var suppressed = false
         #if os(Android) || os(Linux)
@@ -925,7 +949,7 @@ final class PointerInputDispatcher {
         for c in changes where !c.pressed { tracked[c.id] = nil }
         let consumed = changes.contains { $0.isConsumed }
         if type == .move { consumedMovement = consumedMovement || consumed }
-        if tracked.isEmpty { consumedMovement = false; hoverAfterRelease() }
+        if tracked.isEmpty { consumedMovement = false; scrolled = nil; hoverAfterRelease() }
         return consumed
     }
 
@@ -983,6 +1007,9 @@ final class PointerInputDispatcher {
             }
             send(node, .initial)
             if node.target.isAttached { for child in node.children where child.target.isAttached { main(child) } }
+            // The scroll container's turn: what is outside it (and the node's own outer modifiers) sees the finger consumed.
+            if let s = scrolled?.node, let n = node.target.layoutNode,
+               n === s || !n.isAttached(to: s) { consumeScrolled(changes) }
             if node.target.isAttached { send(node, .main) }
         }
         func final(_ node: HitNode) {
@@ -991,6 +1018,7 @@ final class PointerInputDispatcher {
         }
         dispatching = true
         for child in root.children where child.target.isAttached { main(child) }
+        consumeScrolled(changes)
         for child in root.children where child.target.isAttached { final(child) }
         dispatching = false
         // What left is taken off the paths and told.
@@ -1113,6 +1141,7 @@ final class PointerInputDispatcher {
         for t in tracked.values.flatMap(\.path) where seen.insert(ObjectIdentifier(t)).inserted { t.cancel() }
         tracked.removeAll()
         consumedMovement = false
+        scrolled = nil
         hoverAfterRelease()
     }
 

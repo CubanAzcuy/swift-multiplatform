@@ -258,8 +258,8 @@ final class MacLookTests: XCTestCase {
             let r = try t.onNodeWithTag("text").getBoundsInRoot()
             try drag([CGPoint(x: r.minX + 1, y: r.midY), CGPoint(x: r.minX + 40, y: r.midY), CGPoint(x: r.maxX + 30, y: r.midY)])
             let m = try XCTUnwrap(manager.value)
-            XCTAssertEqual(m.range(for: m.ordered[0]), 0..<16)
-            try drag([CGPoint(x: r.minX + 5, y: r.midY)], gap: 2000); XCTAssertNil(m.selection.value, "a click clears")
+            XCTAssertEqual(m.selectedTexts.map(\.text), ["Alpha beta gamma"])
+            try drag([CGPoint(x: r.minX + 5, y: r.midY)], gap: 2000); XCTAssertFalse(m.isNonEmptySelection(), "a click clears")
 
             // The search field stands at the end of the toolbar, the page right below it.
             let q = try t.onNodeWithContentDescription("Search").getBoundsInRoot(), body = try t.onNodeWithTag("body").getBoundsInRoot()
@@ -517,6 +517,39 @@ final class MacLookTests: XCTestCase {
             try t.onNodeWithContentDescription("Hide Sidebar").performClick(); try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("detail").getBoundsInRoot(), CGRect(x: 0, y: 52, width: 600, height: 348))
             XCTAssertGreaterThan(try text("Letters").minX, 50, "after the button that brings the sidebar back")
+        }
+    }
+
+    /// A NavigationStack inside a split view's column is that column's stack: the same places and one bar, as without it.
+    func testColumnWithAStackOfItsOwn() throws {
+        func side() { NavigationTitle("Films"); List(style: .sidebar) { ListRow(title: "Favorites", modifier: .testTag("row")) {} } }
+        func page() { NavigationTitle("Letters"); ToolbarItems(trailing: { ToolbarButton("Edit") {} }); Box(Modifier.fillMaxSize().testTag("detail")) {} }
+        for (look, size) in [(ControlLook.mac, CGSize(width: 800, height: 500)), (.iOS, CGSize(width: 1180, height: 820)), (.iOS, CGSize(width: 390, height: 800))] {
+            for style in [NavigationSplitViewStyle.automatic, .window] {
+                var plain: [String: CGRect] = [:]
+                for own in [false, true] {
+                    let path = mutableStateOf([Int]())
+                    try runComposeUiTest(size: size) { t in
+                        try t.setContent {
+                            CompositionLocalProvider(LocalControlLook.provides(look)) {
+                                NavigationSplitView(style: style, sidebar: {
+                                    if own { NavigationStack(path: path, root: side, destination: { Text("Page \($0)") }) } else { side() }
+                                }, detail: {
+                                    if own { NavigationStack(path: path, root: page, destination: { Text("Page \($0)") }) } else { page() }
+                                })
+                            }
+                        }
+                        try t.waitForIdle()
+                        var places: [String: CGRect] = [:]
+                        for tag in ["row", "detail"] { places[tag] = try? t.onNodeWithTag(tag).getBoundsInRoot() }
+                        // Throws where there are two of them.
+                        for name in ["Hide Sidebar", "Show Sidebar"] { places[name] = try? t.onNodeWithContentDescription(name).getBoundsInRoot() }
+                        for text in ["Films", "Letters", "Edit"] { places[text] = try? t.onNodeWithText(text).getBoundsInRoot() }
+                        XCTAssertNotNil(places["row"], "\(look) \(size) \(style)")
+                        if own { XCTAssertEqual(places, plain, "\(look) \(size) \(style)") } else { plain = places }
+                    }
+                }
+            }
         }
     }
 

@@ -49,7 +49,7 @@ final class ComposableMacroTests: XCTestCase {
         @Composable
         func Presenter(count: Int) -> String { return "\\(count)" }
         """)
-        XCTAssertTrue(out.contains("__mc_c.startGroup("))
+        XCTAssertTrue(out.contains("__mc_c.startReplaceGroup("))
         XCTAssertTrue(out.contains("defer { __mc_c.endGroup() }"))
         XCTAssertFalse(out.contains("restartable("))
     }
@@ -62,7 +62,7 @@ final class ComposableMacroTests: XCTestCase {
             content()
         }
         """)
-        XCTAssertTrue(out.contains("__mc_c.startGroup("))
+        XCTAssertTrue(out.contains("__mc_c.startReplaceGroup("))
         XCTAssertFalse(out.contains("restartable("))
         XCTAssertTrue(out.contains("content()"))
     }
@@ -144,6 +144,23 @@ final class ComposableMacroTests: XCTestCase {
         XCTAssertFalse(reparsed.hasError, out)
     }
 
+    func testEachTurnOfALoopIsMarked() throws {
+        let out = try expand("""
+        @Composable
+        func Screen(items: [Int]) {
+            outer: for i in items { for j in items { if j > i { continue outer }; Text("\\(j)") } }
+            while more() { Text("a") }
+            repeat { Text("b") } while more()
+            for _ in items {}
+        }
+        """)
+        XCTAssertEqual(out.components(separatedBy: "CallSite.enterTurn(&").count - 1, 4, out)
+        XCTAssertEqual(out.components(separatedBy: "CallSite.leaveTurn(").count - 1, 4, out)
+        let counters = out.components(separatedBy: "var __mc_n").dropFirst().map { $0.prefix(while: { $0.isNumber }) }
+        XCTAssertEqual(Set(counters).count, counters.count, "each loop has its own counter")
+        XCTAssertFalse(Parser.parse(source: "func __check() {\n" + out + "\n}").hasError, out)
+    }
+
     func testLoneStatementsKeepImplicitReturns() throws {
         let out = try expand("""
         @Composable
@@ -189,7 +206,7 @@ final class ComposableMacroTests: XCTestCase {
         @Composable @NonRestartableComposable
         func Wrapper(title: String) { Text(title) }
         """)
-        XCTAssertTrue(out.contains("__mc_c.startGroup("), out)
+        XCTAssertTrue(out.contains("__mc_c.startReplaceGroup("), out)
         XCTAssertFalse(out.contains("restartable("), out)
     }
 

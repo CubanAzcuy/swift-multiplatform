@@ -192,7 +192,7 @@ func composer(_ function: StaticString = #function) -> Composer {
 public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> Void) {
     let c = composer()
     if ComposeCompilerReports.isEnabled { ComposeCompilerReports.observe(key, params) }
-    let site = CallSite.current           // replayed when this scope recomposes on its own
+    let site = CallSite.current, turns = ComposeThreadState.current.turns           // replayed when this scope recomposes on its own
     let scope = c.startRestartGroup(key)
     var changed = false
     #if os(Android) || os(Linux)
@@ -211,8 +211,8 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
         c.runBody(scope, content)
     }
     // As in Compose, a body that read nothing and whose scope nobody asked for is not kept to run again.
-    if scope.used { c.endRestartGroup(scope) { withCallSiteValue(site) { restartable(key, params, content) } } } else { c.endGroup() }
-    CallSite.current = site              // a statement that exited early inside the body can't leak its salt
+    if scope.used { c.endRestartGroup(scope) { withCallSiteValue(site, turns: turns) { restartable(key, params, content) } } } else { c.endGroup() }
+    CallSite.current = site; ComposeThreadState.current.turns = turns              // a statement that exited early inside the body can't leak its salt
 }
 
 /// Hand-written form of what `@Composable` expands to.
@@ -268,9 +268,11 @@ public func key(_ ids: AnyHashable..., file: StaticString = #fileID, line: UInt 
                 content: () -> Void) {
     let c = composer()
     let id: AnyHashable = ids.count == 1 ? ids[0] : AnyHashable(ids)
-    c.startGroup(siteKey(file, line, column), objectKey: id)
-    content()
-    c.endGroup()
+    CallSite.keyed {
+        c.startGroup(siteKey(file, line, column), objectKey: id)
+        content()
+        c.endGroup()
+    }
 }
 
 // MARK: - Effects
@@ -761,9 +763,11 @@ public func withFrameMillis() async -> Int64 { await withFrameNanos() / 1_000_00
 public func ReusableContent(_ key: AnyHashable, file: StaticString = #fileID, line: UInt = #line,
                             column: UInt = #column, content: () -> Void) {
     let c = composer()
-    c.startReusableGroup(siteKey(file, line, column), objectKey: key)
-    content()
-    c.endGroup()
+    CallSite.keyed {
+        c.startReusableGroup(siteKey(file, line, column), objectKey: key)
+        content()
+        c.endGroup()
+    }
 }
 
 /// Compose's ReusableContentHost: when `active` turns false the content is treated as deleted (its

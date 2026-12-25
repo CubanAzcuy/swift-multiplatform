@@ -1228,6 +1228,23 @@ public final class SemanticsNodeInteraction {
         guard let v = test.host(of: n), let img = v.captureImage(rect: n.boundsInRoot) else { throw ComposeTestAssertionError("Failed to capture") }
         return UIImage(cgImage: img, scale: v.contentScaleFactor, orientation: .up)
     }
+    #elseif os(Android)
+    /// Compose's captureToImage: the node's pixels on the screen, with what popups and dialogs have over them; a dialog's node
+    /// alone as its own window has it. The test's view has to be in an activity (`ComposeUiTest.makeHost`).
+    public func captureToImage() throws -> ImageBitmap {
+        let n = try fetchSemanticsNode("Failed to capture a node to bitmap.")
+        guard let v = test.host(of: n), v.number > 0 else { throw ComposeTestAssertionError("Failed to capture a node to bitmap: no activity shows the content") }
+        var node = n.node.layoutNode
+        while let at = node, !at.isOverlay { node = at.parent }
+        var only: Int32 = 0
+        if let at = node, let kind = at.overlay?.kind { if case .popup = kind {} else { only = at.isolationLayer?.id ?? 0 } }
+        let r = n.boundsInRoot
+        func px(_ x: CGFloat) -> Int32 { Int32((x * v.scale).rounded()) }
+        let bitmap = JavaObject.call("dev.swiftmultiplatform.Bridge", "captureRegion", .int(v.number), .int(px(r.minX)), .int(px(r.minY)),
+                                     .int(px(r.maxX) - px(r.minX)), .int(px(r.maxY) - px(r.minY)), .int(only)).object
+        guard let image = bitmap?.asImageBitmap(density: v.scale) else { throw ComposeTestAssertionError("Failed to capture a node to bitmap.") }
+        return image
+    }
     #endif
 }
 

@@ -45,7 +45,8 @@ final class PersistentTouchState {
         if entries.isEmpty { vertical.toggle(); entries = view.rootNode.scrollChain(at: start, vertical: vertical) }
         let vert = vertical, clock = view.recomposer.frameClock
         guard let c = MainActor.assumeIsolated({ ScrollChain(entries: entries, vertical: vert, clock: clock) }) else { panRejected = true; return }
-        d.cancelAll()        // UIKit cancels the view's touches when the pan recognizes
+        // UIKit cancels the view's touches when the pan recognizes; Android's handlers go on, with the finger consumed.
+        d.takeDrag(by: view.rootNode.owningNode(of: c.target, at: start, vertical: vert), pointer: PointerId(value: -100 - id))
         MainActor.assumeIsolated { c.begin() }
         chain = c
         // The pan's translation starts at recognition: the slop distance isn't scrolled.
@@ -154,14 +155,17 @@ public final class TouchInjectionScope: InjectionScope {
         for (t, h) in zip(times, history[id] ?? []) { state.tracker.addPosition(timeMillis: Double(uptime + t), position: h) }
         state.tracker.addPosition(timeMillis: Double(uptime), position: p); state.lastMove = uptime
         if let c = state.chain {
+            if view.pointerDispatcher.keepsScrolled { send() }
             let d = -(state.vertical ? p.y - old.y : p.x - old.x)
             MainActor.assumeIsolated { c.dispatchDrag(d) }
             state.sent = state.pointers
             test.pump()
             return
         }
+        // Android's list takes the move that passes the slop before the handlers hear of it, so they have it consumed.
+        if view.pointerDispatcher.keepsScrolled { state.maybeStartPan(id, in: view) }
         send(history: history.mapValues { points in zip(times, points).map { HistoricalChange(uptimeMillis: uptime + $0, position: $1) } })
-        state.maybeStartPan(id, in: view)
+        if !view.pointerDispatcher.keepsScrolled { state.maybeStartPan(id, in: view) }
         test.pump()
     }
 
@@ -186,6 +190,10 @@ public final class TouchInjectionScope: InjectionScope {
             if uptime - state.lastMove > 40 { state.tracker.addPosition(timeMillis: Double(uptime), position: p) }
             let v = state.tracker.calculateVelocity()
             let r = -(state.vertical ? v.y : v.x)
+            if view.pointerDispatcher.keepsScrolled {
+                view.pointerDispatcher.process([.init(id: PointerId(value: -100 - pointerId), position: p, pressed: false, pressure: 0,
+                                                      type: .touch, altitude: nil, azimuth: nil)], uptime: uptime, platform: nil)
+            }
             MainActor.assumeIsolated { c.release(velocity: r) }
             state.chain = nil
             state.pointers.removeValue(forKey: pointerId)

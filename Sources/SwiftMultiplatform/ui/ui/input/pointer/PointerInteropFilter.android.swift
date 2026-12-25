@@ -113,6 +113,11 @@ final class PointerInteropFilterNode: ModifierNode, PointerInputModifierNode {
         }
     }
 
+    /// A scroll container of this library's took the drag: the view hears no more of it.
+    func taken() {
+        if state == .dispatching { emptyCancelMotionEventScope { _ = onTouchEvent($0) }; state = .notDispatching }
+    }
+
     func onCancelPointerInput() {
         if state == .dispatching { emptyCancelMotionEventScope { _ = onTouchEvent($0) } }
         startOver()

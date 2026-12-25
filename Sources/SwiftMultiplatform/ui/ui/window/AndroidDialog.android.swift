@@ -26,6 +26,16 @@ nonisolated(unsafe) var platformDialogWidth: CGFloat = 320
 
 /// Centred between the system bars and above the keyboard, as wide as its content up to the platform's width.
 func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
+    #if os(Android)
+    // The dialog has a window of its own, with insets of its own.
+    if let view = LocalView.current {
+        return CompositionLocalProvider(LocalWindowInsetsHolder.provides(view.dialogInsets)) { dialogBox(properties, content) }
+    }
+    #endif
+    dialogBox(properties, content)
+}
+
+private func dialogBox(_ properties: DialogProperties, _ content: () -> Void) {
     // The window's own motion moves this layer (WindowMotions).
     let window = Modifier.empty.graphicsLayer(GraphicsLayerScope()).fillMaxSize()
     Box(properties.decorFitsSystemWindows ? window.windowInsetsPadding(WindowInsets.systemBars.union(.ime)) : window) {

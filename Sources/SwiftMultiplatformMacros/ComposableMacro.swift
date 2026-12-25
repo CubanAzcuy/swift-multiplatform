@@ -96,7 +96,7 @@ public struct ComposableMacro: BodyMacro {
             let source = """
             \(registration(kind))
             let __mc_c = SwiftMultiplatformRuntime.Composer.current!
-            __mc_c.startGroup(\(key))
+            __mc_c.startReplaceGroup(\(key))
             defer { __mc_c.endGroup() }
             \(statements)
             """
@@ -209,10 +209,15 @@ final class CallSiteRewriter: SyntaxRewriter {
                 items.append(rewritten)
                 continue
             }
+            if let loop = StatementScanner.loop(in: item) {
+                // Counts the turns; each turn starts with `enterTurn` (`turned`).
+                items.append(CodeBlockItemSyntax("var \(raw: Self.turnName(loop)) = 0").with(\.leadingTrivia, lead).with(\.semicolon, .semicolonToken()))
+                lead = .space
+            }
             let controlFlow = StatementScanner.isControlFlow(item)
             let wrapperDecl = StatementScanner.isAttributedVariable(item)
             if unsafe || controlFlow || wrapperDecl {
-                if lone { items.append(rewritten); continue }          // could be an implicit return
+                if lone { items.append(rewritten.with(\.leadingTrivia, lead)); continue }          // could be an implicit return
                 let name = "__mc_cs\(site)"
                 let prefix: CodeBlockItemListSyntax = """
                 let \(raw: name) = SwiftMultiplatformRuntime.CallSite.enter(\(raw: site)); defer { SwiftMultiplatformRuntime.CallSite.leave(\(raw: name)) }
@@ -231,6 +236,28 @@ final class CallSiteRewriter: SyntaxRewriter {
             items.append(wrap(rewritten, site: site).with(\.leadingTrivia, lead))
         }
         return CodeBlockItemListSyntax(items)
+    }
+
+    private static func turnName(_ loop: Syntax) -> String { "__mc_n\(loop.positionAfterSkippingLeadingTrivia.utf8Offset &+ 1)" }
+    /// A loop's body, with a mark of which turn it is: `for` without `key` keeps what each turn remembers and saves apart.
+    private func turned(_ body: CodeBlockSyntax, _ loop: some SyntaxProtocol) -> CodeBlockSyntax {
+        guard !body.statements.isEmpty else { return body }
+        let count = Self.turnName(Syntax(loop)), name = count.replacingOccurrences(of: "__mc_n", with: "__mc_t")
+        let mark: CodeBlockItemListSyntax = """
+        let \(raw: name) = SwiftMultiplatformRuntime.CallSite.enterTurn(&\(raw: count)); defer { SwiftMultiplatformRuntime.CallSite.leaveTurn(\(raw: name)) }
+        """
+        var items = mark.map { $0.with(\.leadingTrivia, .space).with(\.semicolon, .semicolonToken()) }
+        for (i, s) in body.statements.enumerated() { items.append(i == 0 && s.leadingTrivia.isEmpty ? s.with(\.leadingTrivia, .space) : s) }
+        return body.with(\.statements, CodeBlockItemListSyntax(items))
+    }
+    override func visit(_ node: ForStmtSyntax) -> StmtSyntax {
+        let v = super.visit(node).cast(ForStmtSyntax.self); return StmtSyntax(v.with(\.body, turned(v.body, node)))
+    }
+    override func visit(_ node: WhileStmtSyntax) -> StmtSyntax {
+        let v = super.visit(node).cast(WhileStmtSyntax.self); return StmtSyntax(v.with(\.body, turned(v.body, node)))
+    }
+    override func visit(_ node: RepeatStmtSyntax) -> StmtSyntax {
+        let v = super.visit(node).cast(RepeatStmtSyntax.self); return StmtSyntax(v.with(\.body, turned(v.body, node)))
     }
 
     private func wrapped(_ e: some SyntaxProtocol, _ site: Int) -> ExprSyntax {
@@ -336,6 +363,13 @@ final class StatementScanner: SyntaxVisitor {
             return check(st)
         case .decl: return false
         }
+    }
+
+    /// The loop that a statement is, if it is one.
+    static func loop(in item: CodeBlockItemSyntax) -> Syntax? {
+        guard case .stmt(var st) = item.item else { return nil }
+        while let l = st.as(LabeledStmtSyntax.self) { st = l.statement }
+        return st.is(ForStmtSyntax.self) || st.is(WhileStmtSyntax.self) || st.is(RepeatStmtSyntax.self) ? Syntax(st) : nil
     }
 
     /// `@Remembered var x = 0`: the wrapper's init runs outside any initializer closure.

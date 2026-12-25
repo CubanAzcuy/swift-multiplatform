@@ -75,7 +75,7 @@ final class KeyboardDragProxy: UIScrollView, UIGestureRecognizerDelegate {
 #endif
 
 extension ComposeView {
-    var isKeyboardUp: Bool { windowInsets.imeTarget.untrackedValue > 0 }
+    var isKeyboardUp: Bool { keyboardInsets.imeTarget.untrackedValue > 0 }
 
     /// Never `.automatic`.
     func keyboardDismissMode(at p: CGPoint) -> ScrollDismissesKeyboardMode {

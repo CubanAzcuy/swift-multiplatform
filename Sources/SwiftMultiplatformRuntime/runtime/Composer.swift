@@ -161,6 +161,7 @@ public func siteKey(_ file: StaticString, _ line: UInt, _ column: UInt) -> Int {
     h ^= UInt64(line) &* 0xBF58_476D_1CE4_E5B9
     h ^= UInt64(column) &* 0x94D0_49BB_1331_11EB
     h ^= UInt64(bitPattern: Int64(t.callSite)) &* 0xD6E8_FEB8_6659_FD93   // statement salt from @Composable
+    h ^= UInt64(bitPattern: Int64(t.turns.all)) &* 0xFF51_AFD7_ED55_8CCD  // which turn of a loop
     h ^= h >> 31
     return Int(truncatingIfNeeded: h)
 }
@@ -1036,9 +1037,12 @@ public final class Composer {
 
     private var lastRestartKey = 0
 
+    /// The group of a `@Composable` function that doesn't restart by itself. `key`: the function's.
+    public func startReplaceGroup(_ key: Int) { startGroup(CallSite.groupKey(key), objectKey: nil, flags: []) }
+
     public func startRestartGroup(_ key: Int) -> RecomposeScope {
         lastRestartKey = key
-        startGroup(key, objectKey: nil, flags: .restart)
+        startGroup(CallSite.groupKey(key), objectKey: nil, flags: .restart)
         let v = nextSlot()
         if let s = recomposeScope(v) {
             s.key = key

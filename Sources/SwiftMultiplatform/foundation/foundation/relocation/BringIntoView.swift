@@ -70,7 +70,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
     }
 
     var clock: FrameClock? { (target.owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
-    private var insets: WindowInsetsHolder? { (target.owner?.rootOwner as? ComposeView)?.windowInsets }
+    private var insets: WindowInsetsHolder? { (target.owner?.rootOwner as? ComposeView)?.keyboardInsets }
 
     private var keyboardMoving: Bool {
         guard let h = insets else { return false }
@@ -86,7 +86,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
     func steps(_ rect: CGRect?, other: ((BringIntoViewModifierNode) -> Void)? = nil) -> [BringIntoViewStep] {
         guard let node = self.target.owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
         var target = rect.map { $0.offsetBy(dx: element.frame.minX, dy: element.frame.minY) } ?? element.frame
-        let keyboardTop = view.bounds.height - view.windowInsets.keyboardTarget
+        let keyboardTop = view.bounds.height - view.keyboardInsets.keyboardTarget
         let moving = keyboardMoving
         var out: [BringIntoViewStep] = []
 
@@ -103,7 +103,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             let distance = spec.calculateScrollDistance(offset: offset - free, size: size + 2 * free, containerSize: length)
             var step = BringIntoViewStep(state: state, delta: distance, vertical: vertical, spec: spec) { [weak view] in
                 var v = live(asked)
-                let top = view.map { $0.bounds.height - $0.windowInsets.keyboardTarget } ?? .infinity
+                let top = view.map { $0.bounds.height - $0.keyboardInsets.keyboardTarget } ?? .infinity
                 if keyboard, vertical, top - v.minY > 0 { v.size.height = min(v.height, top - v.minY) }
                 return v
             }
