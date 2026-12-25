@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; the angle around the centre is the only measure, as in the original.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// A polygon whose curves know how far around the outline they start and end (0 to 1).
 struct MeasuredPolygon {

@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// A shape on its way from `start` to `end`. Remember it: it compares by identity.
 public func MorphPolygonShape(start: PolygonShape, end: PolygonShape, progress: @escaping () -> Float) -> Shape {
@@ -50,15 +54,15 @@ private final class MorphPolygonShapeImpl {
         }
         let p = progress()
         if p <= 0 {
-            if startPath == nil { startPath = startPoly.asComposePath().cgPath.copy() }
+            if startPath == nil { startPath = startPoly.asComposePath().cgPath }
             return startPath!
         }
         if p >= 1 {
-            if endPath == nil { endPath = endPoly.asComposePath().cgPath.copy() }
+            if endPath == nil { endPath = endPoly.asComposePath().cgPath }
             return endPath!
         }
         if p == lastProgress, let lastPath { return lastPath }
-        let outline = morph!.toPath(progress: p, path: path).cgPath.copy()
+        let outline = morph!.toPath(progress: p, path: path).snapshot()
         lastProgress = p
         lastPath = outline
         return outline

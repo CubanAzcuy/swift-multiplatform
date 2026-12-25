@@ -262,6 +262,8 @@ public final class Path {
     }
 
     public func copy() -> Path { let p = Path(cgPath); p.fillType = fillType; return p }
+    /// The path as it is now, for what is kept while this one is filled again.
+    func snapshot() -> CGPath { let p = CGMutablePath(); p.addPath(cgPath); return p }
 
     // Boolean ops
 
