@@ -556,7 +556,8 @@ public struct TextStyle: Hashable {
                      background: Color? = nil, shadow: Shadow? = nil, baselineShift: BaselineShift? = nil,
                      fontFeatureSettings: String? = nil, textAlign: TextAlign = .unspecified,
                      textDirection: TextDirection = .unspecified, lineHeight: TextUnit = .unspecified,
-                     textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil) -> TextStyle {
+                     textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, fontStyle: FontStyle? = nil,
+                     localeList: LocaleList? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified) -> TextStyle {
         var s = self
         if let v = size { s.size = v }
         if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
@@ -564,9 +565,11 @@ public struct TextStyle: Hashable {
         if let fam = fontFamily {
             if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
         }
-        s.role = role.with(weight: fontWeight, italic: italic, design: d)
+        let slanted = italic ?? fontStyle.map { $0 == .italic }
+        s.role = role.with(weight: fontWeight, italic: slanted, design: d)
         if fontWeight != nil { s.given.insert(.weight) }
-        if italic != nil { s.given.insert(.italic) }
+        if slanted != nil { s.given.insert(.italic) }
+        if let v = localeList { s.localeList = v }
         if d != nil { s.given.insert(.design) }
         if let v = color { s.color = v }
         if letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
@@ -577,7 +580,7 @@ public struct TextStyle: Hashable {
         if let v = fontFeatureSettings { s.fontFeatureSettings = v }
         s.paragraph = s.paragraph.merge(ParagraphStyle(textAlign: textAlign, textDirection: textDirection,
                                                        lineHeight: lineHeight, textIndent: textIndent,
-                                                       lineHeightStyle: lineHeightStyle))
+                                                       lineHeightStyle: lineHeightStyle, lineBreak: lineBreak, hyphens: hyphens))
         return s
     }
 
@@ -634,27 +637,22 @@ public struct TextStyle: Hashable {
     public static let Default = TextStyle(size: 17)
 }
 
-#if os(Android) || os(Linux)
-/// Compose's `lerp(start, stop, fraction)` for text styles: sizes and colours blend, the rest changes halfway.
+/// Compose's `lerp(start, stop, fraction)` for text styles: what `lerp` does for its SpanStyle and ParagraphStyle.
 public func lerp(_ a: TextStyle, _ b: TextStyle, _ f: Float) -> TextStyle {
     if f == 0 { return a }
     if f == 1 { return b }
-    let t = CGFloat(f)
-    func mix(_ x: TextUnit, _ y: TextUnit) -> TextUnit {
-        switch (x, y) {
-        case let (.sp(p), .sp(q)): return .sp(p + (q - p) * t)
-        case let (.em(p), .em(q)): return .em(p + (q - p) * t)
-        default: return f < 0.5 ? x : y
-        }
-    }
+    let span = lerp(a.spanStyle, b.spanStyle, f)
     var s = f < 0.5 ? a : b
-    s.size = a.size + (b.size - a.size) * t
-    s.letterSpacing = mix(a.letterSpacing, b.letterSpacing)
-    s.paragraph.lineHeight = mix(a.lineHeight, b.lineHeight)
-    if let p = a.color, let q = b.color { s.color = lerp(p, q, f) }
+    s.size = a.size + (b.size - a.size) * CGFloat(f)
+    s.role = s.role.with(weight: span.fontWeight, italic: nil, design: nil)
+    s.color = a.color != nil && b.color != nil ? span.color : s.color
+    s.letterSpacing = span.letterSpacing
+    s.baselineShift = a.baselineShift == nil && b.baselineShift == nil ? nil : span.baselineShift
+    s.background = span.background
+    s.shadow = span.shadow
+    s.paragraph = lerp(a.paragraph, b.paragraph, f)
     return s
 }
-#endif
 
 /// Compose's LocalTextStyle (ProvideTextStyle). Text merges its `style` onto this.
 public let LocalTextStyle = compositionLocalOf { TextStyle.Default }

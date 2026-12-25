@@ -314,4 +314,34 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(seen.count, 1)
         XCTAssertEqual(s.selection, TextRange(1))
     }
+
+    // TextStyle.kt: lerp and the newer copy parameters; TextMeasurer.measure(placeholders:).
+    func testTextStyleLerpAndCopy() {
+        let a = TextStyle(fontSize: .sp(10), fontWeight: .W200), b = TextStyle(fontSize: .sp(20), fontWeight: .W600)
+        let m = lerp(a, b, 0.5)
+        XCTAssertEqual(m.size, 15)
+        XCTAssertEqual(m.fontWeight, .W400)
+        let c = a.copy(fontStyle: .italic, localeList: LocaleList("ja-JP"), lineBreak: .heading, hyphens: .auto)
+        XCTAssertEqual(c.fontStyle, .italic)
+        XCTAssertEqual(c.localeList, LocaleList("ja-JP"))
+        XCTAssertEqual(c.paragraph.lineBreak, .heading)
+        XCTAssertEqual(c.paragraph.hyphens, .auto)
+    }
+
+    func testMeasurePlaceholders() {
+        let box = Placeholder(width: .sp(40), height: .sp(30), placeholderVerticalAlign: .center)
+        let r = TextMeasurer().measure(AnnotatedString("a?b"), placeholders: [AnnotatedString.Range(box, start: 1, end: 2)])
+        XCTAssertEqual(r.placeholderRects.count, 1)
+        XCTAssertEqual(r.placeholderRects[0]?.width, 40)
+    }
+
+    // LineHeightStyle.Mode: minimum keeps the font's height where the line height is smaller.
+    func testLineHeightMode() {
+        func height(_ mode: LineHeightStyle.Mode) -> CGFloat {
+            let style = TextStyle(fontSize: .sp(20), lineHeight: .sp(10),
+                                  lineHeightStyle: LineHeightStyle(alignment: .center, trim: .none, mode: mode))
+            return TextMeasurer().measure("a", style: style).size.height
+        }
+        XCTAssertLessThan(height(.fixed), height(.minimum))
+    }
 }

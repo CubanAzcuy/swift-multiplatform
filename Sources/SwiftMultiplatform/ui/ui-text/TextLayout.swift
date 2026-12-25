@@ -216,7 +216,10 @@ public final class TextMeasurer {
     public func measure(_ text: AnnotatedString, style: TextStyle = .Default, overflow: TextOverflow = .clip,
                         softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                         constraints: Constraints = Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity),
-                        layoutDirection: LayoutDirection? = nil) -> TextLayoutResult {
+                        layoutDirection: LayoutDirection? = nil,
+                        placeholders: [AnnotatedString.Range<Placeholder>] = []) -> TextLayoutResult {
+        var text = text
+        if !placeholders.isEmpty { text.placeholders = placeholders }
         var input = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap, overflow: overflow,
                                     constraints: constraints, layoutDirection: layoutDirection ?? defaultLayoutDirection)
         #if os(Android) || os(Linux)
