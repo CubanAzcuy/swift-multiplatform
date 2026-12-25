@@ -232,14 +232,8 @@ final class Recorder {
                 g.radii *= k
                 for i in g.more.indices { g.more[i].radii *= k }
             }
-            // `clip` is in DrawScope coordinates like `rect`; bake the same transform so the frame
-            // builder's `aabb(world, …)` sees layer points.
-            let c = CGRect(x: CGFloat(clip.x), y: CGFloat(clip.y), width: CGFloat(clip.z - clip.x),
-                           height: CGFloat(clip.w - clip.y)).applying(transform)
-            if c.width > 0, c.height > 0 { g.drawClip = SIMD4(Float(c.minX), Float(c.minY), Float(c.maxX), Float(c.maxY)) }
-        } else {
-            g.drawClip = clip
         }
+        g.drawClip = clip      // already in layer points: `clipRect` applied the transform it was made under
         g.alpha *= alphaMultiplier
         segments.append(.backdrop(g))
     }

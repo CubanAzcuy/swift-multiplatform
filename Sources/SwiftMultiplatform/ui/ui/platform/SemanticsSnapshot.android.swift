@@ -55,12 +55,16 @@ extension LayoutNode {
             out.viewport = host.viewportLength
             let vertical = host.vertical
             let count = host.itemCount
-            c.scrollToIndex { i in
-                guard i >= 0, i < count else { return false }
-                s.scrollToItem(i); return true
+            if host.userScrollEnabled {
+                c.scrollToIndex { i in
+                    guard i >= 0, i < count else { return false }
+                    s.scrollToItem(i); return true
+                }
             }
             c.indexForKey = { [weak host] in host?.indexForKey($0) ?? -1 }
-            if vertical, host.userScrollEnabled { c.scrollByOffset { o in CGPoint(x: 0, y: s.dispatchRawDelta(o.y)) } }
+            if host.userScrollEnabled {
+                c.scrollByOffset { o in vertical ? CGPoint(x: 0, y: s.dispatchRawDelta(o.y)) : CGPoint(x: s.dispatchRawDelta(o.x), y: 0) }
+            }
             if host.userScrollEnabled { c.scrollBy { dx, dy in Task { @MainActor in await s.animateScrollBy(vertical ? dy : dx) }; return true } }
         }
         for (k, e) in modifier.elements.enumerated().reversed() {
@@ -85,8 +89,10 @@ extension LayoutNode {
                 let s = elementRect(k).size
                 if vertical { c.verticalScrollAxisRange = r } else { c.horizontalScrollAxisRange = r }
                 out.viewport = vertical ? s.height : s.width
-                c.scrollBy { dx, dy in Task { @MainActor in await state.animateScrollBy(vertical ? dy : dx) }; return true }     // semanticsScrollBy animates
-                if vertical { c.scrollByOffset { o in CGPoint(x: 0, y: state.dispatchRawDelta(o.y)) } }
+                if state.scrollEnabled {
+                    c.scrollBy { dx, dy in Task { @MainActor in await state.animateScrollBy(vertical ? dy : dx) }; return true }     // semanticsScrollBy animates
+                    c.scrollByOffset { o in vertical ? CGPoint(x: 0, y: state.dispatchRawDelta(o.y)) : CGPoint(x: state.dispatchRawDelta(o.x), y: 0) }
+                }
             case .node:
                 for m in (slots[k]?.custom?.flattened ?? []).reversed() {
                     if let s = m as? SemanticsModifierNode {

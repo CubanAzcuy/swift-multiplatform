@@ -133,6 +133,7 @@ final class RenderNode {
         }
         for i in r.rects where wide(i.color) || wide(i.color2) { return true }
         for g in r.glyphs where wide(g.color) { return true }
+        for i in r.images where i.params.x == 1 && wide(i.color) { return true }       // paths, arcs: tinted masks
         for s in r.segments {
             if case let .images(tex, _) = s, Self.isWideFormat(tex.pixelFormat) { return true }
         }

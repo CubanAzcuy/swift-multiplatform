@@ -79,8 +79,9 @@ extension ComposeView {
 
     /// Never `.automatic`.
     func keyboardDismissMode(at p: CGPoint) -> ScrollDismissesKeyboardMode {
-        if let set = rootNode.innermostNode(KeyboardDismissNode.self, at: p)?.0.mode, set != .automatic { return set }
-        return rootNode.innermostNode(KeyboardFollowsElement.Node.self, at: p) == nil ? .never : .interactively
+        let root = overlayNodes.last { $0.frame.contains(p) } ?? rootNode      // a dialog or popup is its own tree
+        if let set = root.innermostNode(KeyboardDismissNode.self, at: p)?.0.mode, set != .automatic { return set }
+        return root.innermostNode(KeyboardFollowsElement.Node.self, at: p) == nil ? .never : .interactively
     }
 
     /// A drag of a vertical scroll container began.

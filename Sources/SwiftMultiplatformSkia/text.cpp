@@ -325,7 +325,10 @@ float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
         case 1: {
             if (a < 0 || (size_t)a >= t.lines.size()) return 0;
             const Line &l = t.lines[a];
-            size_t end = l.end > l.start && t.text[l.end - 1] == u'\n' ? l.end - 1 : l.end;
+            // Never the end of a line that wraps: that is where the next one starts.
+            bool wraps = (size_t)a + 1 < t.lines.size();
+            size_t end = l.end > l.start && (wraps || t.text[l.end - 1] == u'\n') ? l.end - 1 : l.end;
+            if (end > l.start && end < t.text.size() && t.text[end] >= 0xDC00 && t.text[end] <= 0xDFFF) end--;
             auto p = t.paragraph->getGlyphPositionAtCoordinate(x, (l.skTop + l.skBottom) / 2);
             return (float)std::min(std::max((size_t)std::max(p.position, 0), l.start), end);
         }

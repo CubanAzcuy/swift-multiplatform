@@ -94,15 +94,15 @@ public let LocalInteropCover = staticCompositionLocalOf { Optional<() -> CGRect?
 /// (`systemLayoutSizeFitting` is no use here: hosted views use autoresizing masks, so it returns the frame.)
 @MainActor func nativeFittingSize(_ v: UIView, _ available: CGSize = CGSize(width: 100_000, height: 100_000)) -> CGSize {
     let i = v.intrinsicContentSize
-    if i.width > 0, i.height > 0 { return i }
+    if i.width > 0, i.height > 0, i.width <= available.width { return i }      // wider than offered: a label wraps
     // No intrinsic width: controls (the compact UIDatePicker) report their own size when asked to compress;
     // text and scroll views wrap to the width they're offered.
-    var w = i.width
+    var w = min(i.width, available.width)
     if w <= 0 {
         let compressed = v is UIScrollView ? 0 : v.sizeThatFits(.zero).width
         w = compressed > 0 && compressed < available.width ? compressed : v.sizeThatFits(available).width
     }
-    let h = i.height > 0 ? i.height : v.sizeThatFits(CGSize(width: max(1, w), height: available.height)).height
+    let h = i.height > 0 && i.width <= available.width ? i.height : v.sizeThatFits(CGSize(width: max(1, w), height: available.height)).height
     return CGSize(width: max(0, w), height: max(0, h))
 }
 
@@ -116,7 +116,7 @@ public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier 
     let holder = c.rememberImpl(key &+ 1, keys: []) { UIKitViewHolder<V>() }
     holder.onRelease = onRelease
     if holder.view == nil {
-        let v = factory()
+        let v = Snapshot.withoutReadObservation { factory() }      // what it reads does not recompose the caller
         holder.view = v
         holder.container.addSubview(v)
     }
@@ -354,8 +354,9 @@ extension ComposeView {
     func followLayers(_ c: InteropContainerView) {
         guard let view = c.subviews.first else { return }
         var dx: CGFloat = 0, dy: CGFloat = 0, alpha: CGFloat = 1
-        var n = c.anchor
+        var n = c.anchor, placed = true
         while let node = n {
+            if !node.isPlaced { placed = false }      // composed but no longer placed: not on screen
             for layer in [node.isolationLayer] + node.slots.map({ $0?.layer }) {
                 guard let layer else { continue }
                 let p = layer.resolvedProps()
@@ -371,7 +372,7 @@ extension ComposeView {
             else if covered.maxX < frame.maxX { frame = CGRect(x: covered.maxX, y: frame.minY, width: frame.maxX - covered.maxX, height: frame.height) }
             else { frame = .null }
         }
-        let hidden = frame.isNull || frame.isEmpty || alpha <= 0.001 || c.hiddenByComposition
+        let hidden = !placed || frame.isNull || frame.isEmpty || alpha <= 0.001 || c.hiddenByComposition
         if c.isHidden != hidden { c.isHidden = hidden }
         guard !hidden else { return }
         let origin = c.layoutFrame.origin
