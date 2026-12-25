@@ -12,8 +12,8 @@ final class SharedTransitionTests: XCTestCase {
     private func Content(_ big: MutableState<Bool>, _ scopeOut: @escaping (SharedTransitionScope) -> Void, bounds: Bool = false) {
         SharedTransitionLayout(Modifier.size(300, 300).background(Color(1, 1, 1)).testTag("root")) { scope in
             let _ = scopeOut(scope)
-            // Without the default's scaleIn(0.92), which comes on top of the shared bounds.
-            AnimatedContent(big.value, transitionSpec: { _ in fadeIn().togetherWith(fadeOut()) }) { av, isBig in
+            // It fills the layout, which hands no least size on: smaller, it would cut off what moves. Without the default's scaleIn(0.92), which comes on top of the shared bounds.
+            AnimatedContent(big.value, modifier: Modifier.fillMaxSize(), transitionSpec: { _ in fadeIn().togetherWith(fadeOut()) }) { av, isBig in
                 let state = scope.rememberSharedContentState(key: "card")
                 let shared = bounds ? Modifier.sharedBounds(state, animatedVisibilityScope: av)
                                     : Modifier.sharedElement(state, animatedVisibilityScope: av)
