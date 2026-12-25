@@ -13,19 +13,19 @@ import SwiftMultiplatformFoundation
 // androidx.compose.foundation.layout: padding, offset, size, fill, wrapContent, aspectRatio, parent data
 
 public extension Modifier {
-    func padding(_ all: CGFloat) -> Modifier { adding(.padding(EdgeInsets(all: all))) }
+    func padding(_ all: CGFloat) -> Modifier { adding(.padding(checkPadding(EdgeInsets(all: all)))) }
     func padding(horizontal: CGFloat = 0, vertical: CGFloat = 0) -> Modifier {
-        adding(.padding(EdgeInsets(horizontal: horizontal, vertical: vertical)))
+        adding(.padding(checkPadding(EdgeInsets(horizontal: horizontal, vertical: vertical))))
     }
     /// start/end follow the layout direction (mirrored in RTL), as in Compose.
     func padding(start: CGFloat = 0, top: CGFloat = 0, end: CGFloat = 0, bottom: CGFloat = 0) -> Modifier {
-        adding(.paddingRelative(EdgeInsets(left: start, top: top, right: end, bottom: bottom)))
+        adding(.paddingRelative(checkPadding(EdgeInsets(left: start, top: top, right: end, bottom: bottom))))
     }
     /// Compose's `absolutePadding(left, top, right, bottom)`: never mirrored.
     func absolutePadding(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) -> Modifier {
-        adding(.padding(EdgeInsets(left: left, top: top, right: right, bottom: bottom)))
+        adding(.padding(checkPadding(EdgeInsets(left: left, top: top, right: right, bottom: bottom))))
     }
-    func padding(_ insets: EdgeInsets) -> Modifier { adding(insets.isRelative ? .paddingRelative(insets) : .padding(insets)) }
+    func padding(_ insets: EdgeInsets) -> Modifier { adding(checkPadding(insets).isRelative ? .paddingRelative(insets) : .padding(insets)) }
 
     /// x is mirrored in right-to-left layouts (Compose's `offset`); see `absoluteOffset`.
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.offset(x: x, y: y)) }
@@ -90,5 +90,12 @@ public extension Modifier {
     func weight(_ w: CGFloat, fill: Bool = true) -> Modifier { adding(.weight(w, fill: fill)) }
     func align(_ a: Alignment) -> Modifier { adding(.align(a)) }
     func matchParentSize() -> Modifier { adding(.matchParentSize) }
+}
+/// Compose's check, on Android and Linux: padding is never negative. Apple's systems take it, as apps have been doing.
+@inline(__always) private func checkPadding(_ p: EdgeInsets) -> EdgeInsets {
+    #if os(Android) || os(Linux)
+    precondition(p.left >= 0 && p.top >= 0 && p.right >= 0 && p.bottom >= 0, "Padding must be non-negative")
+    #endif
+    return p
 }
 #endif
