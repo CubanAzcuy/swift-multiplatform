@@ -544,6 +544,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         clearedBackground = nil
+        moveWatchers = []
         if window != nil { attach(); Haptics.prepare() } else { detach() }
         #if !os(tvOS)
         if ScrollShadow.isOn, window != nil, scrollShadow == nil { scrollShadow = ScrollShadow(host: self) }
@@ -1044,11 +1045,48 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             positionWatch.report(self, postLayout)
             postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
         }
-        if laidOut || moved {
+        let viewMoved = hostViewMoved
+        hostViewMoved = false
+        if laidOut || moved || viewMoved, positionWatch.hasListeners {
+            let origin = rootOffsetInWindow
+            if let old = reportedOrigin, old != origin {
+                positionWatch.reportViewMoved(self, postLayout)
+                postLayout.flush(rootOffsetInWindow: origin)
+            }
+            reportedOrigin = origin
+            watchViewMoves()
+        }
+        if laidOut || moved || viewMoved {
             let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
             positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
         return laidOut
+    }
+
+    /// KVO on this view's layer and those above it, while someone asks for positions: UIKit tells nobody that a view moved in its
+    /// window, as when a UIScrollView around it scrolls (Android watches its view tree).
+    private var moveWatchers: [NSKeyValueObservation] = []
+    private var hostViewMoved = false
+    private var reportedOrigin: CGPoint?
+    private func watchViewMoves() {
+        guard moveWatchers.isEmpty, window != nil else { return }
+        var next: CALayer? = layer
+        while let l = next, !(l.delegate is UIWindow) {
+            let moved: () -> Void = { [weak self] in MainActor.assumeIsolated { self?.hostViewDidMove() } }
+            moveWatchers.append(l.observe(\.position) { _, _ in moved() })
+            moveWatchers.append(l.observe(\.bounds) { _, _ in moved() })
+            moveWatchers.append(l.observe(\.transform) { _, _ in moved() })
+            next = l.superlayer
+        }
+    }
+    private func hostViewDidMove() {
+        guard !hostViewMoved else { return }
+        hostViewMoved = true
+        wake()
+    }
+    public override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        moveWatchers = []
     }
 
     /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.

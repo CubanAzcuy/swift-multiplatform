@@ -96,4 +96,25 @@ final class CompareHostTransformTests: XCTestCase {
         let back = c.windowToLocal(c.localToWindow(CGPoint(x: 10, y: 10)))
         XCTAssertEqual(back.x, 10, accuracy: 0.01)
     }
+
+    func testAViewThatMovesWithoutALayoutTellsThePositionListeners() throws {
+        var global: [CGFloat] = [], rects: [CGFloat] = []
+        let host = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), content: {
+            Box(Modifier.size(50, 50)
+                .onGloballyPositioned { global.append($0.positionInWindow().y) }
+                .onLayoutRectChanged(throttleMillis: 0, debounceMillis: 0) { rects.append($0.positionInWindow.y) }) {}
+        }))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        let around = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        window.addSubview(around)
+        around.addSubview(host)
+        host.layoutIfNeeded()
+        defer { host.disposeComposition(); host.removeFromSuperview() }
+        let first = try XCTUnwrap(global.last)
+        // What scrolling a UIScrollView around it does.
+        around.bounds.origin.y = 30
+        host.runTestFrame(nanos: 16_000_000)
+        XCTAssertEqual(try XCTUnwrap(global.last), first - 30, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(rects.last), first - 30, accuracy: 0.01)
+    }
 }

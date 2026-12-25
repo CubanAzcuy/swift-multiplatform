@@ -466,12 +466,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                              onScreen: CGPoint(x: CGFloat(screenX) / scale, y: CGFloat(screenY) / scale),
                              size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale), transform: transform)
         guard new != rectWindow else { return }
+        let viewMoved = new.inWindow != rectWindow.inWindow || new.onScreen != rectWindow.onScreen || new.transform != rectWindow.transform
         rectWindow = new
         if let size = new.size, size != .zero, platformState.untrackedValue.windowInfo.containerSize != size {
             platformState.value.windowInfo.containerSize = size
             requestFrame()
         }
         // Before the first layout there is nothing to tell of.
+        // A parent View scrolled or moved: global positions are told again (Compose's forced dispatch).
+        if viewMoved, !needsLayout, positionWatch.hasListeners {
+            positionWatch.reportViewMoved(self, postLayout)
+            postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
+            requestFrame()
+        }
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }
     /// Where the window is on the screen.
