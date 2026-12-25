@@ -122,6 +122,6 @@ struct PlatformValues: Equatable {
     var windowInfo: WindowInfo
     var accessibility: AccessibilitySettings
     var layoutDirection: LayoutDirection
-
+    var viewConfiguration = ViewConfiguration()
 }
 #endif

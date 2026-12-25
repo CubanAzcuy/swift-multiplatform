@@ -134,9 +134,15 @@ private func readWindow() -> AndroidWindow {
                               orientation: bits & 1 != 0 ? .vertical : .horizontal, state: bits & 2 != 0 ? .halfOpened : .flat,
                               isSeparating: bits & 4 != 0, occlusionType: bits & 8 != 0 ? .full : .none)
     }
+    // Then AndroidViewConfiguration's values.
+    let t = 7 + Int(w[6]) * 5
+    var touch = ViewConfiguration()
+    touch.longPressTimeoutMillis = Int64(w[t]); touch.doubleTapTimeoutMillis = Int64(w[t + 1]); touch.touchSlop = CGFloat(w[t + 2]) / d
+    touch.maximumFlingVelocity = CGFloat(w[t + 3]) / d; touch.minimumFlingVelocity = CGFloat(w[t + 4]) / d
+    if w[t + 5] >= 0 { touch.handwritingSlop = CGFloat(w[t + 5]) / d; touch.handwritingGestureLineMargin = CGFloat(w[t + 6]) / d }
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
-                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d, foldingFeatures: folds)
+                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d, foldingFeatures: folds, viewConfiguration: touch)
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }

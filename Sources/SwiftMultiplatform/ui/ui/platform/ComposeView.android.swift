@@ -179,7 +179,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         comp.setContent { [unowned self] in
             let v = self.platformState.value
             CompositionLocalProvider(
-                LocalDensity.provides(v.density), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
+                LocalDensity.provides(v.density), LocalViewConfiguration.provides(v.viewConfiguration), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
                 LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
                 LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
                 LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
@@ -510,7 +510,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 send(); sent = true
                 if v.disallowIntercept { last = p; return }
             }
-            let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop + (sent ? 1 / scale : 0)      // Android's views count whole pixels, and more than the slop
+            let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = platformState.untrackedValue.viewConfiguration.touchSlop + (sent ? 1 / scale : 0)      // Android's views count whole pixels, and more than the slop
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
             if action == .move, f.type != .mouse, sent || !pointerDispatcher.consumedMovement {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode

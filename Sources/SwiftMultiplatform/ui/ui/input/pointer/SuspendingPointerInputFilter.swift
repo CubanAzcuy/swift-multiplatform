@@ -107,9 +107,9 @@ public struct ViewConfiguration: Equatable {
     #endif
     public var doubleTapTimeoutMillis: Int64 = 300
     public var doubleTapMinTimeMillis: Int64 = 40
-    /// Smaller than UIKit's pan threshold (10 pt) so a drag detector claims the gesture first.
     /// How far a pointer goes before it drags: a mouse hardly at all (Compose's pointerSlop).
     public func pointerSlop(_ type: PointerType) -> CGFloat { type == .mouse ? touchSlop * 0.125 / 18 : touchSlop }
+    /// Smaller than UIKit's pan threshold (10 pt) so a drag detector claims the gesture first.
     public var touchSlop: CGFloat = 8
     /// A finger beside something smaller than this still touches it.
     #if os(Android) || os(Linux)

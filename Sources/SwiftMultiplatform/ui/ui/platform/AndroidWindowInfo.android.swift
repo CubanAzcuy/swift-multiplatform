@@ -35,6 +35,8 @@ public struct AndroidWindow {
     public var dialogWidth: CGFloat = 320
     /// Folds and hinges, in dp from the view's top left.
     public var foldingFeatures: [FoldingFeature] = []
+    /// The phone's own touch settings: slop, long press, fling speeds.
+    public var viewConfiguration = ViewConfiguration()
     var values: PlatformValues {
         PlatformValues(
             density: Density(density: density, fontScale: fontScale),
@@ -45,7 +47,7 @@ public struct AndroidWindow {
             accessibility: AccessibilitySettings(isVoiceOverRunning: touchExploration, isSwitchControlRunning: switchAccess, isReduceMotionEnabled: reducesMotion,
                                                  isReduceTransparencyEnabled: false, isBoldTextEnabled: bold, isInvertColorsEnabled: false,
                                                  isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: reducesMotion, shouldDifferentiateWithoutColor: false),
-            layoutDirection: isRtl ? .rtl : .ltr)
+            layoutDirection: isRtl ? .rtl : .ltr, viewConfiguration: viewConfiguration)
     }
 }
 public enum AndroidTouch: Int32 { case down = 0, up = 1, move = 2, cancel = 3 }
