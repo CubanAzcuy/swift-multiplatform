@@ -652,6 +652,8 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
             state.currentBox.value = state.targetBox.untrackedValue
         }
         if runningBox.untrackedValue { runningBox.value = false }
+        // What is not one of the transition's own values (shared bounds, a content's size) is brought to its end and told of it.
+        for a in running.values where !(a is TransitionInitialValues) { a.seek(fraction: 1, totalNanos: a.seekDurationNanos) }
         for c in children.values { c()?.endChildTransition() }
     }
     /// An animation or a child that came or changed: a seek has a length to look at again.
