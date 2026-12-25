@@ -433,6 +433,7 @@ final class SharedSeek: TransitionAnimation {
         entry.anim.size = size.getValueFromNanos(playTime)
     }
     var isFinished: Bool { true }
+    func reset() {}
     var seekDurationNanos: Int64 { max(position.durationNanos, size.durationNanos) }
     func advance(_ playTimeNanos: Int64) -> Bool { true }
     func seek(fraction: Float, totalNanos: Int64) {

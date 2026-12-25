@@ -202,6 +202,240 @@ public func veilOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targe
 
 private final class VeilParent { var frame = CGRect.zero }
 
+// MARK: - Compose's createModifier (pixels, and what a gesture hands over)
+
+private final class VeilParentBox { var frame = CGRect.zero }
+
+/// Compose's EnterExitTransitionTracker: the enter and exit of the runs that are still going, combined.
+final class EnterExitTransitionTracker {
+    let transformState = SharedMutableTransformState()
+    private var wasMutating = false
+    private var lastTarget: EnterExitState?
+    private(set) var startsCatchUp = false
+    private var activeEnter: TransitionData?
+    private var activeExit: TransitionData?
+
+    func update(_ mutableTransform: MutableTransform?, _ enter: TransitionData, _ exit: TransitionData, pending: EnterExitState?,
+                current: EnterExitState, target: EnterExitState, isSeeking: Bool) -> (enter: TransitionData, exit: TransitionData) {
+        transformState.mutableData = mutableTransform
+        let isMutating = pending != nil && mutableTransform != nil
+        let isSettled = current == target
+        transformState.updateMutationState(isMutating: isMutating, isSettled: isSettled)
+        if let last = lastTarget, (isSettled && !isMutating) || (last != target && !isMutating && !wasMutating) { transformState.clear() }
+        lastTarget = target
+        wasMutating = isMutating
+        startsCatchUp = isMutating && !isSettled
+
+        var activeEnter = self.activeEnter ?? enter, activeExit = self.activeExit ?? exit
+        if current == target && current == .visible {
+            activeEnter = isSeeking ? enter : TransitionData()
+            activeExit = isSeeking ? exit : TransitionData()
+        } else {
+            if target != .postExit { activeEnter = activeEnter.plus(transformState.handoffEnter().data).plus(enter) }
+            if target != .visible {
+                let neutral = transformState.isMutating ? activeExit : activeExit.neutralized()
+                activeExit = neutral.plus(transformState.handoffExit().data).plus(exit)
+            }
+        }
+        self.activeEnter = activeEnter
+        self.activeExit = activeExit
+        return (activeEnter, activeExit)
+    }
+}
+
+extension TransitionData {
+    /// An exit that an enter overtook: it goes back to the content as it is.
+    func neutralized() -> TransitionData {
+        var d = self
+        d.fade = fade.map { Fade(alpha: 1, animationSpec: $0.animationSpec) }
+        d.scale = scale.map { Scale(scale: 1, transformOrigin: $0.transformOrigin, animationSpec: $0.animationSpec) }
+        d.slide = slide.map { Slide(slideOffset: { _ in .zero }, animationSpec: $0.animationSpec) }
+        d.changeSize = changeSize.map { ChangeSize(alignment: $0.alignment, size: { $0 }, animationSpec: $0.animationSpec, clip: $0.clip) }
+        d.veil = veil.map { Veil(initialColor: $0.initialColor, targetColor: $0.initialColor, animationSpec: $0.animationSpec,
+                                 matchParentSize: $0.matchParentSize) }
+        return d
+    }
+}
+
+/// A spring of pixels without a threshold of its own ends within one pixel (Compose's IntOffset and IntSize).
+private func pixelSpec(_ s: AnimationSpec) -> AnimationSpec {
+    switch s {
+    case let .spring(d, k, nil): return .spring(dampingRatio: d, stiffness: k, visibilityThreshold: Float(1 / PixelGrid.scale))
+    case let .delayedSpring(d, k, r, nil): return .delayedSpring(dampingRatio: d, stiffness: k, delayedRatio: r, visibilityThreshold: Float(1 / PixelGrid.scale))
+    default: return s
+    }
+}
+
+private func isEntering(_ s: TransitionSegment<EnterExitState>) -> Bool { s.isTransitioningTo(.preEnter, .visible) }
+private func isExiting(_ s: TransitionSegment<EnterExitState>) -> Bool { s.isTransitioningTo(.visible, .postExit) }
+/// The enter's spec while entering, the exit's while leaving, else `other`.
+private func spec(_ s: TransitionSegment<EnterExitState>, _ enter: AnimationSpec?, _ exit: AnimationSpec?,
+                  _ other: AnimationSpec = defaultEnterExitSpring) -> AnimationSpec {
+    (isEntering(s) ? enter : isExiting(s) ? exit : nil) ?? other
+}
+
+private struct VeilContext {
+    let e: TransitionData, x: TransitionData
+    let animation: TransitionDeferredAnimation<EnterExitState, Color>?
+    let state: SharedMutableTransformState
+    let parent: VeilParentBox
+    let matchParent: Bool
+    let isEnabled: (() -> Bool)?
+}
+
+private func veilModifier(_ m: Modifier, _ v: VeilContext) -> Modifier {
+    guard let animation = v.animation else { return m }
+    let e = v.e, x = v.x, state = v.state, parent = v.parent, isEnabled = v.isEnabled
+    var m = m
+    if v.matchParent {
+        m = m.onGloballyPositioned { at in
+            let p = at.positionInParent
+            parent.frame = CGRect(origin: CGPoint(x: -p.x, y: -p.y), size: at.parentLayoutCoordinates?.size ?? .zero)
+        }
+    }
+    return m.drawWithContent { scope in
+        scope.drawContent()
+        if let isEnabled, !isEnabled() { return }
+        let value = animation.animate(transitionSpec: { spec($0, e.veil?.animationSpec, x.veil?.animationSpec) },
+                                      forcedInitialValue: state.veilHandoffValue) {
+            switch $0 {
+            case .visible: return e.veil?.targetColor ?? x.veil?.initialColor ?? Color(0, 0, 0, 0)
+            case .preEnter: return e.veil?.initialColor ?? Color(0, 0, 0, 0)
+            case .postExit: return x.veil?.targetColor ?? Color(0, 0, 0, 0)
+            }
+        }
+        let color = state.combinedVeil(value)
+        guard color.alpha > 0 else { return }
+        if (e.veil ?? x.veil)?.matchParentSize == true { scope.drawRect(color, topLeft: parent.frame.origin, size: parent.frame.size) }
+        else { scope.drawRect(color) }
+    }
+}
+
+/// What one modifier keeps between frames.
+final class EnterExitNodeBox {
+    var lookaheadSize: CGSize?
+    var currentAlignment: Alignment?
+}
+
+/// Compose's `Transition<EnterExitState>.createModifier`: size and slide are animated as sizes and offsets, and a
+/// deferred transition's content can be moved by a `mutableTransform`. Android and Linux always; elsewhere only deferred
+/// transitions (the others keep what was tuned).
+func composeEnterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, exit: ExitTransition, label: String,
+                              mutableTransform: MutableTransform?, tracker: EnterExitTransitionTracker,
+                              isEnabled: (() -> Bool)?) -> Modifier {
+    guard let c = Composer.current else { return .empty }
+    let state = tracker.transformState
+    state.clock = c.composition.recomposer?.frameClock
+    let (e, x) = tracker.update(mutableTransform, enter.data, exit.data, pending: t.pendingTargetState, current: t.currentState,
+                                target: t.targetState, isSeeking: t.isSeekable && !t.isSettled)
+    if tracker.startsCatchUp { LaunchedEffect(ObjectIdentifier(tracker)) { _ in await state.startCatchUp() } }
+    let slideAnimation = e.slide != nil || x.slide != nil || state.slideRequiresAnimation
+        ? t.createDeferredAnimation(.point, label: "\(label) slide") : nil
+    let changesSize = e.changeSize != nil || x.changeSize != nil
+    let sizeAnimation = changesSize ? t.createDeferredAnimation(.size, label: "\(label) shrink/expand") : nil
+    let offsetAnimation = changesSize ? t.createDeferredAnimation(.point, label: "\(label) InterruptionHandlingOffset") : nil
+    let clips = changesSize && e.changeSize?.clip != false && x.changeSize?.clip != false
+    let veilAnimation = e.veil != nil || x.veil != nil || state.veilRequiresAnimation
+        ? t.createDeferredAnimation(.color, label: "\(label) veil") : nil
+    let alphaAnimation = e.fade != nil || x.fade != nil || state.alphaRequiresAnimation
+        ? t.createDeferredAnimation(.float, label: "\(label) alpha") : nil
+    let scales = e.scale != nil || x.scale != nil || state.scaleRequiresAnimation
+    let scaleAnimation = scales ? t.createDeferredAnimation(.float, label: "\(label) scale") : nil
+    let originAnimation = scales ? t.createDeferredAnimation(.transformOrigin, label: "TransformOriginInterruptionHandling") : nil
+    let box = c.rememberImpl(siteKey(#fileID, #line, #column), keys: []) { EnterExitNodeBox() }
+
+    let originWhenVisible = t.currentState == .preEnter ? (e.scale?.transformOrigin ?? x.scale?.transformOrigin)
+                                                        : (x.scale?.transformOrigin ?? e.scale?.transformOrigin)
+    let layerBlock: (inout GraphicsLayerScope) -> Void = { layer in
+        if let isEnabled, !isEnabled() { return }
+        let alpha = alphaAnimation?.animate(transitionSpec: { spec($0, e.fade?.animationSpec, x.fade?.animationSpec) },
+                                            forcedInitialValue: state.alphaHandoffValue) {
+            switch $0 { case .visible: return 1; case .preEnter: return e.fade?.alpha ?? 1; case .postExit: return x.fade?.alpha ?? 1 }
+        }
+        let scale = scaleAnimation?.animate(transitionSpec: { spec($0, e.scale?.animationSpec, x.scale?.animationSpec) },
+                                            forcedInitialValue: state.scaleHandoffValue, forcedInitialVelocity: state.scaleHandoffVelocity) {
+            switch $0 { case .visible: return 1; case .preEnter: return e.scale?.scale ?? 1; case .postExit: return x.scale?.scale ?? 1 }
+        }
+        let origin = originAnimation?.animate(transitionSpec: { _ in .spring() }, forcedInitialValue: state.transformOriginHandoffValue) {
+            switch $0 {
+            case .visible: return originWhenVisible ?? .center
+            case .preEnter: return e.scale?.transformOrigin ?? x.scale?.transformOrigin ?? .center
+            case .postExit: return x.scale?.transformOrigin ?? .center
+            }
+        }
+        layer.alpha = CGFloat(min(max(state.combinedAlpha(alpha ?? 1), 0), 1))
+        let s = CGFloat(state.combinedScale(scale ?? 1))
+        layer.scaleX = s
+        layer.scaleY = s
+        layer.transformOrigin = state.combinedTransformOrigin(origin ?? .center)
+    }
+
+    let matchParent = e.veil?.matchParentSize ?? x.veil?.matchParentSize ?? state.mutableData?.veilMatchParentSize ?? false
+    let parent = c.rememberImpl(siteKey(#fileID, #line, #column), keys: []) { VeilParentBox() }
+    let veil = VeilContext(e: e, x: x, animation: veilAnimation, state: state, parent: parent, matchParent: matchParent, isEnabled: isEnabled)
+    var result = Modifier.empty
+    if matchParent { result = veilModifier(result, veil) }
+    if clips {
+        result = result.graphicsLayer { s in s.clip = isEnabled?() ?? true }
+    }
+    if t.isDeferred {
+        result = result.modifierLocalProvider(ModifierLocalSharedMutableTransformState) { state }
+            .onPlaced { state.parentLayoutCoordinates = $0 }
+    }
+    result = result.layout { measurable, constraints in
+        if t.currentState == t.targetState { box.currentAlignment = nil }
+        let segment = t.segment
+        let alignment = isEntering(segment) ? (e.changeSize?.alignment ?? x.changeSize?.alignment)
+                                            : (x.changeSize?.alignment ?? e.changeSize?.alignment)
+        if t.currentState != t.targetState && box.currentAlignment == nil { box.currentAlignment = alignment ?? .topStart }
+        let lookahead = (measurable as? LayoutNode.ChainMeasurable)?.ctx.lookahead == true
+        let p = measurable.measure(constraints)
+        let measured = CGSize(width: p.width, height: p.height)
+        if lookahead {
+            box.lookaheadSize = measured
+            return SwiftMultiplatform.layout(measured.width, measured.height) { _ in p.place(.zero) }
+        }
+        if let isEnabled, !isEnabled() { return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(.zero) } }
+        let target = box.lookaheadSize ?? measured
+        let animated = sizeAnimation?.animate(transitionSpec: { s in
+            pixelSpec(spec(s, e.changeSize?.animationSpec, x.changeSize?.animationSpec))
+        }) { state in
+            let size: CGSize
+            switch state {
+            case .visible: return target
+            case .preEnter: size = e.changeSize?.size(target) ?? target
+            case .postExit: size = x.changeSize?.size(target) ?? target
+            }
+            return CGSize(width: max(0, size.width), height: max(0, size.height))
+        }
+        let current = constraints.constrain(animated ?? measured)
+        let delta = offsetAnimation?.animate(transitionSpec: { _ in pixelSpec(defaultEnterExitSpring) }) { state -> CGPoint in
+            guard state == .postExit, let from = box.currentAlignment, let alignment, from != alignment, let change = x.changeSize else { return .zero }
+            let end = change.size(target)
+            let a = alignment.align(target, end, .ltr), b = from.align(target, end, .ltr)
+            return CGPoint(x: a.x - b.x, y: a.y - b.y)
+        } ?? .zero
+        let slide = slideAnimation?.animate(transitionSpec: { s in
+            pixelSpec(spec(s, e.slide?.animationSpec, x.slide?.animationSpec))
+        }, forcedInitialValue: state.slideHandoffValue, forcedInitialVelocity: state.slideHandoffVelocity) { to in
+            switch to {
+            case .visible: return .zero
+            case .preEnter: return e.slide?.slideOffset(target) ?? .zero
+            case .postExit: return x.slide?.slideOffset(target) ?? .zero
+            }
+        }
+        return SwiftMultiplatform.layout(current.width, current.height) { _ in
+            let moved = state.combinedSlide(slide ?? .zero, measured)
+            var at = box.currentAlignment?.align(target, current, .ltr) ?? .zero
+            at.x += moved.x + delta.x
+            at.y += moved.y + delta.y
+            p.placeWithLayer(x: PixelGrid.round(at.x), y: PixelGrid.round(at.y), layerBlock: layerBlock)
+        }
+    }
+    if !matchParent { result = veilModifier(result, veil) }
+    return result
+}
+
 // MARK: - Applying enter/exit to a Transition<EnterExitState>
 
 /// Springs animate the effects as a 0…1 fraction; give them a fraction-sized visibility threshold.
@@ -217,9 +451,22 @@ final class EnterExitLayoutBox { var fullSize: CGSize = .zero }
 /// Compose's `Transition<EnterExitState>.createModifier(enter, exit, label)`. Size and slide go through
 /// placement (hit testing follows), alpha and scale through a graphics layer (redraw only).
 func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, exit: ExitTransition, label: String,
-                       site: Int, isEnabled: (() -> Bool)? = nil) -> Modifier {
+                       site: Int, mutableTransform: MutableTransform? = nil, tracker: EnterExitTransitionTracker? = nil,
+                       isEnabled: (() -> Bool)? = nil) -> Modifier {
     var result = Modifier.empty
     key(AnyHashable(site)) {
+        #if os(Android) || os(Linux)
+        let asCompose = true
+        #else
+        let asCompose = t.isDeferred
+        #endif
+        if asCompose {
+            guard let c = Composer.current else { return }
+            let tracker = tracker ?? c.rememberImpl(siteKey(#fileID, #line, #column), keys: [ObjectIdentifier(t)]) { EnterExitTransitionTracker() }
+            result = composeEnterExitModifier(t, enter: enter, exit: exit, label: label, mutableTransform: mutableTransform,
+                                              tracker: tracker, isEnabled: isEnabled)
+            return
+        }
         let e = enter.data, x = exit.data
         let direction = LocalLayoutDirection.current
         func spec(_ seg: TransitionSegment<EnterExitState>, _ enterSpec: AnimationSpec?, _ exitSpec: AnimationSpec?) -> AnimationSpec {

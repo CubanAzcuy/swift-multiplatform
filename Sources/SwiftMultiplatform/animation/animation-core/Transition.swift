@@ -185,6 +185,26 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     }
 }
 
+/// Compose's DeferredTransitionState: a transition whose next target is prepared (`defer`) before it starts (`animateTo`), so that
+/// what enters can be composed, measured and moved by a gesture first.
+public final class DeferredTransitionState<S: Equatable>: TransitionState<S> {
+    let pendingBox = mutableStateOf(nil as S?)
+    public override init(_ initialState: S) { super.init(initialState) }
+    /// Observable: the target that is prepared, nil when none is.
+    public var pendingTargetState: S? { pendingBox.value }
+    /// Prepares `targetState` without animating to it; the current target takes back what was prepared.
+    public func `defer`(_ targetState: S) {
+        let pending: S? = targetBox.untrackedValue == targetState ? nil : targetState
+        if pendingBox.untrackedValue != pending { pendingBox.value = pending; transition?.wake() }
+    }
+    /// Animates to `targetState`.
+    public func animateTo(_ targetState: S) {
+        if pendingBox.untrackedValue != nil { pendingBox.value = nil }
+        if targetBox.untrackedValue != targetState { targetBox.value = targetState }
+        transition?.wake()
+    }
+}
+
 // MARK: - Transition
 
 /// One animated value of a Transition.
@@ -192,6 +212,8 @@ protocol TransitionAnimation: AnyObject {
     /// Advances to the transition's play time; true when finished.
     func advance(_ playTimeNanos: Int64) -> Bool
     func seek(fraction: Float, totalNanos: Int64)
+    /// The next update of the target starts anew, also when it is the same.
+    func reset()
     var seekDurationNanos: Int64 { get }
     var isFinished: Bool { get }
 }
@@ -199,7 +221,7 @@ protocol TransitionAnimation: AnyObject {
 /// Compose's Transition: animates any number of values when its target state changes; all of them finish
 /// together before `currentState` moves to the target. Interrupted animations continue from their current
 /// value and velocity.
-public final class Transition<S: Equatable>: FrameDriven {
+public class Transition<S: Equatable>: FrameDriven {
     public let label: String?
     let state: TransitionState<S>
     let runningBox = mutableStateOf(false)
@@ -209,6 +231,24 @@ public final class Transition<S: Equatable>: FrameDriven {
     var animations: [ObjectIdentifier: TransitionAnimation] = [:]
     private var children: [ObjectIdentifier: () -> TransitionChild?] = [:]
     weak var parent: TransitionChildHost?
+    /// Only of a deferred transition and its children.
+    private var pendingBox: MutableState<S?>?
+    /// Observable: the target that a DeferredTransition has prepared.
+    public var pendingTargetState: S? { pendingBox?.value }
+    /// A DeferredTransition, or a child of one.
+    var isDeferred: Bool { self is DeferredTransition<S> || (parent?.isDeferredHost ?? false) }
+    /// Transition.updatePendingTarget. What is taken back animates from where it is to the target.
+    func updatePendingTarget(_ value: S?) {
+        let box = pendingBox ?? mutableStateOf(nil as S?)
+        if pendingBox == nil { pendingBox = box }
+        let previous = box.untrackedValue
+        guard previous != value else { return }
+        box.value = value
+        guard let previous, value == nil, state.targetBox.untrackedValue == state.currentBox.untrackedValue else { return }
+        if previous != state.currentBox.untrackedValue { state.currentBox.value = previous }
+        for a in animations.values { a.reset() }
+        wake()
+    }
     var driver: FrameDriver?
     /// Where the last seek put it.
     private(set) var seekPlayTimeNanos: Int64 = 0
@@ -311,6 +351,7 @@ protocol TransitionChildHost: AnyObject {
     func childNeedsFrames()
     var isSeekableHost: Bool { get }
     var isSettledHost: Bool { get }
+    var isDeferredHost: Bool { get }
     /// The play time of the transition at the top: a child that has finished gets a new target at that time.
     var hostPlayTimeNanos: Int64 { get }
 }
@@ -325,6 +366,7 @@ protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
 extension Transition: TransitionChildHost {
     var isSeekableHost: Bool { isSeekable }
     var isSettledHost: Bool { isSettled }
+    var isDeferredHost: Bool { isDeferred }
     var hostPlayTimeNanos: Int64 { parent?.hostPlayTimeNanos ?? playTimeNanos }
     func childNeedsFrames() {
         if !runningBox.untrackedValue { runningBox.value = true }
@@ -354,6 +396,8 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
     public private(set) var animation: TargetBasedAnimation<T>
     private var offset: Int64 = 0
     var isFinished = true
+    private var resets = false
+    func reset() { resets = true }
     weak var transitionPlayTime: AnyObject?
     // Seeking: the values at the segment's two states.
     var seekInitial: T
@@ -368,14 +412,22 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
     }
 
     /// The target for the current segment; restarts from the current value and velocity when it changes.
-    func updateTarget(_ target: T, spec: AnimationSpec, playTime: Int64) {
+    /// `forcedInitialValue` and `forcedInitialVelocity` start it from there (what a gesture hands over).
+    func updateTarget(_ target: T, spec: AnimationSpec, playTime: Int64, forcedInitialValue: T? = nil, forcedInitialVelocity: [Float]? = nil) {
         animationSpec = spec
-        guard converter.toVector(target) != converter.toVector(animation.targetValue) else { return }
-        let vel = isFinished ? [] : animation.getVelocityVectorFromNanos(max(0, playTime - offset))
+        let forced = forcedInitialValue.map(converter.toVector)
+        guard resets || converter.toVector(target) != converter.toVector(animation.targetValue)
+                || (forced != nil && forced != converter.toVector(animation.initialValue)) else { return }
+        resets = false
+        var vel = isFinished ? [] : animation.getVelocityVectorFromNanos(max(0, playTime - offset))
+        if let forcedInitialValue {
+            valueBox.value = forcedInitialValue
+            if let forcedInitialVelocity { vel = forcedInitialVelocity }
+        }
         #if os(Android) || os(Linux)
         // Compose: what is cut short goes on with its own spec only if that is a spring, else with the default one.
         var spec = spec
-        if !isFinished {
+        if !isFinished && forced == nil {
             switch spec {
             case .spring, .delayedSpring: break
             default: spec = .spring(visibilityThreshold: interruptionThreshold)
@@ -425,12 +477,98 @@ final class TransitionAnimationRegistration: RememberObserver {
     func onAbandoned() {}
 }
 
+/// Compose's Transition.DeferredAnimation: a value of the transition whose target is only known while measuring or drawing.
+public final class TransitionDeferredAnimation<S: Equatable, T> {
+    let typeConverter: TwoWayConverter<T>
+    let label: String
+    private unowned let transition: Transition<S>
+    private(set) var data: TransitionAnimationState<T>?
+    private var spec: ((TransitionSegment<S>) -> AnimationSpec)?
+    private var targetValueByState: ((S) -> T)?
+
+    init(_ transition: Transition<S>, _ typeConverter: TwoWayConverter<T>, _ label: String) {
+        self.transition = transition; self.typeConverter = typeConverter; self.label = label
+    }
+
+    /// The value now; follows the transition's segment.
+    @discardableResult
+    public func animate(transitionSpec: @escaping (TransitionSegment<S>) -> AnimationSpec,
+                        forcedInitialValue: T? = nil, forcedInitialVelocity: [Float]? = nil,
+                        targetValueByState: @escaping (S) -> T) -> T {
+        spec = transitionSpec; self.targetValueByState = targetValueByState
+        let animation: TransitionAnimationState<T>
+        if let data {
+            animation = data
+        } else {
+            let initial = targetValueByState(transition.state.currentBox.untrackedValue)
+            animation = TransitionAnimationState(initial: initial, target: initial, spec: .spring(), converter: typeConverter, label: label)
+            data = animation
+            transition.add(animation)
+        }
+        let segment = TransitionSegment(initialState: transition.state.currentBox.untrackedValue,
+                                        targetState: transition.state.targetBox.untrackedValue)
+        let target = targetValueByState(segment.targetState)
+        let spec = transitionSpec(segment)
+        if transition.isSeekable {
+            setupSeeking()
+            if transition.isSettled { animation.rest(at: target) }
+            else { animation.seek(fraction: 1, totalNanos: transition.seekPlayTimeNanos) }
+        } else {
+            animation.updateTarget(target, spec: spec, playTime: transition.hostPlayTimeNanos,
+                                   forcedInitialValue: forcedInitialValue, forcedInitialVelocity: forcedInitialVelocity)
+            if !animation.isFinished { transition.wake() }
+        }
+        return animation.value
+    }
+
+    func setupSeeking() {
+        guard let data, let spec, let targetValueByState else { return }
+        let from = transition.state.currentBox.untrackedValue, to = transition.state.targetBox.untrackedValue
+        data.seekInitial = targetValueByState(from)
+        data.seekTarget = targetValueByState(to)
+        data.seek(on: spec(TransitionSegment(initialState: from, targetState: to)))
+    }
+    func remove() {
+        if let data { transition.remove(data) }
+        data = nil
+    }
+}
+
+public extension Transition {
+    /// Compose's `Transition.createDeferredAnimation(typeConverter, label)`.
+    func createDeferredAnimation<T>(_ typeConverter: TwoWayConverter<T>, label: String = "DeferredAnimation",
+                                    file: StaticString = #fileID, line: UInt = #line,
+                                    column: UInt = #column) -> TransitionDeferredAnimation<S, T> {
+        guard let c = Composer.current else { preconditionFailure("createDeferredAnimation outside composition") }
+        let site = siteKey(file, line, column)
+        let animation = c.rememberImpl(site, keys: [ObjectIdentifier(self)]) { TransitionDeferredAnimation(self, typeConverter, label) }
+        _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak animation] in
+            TransitionAnimationRegistration(add: {}, remove: { animation?.remove() })
+        }
+        if isSeekable { animation.setupSeeking() }
+        return animation
+    }
+}
+
+/// Compose's DeferredTransition: what `rememberDeferredTransition` gives.
+public final class DeferredTransition<S: Equatable>: Transition<S> {}
+
+/// Compose's `rememberDeferredTransition(transitionState, label)`.
+public func rememberDeferredTransition<S: Equatable>(_ transitionState: DeferredTransitionState<S>, label: String? = nil,
+                                                     file: StaticString = #fileID, line: UInt = #line,
+                                                     column: UInt = #column) -> DeferredTransition<S> {
+    rememberTransition(transitionState, label: label, file: file, line: line, column: column) as! DeferredTransition<S>
+}
+
 // MARK: - Composables
 
 private func rememberTransitionImpl<S: Equatable>(_ c: Composer, site: Int, state: () -> TransitionState<S>, label: String?) -> Transition<S> {
     let clock = c.composition.recomposer?.frameClock
     let driver = c.rememberImpl(site, keys: []) { FrameDriver(clock: clock) }
-    let transition = c.rememberImpl(site &+ 1, keys: []) { Transition(state: state(), label: label) }
+    let transition = c.rememberImpl(site &+ 1, keys: []) { () -> Transition<S> in
+        let s = state()
+        return s is DeferredTransitionState<S> ? DeferredTransition(state: s, label: label) : Transition(state: s, label: label)
+    }
     if driver.target == nil { driver.target = transition; transition.driver = driver }
     SideEffect { [weak transition] in transition?.wake() }
     return transition
@@ -453,6 +591,7 @@ public func rememberTransition<S: Equatable>(_ transitionState: TransitionState<
                                    state: { transitionState }, label: label)
     _ = t.targetState   // observe the state's target
     t.sawTarget()
+    if let deferred = transitionState as? DeferredTransitionState<S> { t.updatePendingTarget(deferred.pendingTargetState) }
     return t
 }
 /// Compose's deprecated `updateTransition(transitionState: MutableTransitionState)`.
@@ -549,6 +688,7 @@ public extension Transition {
         }
         if !isRunning { child.starts(at: initial) }
         child.setTarget(transformToChildState(targetState))
+        if isDeferred { child.updatePendingTarget(pendingTargetState.map(transformToChildState)) }
         SideEffect { [weak child] in child?.wake() }
         return child
     }
