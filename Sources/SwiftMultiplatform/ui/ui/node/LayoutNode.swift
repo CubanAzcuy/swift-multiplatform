@@ -703,7 +703,7 @@ public final class LayoutNode {
             return true
         }
         if let s = textSubstitution { c.textSubstitution = s.text; c.isShowingTextSubstitution = s.showing }
-        c.setTextSubstitution { [weak self] in self?.substituteText(($0, false)); return true }
+        c.setTextSubstitution { [weak self] new in self.map { $0.substituteText((new, $0.textSubstitution?.showing ?? false)) }; return true }
         c.showTextSubstitution { [weak self] show in
             guard let self, let s = self.textSubstitution else { return false }
             self.substituteText((s.text, show)); return true

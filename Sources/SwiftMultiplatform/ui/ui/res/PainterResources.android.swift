@@ -47,6 +47,7 @@ enum ImageVectorCache {
         if configuration != c || density != d { configuration = c; density = d; vectors = [:]; generation += 1 }
         return generation
     }
+    static func clear() { vectors = [:] }
     static func resource(_ name: String) -> AndroidResource {
         if let r = vectors[name] { return r }
         let r = AndroidResource(name)

@@ -149,9 +149,13 @@ private func readWindow() -> AndroidWindow {
     touch.longPressTimeoutMillis = Int64(w[t]); touch.doubleTapTimeoutMillis = Int64(w[t + 1]); touch.touchSlop = CGFloat(w[t + 2]) / d
     touch.maximumFlingVelocity = CGFloat(w[t + 3]) / d; touch.minimumFlingVelocity = CGFloat(w[t + 4]) / d
     if w[t + 5] >= 0 { touch.handwritingSlop = CGFloat(w[t + 5]) / d; touch.handwritingGestureLineMargin = CGFloat(w[t + 6]) / d }
-    return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
+    var window = AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d, foldingFeatures: folds, viewConfiguration: touch)
+    window.fontWeightAdjustment = weightAdjustment
+    window.animatorDurationScale = Float(bitPattern: UInt32(bitPattern: w[t + 8]))
+    window.configurationWords = (0..<13).map { w[t + 9 + $0] }
+    return window
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }
@@ -181,6 +185,13 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         installMainQueue()
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
         askRecommendedTimeout = { t, f in jni.pointee.CallStaticIntMethodA!(env, bridge, timeoutID, [jvalue(i: t), jvalue(i: f)]) }
+        let stringID = jni.pointee.GetStaticMethodID!(e, cls, "string", "(Ljava/lang/String;)Ljava/lang/String;")
+        androidString = { name in
+            let n = javaString(name); defer { jni.pointee.DeleteLocalRef!(env, n) }
+            guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, stringID, [jvalue(l: n)]) else { return nil }
+            defer { jni.pointee.DeleteLocalRef!(env, r) }
+            return swiftString(env, r)
+        }
         measureText = measure
         connectBitmaps(e, cls)
         appMain()
@@ -203,13 +214,6 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
     queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
     queryText = { id, q, a, x in jni.pointee.CallStaticFloatMethodA!(env, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) }
-    let stringID = jni.pointee.GetStaticMethodID!(e, cls, "string", "(Ljava/lang/String;)Ljava/lang/String;")
-    androidString = { name in
-        let n = javaString(name); defer { jni.pointee.DeleteLocalRef!(env, n) }
-        guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, stringID, [jvalue(l: n)]) else { return nil }
-        defer { jni.pointee.DeleteLocalRef!(env, r) }
-        return swiftString(env, r)
-    }
     let selectionID = jni.pointee.GetStaticMethodID!(e, cls, "selectionRects", "(III)I")
     querySelection = { id, a, b in
         let n = Int(jni.pointee.CallStaticIntMethodA!(env, bridge, selectionID, [jvalue(i: id), jvalue(i: a), jvalue(i: b)]))
@@ -395,6 +399,40 @@ public func semanticsAction(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ ac
     let s = text.map { swiftString(e, $0) }
     return MainActor.assumeIsolated { host.performSemantics(id, action, x, y, s) } ? 1 : 0
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_semanticsOutline")
+public func semanticsOutline(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) -> jfloatArray? {
+    let words = MainActor.assumeIsolated { host.semanticsOutline(id) }
+    guard !words.isEmpty, let a = jni.pointee.NewFloatArray!(e, jsize(words.count)) else { return nil }
+    jni.pointee.SetFloatArrayRegion!(e, a, 0, jsize(words.count), words)
+    return a
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_scrollCaptureTarget")
+public func scrollCaptureTarget(_ e: JNIEnvironment, _ cls: jclass) -> jintArray? {
+    let words = MainActor.assumeIsolated { host.scrollCaptureTarget() }
+    guard !words.isEmpty, let a = jni.pointee.NewIntArray!(e, jsize(words.count)) else { return nil }
+    jni.pointee.SetIntArrayRegion!(e, a, 0, jsize(words.count), words)
+    return a
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_scrollCaptureSession")
+public func scrollCaptureSession(_ e: JNIEnvironment, _ cls: jclass, _ active: jboolean) { host?.scrollCaptureSession(active != 0) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_scrollCaptureBy")
+public func scrollCaptureBy(_ e: JNIEnvironment, _ cls: jclass, _ delta: jfloat) { host?.scrollCaptureBy(delta) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_scrollCaptureConsumed")
+public func scrollCaptureConsumed(_ e: JNIEnvironment, _ cls: jclass) -> jfloat { host?.scrollCaptureConsumed() ?? 0 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_contentCaptureEnabled")
+public func contentCaptureEnabled(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { ContentCaptureManager.isEnabled ? 1 : 0 }
+#if os(Android)   // Android only
+/// The request and the receiver of the node's `credentialRequest`.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_credentialRequest")
+public func credentialRequest(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) -> jobjectArray? {
+    let f = jni.pointee
+    guard let data = MainActor.assumeIsolated({ host.credentialRequest(id) }), let type = f.FindClass!(e, "java/lang/Object"),
+          let out = f.NewObjectArray!(e, 2, type, nil) else { return nil }
+    f.SetObjectArrayElement!(e, out, 0, data.request.ref)
+    f.SetObjectArrayElement!(e, out, 1, data.callback.ref)
+    return out
+}
+#endif
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_clearFocus")
 public func clearFocus(_ e: JNIEnvironment, _ cls: jclass) { host.clearFocus() }
 /// One InputConnection call on the focused field; the numbers are StatelessInputConnection's.
@@ -506,6 +544,12 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
     guard let b = host?.save(), let a = jni.pointee.NewByteArray!(e, jsize(b.count)) else { return nil }
     b.withUnsafeBytes { jni.pointee.SetByteArrayRegion!(e, a, 0, jsize(b.count), $0.bindMemory(to: jbyte.self).baseAddress) }
     return a
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_trimMemory")
+public func trimMemory(_ e: JNIEnvironment, _ cls: jclass) { host?.trimMemory() }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_positionChanged")
+public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy: jint, _ sx: jint, _ sy: jint, _ w: jint, _ h: jint) {
+    host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h)
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_stop")
 public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }

@@ -423,7 +423,7 @@ public extension Animatable where T == Color {
 
 /// Evaluates one spec. Springs integrate step by step; duration-based specs are pure functions of time.
 /// Compose's MotionDurationScale. ComposeView sets 0 while iOS Reduce Motion is on (animations jump to
-/// their end, as with Android's animator duration scale 0) unless `followsReduceMotion` is false;
+/// their end) and Android's animator duration scale there, unless `followsReduceMotion` is false;
 /// read `LocalAccessibilityManager.current.isReduceMotionEnabled` to swap in crossfades instead.
 public enum MotionDurationScale {
     public static var scaleFactor: Float = 1 {

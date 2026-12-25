@@ -37,6 +37,15 @@ public struct Configuration: Equatable {
     public var verticalSizeClass: UIUserInterfaceSizeClass
     /// Dynamic Type setting; `scaledFontSize` scales explicit sizes with it (Compose scales sp by fontScale).
     public var contentSizeCategory: UIContentSizeCategory = .large
+    /// What Bold text adds to every weight (0 none); text gets it by itself.
+    public var fontWeightAdjustment = 0
+    /// All the user's languages; `locale` is the first of them.
+    public var locales = LocaleList(tags: [])
+    // android.content.res.Configuration's other fields, with Android's numbers (0 where unknown).
+    public var uiMode = 0, densityDpi = 0, smallestScreenWidthDp = 0, screenLayout = 0
+    public var keyboard = 0, keyboardHidden = 0, hardKeyboardHidden = 0
+    public var navigation = 0, navigationHidden = 0, touchscreen = 0
+    public var colorMode = 0, mcc = 0, mnc = 0
 }
 
 public enum UIUserInterfaceSizeClass { case unspecified, compact, regular }
@@ -67,6 +76,17 @@ public struct AccessibilitySettings: Equatable {
     public var prefersCrossFadeTransitions: Bool
     public var shouldDifferentiateWithoutColor: Bool
 
+    /// An app's own manager (`providing`); it answers in place of the system.
+    var manager = AccessibilityManagerBox()
+
+    /// These settings with `manager` answering `calculateRecommendedTimeoutMillis`: what an app that brings its own
+    /// AccessibilityManager provides as `LocalAccessibilityManager`.
+    public func providing(_ manager: AccessibilityManager) -> AccessibilitySettings {
+        var settings = self
+        settings.manager.value = manager
+        return settings
+    }
+
     static func current() -> AccessibilitySettings {
         AccessibilitySettings(isVoiceOverRunning: false, isSwitchControlRunning: false, isReduceMotionEnabled: false,
                               isReduceTransparencyEnabled: false, isBoldTextEnabled: false, isInvertColorsEnabled: false,
@@ -76,6 +96,7 @@ public struct AccessibilitySettings: Equatable {
     /// Compose's `calculateRecommendedTimeoutMillis`: Android knows what the user chose.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
                                                   containsText: Bool = false, containsControls: Bool = false) -> Int64 {
+        if let own = manager.value { return own.calculateRecommendedTimeoutMillis(original, containsIcons: containsIcons, containsText: containsText, containsControls: containsControls) }
         recommendedTimeout(original, icons: containsIcons, text: containsText, controls: containsControls)
     }
 }

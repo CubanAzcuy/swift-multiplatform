@@ -324,9 +324,9 @@ final class PositionWatch {
     private var popups: [ObjectIdentifier: (node: Weak<LayoutNode>, anchor: CGRect)] = [:]
     /// The elements with `onLayoutRectChanged` and `onVisibilityChanged`.
     let rects = RectWatch()
-    func dispatchRects(_ root: LayoutNode, offset: CGPoint) {
+    func dispatchRects(_ root: LayoutNode, window: RectWindow) {
         guard !rects.isEmpty else { return }
-        rects.dispatch(root, offset: offset) { shown($0, of: $1, upTo: $2) }
+        rects.dispatch(root, window: window) { shown($0, of: $1, upTo: $2) }
     }
     /// A layer moved since the last `report`.
     private(set) var changed = false

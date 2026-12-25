@@ -266,9 +266,11 @@ public extension AnnotatedString {
             }
             if let url { links.append(Range(.url(url, styles: styles), start: m.range.location, end: NSMaxRange(m.range))) }
         }
-        return AnnotatedString(text, spanStyles: spanStyles, paragraphStyles: paragraphStyles,
-                               stringAnnotations: stringAnnotations, linkAnnotations: links, bulletAnnotations: bulletAnnotations,
-                               ttsAnnotations: ttsAnnotations)
+        var out = AnnotatedString(text, spanStyles: spanStyles, paragraphStyles: paragraphStyles,
+                                  stringAnnotations: stringAnnotations, linkAnnotations: links, bulletAnnotations: bulletAnnotations,
+                                  ttsAnnotations: ttsAnnotations)
+        out.placeholders = placeholders
+        return out
     }
 }
 

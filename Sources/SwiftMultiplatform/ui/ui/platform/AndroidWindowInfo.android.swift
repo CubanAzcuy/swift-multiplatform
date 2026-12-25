@@ -31,18 +31,41 @@ public struct AndroidWindow {
     public var width: CGFloat, height: CGFloat, density: CGFloat, fontScale: CGFloat
     public var isNight = false, isRtl = false, isFocused = true, touchExploration = false, switchAccess = false
     public var reducesMotion = false, bold = false
+    /// Settings.Global.ANIMATOR_DURATION_SCALE; nil where the system only says whether animations run (`reducesMotion`).
+    public var animatorDurationScale: Float?
+    /// Configuration.fontWeightAdjustment (Android 12's Bold text), 0 none.
+    public var fontWeightAdjustment = 0
+    /// Kotlin's `configurationWords`: the rest of android.content.res.Configuration.
+    var configurationWords: [Int32] = []
     /// The widest a dialog gets by itself (Android's config_prefDialogWidth).
     public var dialogWidth: CGFloat = 320
     /// Folds and hinges, in dp from the view's top left.
     public var foldingFeatures: [FoldingFeature] = []
     /// The phone's own touch settings: slop, long press, fling speeds.
     public var viewConfiguration = ViewConfiguration()
+    private var configuration: Configuration {
+        // The phone's languages: Foundation's Locale.current knows nothing of them on Android.
+        let locales = LocaleList.current
+        var c = Configuration(screenWidthDp: width, screenHeightDp: height, orientation: width > height ? .landscape : .portrait,
+                              isNightMode: isNight, fontScale: fontScale, locale: locales.tags.first.map { Locale(identifier: $0) } ?? .current,
+                              horizontalSizeClass: width < 600 ? .compact : .regular, verticalSizeClass: height < 480 ? .compact : .regular)
+        c.locales = locales
+        c.fontWeightAdjustment = fontWeightAdjustment
+        c.densityDpi = Int((density * 160).rounded())
+        c.smallestScreenWidthDp = Int(min(width, height))
+        let w = configurationWords.map(Int.init)
+        if w.count >= 13 {
+            (c.uiMode, c.densityDpi, c.smallestScreenWidthDp, c.screenLayout) = (w[0], w[1], w[2], w[3])
+            (c.keyboard, c.keyboardHidden, c.hardKeyboardHidden) = (w[4], w[5], w[6])
+            (c.navigation, c.navigationHidden, c.touchscreen) = (w[7], w[8], w[9])
+            (c.colorMode, c.mcc, c.mnc) = (w[10], w[11], w[12])
+        }
+        return c
+    }
     var values: PlatformValues {
         PlatformValues(
             density: Density(density: density, fontScale: fontScale),
-            configuration: Configuration(screenWidthDp: width, screenHeightDp: height, orientation: width > height ? .landscape : .portrait,
-                                         isNightMode: isNight, fontScale: fontScale, locale: .current,
-                                         horizontalSizeClass: width < 600 ? .compact : .regular, verticalSizeClass: height < 480 ? .compact : .regular),
+            configuration: configuration,
             windowInfo: WindowInfo(isWindowFocused: isFocused, containerSize: CGSize(width: width, height: height), foldingFeatures: foldingFeatures),
             accessibility: AccessibilitySettings(isVoiceOverRunning: touchExploration, isSwitchControlRunning: switchAccess, isReduceMotionEnabled: reducesMotion,
                                                  isReduceTransparencyEnabled: false, isBoldTextEnabled: bold, isInvertColorsEnabled: false,

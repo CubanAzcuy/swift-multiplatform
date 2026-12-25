@@ -1046,7 +1046,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 positionWatch.report(self, postLayout)
                 postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
             }
-            if laidOut || moved { positionWatch.dispatchRects(rootNode, offset: rootOffsetInWindow) }
+            if laidOut || moved {
+                let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
+                positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y)))
+            }
             r.layoutEnd = CACurrentMediaTime()
             r.recordEnd = r.layoutEnd; r.encodeEnd = r.layoutEnd
             windDownEDRIfIdle()
