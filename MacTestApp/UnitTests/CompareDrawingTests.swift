@@ -345,15 +345,17 @@ final class CompareDrawingTests: XCTestCase {
         var buffer = [UInt8](repeating: 0, count: 2 * 1 * 4)
         let context = try XCTUnwrap(CGContext(data: &buffer, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
         let image = ImageBitmap(cgImage: try XCTUnwrap(context.makeImage()), density: 0.04)      // a pixel is 25 points
         try run({ Box(Modifier.size(200, 200).drawBehind { s in
             s.drawRect(ShaderBrush(ImageShader(image, .repeated, .repeated)), size: CGSize(width: 100, height: 100))
+            s.drawImage(image, topLeft: CGPoint(x: 100, y: 100), alpha: 1)
         }) {} }) { t in
             let p = try pixels(t)
             close(p(10, 10), [255, 0, 0], 40); close(p(40, 10), [0, 0, 255], 40); close(p(60, 60), [255, 0, 0], 40, "again")
             close(p(150, 50), [255, 255, 255])
+            close(p(112, 112), p(12, 12), 8, "drawImage of the same picture"); close(p(137, 112), p(37, 12), 8, "and its blue")
         }
     }
 
@@ -397,5 +399,29 @@ final class CompareDrawingTests: XCTestCase {
         XCTAssertEqual(star.features.count, 32, "a corner and an edge for each of the 16")
         let shape = PolygonShape.pillStar(numPoints: 8).shape.createOutline(size: CGSize(width: 200, height: 100))
         XCTAssertLessThanOrEqual(shape.bounds.width, 200.5); XCTAssertGreaterThan(shape.bounds.width, 100)
+    }
+}
+
+/// Color's colour spaces.
+@MainActor
+final class CompareDrawingColorTests: XCTestCase {
+    func testAColourKeepsItsColourSpace() {
+        let p3 = Color(red: 1, green: 0, blue: 0, colorSpace: ColorSpaces.DisplayP3)
+        XCTAssertTrue(p3.colorSpace === ColorSpaces.DisplayP3)
+        XCTAssertEqual(p3.red, 1, accuracy: 0.001); XCTAssertEqual(p3.green, 0, accuracy: 0.001)
+        XCTAssertGreaterThan(p3.r, 1.05, "drawn outside sRGB")
+        XCTAssertEqual(p3.copy(alpha: 0.5).red, 1, accuracy: 0.001)
+        XCTAssertTrue(p3.copy(alpha: 0.5).colorSpace === ColorSpaces.DisplayP3)
+        let srgb = p3.convert(ColorSpaces.Srgb)
+        XCTAssertEqual(srgb.r, 1, accuracy: 0.001, "clipped to sRGB"); XCTAssertEqual(srgb.g, 0, accuracy: 0.001)
+        XCTAssertTrue(srgb.colorSpace === ColorSpaces.Srgb)
+        let there = Color(0.5, 0.25, 0.75).convert(ColorSpaces.DisplayP3)
+        XCTAssertNotEqual(there, Color(0.5, 0.25, 0.75), "another space is another colour, as in Compose")
+        XCTAssertEqual(there.convert(ColorSpaces.Srgb).r, 0.5, accuracy: 0.002)
+        XCTAssertEqual(ColorSpaces.Srgb.connect(ColorSpaces.DisplayP3).transformToColor(Color(0.5, 0.25, 0.75)), there)
+        XCTAssertTrue(lerp(Color(1, 1, 1), p3, 1).colorSpace === ColorSpaces.DisplayP3)
+        XCTAssertTrue(Color(0.2, 0.2, 0.2).compositeOver(p3).colorSpace === ColorSpaces.DisplayP3)
+        XCTAssertTrue(Color(0.1, 0.2, 0.3).colorSpace === ColorSpaces.Srgb)
+        XCTAssertEqual(MemoryLayout<Color>.stride, 20)
     }
 }

@@ -40,6 +40,12 @@ public class Connector {
         return transformDestination.fromXyz(xyz)
     }
 
+    /// Compose's `transformToColor`: `color`, whose parts are taken as `source`'s, as a colour of `destination`.
+    public func transformToColor(_ color: Color) -> Color {
+        let v = transform(color.red, color.green, color.blue)
+        return Color(red: v[0], green: v[1], blue: v[2], alpha: color.a, colorSpace: destination)
+    }
+
     private static func computeTransform(_ source: ColorSpace, _ destination: ColorSpace, _ intent: RenderIntent) -> [Float]? {
         if intent != .Absolute { return nil }
         let srcRGB = source.model == .Rgb, dstRGB = destination.model == .Rgb

@@ -982,7 +982,7 @@ public final class MetalRenderer {
         var u: [SIMD4<Float>] = [
             g.rectPx, g.radiiPx,
             SIMD4(Float(s.bezel) * k, Float(s.refraction) * k, s.cornerStyle, g.alpha),
-            SIMD4(t.red * t.alpha, t.green * t.alpha, t.blue * t.alpha, t.alpha),
+            SIMD4(t.r * t.alpha, t.g * t.alpha, t.b * t.alpha, t.alpha),
             SIMD4(s.saturation, s.highlight, s.dispersion, backdrop == nil ? 0 : 1),
             backdrop?.1 ?? SIMD4(0, 0, 1, 1),
             SIMD4(g.viewport.x, g.viewport.y, s.dark ? 1 : 0, k),
@@ -996,7 +996,7 @@ public final class MetalRenderer {
         for i in 0..<(GlassSpec.maxShapes - 1) {
             guard i < g.more.count else { u += [.zero, .zero, .zero, .zero]; continue }
             let c = s.more[i].tint
-            u += [g.more[i].rectPx, g.more[i].radiiPx, SIMD4(c.red * c.alpha, c.green * c.alpha, c.blue * c.alpha, c.alpha),
+            u += [g.more[i].rectPx, g.more[i].radiiPx, SIMD4(c.r * c.alpha, c.g * c.alpha, c.b * c.alpha, c.alpha),
                   SIMD4(s.more[i].cornerStyle, g.reach(of: i), 0, 0)]
         }
         enc.setVertexBytes(&u, length: u.count * 16, index: 0)

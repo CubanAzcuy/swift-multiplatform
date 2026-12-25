@@ -634,11 +634,11 @@ extension Modifier {
 extension GlassInk {
     static func provide(_ tone: GlassTone?, _ content: () -> Void) {
         let colors = LocalColorScheme.current, light = tone?.isLight.value ?? !colors.isDark, elevated = LocalUserInterfaceLevel.current == .elevated
-        let other = remember(light, colors.isDark, elevated, colors.isHighContrast, [colors.tint.red, colors.tint.green, colors.tint.blue, colors.tint.alpha]) { () -> ColorScheme? in
+        let other = remember(light, colors.isDark, elevated, colors.isHighContrast, [colors.tint.r, colors.tint.g, colors.tint.b, colors.tint.alpha]) { () -> ColorScheme? in
             guard light == colors.isDark else { return nil }
             let t = colors.tint
             return ColorScheme.resolve(UITraitCollection(userInterfaceStyle: light ? .light : .dark), elevated: elevated, highContrast: colors.isHighContrast,
-                                       tint: t == colors.blue ? .systemBlue : UIColor(red: CGFloat(t.red), green: CGFloat(t.green), blue: CGFloat(t.blue), alpha: CGFloat(t.alpha)))
+                                       tint: t == colors.blue ? .systemBlue : UIColor(red: CGFloat(t.r), green: CGFloat(t.g), blue: CGFloat(t.b), alpha: CGFloat(t.alpha)))
         }
         let turned = other ?? colors
         CompositionLocalProvider(LocalColorScheme.provides(turned), LocalContentColor.provides(light == colors.isDark ? turned.label : LocalContentColor.current), content: content)
@@ -652,7 +652,7 @@ extension GlassSpec {
     /// glass, 0 dark. `level`: the scroll edge under it (`ScrollEdgeTone`). The glass sees past the edge's dimming.
     mutating func barLook(light: Float, level: Int, luminance: Float, glow: Float) {
         func mix(_ a: Color, _ b: Color, _ f: Float) -> Color {
-            Color(a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, a.alpha + (b.alpha - a.alpha) * f)
+            Color(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, a.alpha + (b.alpha - a.alpha) * f)
         }
         let lit: Color, unlit: Color
         if dark {
@@ -669,7 +669,7 @@ extension GlassSpec {
         }
         rimLift = dark ? 0.21 : 0.12 + 0.83 * light
         var t = mix(unlit, lit, light)
-        t = Color(min(1, t.red + 0.04 * glow), min(1, t.green + 0.04 * glow), min(1, t.blue + 0.04 * glow), min(1, t.alpha + 0.05 * glow))
+        t = Color(min(1, t.r + 0.04 * glow), min(1, t.g + 0.04 * glow), min(1, t.b + 0.04 * glow), min(1, t.alpha + 0.05 * glow))
         tint = t
     }
     /// The wide, faint shadow of a light bar's glass, fitted to SwiftUI's.
@@ -729,9 +729,9 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         // thicker: UIKit's never turns into a bright ring.
         let rimHighlight: Float = (dark ? Float(0.20) : Float(0.16)) + 0.04 * intensity
         let on = shown(), veil = on < 1 ? lerp(SheetGlass.button(dark), veil, on) : veil
-        let activeVeil = Color(min(1, veil.red + glow * intensity),
-                               min(1, veil.green + glow * intensity),
-                               min(1, veil.blue + glow * intensity),
+        let activeVeil = Color(min(1, veil.r + glow * intensity),
+                               min(1, veil.g + glow * intensity),
+                               min(1, veil.b + glow * intensity),
                                min(1, veil.alpha + thicken * intensity))
         let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,

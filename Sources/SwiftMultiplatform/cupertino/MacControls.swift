@@ -131,7 +131,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
         // macOS 27, dark: a held accent gets 14 % white; on glass it glows in its own colour instead (0,113,252 becomes 0,133,252).
         if Mac.is27, dark, active, enabled {
             if style == .filled { held.color = Color(1, 1, 1, 0.14) }
-            else if glass?.tintColor != nil { held.color = Color(tint.red * 0.18, tint.green * 0.18, tint.blue * 0.18, 1); held.adds = true }
+            else if glass?.tintColor != nil { held.color = Color(tint.r * 0.18, tint.g * 0.18, tint.b * 0.18, 1); held.adds = true }
         }
         m = m.background(held, shape: shape)
     }

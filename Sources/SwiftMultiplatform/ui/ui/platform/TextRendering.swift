@@ -60,7 +60,7 @@ extension TextLayoutResult {
     }
 
     func render(_ atlas: GlyphAtlas, scale: CGFloat, color: Color = .black) -> RenderedText {
-        func isLight(_ c: Color) -> Bool { GlyphAtlas.thickensLightText && 0.3 * c.red + 0.59 * c.green + 0.11 * c.blue > 0.5 }
+        func isLight(_ c: Color) -> Bool { GlyphAtlas.thickensLightText && 0.3 * c.r + 0.59 * c.g + 0.11 * c.b > 0.5 }
         let light = isLight(color)
         if let r = rendered, r.light == light, r.scale == scale, r.generation == atlas.generation, r.atlas == ObjectIdentifier(atlas) { return r }
         var out = RenderedText(scale: scale, generation: atlas.generation, atlas: ObjectIdentifier(atlas), light: light)

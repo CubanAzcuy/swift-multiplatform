@@ -18,6 +18,7 @@
 // a thread of its own. Ripples and haze aren't drawn yet.
 #include "skia_common.h"
 
+#include "include/core/SkColorSpace.h"
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkVertices.h"
 #include "include/core/SkMaskFilter.h"
@@ -122,8 +123,10 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
     SkMatrix shaderMatrix = SkMatrix::I();
     float shrink = 0;
     SkBlendMode blend = SkBlendMode::kSrcOver;
+    SkColor4f wide{0, 0, 0, 0}; bool isWide = false;     // command 41: the next shape's colour where sRGB doesn't hold it
     auto coloured = [&](int32_t argb, float stroke) {
-        paint.setColor((SkColor)argb);
+        if (isWide) paint.setColor4f(wide, SkColorSpace::MakeSRGB().get()); else paint.setColor((SkColor)argb);
+        isWide = false;
         paint.setStyle(stroke >= 0 ? SkPaint::kStroke_Style : SkPaint::kFill_Style);
         if (stroke >= 0) paint.setStrokeWidth(stroke);
     };
@@ -206,6 +209,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             shrink = g(i + 2);
             i += 3; break;
         }
+        case 41: wide = {g(i + 1), g(i + 2), g(i + 3), g(i + 4)}; isWide = true; i += 5; break;
         case 40: {      // the next gradient's local matrix (ShaderBrush.transform): a b c d tx ty
             shaderMatrix = SkMatrix::MakeAll(g(i + 1), g(i + 3), g(i + 5), g(i + 2), g(i + 4), g(i + 6), 0, 0, 1);
             i += 7; break;

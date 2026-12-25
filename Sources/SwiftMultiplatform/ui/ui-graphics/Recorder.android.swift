@@ -15,7 +15,7 @@ enum Op {
     static let textStyle: Int32 = 30
     static let shaderMatrix: Int32 = 40
     /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
-    static let maskBlur: Int32 = 32, vertices: Int32 = 31
+    static let maskBlur: Int32 = 32, vertices: Int32 = 31, wideColor: Int32 = 41
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -112,6 +112,14 @@ final class Recorder {
         c.a *= alphaMultiplier * alpha
         return Int32(bitPattern: c.toArgb())
     }
+    /// Before a shape in a colour that sRGB doesn't hold: the parts as they are, which the player gives the paint as an extended
+    /// sRGB long. Shown on a window in the wide colour mode; elsewhere Android clips it. Not for gradients or text.
+    func putWide(_ brush: Brush, _ alpha: Float = 1) {
+        guard brush.kind == .solid else { return }
+        let c = colorFilter?.apply(brush.start) ?? brush.start
+        guard c.r > 1.001 || c.g > 1.001 || c.b > 1.001 || c.r < -0.001 || c.g < -0.001 || c.b < -0.001 else { return }
+        put(Op.wideColor); for v in [c.r, c.g, c.b, c.a * alphaMultiplier * alpha] { put(Int32(bitPattern: v.bitPattern)) }
+    }
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
     func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
@@ -185,7 +193,7 @@ final class Recorder {
             if radii.min() >= 0 {
                 with { dx, dy in
                     if brush.kind != .solid { putGradient(brush, r, dx, dy) }
-                    put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0)); put(CGFloat(0)); put(CGFloat(0))
+                    putWide(brush); put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0)); put(CGFloat(0)); put(CGFloat(0))
                     // As Border.kt: an outline is the shape without a smaller one inside.
                     let inner = r.insetBy(dx: stroke, dy: stroke), parts = stroke > 0 ? [(r, radii), (inner, simd_max(radii - Float(stroke), .zero))] : [(r, radii)]
                     put(Int32(parts.count * 9))
@@ -203,7 +211,7 @@ final class Recorder {
         }
         with { dx, dy in
             putGradient(brush, r, dx, dy)
-            put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
+            putWide(brush); put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
             put(CGFloat(radii.max()) * scale); put(stroke * scale); put(softEdge * scale); put(argb(brush.start))
         }
     }
@@ -277,7 +285,7 @@ final class Recorder {
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
         with { dx, dy in
             if brush.kind != .solid { putGradient(brush, p.boundingBox, 0, 0) }
-            put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
+            putWide(brush, alpha); put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
             put(evenOdd ? 1 : Int32(0)); put(cap)
             // The canvas moves, not the points, as in Compose: rounding them would make Skia draw some edges differently.
             put((origin.x + dx) * scale); put((origin.y + dy) * scale); putPath(p, 0, 0)
@@ -307,7 +315,7 @@ final class Recorder {
     func addArc(_ r: CGRect, start: CGFloat, sweep: CGFloat, useCenter: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32) {
         with { dx, dy in
             putGradient(brush, r, dx, dy)
-            put(Op.arc); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
+            putWide(brush, alpha); put(Op.arc); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
             put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale); put(start); put(sweep)
         }
     }
