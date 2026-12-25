@@ -422,3 +422,52 @@ extension CompareListsTests {
         XCTAssertEqual(GridCells.adaptive(minSize: 40).laneSizes(100, 0), [50, 50])
     }
 }
+
+extension CompareListsTests {
+    // copyWithScrollDeltaWithoutRemeasure: a grid, and a pager with pages beyond the viewport, move without measuring.
+    func testGridsAndPagersScrollWithoutRemeasuring() throws {
+        let grid = LazyGridState()
+        var pager: PagerState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let state = rememberPagerState(pageCount: { 5 })
+                pager = state
+                Column {
+                    LazyVerticalGrid(columns: .fixed(2), Modifier.size(300, 200), state: grid) { l in
+                        l.items(count: 100) { i in Box(Modifier.size(100, i % 2 == 0 ? 30 : 50).testTag("g\(i)")) {} }
+                    }
+                    HorizontalPager(state: state, Modifier.size(300, 100), beyondViewportPageCount: 1) { _ in Box(Modifier.fillMaxSize()) {} }
+                }
+            }
+            grid.scrollBy(110); try t.waitForIdle()      // two lines of 50 and a bit
+            pager?.listState.scrollBy(20); try t.waitForIdle()
+            let before = LazyListHost.skippedMeasures
+            grid.scrollBy(5); try t.waitForIdle()
+            pager?.listState.scrollBy(5); try t.waitForIdle()
+            XCTAssertEqual(LazyListHost.skippedMeasures - before, 2)
+            XCTAssertEqual(grid.firstVisibleItemIndex, 4)
+            XCTAssertEqual(grid.firstVisibleItemScrollOffset, 15, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithTag("g4").fetchSemanticsNode().unclippedBoundsInRoot.minY, -15, accuracy: 0.5)
+        }
+    }
+
+    // A staggered grid places only as far as it looks, and lands where the sizes say.
+    func testALongStaggeredGridJumpsAndScrolls() throws {
+        let state = LazyStaggeredGridState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: state) { l in
+                    l.items(count: 10_000) { i in Box(Modifier.size(10, 50).testTag("i\(i)")) {} }
+                }
+            }
+            state.scrollToItem(5000); try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 5000)
+            XCTAssertEqual(try t.onNodeWithTag("i5000").fetchSemanticsNode().unclippedBoundsInRoot.minY, 0, accuracy: 0.5)
+            state.scrollBy(75); try t.waitForIdle()
+            XCTAssertEqual(state.firstVisibleItemIndex, 5002)
+            state.scrollToItem(9999); try t.waitForIdle()
+            XCTAssertFalse(state.canScrollForward)
+            XCTAssertEqual(try t.onNodeWithTag("i9999").fetchSemanticsNode().unclippedBoundsInRoot.maxY, 400, accuracy: 0.5)
+        }
+    }
+}

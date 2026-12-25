@@ -1108,7 +1108,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         guard let state, provider.count > 0 else { return (0, 0) }
         let index = min(state.index, provider.count - 1)
         if staggered {
-            guard sg.valid == provider.count, sg.start.count == provider.count else { return (0, 0) }
+            guard sg.start.count == provider.count else { return (0, 0) }
+            sgEnsure(index)
             return (sgLength() + mainStartPad + mainEndPad, sg.start[index] + state.offset)
         }
         guard lengths.count == lineCount else { return (0, 0) }
@@ -1118,7 +1119,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private func item(at position: CGFloat) -> (index: Int, offset: CGFloat) {
         guard provider.count > 0 else { return (0, 0) }
         if staggered {
-            let i = sg.start.lastIndex { $0 <= position } ?? 0
+            guard sg.start.count == provider.count else { return (0, 0) }
+            sgEnsure(past: position)
+            let i = sg.start[0..<sg.valid].lastIndex { $0 <= position } ?? 0
             return (i, position - (i < sg.start.count ? sg.start[i] : 0))
         }
         guard lengths.count == lineCount else { return (0, 0) }
@@ -1142,11 +1145,18 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// their offsets change. False: measure normally.
     private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
         let delta = state.pendingScroll
-        guard delta != 0, measuredWith == c, state.node?.approachInSubtree != true, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
-              visibleProvider === provider, let shown = visible.first, let last = visible.last, !hasSpareSpace,
-              let first = visible.first(where: { $0.index == state.index }), state.anchorShift != 0 || first.slot.key == state.anchorKey else { return false }
+        guard delta != 0, measuredWith == c, state.node?.approachInSubtree != true, !staggered, !tracker.active, provider.stickyIndices.isEmpty,
+              visibleProvider === provider else { return false }
+        // What is placed past the ends (a pager's pages beyond the viewport) comes after what shows, and moves with it.
+        let inView = visible.dropLast(beyondPlaced.count)
+        guard let shown = inView.first, let last = inView.last, !hasSpareSpace,
+              let first = inView.first(where: { $0.index == state.index }), state.anchorShift != 0 || first.slot.key == state.anchorKey else { return false }
         for p in visible where p.slot.generation != generation || p.slot.root.needsMeasure { return false }
-        func size(_ p: Placed) -> CGFloat { vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width }
+        func itemSize(_ p: Placed) -> CGFloat { vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width }
+        // A grid's line is as long as its longest item.
+        func size(_ p: Placed) -> CGFloat {
+            isGrid ? inView.reduce(0) { $1.main == p.main ? max($0, itemSize($1)) : $0 } : itemSize(p)
+        }
         let offset = state.offset + delta
         guard offset >= 0, offset < size(first) + spacing else { return false }
         // The start padding shows items before the first one.
@@ -1434,6 +1444,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     private func sgEnsure(_ upTo: Int) {
         let L = sg.lanes
+        let upTo = min(upTo, sg.start.count - 1)
         guard upTo >= sg.valid else { return }
         var ends = [CGFloat](repeating: 0, count: L)
         if sg.valid > 0 {
@@ -1469,15 +1480,22 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         sg.valid = upTo + 1
     }
 
+    /// The content's length: exact once every item has a position, else what is there plus an estimate of the rest.
     private func sgLength() -> CGFloat {
-        let n = sg.start.count, L = sg.lanes
+        let n = sg.start.count, L = sg.lanes, k = sg.valid - 1
+        guard k >= 0 else { return CGFloat(n) * (sg.estimate + spacing) / CGFloat(max(1, L)) }
         var total: CGFloat = 0
-        let lastItemSize: CGFloat = sg.main[n - 1] >= 0 ? sg.main[n - 1] : sg.estimate
+        let lastItemSize: CGFloat = sg.main[k] >= 0 ? sg.main[k] : sg.estimate
         for l in 0..<L {
-            let end: CGFloat = (l == sg.lane[n - 1] || sg.lane[n - 1] < 0) ? sg.start[n - 1] + lastItemSize : sg.endsBefore[(n - 1) * L + l]
+            let end: CGFloat = (l == sg.lane[k] || sg.lane[k] < 0) ? sg.start[k] + lastItemSize : sg.endsBefore[k * L + l]
             total = max(total, end)
         }
-        return total
+        return total + CGFloat(n - 1 - k) * (sg.estimate + spacing) / CGFloat(max(1, L))
+    }
+    /// Positions up to the first item that starts past `position`.
+    private func sgEnsure(past position: CGFloat) {
+        let n = sg.start.count
+        while sg.valid < n && (sg.valid == 0 || sg.start[sg.valid - 1] <= position) { sgEnsure(sg.valid + 7) }
     }
 
     private func sgSetSize(_ i: Int, _ m: CGFloat) {
@@ -1532,17 +1550,21 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var placed: [Placed] = []
         var pos: CGFloat = 0
         for _ in 0..<3 {                     // sizes replace estimates; settle in a few passes
-            sgEnsure(n - 1)
-            let content = sgLength() + mainStartPad + mainEndPad
+            sgEnsure(anchor)
             pos = sg.start[anchor] + state.offset + asked
-            pos = min(max(0, pos), max(0, content - viewport))
+            sgEnsure(past: pos + viewport)
+            // The end holds the position once it is known.
+            pos = max(0, pos)
+            if sg.valid == n { pos = min(pos, max(0, sgLength() + mainStartPad + mainEndPad - viewport)) }
             // First item that can be visible: starts are non-decreasing; back off by the largest size.
-            var lo = 0, hi = n - 1
+            var lo = 0, hi = sg.valid - 1
             while lo < hi { let mid = (lo + hi) / 2; if sg.start[mid] < pos - mainStartPad - max(sg.longest, sg.estimate) { lo = mid + 1 } else { hi = mid } }
             placed.removeAll(keepingCapacity: true)
             var changed = false
             var i = lo
-            while i < n, sg.start[i] + mainStartPad < pos + viewport {
+            while i < n {
+                sgEnsure(i)
+                guard sg.start[i] + mainStartPad < pos + viewport else { break }
                 let before = sg.main[i]
                 var p = measureItem(i)
                 if before < 0 || abs(before - sg.main[i]) > 0.01 { changed = true }
@@ -1561,6 +1583,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 wanted = Set(wanted).union((max(0, lo - beyondCount)...min(n - 1, hi + beyondCount)).filter { !shown.contains($0) }).sorted()
             }
             for i in wanted {
+                sgEnsure(i)
                 var p = measureItem(i)
                 p.main = sg.start[i] + mainStartPad - pos
                 beyondPlaced.append(p)
@@ -1573,7 +1596,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let first = placed.min { $0.index < $1.index }
         let index = first?.index ?? anchor
         let offset = first.map { pos - sg.start[$0.index] } ?? 0
-        sgEnsure(n - 1)
+        sgEnsure(anchor)
         let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
         lastSize = sized(pos > 0 ? viewport : sgLength() + mainStartPad + mainEndPad)
         keepAroundStaggered(placed)
@@ -2086,6 +2109,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         for lane in w.startIndex.indices {
             let from = max(0, w.startIndex[lane]), to = min(w.endIndex[lane], provider.count - 1)
             guard from <= to else { continue }
+            sgEnsure(to)
             for i in from...to where (i < first || i > last) && (sg.lane[i] == lane || sg.lane[i] < 0) { slot(for: i).pass = pass }
         }
     }
@@ -2113,6 +2137,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     }
     func prefetchItem(_ i: Int, _ onItemPrefetched: @escaping (CGFloat) -> Void) -> PrefetchHandle {
         guard sg.lane.indices.contains(i) else { return DummyHandle.shared }
+        sgEnsure(i)
         return prefetchState.schedule(i, staggeredConstraints(i), isRequestHighPriority) { onItemPrefetched(self.mainAxisSize($0)) }
     }
     func itemsOfLine(_ l: Int) -> Range<Int>? { l >= 0 && l < lineCount && (lineStarts?.isEmpty != true) ? items(inLine: l) : nil }
