@@ -67,8 +67,9 @@ public final class AndroidTextField {
     var nextComposingStyles: [AnnotatedString.Range<SpanStyle>] = []
     let composingStyles = mutableStateOf(ComposingStyles?.none)
     private var filledText = "", autofillSent = ""
-    /// The semantics id the services know this field by; 0 until it has had the focus.
+    /// The semantics id the services know this field by; 0 until it has been drawn.
     private var autofillId: Int32 = 0
+    private var autofillAsked = false
     /// Fields with a content type that are on screen: when the last one leaves, what was typed is committed.
     nonisolated(unsafe) private static var committable = Set<Int32>()
     private var autofillNode: LayoutNode? {
@@ -79,6 +80,18 @@ public final class AndroidTextField {
     private func autofillBounds() -> (Int, Int, Int) {
         let px = textScale, r = shown(innerBounds)
         return (Int(r.minX * px), Int(r.minY * px), Int(min(r.width * px, 32767)) << 16 | Int(min(r.height * px, 65535)))
+    }
+    /// Tells a running autofill session that the field is on screen (AndroidAutofillManager's onPostAttach and the first values of
+    /// onSemanticsChanged). After this draw: the semantics are read then.
+    func autofillAppearedOnce() {
+        guard !autofillAsked else { return }
+        autofillAsked = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let node = self.autofillNode, let c = node.androidSemantics()?.config else { return }
+            self.autofillId = node.semanticsId
+            if c.contentType != nil { Self.committable.insert(self.autofillId) }
+            host?.ime(.autofillGone, Int(self.autofillId), 1)
+        }
     }
     private func autofillEntered() {
         guard let node = autofillNode, let c = node.androidSemantics()?.config else { return }
@@ -632,6 +645,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     .drawWithContent { s in
                         let sel = state.selection
                         c.textNode = s.recorder.node
+                        c.autofillAppearedOnce()
                         if !sel.collapsed, let l = c.layout {
                             s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
                         }
