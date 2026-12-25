@@ -300,7 +300,7 @@ public func LinuxMenu(_ title: String, width: CGFloat = 180, items: [String], op
         LinuxButton(title, kind: .flat) { shown.value.toggle() }
         if shown.value {
             LinuxPopover(onDismiss: { shown.value = false }) {
-                Column(Modifier.empty.width(width).padding(6)) { for n in items.indices { key(n) { LinuxMenuItem(items[n]) { shown.value = false; onPick(n) } } } }
+                Column(Modifier.empty.width(width).padding(6).verticalScroll(rememberScrollState())) { for n in items.indices { key(n) { LinuxMenuItem(items[n]) { shown.value = false; onPick(n) } } } }
             }
         }
     }
@@ -321,7 +321,7 @@ public func LinuxDropDown(_ items: [String], selected: Int, label: String, width
         }
         if shown.value {
             LinuxPopover(onDismiss: { shown.value = false }) {
-                Column(Modifier.empty.width(width).padding(6).selectableGroup()) {
+                Column(Modifier.empty.width(width).padding(6).selectableGroup().verticalScroll(rememberScrollState())) {
                     for n in items.indices { key(n) { LinuxMenuItem(items[n], checked: n == selected) { shown.value = false; onSelect(n) } } }
                 }
             }
