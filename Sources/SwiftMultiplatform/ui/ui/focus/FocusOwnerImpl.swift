@@ -288,6 +288,8 @@ final class FocusOwner: FocusManager {
         let direction: FocusDirection
         switch e.key {
         case .Tab: direction = e.isShiftPressed ? .previous : .next
+        case .NavigateNext: direction = .next
+        case .NavigatePrevious: direction = .previous
         case .DirectionRight: direction = .right
         case .DirectionLeft: direction = .left
         case .DirectionUp, .PageUp: direction = .up

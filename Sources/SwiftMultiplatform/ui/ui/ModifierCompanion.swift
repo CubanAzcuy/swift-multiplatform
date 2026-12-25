@@ -260,6 +260,9 @@ public extension Modifier {
     static func onPencilInteraction(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onTap: ((PencilTap) -> Void)? = nil, onSqueeze: ((PencilSqueeze) -> Void)? = nil) -> Modifier { empty.onPencilInteraction(file: file, line: line, column: column, onTap: onTap, onSqueeze: onSqueeze) }
 #endif
     static func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier { empty.pointerHoverIcon(icon, overrideDescendants: overrideDescendants) }
+    static func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier {
+        empty.stylusHoverIcon(icon, overrideDescendants: overrideDescendants, touchBoundsExpansion: touchBoundsExpansion)
+    }
     #if os(Android) || os(Linux)
     static func pointerInteropFilter(requestDisallowInterceptTouchEvent: RequestDisallowInterceptTouchEvent? = nil, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(requestDisallowInterceptTouchEvent: requestDisallowInterceptTouchEvent, onTouchEvent) }
     static func motionEventSpy(_ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier { empty.motionEventSpy(watcher) }

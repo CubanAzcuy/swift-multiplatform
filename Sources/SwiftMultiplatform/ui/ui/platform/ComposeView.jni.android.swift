@@ -481,7 +481,7 @@ public func drag(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ x: jfloat
     }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_pointerIcon")
-public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y) ?? 0 } }
+public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat, _ stylus: jboolean) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y, stylus: stylus != 0) ?? 0 } }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_fontFace")
 public func fontFace(_ e: JNIEnvironment, _ cls: jclass, _ code: jint) -> jstring? { FontFaces.spec(Int(code)).flatMap(javaString) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")

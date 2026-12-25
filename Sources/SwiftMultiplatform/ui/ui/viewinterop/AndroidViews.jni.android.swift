@@ -59,9 +59,13 @@ public func viewIntoView(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ l: ji
     ViewFactoryHolder.all[id]?.value?.node?.bringIntoView(CGRect(x: CGFloat(l) / s, y: CGFloat(t) / s, width: CGFloat(r - l) / s, height: CGFloat(b - t) / s))
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_viewScroll")
-public func viewScroll(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ before: jboolean, _ ux: jint, _ uy: jint, _ dx: jint, _ dy: jint) -> jlong {
-    let c = ViewFactoryHolder.scroll(id, before: before != 0, used: CGPoint(x: CGFloat(ux), y: CGFloat(uy)), by: CGPoint(x: CGFloat(dx), y: CGFloat(dy)))
+public func viewScroll(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ before: jboolean, _ ux: jint, _ uy: jint, _ dx: jint, _ dy: jint, _ touch: jboolean) -> jlong {
+    let c = ViewFactoryHolder.scroll(id, before: before != 0, used: CGPoint(x: CGFloat(ux), y: CGFloat(uy)), by: CGPoint(x: CGFloat(dx), y: CGFloat(dy)), touch: touch != 0)
     return Int64(Int32(c.x.rounded())) << 32 | Int64(UInt32(bitPattern: Int32(c.y.rounded())))
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_viewFocus")
+public func viewFocus(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ gained: jboolean) {
+    MainActor.assumeIsolated { ViewFactoryHolder.all[id]?.value?.focusNode?.viewFocusChanged(gained != 0); ComposeView.current?.requestFrame() }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_viewFling")
 public func viewFling(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ before: jboolean, _ consumed: jboolean, _ vx: jfloat, _ vy: jfloat) {

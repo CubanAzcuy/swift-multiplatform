@@ -111,4 +111,24 @@ final class ComparePointerTests: XCTestCase {
             _ = send(.release, 330, pressed: false, before: true)
         }
     }
+
+    // NestedScrollDispatcher.lastKnownParentNode.
+    func testAFlingThatEndsAfterTheDispatcherLeftReachesItsLastParent() async throws {
+        final class Parent: NestedScrollConnection {
+            var flung = 0
+            func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity { flung += 1; return .Zero }
+        }
+        final class Child: NestedScrollConnection {}
+        let parent = Parent(), dispatcher = NestedScrollDispatcher(), shown = mutableStateOf(true)
+        try run({
+            Box(Modifier.size(100, 100).nestedScroll(parent)) {
+                if shown.value { Box(Modifier.size(50, 50).nestedScroll(Child(), dispatcher: dispatcher)) {} }
+            }
+        }) { t in
+            _ = dispatcher.dispatchPreScroll(CGPoint(x: 0, y: 1), source: .userInput)
+            shown.value = false; try t.waitForIdle()
+        }
+        _ = await dispatcher.dispatchPostFling(consumed: .Zero, available: Velocity(0, 100))
+        XCTAssertEqual(parent.flung, 1)
+    }
 }

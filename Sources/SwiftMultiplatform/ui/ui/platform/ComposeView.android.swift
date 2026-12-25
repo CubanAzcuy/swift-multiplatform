@@ -458,9 +458,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         return used
     }
-    @MainActor public func pointerIconCode(xPx: Float, yPx: Float) -> Int32 {
+    @MainActor public func pointerIconCode(xPx: Float, yPx: Float, stylus: Bool = false) -> Int32 {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
-        switch front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; case .type(let t)?: return Int32(t); default: return 0 }
+        switch stylus ? front(p).stylusHoverIcon(at: p) : front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; case .type(let t)?: return Int32(t); default: return 0 }
     }
     /// What a trackpad swipe scrolls, one way each.
     private var trackpadScroll: [Bool: (chain: ScrollChain, way: CGFloat, velocity: VelocityTracker)] = [:]

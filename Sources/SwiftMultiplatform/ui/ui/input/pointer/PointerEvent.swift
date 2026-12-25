@@ -527,6 +527,22 @@ extension LayoutNode {
         }
         return nil
     }
+
+    /// The icon for a pen that hovers at `p` (`stylusHoverIcon`): the deepest, or an outer one that overrides.
+    func stylusHoverIcon(at p: CGPoint) -> PointerIcon? {
+        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        func nodes(_ k: Int) -> [StylusHoverIconNode] {
+            (slots[k]?.custom?.flattened ?? []).compactMap { m in
+                (m as? StylusHoverIconNode).flatMap { $0.touchBoundsExpansion.expanded(elementRect(k), layoutDirection).contains(mapThroughLayers(p, upTo: k)) ? $0 : nil }
+            }
+        }
+        let own = modifier.kinds.contains(.node)
+        if own { for k in modifier.elements.indices { if let n = nodes(k).first(where: \.overrideDescendants) { return n.icon } } }
+        let inner = mapThroughLayers(p, upTo: modifier.elements.count)
+        for ch in drawOrder.reversed() { if let i = ch.stylusHoverIcon(at: inner) { return i } }
+        if own { for k in modifier.elements.indices.reversed() { if let n = nodes(k).last { return n.icon } } }
+        return nil
+    }
 #else
     /// Hover icon of the deepest element under `p`.
     func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? { hoverTarget(at: p).map { ($0.icon, $0.rect) } }
@@ -611,6 +627,26 @@ public protocol PointerHoverIconNode: ModifierNode {
 }
 public extension PointerHoverIconNode { var overrideDescendants: Bool { false } }
 
+#if os(Android) || os(Linux)
+/// Compose's StylusHoverIconModifierNode. Only Android shows an icon under a pen.
+protocol StylusHoverIconNode: ModifierNode {
+    var icon: PointerIcon { get }
+    var overrideDescendants: Bool { get }
+    var touchBoundsExpansion: TouchBoundsExpansion { get }
+}
+struct StylusHoverIconElement: ModifierNodeElement {
+    let icon: PointerIcon, overrideDescendants: Bool, touchBoundsExpansion: TouchBoundsExpansion
+    func create() -> StylusHoverIconModifierNode { StylusHoverIconModifierNode(icon, overrideDescendants, touchBoundsExpansion) }
+    func update(_ node: StylusHoverIconModifierNode) { node.icon = icon; node.overrideDescendants = overrideDescendants; node.touchBoundsExpansion = touchBoundsExpansion }
+}
+final class StylusHoverIconModifierNode: ModifierNode, StylusHoverIconNode {
+    var icon: PointerIcon, overrideDescendants: Bool, touchBoundsExpansion: TouchBoundsExpansion
+    init(_ i: PointerIcon, _ overrideDescendants: Bool, _ expansion: TouchBoundsExpansion) {
+        icon = i; self.overrideDescendants = overrideDescendants; touchBoundsExpansion = expansion
+    }
+}
+#endif
+
 struct PointerHoverIconElement: ModifierNodeElement {
     let icon: PointerIcon, overrideDescendants: Bool
     func create() -> PointerHoverIconModifierNodeImpl { PointerHoverIconModifierNodeImpl(icon, overrideDescendants) }
@@ -625,6 +661,15 @@ public extension Modifier {
     /// Compose's `pointerHoverIcon`: iPad pointer shape / Mac cursor while hovering this element.
     func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier {
         then(PointerHoverIconElement(icon: icon, overrideDescendants: overrideDescendants))
+    }
+
+    /// Compose's `stylusHoverIcon`: the icon while a pen hovers. Only Android draws one; elsewhere it does nothing.
+    func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier {
+        #if os(Android) || os(Linux)
+        then(StylusHoverIconElement(icon: icon, overrideDescendants: overrideDescendants, touchBoundsExpansion: touchBoundsExpansion ?? .None))
+        #else
+        self
+        #endif
     }
 
     #if !(os(Android) || os(Linux))
