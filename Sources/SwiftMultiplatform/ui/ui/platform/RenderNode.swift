@@ -77,6 +77,7 @@ final class RenderNode {
     /// Replaces the recording. The old buffers go back to the pool, which reuses them only after every
     /// frame that could still read them has completed on the GPU, so recording never races the GPU.
     func commit(_ r: Recorder, pool: InstanceBufferPool, atlasGeneration: UInt64) {
+        r.closeProjections()
         segments = r.segments
         pool.recycle(rectBuffer); pool.recycle(glyphBuffer); pool.recycle(imageBuffer)
         rectBuffer = r.rects.isEmpty ? nil : r.rects.withUnsafeBytes { pool.make($0) }
@@ -135,7 +136,7 @@ final class RenderNode {
 
     /// True if any segment is a child layer (stencil clipping is only needed then).
     var hasChildLayers: Bool {
-        segments.contains { switch $0 { case .layer, .placed: return true; default: return false } }
+        segments.contains { switch $0 { case .layer, .placed, .projected: return true; default: return false } }
     }
 
     func dropOffscreen() {

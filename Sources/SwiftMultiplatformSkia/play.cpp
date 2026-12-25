@@ -166,6 +166,15 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i += 12; break;
         }
         case 15: canvas->restore(); i += 1; break;
+        case 43: {      // Canvas.concat with perspective: clip, an affine, android.graphics.Matrix's nine, and back to the corner
+            canvas->save();
+            if (c[i + 1] != 0) canvas->clipRect(SkRect::MakeLTRB(g(i + 2), g(i + 3), g(i + 4), g(i + 5)));
+            canvas->concat(SkMatrix::MakeAll(g(i + 6), g(i + 8), g(i + 10), g(i + 7), g(i + 9), g(i + 11), 0, 0, 1));
+            canvas->concat(SkMatrix::MakeAll(g(i + 12), g(i + 13), g(i + 14), g(i + 15), g(i + 16), g(i + 17), g(i + 18), g(i + 19), g(i + 20)));
+            canvas->translate(g(i + 21), g(i + 22));
+            i += 23; break;
+        }
+        case 44: i += 2; break;                        // enableZ / disableZ: Android's
         case 17: {
             coloured(c[i + 1], g(i + 2));
             paint.setStrokeCap(cap(c[i + 4]));

@@ -409,6 +409,10 @@ final class FrameBuilder {
                 if !pushed, let s = stencil { commands.append(.stencilClip(push: true, s.0, s.1, sc, nil)); pushed = true }
                 emit(child, parentWorld: world, parentOrigin: layer.bounds.origin, alpha: alpha,
                      scissor: clipScissor, target: target, into: &commands, signature: &signature)
+            case let .projected(child, m):
+                if !pushed, let s = stencil { commands.append(.stencilClip(push: true, s.0, s.1, sc, nil)); pushed = true }
+                emit(child, parentWorld: world * m, parentOrigin: child.bounds.origin, alpha: alpha,
+                     scissor: clipScissor, target: target, into: &commands, signature: &signature)
             case let .placed(child, t, own):
                 if !pushed, let s = stencil { commands.append(.stencilClip(push: true, s.0, s.1, sc, nil)); pushed = true }
                 child.followSource()

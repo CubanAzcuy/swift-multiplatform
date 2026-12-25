@@ -149,6 +149,12 @@ public final class GraphicsCanvas {
         r.transform = CGAffineTransform(translationX: -o.x, y: -o.y).concatenating(m)
             .concatenating(CGAffineTransform(translationX: o.x, y: o.y)).concatenating(r.transform)
     }
+    /// A matrix with perspective: not part of `transform`, the canvas itself holds it until the restore.
+    func project(_ m: Matrix) -> Bool {
+        guard let end = r.beginProjected(m, at: scope.origin) else { return false }
+        state.ends.append(end)
+        return true
+    }
     public func translate(_ dx: CGFloat, _ dy: CGFloat) { concat(CGAffineTransform(translationX: dx, y: dy)) }
     public func scale(_ sx: CGFloat, _ sy: CGFloat? = nil) { concat(CGAffineTransform(scaleX: sx, y: sy ?? sx)) }
     public func rotate(_ degrees: CGFloat) { concat(CGAffineTransform(rotationAngle: degrees * .pi / 180)) }
@@ -294,7 +300,11 @@ public final class GraphicsCanvas {
             #else
             let fade = Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a)
             #endif
+            #if os(Android) || os(Linux)
+            r.addVertices(vertices, origin: scope.origin, size: scope.size, shader: paint.shader, alpha: fade)
+            #else
             r.addVertices(vertices, origin: scope.origin, shader: paint.shader, alpha: fade)
+            #endif
             r.blendMode = .srcOver
         }
     }
@@ -303,9 +313,16 @@ public final class GraphicsCanvas {
         precondition(points.count % 2 == 0, "points must have an even number of values")
         drawPoints(pointMode, stride(from: 0, to: points.count, by: 2).map { CGPoint(x: CGFloat(points[$0]), y: CGFloat(points[$0 + 1])) }, paint)
     }
+    #if os(Android)
+    /// android.graphics.Canvas.enableZ / disableZ: the layers drawn between them are ordered by their elevation and cast
+    /// shadows on each other.
+    public func enableZ() { r.setZ(true) }
+    public func disableZ() { r.setZ(false) }
+    #else
     /// Compose's `enableZ` / `disableZ`: layers are never reordered by elevation here, so there is nothing to switch.
     public func enableZ() {}
     public func disableZ() {}
+    #endif
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
                         filterQuality: paint.filterQuality, blendMode: paint.blendMode)

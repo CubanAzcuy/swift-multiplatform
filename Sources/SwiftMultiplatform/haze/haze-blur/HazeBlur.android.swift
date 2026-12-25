@@ -70,10 +70,9 @@ extension Recorder {
     }
     /// A gradient after its length; 0 for none.
     private func putBrush(_ b: Brush?, _ size: CGSize) {
-        guard var b else { put(Int32(0)); return }
-        if b.kind == .solid { b = Brush(kind: .linear, start: b.start, end: b.start, from: .zero, to: SIMD2(1, 0)) }
+        guard let b else { put(Int32(0)); return }
         let at = words.count; put(Int32(0))
-        putGradient(b, CGRect(origin: .zero, size: size), 0, 0)
+        putBrushShader(b, size)
         words[at] = Int32(words.count - at - 1)
     }
     /// A layer's own effect, innermost part first.
@@ -96,16 +95,25 @@ extension Recorder {
                     if m.twoPoint { put(CGFloat(m.intensities[0])); put(CGFloat(m.intensities[1])) }
                 case let .radial(c, r): put(c.x * scale); put(c.y * scale); put(r * scale)
                 case .brush(let b):
-                    // A RuntimeShader is written in Metal's language: the whole radius everywhere then. So for a picture that is
-                    // transformed besides.
-                    putBrush(b.kind == .shader || b.kind == .image && b.extra != nil ? .solid(Color(1, 1, 1)) : b, p.size)
+                    // The whole radius everywhere where there is no shader: one without AGSL, or two brushes in one.
+                    let kind = b.placed(in: CGRect(origin: .zero, size: p.size)).kind
+                    let none = b.shader.map { !$0.runs } ?? (kind == .composite || kind == .custom)
+                    putBrush(none ? .solid(Color(1, 1, 1)) : b, p.size)
                 }
                 if kind == 1 || kind == 2 {
                     for v in m.intensities { put(CGFloat(v)) }
                     for v in m.positions { put(CGFloat(v)) }
                 }
                 words[at] = Int32(words.count - at - 1)
-            case .shader, .chain: break       // a shader is written in Metal's language
+            case let .shader(s, name):
+                // RenderEffect.createRuntimeShaderEffect. One without AGSL changes nothing.
+                #if os(Android)
+                guard s.runs else { s.explain(); break }
+                put(Int32(4)); let at = words.count; put(Int32(0))
+                putString(name); putShader(s, apply: false, from: .zero, local: nil, by: .zero)
+                words[at] = Int32(words.count - at - 1)
+                #endif
+            case .chain: break
             }
         }
     }

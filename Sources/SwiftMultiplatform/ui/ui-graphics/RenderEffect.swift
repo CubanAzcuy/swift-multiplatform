@@ -9,6 +9,9 @@ import CoreGraphics
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #endif
+#if os(Android)
+import Android
+#endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's RenderEffect (android.graphics.RenderEffect): a post-processing effect applied to a graphics
@@ -51,10 +54,22 @@ public indirect enum RenderEffect: Equatable {
         if flattened.contains(where: { if case .progressiveBlur = $0 { return true } else { return false } }) {
             return android_get_device_api_level() >= 33     // runtime shaders
         }
+        if shaderVersion != nil { return android_get_device_api_level() >= 33 }
         return android_get_device_api_level() >= 31
         #else
         return true
         #endif
+    }
+
+    /// Changes with the uniforms of the runtime shaders in it; nil without one. A shader is the same object when they do.
+    var shaderVersion: Int? {
+        switch self {
+        case let .shader(s, _): return s.version
+        case let .chain(outer, inner):
+            let a = outer.shaderVersion, b = inner.shaderVersion
+            return a == nil && b == nil ? nil : (a ?? 0) &+ (b ?? 0)
+        default: return nil
+        }
     }
 
     /// The effects in application order (innermost first).
@@ -165,8 +180,62 @@ public struct BlurredEdgeTreatment: Equatable {
 /// wave.setFloatUniform("time", t)
 /// Modifier.graphicsLayer { $0.renderEffect = .createRuntimeShaderEffect(wave, "content") }
 /// ```
+///
+/// The Metal form is what Apple runs. Android runs AGSL, given beside it (or alone), as `android.graphics.RuntimeShader` does from
+/// Android 13: `fragCoord` is then in pixels of what is drawn, and uniforms are set by the same names. Without it, or before
+/// Android 13, nothing is drawn there (`isSupported`), and the log says why. Linux has no AGSL.
+///
+/// ```swift
+/// let tint = RuntimeShader(metalSource, agsl: """
+///     uniform float time;
+///     layout(color) uniform half4 ink;
+///     half4 main(float2 p) { return ink * fract(p.x * 0.01 + time); }
+///     """)
+/// ```
 public final class RuntimeShader: Equatable {
+    /// The Metal source.
     public let source: String
+    /// Android's source, in AGSL.
+    public let agsl: String?
+    /// Whether this platform can run a RuntimeShader at all (Android from 13).
+    public static var isSupported: Bool {
+        #if os(Android)
+        return android_get_device_api_level() >= 33
+        #elseif os(Linux)
+        return false
+        #else
+        return true
+        #endif
+    }
+    #if os(Android) || os(Linux)
+    enum AndroidUniform { case floats([Float]), ints([Int32]), color(Int32), input(Brush) }
+    /// What `android.graphics.RuntimeShader` was told, by name, in the order it was first told.
+    private(set) var uniforms: [(name: String, value: AndroidUniform)] = []
+    private static var nextID: Int32 = 1
+    let id: Int32
+    /// Kotlin has compiled it, and hears when it is gone.
+    var sent = false
+    var runs: Bool { agsl != nil && Self.isSupported }
+    private func tell(_ name: String, _ value: AndroidUniform) {
+        if let i = uniforms.firstIndex(where: { $0.name == name }) { uniforms[i].value = value } else { uniforms.append((name, value)) }
+        version &+= 1
+    }
+    deinit { if sent { Freed.shaders.append(id) } }
+    private static var explained = false
+    /// Once: why nothing is drawn.
+    func explain() {
+        guard !Self.explained else { return }
+        Self.explained = true
+        let why = !Self.isSupported ? "RuntimeShader needs Android 13 (API 33)" : "RuntimeShader has no AGSL source (RuntimeShader(msl, agsl:))"
+        #if os(Android)
+        typealias Write = @convention(c) (Int32, UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32
+        guard let symbol = dlsym(dlopen("liblog.so", RTLD_NOW), "__android_log_write") else { return }
+        _ = unsafeBitCast(symbol, to: Write.self)(6 /* ANDROID_LOG_ERROR */, "SwiftMultiplatform", "\(why): nothing is drawn")
+        #else
+        print("\(why): nothing is drawn")
+        #endif
+    }
+    #endif
     struct Field { let offset: Int; let scalars: Int; let isInt: Bool }
     let layout: [String: Field]
     /// Byte size of `struct Uniforms` (MSL layout).
@@ -180,27 +249,58 @@ public final class RuntimeShader: Equatable {
     /// `uniformShaderName` marking a ShaderBrush pass: output = effect × content coverage.
     static let brushCoverage = "\u{0}brush"
 
-    public init(_ msl: String) {
+    public init(_ msl: String, agsl: String? = nil) {
         source = msl
+        self.agsl = agsl
         (layout, uniformSize) = Self.parseUniforms(msl)
         uniformBytes = Data(count: max(16, uniformSize))
+        #if os(Android) || os(Linux)
+        id = Self.nextID; Self.nextID += 1
+        #endif
     }
+    /// Google's `RuntimeShader(shader)`, for code that is only for Android.
+    public convenience init(agsl: String) { self.init("", agsl: agsl) }
 
     public static func == (a: RuntimeShader, b: RuntimeShader) -> Bool { a === b && a.version == b.version }
 
     public func setFloatUniform(_ name: String, _ values: Float...) { setFloatUniform(name, values) }
     public func setFloatUniform(_ name: String, _ values: [Float]) {
-        guard let f = layout[name] else { assertionFailure("RuntimeShader has no uniform '\(name)'"); return }
+        #if os(Android) || os(Linux)
+        tell(name, .floats(values))
+        #else
+        guard let f = layout[name] else { missing(name); return }
         write(f, values.prefix(f.scalars).map { $0.bitPattern })
+        #endif
     }
-    public func setIntUniform(_ name: String, _ values: Int32...) {
-        guard let f = layout[name] else { assertionFailure("RuntimeShader has no uniform '\(name)'"); return }
+    public func setIntUniform(_ name: String, _ values: Int32...) { setIntUniform(name, values) }
+    public func setIntUniform(_ name: String, _ values: [Int32]) {
+        #if os(Android) || os(Linux)
+        tell(name, .ints(values))
+        #else
+        guard let f = layout[name] else { missing(name); return }
         write(f, values.prefix(f.scalars).map { UInt32(bitPattern: $0) })
+        #endif
     }
-    /// Sets a float4 uniform to a premultiplied color (Android's `setColorUniform`).
+    /// Android's `setColorUniform`. Metal gets the colour premultiplied; AGSL's `layout(color)` uniform gets it as Android
+    /// gives it, not premultiplied and in the surface's colour space.
     public func setColorUniform(_ name: String, _ color: Color) {
+        #if os(Android) || os(Linux)
+        tell(name, .color(Int32(bitPattern: color.toArgb())))
+        #else
         setFloatUniform(name, [color.r * color.a, color.g * color.a, color.b * color.a, color.a])
+        #endif
     }
+    /// Android's `setInputShader`: what `uniform shader name;` reads. Only the AGSL form has such uniforms; Metal's `effect`
+    /// takes no second picture, so Apple ignores it.
+    public func setInputShader(_ name: String, _ shader: Brush) {
+        #if os(Android) || os(Linux)
+        tell(name, .input(shader))
+        #endif
+    }
+    #if !(os(Android) || os(Linux))
+    /// A name only the AGSL form has is not an error.
+    private func missing(_ name: String) { assert(agsl != nil, "RuntimeShader has no uniform '\(name)'") }
+    #endif
 
     private func write(_ f: Field, _ bits: [UInt32]) {
         uniformBytes.withUnsafeMutableBytes { raw in
@@ -245,12 +345,9 @@ public final class RuntimeShader: Equatable {
         #endif
     }
 
-    /// The full library source: Content helper, the user's code and the entry points (`mc_effect`, and
-    /// `mc_brush` which multiplies by the content's coverage).
-    var librarySource: String {
+    /// Content, `Uniforms` where the code declares none, and the code.
+    private var userSource: String {
         """
-        #include <metal_stdlib>
-        using namespace metal;
         struct Content {
             texture2d<float> tex; float2 texSize; float2 origin; float scale; float2 size;
             float4 eval(float2 p) const {
@@ -261,6 +358,35 @@ public final class RuntimeShader: Equatable {
         \(layout.isEmpty && !source.contains("struct Uniforms") ? "struct Uniforms { float _unused; };" : "")
         #line 1
         \(source)
+        """
+    }
+
+    #if !(os(Android) || os(Linux))
+    /// For `drawVertices`: the renderer's own source (the triangles' points and clips), the code in a namespace of its own, and
+    /// the corner colours times the shader read at the texture coordinates. `content` is all there.
+    var meshLibrarySource: String {
+        """
+        \(Shaders.source)
+        namespace mc_user {
+        \(userSource)
+        }
+        fragment float4 mc_mesh(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]], constant MeshU& m [[buffer(1)]],
+                                constant mc_user::Uniforms& own [[buffer(2)]], texture2d<float> white [[texture(0)]]) {
+            mc_user::Content c{white, float2(1.0), float2(0.5), 0.0, m.params.yz};
+            float4 s = mc_user::effect(m.gradient.xy + in.texture * m.params.yz, c, own);
+            return in.color * s * (m.params.w * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, m.clip));
+        }
+        """
+    }
+    #endif
+
+    /// The full library source: Content helper, the user's code and the entry points (`mc_effect`, and
+    /// `mc_brush` which multiplies by the content's coverage).
+    var librarySource: String {
+        """
+        #include <metal_stdlib>
+        using namespace metal;
+        \(userSource)
         struct MCQuadOut { float4 position [[position]]; };
         vertex MCQuadOut mc_fullscreen(uint vid [[vertex_id]]) {
             float2 p = float2((vid << 1) & 2, vid & 2);

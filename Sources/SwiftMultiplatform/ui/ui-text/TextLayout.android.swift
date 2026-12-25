@@ -131,6 +131,8 @@ final class TextHandle {
     /// Text with paragraph styles is one Android layout a paragraph (Compose's MultiParagraph), and `id` is -1: each with
     /// the offset where it starts and how far down it is, in points.
     var parts: [(result: TextLayoutResult, start: Int, top: CGFloat)] = []
+    /// The spans' brushes that are RuntimeShaders.
+    var shaders: [Brush] = []
     init(_ id: Int32) { self.id = id }; deinit { if id > 0 { Freed.texts.append(id) } }
 }
 
@@ -352,10 +354,13 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         if let v = i.textGeometricTransform, v != .None { record(10, a, b, [bits(v.scaleX), bits(v.skewX)]) }
         if b >= 0 {
             // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. An image (kind 3) has
-            // where it starts and its scale for places and its own number for a colour. Runtime shaders are not carried (only
-            // the whole text's).
+            // where it starts and its scale for places and its own number for a colour. A runtime shader is only named here:
+            // the recording sends it, with its uniforms (Recorder.addTextLayout).
+            if let v = i.brush, v.kind == .shader, let shader = v.shader, shader.runs {
+                record(11, a, b, [2, shader.id, bits(i.alpha ?? .nan)])
+            }
             if let v = i.brush, v.kind == .image, let image = v.image {
-                record(8, a, b, [11, 3, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8), bits(i.alpha ?? .nan),
+                record(8, a, b, [10, 3, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8), bits(i.alpha ?? .nan),
                                  bits(CGFloat(v.from.x) * s), bits(CGFloat(v.from.y) * s), bits(s / image.density), bits(0),
                                  1, image.id, bits(0)])
             }
@@ -470,6 +475,8 @@ public final class TextLayouter {
         // Kotlin answers from the start of the text on, for the ranges it could set.
         let places = input.text.placeholders.filter { $0.start >= 0 && $0.start < $0.end && $0.end <= input.text.length }.sorted { $0.start < $1.start }
         for (p, rect) in zip(places, m.placeholders) { handle.placeholders[p.start] = rect }
+        handle.shaders = (input.text.spanStyles.map(\.item) + input.text.linkAnnotations.compactMap { $0.item.styles?.style })
+            .compactMap { $0.brush?.kind == .shader ? $0.brush : nil }
         r.rendered = handle
         cache[key] = r
         return sized(r, input)

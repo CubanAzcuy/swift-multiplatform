@@ -458,7 +458,16 @@ public struct Brush: Equatable {
     public static func solid(_ c: Color) -> Brush { Brush(kind: .solid, start: c, end: c, from: .zero, to: .zero) }
     /// Compose's `ShaderBrush(shader)`.
     public static func shader(_ s: RuntimeShader) -> Brush {
+        #if os(Android) || os(Linux)
+        // The shape's colour only gives the paint its alpha; a shader that cannot run here leaves nothing to see.
+        let white = Color(1, 1, 1, s.runs ? 1 : 0)
+        if !s.runs { s.explain() }
+        var b = Brush(kind: .shader, start: white, end: white, from: .zero, to: .zero)
+        // As AGSL has it: coordinates count from the corner of what is drawn, wherever that is.
+        b.open = true
+        #else
         var b = Brush(kind: .shader, start: Color(1, 1, 1), end: Color(1, 1, 1), from: .zero, to: .zero)
+        #endif
         b.shader = s
         return b
     }
