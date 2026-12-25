@@ -81,6 +81,15 @@ public struct DeviceConfigurationOverride {
                 content: content)
         }
     }
+    #else
+    public static func FontScale(_ fontScale: CGFloat) -> DeviceConfigurationOverride {
+        DeviceConfigurationOverride { content in
+            var configuration = LocalConfiguration.current
+            configuration.fontScale = fontScale
+            CompositionLocalProvider(LocalConfiguration.provides(configuration),
+                                     LocalDensity.provides(Density(density: LocalDensity.current.density, fontScale: fontScale)), content: content)
+        }
+    }
     #endif
 
     public static func LayoutDirection(_ layoutDirection: SwiftMultiplatform.LayoutDirection) -> DeviceConfigurationOverride {
@@ -116,9 +125,20 @@ public struct DeviceConfigurationOverride {
         }
     }
 
-    /// What `LocalConfiguration` reports (200 and up: bold text). Apple's text layout takes Bold Text from the device only.
+    /// What `LocalConfiguration` reports (200 and up: bold text). On Apple platforms the text of the whole view it is in turns
+    /// bold with it, not only the content: Apple takes Bold Text from a view's traits. On Android only the report changes.
     public static func FontWeightAdjustment(_ fontWeightAdjustment: Int) -> DeviceConfigurationOverride {
-        DeviceConfigurationOverride { content in configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content) }
+        DeviceConfigurationOverride { content in
+            #if canImport(UIKit)
+            if let view = LocalView.current {
+                DisposableEffect(AnyHashable(fontWeightAdjustment)) {
+                    view.traitOverrides.legibilityWeight = fontWeightAdjustment >= 200 ? .bold : .regular
+                    return { view.traitOverrides.remove(UITraitLegibilityWeight.self) }
+                }
+            }
+            #endif
+            configured({ $0.fontWeightAdjustment = fontWeightAdjustment }, content)
+        }
     }
 
     /// `keyboardType`: Android's Configuration numbers (1 none, 2 qwerty, 3 twelve keys).

@@ -488,6 +488,7 @@ public final class ComposeUiTest {
             out.append(root)
             func add(_ n: SemanticsNode, _ parent: TestSemanticsNode) {
                 let t = TestSemanticsNode(node: n, parent: parent, isRoot: false)
+                n.parent = parent.node      // the unmerged tree's nodes are made without one
                 parent.children.append(t)
                 out.append(t)
                 n.children.forEach { add($0, t) }
@@ -594,6 +595,19 @@ public final class TestSemanticsNode {
     public fileprivate(set) var isDeactivated = false
     init(node: SemanticsNode, parent: TestSemanticsNode?, isRoot: Bool) { self.node = node; self.parent = parent; self.isRoot = isRoot }
 
+    /// `node` and what is under it, as a test sees it.
+    static func tree(_ node: SemanticsNode, parent: TestSemanticsNode?) -> TestSemanticsNode {
+        let t = TestSemanticsNode(node: node, parent: parent, isRoot: parent == nil)
+        t.children = node.children.map { tree($0, parent: t) }
+        return t
+    }
+    /// The one in this tree for `wanted`.
+    func find(_ wanted: SemanticsNode) -> TestSemanticsNode? {
+        if node === wanted { return self }
+        for child in children { if let found = child.find(wanted) { return found } }
+        return nil
+    }
+
     public var config: SemanticsPropertyReceiver { node.config }
     /// Live bounds in the ComposeView (follows placement-only moves such as scrolling).
     /// What can be seen of it: moved by the layers above it and cut to the containers around it. Zero when it is all cut away.
@@ -621,6 +635,13 @@ public struct SemanticsMatcher: CustomStringConvertible {
         self.description = description; self.predicate = predicate
     }
     public func matches(_ n: TestSemanticsNode) -> Bool { predicate(n) }
+    /// Compose's `matches`, of a SemanticsNode: its parents and children are what the node itself has.
+    public func matches(_ node: SemanticsNode) -> Bool {
+        var top = node
+        while let p = top.parent { top = p }
+        let tree = TestSemanticsNode.tree(top, parent: nil)
+        return withExtendedLifetime(tree) { tree.find(node).map(predicate) ?? false }
+    }
     /// Compose's form, a matcher over the SemanticsNode.
     public static func semanticsNode(_ description: String, _ predicate: @escaping (SemanticsNode) -> Bool) -> SemanticsMatcher {
         .init(description) { predicate($0.node) }
@@ -725,6 +746,7 @@ public struct SemanticsMatcher: CustomStringConvertible {
     }
     /// The nodes of `nodes` that match.
     public func matchesAny(_ nodes: [TestSemanticsNode]) -> Bool { nodes.contains(where: matches) }
+    public func matchesAny(_ nodes: [SemanticsNode]) -> Bool { nodes.contains(where: matches) }
 }
 
 // Compose's top-level matcher functions.
