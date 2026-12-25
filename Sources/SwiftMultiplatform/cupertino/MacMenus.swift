@@ -223,7 +223,7 @@ private func MacMenuRow(item: MenuItem, layout: MacMenuLayout, lit: Bool, tint: 
                 if lit { s.drawContinuousRect(fill, topLeft: CGPoint(x: 5, y: 0), size: CGSize(width: s.size.width - 10, height: s.size.height), cornerRadius: 8) }
             }
             .clickable(press, enabled: !item.isDisabled, role: .button)
-            .semantics { if item.isChecked { $0.selected = true } }, contentAlignment: .centerStart) {
+            .semantics { if item.isChecked { $0.selected = true }; if let subtitle = item.subtitle { $0.hint = subtitle } }, contentAlignment: .centerStart) {      // not drawn, but read
         if item.isChecked { icon("checkmark", x: 15, size: 12, weight: .semibold) }
         if let image = item.systemImage { icon(image, x: layout.icon, size: 11, weight: .medium) }
         Text(item.title, modifier: .padding(start: layout.text, end: MacMenuLayout.trailing), style: Mac.text(), color: ink, maxLines: 1)

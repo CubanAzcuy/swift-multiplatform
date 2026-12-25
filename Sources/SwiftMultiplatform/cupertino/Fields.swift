@@ -248,9 +248,10 @@ public func ColorPicker(_ title: String, selection: some BindingConvertible<Colo
 public func ShareLink(_ title: String = "Share", items: [Any], systemImage: String = "square.and.arrow.up",
                       modifier: Modifier = .empty,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let cb = rememberCallback(file: file, line: line, column: column) {
-        guard let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else { return }
+    let view = LocalView.current
+    let cb = rememberCallback(file: file, line: line, column: column) { [weak view] in
+        // The button's own window: with two scenes, each has a key window.
+        guard let root = view?.window?.rootViewController else { return }
         var top = root
         while let p = top.presentedViewController { top = p }
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
@@ -260,7 +261,7 @@ public func ShareLink(_ title: String = "Share", items: [Any], systemImage: Stri
     }
     Row(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button), spacing: 6,
         verticalAlignment: .center) {
-        Icon(systemName: systemImage, contentDescription: nil, pointSize: 17, tint: currentTint)
+        Icon(systemName: systemImage, contentDescription: title.isEmpty ? "Share" : nil, pointSize: 17, tint: currentTint)
         if !title.isEmpty { Text(title, color: currentTint) }
     }
 }

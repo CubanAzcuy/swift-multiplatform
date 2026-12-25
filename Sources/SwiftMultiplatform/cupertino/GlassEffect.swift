@@ -245,7 +245,12 @@ final class GlassContainerState {
 
     func configureLast(_ change: @escaping (GlassEntry) -> Void) {
         guard let entry = last else { return }
-        SideEffect { change(entry); self.changed() }
+        SideEffect {
+            let id = entry.id, union = entry.union, transition = entry.transition
+            change(entry)
+            // Only a change redraws the container.
+            if entry.id != id || entry.union != union || entry.transition != transition { self.changed() }
+        }
     }
 
     /// The part of `.glassEffect` that stays on the child: it reports its place and reacts to touch.

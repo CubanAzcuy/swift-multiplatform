@@ -6,7 +6,7 @@ import notify
 /// Tinted; iOS 27: a slider; macOS 27: a slider in Appearance). Glass that is drawn reads it, so a change shows at once and screens need nothing of their own.
 public enum LiquidGlass {
     /// Follow the system's setting. iOS has no public API for it: this reads the preference UIKit itself keeps. Set to
-    /// false (before the first glass is drawn) never to look at it; `tinting` then stays what you set.
+    /// false (before the first glass is drawn) never to look at it. Setting it to false puts `tinting` back to 0, so set `tinting` after it.
     public static var followsSystemSetting = true {
         didSet { guard followsSystemSetting != oldValue else { return }; followsSystemSetting ? system.refresh() : (level.value = 0) }
     }

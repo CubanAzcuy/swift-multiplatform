@@ -732,7 +732,7 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
         // The row itself: translates 1:1 with the drag in the layer phase (0 recompositions per frame).
         Box(Modifier.fillMaxWidth()
                 .graphicsLayer { $0.translationX = towardsEnd * CGFloat(offset.asState.value) }
-                .background(LocalListContext.current?.style != .insetGrouped ? colors.background : colors.secondaryGroupedBackground)
+                .background(LocalListContext.current?.style.hasCard == true ? colors.secondaryGroupedBackground : colors.background)
                 .pointerInput("swipe-actions", towardsEnd) { s in
                     // Where the finger has brought the row, before the rubber band.
                     var at: CGFloat = 0, lastT: Double = 0, velocity: CGFloat = 0
@@ -935,7 +935,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let style = style.resolved, mac = Mac.isOn, metrics = ListMetrics.of(style), tones = ListMetrics.colors(style, colors)
     let inset = metrics.margin, r = metrics.radius, pad = metrics.pad, rule = mac ? Mac.ink(colors.isDark, 0.09) : colors.separator
     let bg = mac && !style.hasCard ? Color(0, 0, 0, 0) : !mac && style == .plain ? colors.background : tones.card, sheet = LocalSheet.current
-    let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
+    let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let state = rememberLazyListState(file: file, line: line, column: column)
     let keys = rememberMacListKeys(file: file, line: line, column: column)
     let rtl = LocalLayoutDirection.current == .rtl
@@ -953,8 +953,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
             }
         }
         let n = items.count
-        let indexed = Array(items.indices)
-        scope.items(indexed, key: { id(items[$0]) }) { i in
+        scope.items(count: n, key: { id(items[$0]) }) { i in
             let first = i == 0, last = i == n - 1
             let shape: Shape = r == 0 ? .rectangle
                 : .rounded(topStart: first ? r : 0, topEnd: first ? r : 0, bottomEnd: last ? r : 0, bottomStart: last ? r : 0)

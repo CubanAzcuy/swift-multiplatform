@@ -60,7 +60,7 @@ func ListIndexColumn(_ list: ListViewport, insets: EdgeInsets) {
         return i
     }
     Box(Modifier.fillMaxSize().padding(top: top, bottom: max(insets.bottom, 34)), contentAlignment: .centerEnd) {
-        Box(Modifier.empty.size(30, step * CGFloat(entries.count)).pointerInput("list-index", entries.map(\.label)) { s in
+        Box(Modifier.empty.size(30, step * CGFloat(entries.count)).pointerInput("list-index", entries.map(\.label), top) { s in
             try await s.awaitEachGesture { g in
                 let down = try await g.awaitFirstDown()
                 down.consume()
