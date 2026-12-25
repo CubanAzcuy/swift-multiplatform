@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. An item that can't be saved is an error on Android and Linux, as in Compose;
-// on Apple's platforms the list is left out when the screen is saved, as it always was there.
+// on Apple's platforms debug builds stop too, and release builds leave the list out when the screen is saved.
 
 /// Saves a value as a list of things that can be saved. An empty list saves nothing.
 public func listSaver<Original>(save: @escaping (Original) -> [Any], restore: @escaping ([Any]) -> Original?) -> Saver<Original, [Any]> {
@@ -25,11 +25,13 @@ public func listSaver<Original>(save: @escaping (Original) -> [Any], restore: @e
 public func listSaver<Original>(save: @escaping (SaverScope, Original) -> [Any], restore: @escaping ([Any]) -> Original?) -> Saver<Original, [Any]> {
     Saver(save: { (scope: SaverScope, value: Original) -> [Any]? in
         let list = save(scope, value)
+        // Compose's `require`. Items it keeps as `Serializable` and we can't (an enum) are left out on Apple, as before.
         #if os(Android) || os(Linux)
         for (index, item) in list.enumerated() { precondition(scope.canBeSaved(item), "item at index \(index) can't be saved: \(item)") }
-        #elseif DEBUG
-        // Apple leaves such an item out, as before; while developing it is said (Compose fails).
-        for (index, item) in list.enumerated() where !scope.canBeSaved(item) { print("listSaver: item at index \(index) can't be saved: \(item)") }
+        #else
+        for (index, item) in list.enumerated() {
+            requireSaveable(scope.canBeSaved(item) || SavedValue.serializableInCompose(item), "item at index \(index) can't be saved: \(item)")
+        }
         #endif
         return list.isEmpty ? nil : list
     }, restore: restore)
