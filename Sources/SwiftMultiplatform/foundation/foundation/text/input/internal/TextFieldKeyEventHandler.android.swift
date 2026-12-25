@@ -30,6 +30,8 @@ extension AndroidTextField {
             let to: FocusDirection = code == 19 ? .up : code == 20 ? .down : code == 21 ? .left : .right
             if focusManager?.moveFocus(to) == true { consumedDownKeys.insert(code); return true }
         }
+        fromHardwareKeyboard = meta & 0x08000000 != 0
+        defer { fromHardwareKeyboard = false }
         var consumed = processKeyDown(event, unicode: unicode, soft: meta & 0x10000000 != 0)
         // Arrows and Tab that the field has no use for go to the next field.
         if !consumed && [19, 20, 21, 22, 61].contains(code) && !event.isCtrlPressed && !event.isAltPressed && (singleLine || code != 61) {

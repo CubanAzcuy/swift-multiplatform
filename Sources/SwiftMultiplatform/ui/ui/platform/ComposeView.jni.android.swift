@@ -132,6 +132,7 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
 private func readWindow() -> AndroidWindow {
     let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
     androidShowsPasswords = flags & 256 != 0
+    androidShowsKeyboardPasswords = flags & (1 << 21) != 0
     androidIsTelevision = flags & 1024 != 0
     let facts = AndroidDeviceFacts(bits: flags >> 11)
     if androidDevice.untrackedValue != facts { androidDevice.value = facts }

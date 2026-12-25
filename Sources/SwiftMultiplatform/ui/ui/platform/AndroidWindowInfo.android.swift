@@ -23,6 +23,8 @@ import SwiftMultiplatformRuntime
 
 /// "Show passwords" in Android's settings: the last typed character of a password shows for a moment.
 nonisolated(unsafe) var androidShowsPasswords = true
+/// The same for what a physical keyboard types (Android 17 tells the two apart).
+nonisolated(unsafe) var androidShowsKeyboardPasswords = true
 /// A keyboard and a mouse are both connected.
 nonisolated(unsafe) let hasPrecisionPointer = mutableStateOf(false)
 

@@ -188,6 +188,9 @@ public final class AndroidTextField {
         onValueChange?(state)
     }
 
+    /// The edit under way comes from a physical keyboard (ChangeTracker's isFromHardwareSource): passwords have a setting of its own for it.
+    var fromHardwareKeyboard = false
+
     /// Which character of a password is shown; -1 for none.
     let reveal = mutableStateOf(-1)
     var obfuscation = TextObfuscationMode.hidden
@@ -199,7 +202,7 @@ public final class AndroidTextField {
         var a = 0, b = 0
         while a < min(old.count, new.count), old[a] == new[a] { a += 1 }
         while b < min(old.count, new.count) - a, old[old.count - 1 - b] == new[new.count - 1 - b] { b += 1 }
-        let shows = obfuscation == .revealLastTyped || obfuscation == .system && androidShowsPasswords
+        let shows = obfuscation == .revealLastTyped || obfuscation == .system && (fromHardwareKeyboard ? androidShowsKeyboardPasswords : androidShowsPasswords)
         guard new.count - a - b == 1, state.selection.collapsed, shows else { hideTyped(); return }
         guard reveal.value != a else { return }
         reveal.value = a; hiding?.cancel()
