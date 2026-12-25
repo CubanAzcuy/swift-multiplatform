@@ -614,6 +614,8 @@ final class ScrollChain: ScrollScope {
     nonisolated(unsafe) static var pointer: CGPoint?
     /// A mouse wheel stops at the end (Compose's MouseWheelScrollable).
     var isMouseWheel = false
+    /// The wheel's or a trackpad's: no drag for the interaction source, and over when something else takes the scroll mutex.
+    var isNonTouch = false
     /// The bounce decides by itself (`bounceBehavior`); any other effect is only for content that scrolls (Compose's shouldDispatchOverscroll).
     private var activeOverscroll: OverscrollEffect? {
         guard let overscroll, overscroll.bounce == nil else { return overscroll }
@@ -665,7 +667,7 @@ final class ScrollChain: ScrollScope {
             refused = turn == nil
         }
         target.setScrollInProgress(true)
-        if let src = interactionSource { let d = DragInteraction.Start(); drag = d; src.emit(d) }
+        if let src = interactionSource, !isNonTouch { let d = DragInteraction.Start(); drag = d; src.emit(d) }
     }
 
     func cancel() { flingTask?.cancel(); flingTask = nil }
@@ -708,7 +710,7 @@ final class ScrollChain: ScrollScope {
 
     /// A drag (or wheel) delta: positive = toward the end.
     func dispatchDrag(_ d: CGFloat) {
-        guard !refused else { return }
+        guard !refused, !(isNonTouch && turn?.isOver == true) else { return }
         source = .userInput
         _ = dispatch(d)
     }

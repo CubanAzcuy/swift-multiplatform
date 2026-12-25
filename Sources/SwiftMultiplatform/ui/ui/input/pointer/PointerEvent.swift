@@ -1007,12 +1007,13 @@ final class PointerInputDispatcher {
     }
 
     /// Scroll wheel / trackpad: a Scroll event to the handlers under the pointer. True if consumed.
-    func scroll(at p: CGPoint, delta: CGPoint, uptime: Int64) -> Bool {
+    func scroll(at p: CGPoint, delta: CGPoint, uptime: Int64, consumed: Bool = false) -> Bool {
         let path = hitPath(p)
         guard !path.isEmpty else { return false }
         let c = PointerInputChange(id: PointerId(value: -2), uptimeMillis: uptime, position: p, pressed: false,
                                    pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false,
                                    type: .mouse, scrollDelta: delta)
+        if consumed { c.consume() }
         #if os(Android) || os(Linux)
         let e = PointerEvent(changes: [c], type: .scroll, platformEvent: .mouse(PlatformTouchEvent.ACTION_SCROLL, at: p, uptime: uptime))
         #else
@@ -1026,7 +1027,8 @@ final class PointerInputDispatcher {
 
     private var trackpadPath: [PointerTarget] = []
     /// A Pan or Scale event to the handlers under the cursor. True if consumed.
-    func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?) -> Bool {
+    func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?,
+                  consumed: Bool = false) -> Bool {
         if type == .panStart || type == .scaleStart || trackpadPath.isEmpty { trackpadPath = hitPath(p) }
         let path = trackpadPath.filter(\.isAttached)
         if type == .panEnd || type == .scaleEnd { trackpadPath = [] }
@@ -1034,6 +1036,7 @@ final class PointerInputDispatcher {
         let c = PointerInputChange(id: PointerId(value: -3), uptimeMillis: uptime, position: p, pressed: false,
                                    pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false, type: .mouse)
         c.panOffset = pan; c.scaleFactor = scale
+        if consumed { c.consume() }
         let e = PointerEvent(changes: [c], type: type, platformEvent: platform)
         for t in path { t.dispatch(e, .initial) }
         for t in path.reversed() { t.dispatch(e, .main) }

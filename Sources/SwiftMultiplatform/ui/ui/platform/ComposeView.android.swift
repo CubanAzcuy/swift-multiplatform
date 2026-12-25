@@ -592,31 +592,27 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // A hover carries the tool (MotionEvent.TOOL_TYPE_*) where a wheel has its turn.
         if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
-        if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now) { return true }
-        var used = false
-        for (vertical, d) in [(true, CGFloat(-v * vf) / scale), (false, CGFloat(h * hf) / scale)] where d != 0 {
-            let entries = front(p).scrollChain(at: p, vertical: vertical).drop { e in
-                if case .scrollable(let s, _) = e { return d > 0 ? !s.canScrollForward : !s.canScrollBackward }
-                return true
-            }
-            // Parts of a notch come from a touchpad or a free wheel: straight there.
-            let notches = vertical ? v : h, precise = notches != notches.rounded(), at = CACurrentMediaTime() * 1000
-            if let w = wheel, w.vertical == vertical, w.chain.target === entries.first?.asScrollable {
-                w.add(d, precise: precise, now: at); used = true; continue
-            }
-            guard let c = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-            stopWheel()
-            wheel = DesktopWheelScroll(c, vertical: vertical)
-            wheel?.add(d, precise: precise, now: at); used = true
-        }
-        return used
+        let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
+        if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now, consumed: takenOver), !takenOver { return true }
+        let delta = CGPoint(x: CGFloat(h * hf) / scale, y: CGFloat(-v * vf) / scale)
+        let vertical = takenOver ? wheel!.vertical : abs(delta.y) >= abs(delta.x)
+        let d = NonTouchScrollingLogic.component(delta, vertical: vertical)
+        guard d != 0 else { return takenOver }
+        // Parts of a notch come from a touchpad or a free wheel: straight there.
+        let notches = vertical ? v : h, precise = notches != notches.rounded(), at = CACurrentMediaTime() * 1000
+        if takenOver { wheel!.add(d, precise: precise, now: at); return true }
+        guard let c = NonTouchScrollingLogic.chain(at: p, on: front(p), vertical: vertical, delta: d, clock: recomposer.frameClock) else { return false }
+        stopWheel()
+        wheel = DesktopWheelScroll(c, vertical: vertical)
+        wheel?.add(d, precise: precise, now: at)
+        return true
     }
     @MainActor public func pointerIconCode(xPx: Float, yPx: Float, stylus: Bool = false) -> Int32 {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
         switch stylus ? front(p).stylusHoverIcon(at: p) : front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; case .type(let t)?: return Int32(t); default: return 0 }
     }
-    /// What a trackpad swipe scrolls, one way each.
-    private var trackpadScroll: [Bool: (chain: ScrollChain, way: CGFloat, velocity: VelocityTracker)] = [:]
+    /// The two finger swipe that is scrolling (TrackpadScrollingLogic.swift).
+    private let trackpadScroll = TrackpadScrollingLogic()
     /// MotionEventAdapter's Pan and Scale events; what no handler takes scrolls (TrackpadScrollingLogic). Pixels.
     @MainActor public func trackpad(_ phase: Int32, xPx: Float, yPx: Float, panX: Float, panY: Float, scale factor: Float, uptimeMs: Int64) -> Bool {
         let types: [PointerEventType] = [.panStart, .panMove, .panEnd, .scaleStart, .scaleChange, .scaleEnd]
@@ -624,39 +620,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let type = types[Int(phase)], p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
         let pan = CGPoint(x: CGFloat(panX) / scale, y: CGFloat(panY) / scale)
         defer { requestFrame() }
-        if type == .panStart { endTrackpadScroll(fling: false); stopWheel() }
+        if type == .panStart { trackpadScroll.onScrollStopped(fling: false); stopWheel() }
         let action = type == .panStart || type == .scaleStart ? PlatformTouchEvent.ACTION_DOWN
             : type == .panEnd || type == .scaleEnd ? PlatformTouchEvent.ACTION_UP : PlatformTouchEvent.ACTION_MOVE
-        var used = pointerDispatcher.trackpad(type, at: p, pan: pan, scale: CGFloat(factor), uptime: uptimeMs,
-                                              platform: .mouse(action, at: p, uptime: uptimeMs))
-        guard type == .panStart || type == .panMove || type == .panEnd else { return used }
-        if !used {
-            // Positive offsets go toward the end, as the scroll chain counts.
-            for (vertical, d) in [(true, pan.y), (false, pan.x)] where d != 0 {
-                if trackpadScroll[vertical] == nil {
-                    let entries = front(p).scrollChain(at: p, vertical: vertical).drop { e in
-                        if case .scrollable(let s, _) = e { return d > 0 ? !s.canScrollForward : !s.canScrollBackward }
-                        return true
-                    }
-                    guard let chain = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-                    chain.begin()
-                    trackpadScroll[vertical] = (chain, 0, VelocityTracker())
-                }
-                trackpadScroll[vertical]!.chain.dispatchDrag(d)
-                used = true
-            }
-        }
-        for (vertical, d) in [(true, pan.y), (false, pan.x)] where trackpadScroll[vertical] != nil {
-            trackpadScroll[vertical]!.way += d
-            let way = trackpadScroll[vertical]!.way
-            trackpadScroll[vertical]!.velocity.addPosition(timeMillis: Double(uptimeMs), position: CGPoint(x: way, y: 0))
-        }
-        if type == .panEnd { endTrackpadScroll(fling: true) }
-        return used
-    }
-    @MainActor private func endTrackpadScroll(fling: Bool) {
-        for (_, var s) in trackpadScroll { s.chain.release(velocity: fling ? s.velocity.calculateVelocity().x : 0) }
-        trackpadScroll = [:]
+        let isPan = type == .panStart || type == .panMove || type == .panEnd
+        // While it scrolls, what is under the pointer finds its pans consumed.
+        let takenOver = isPan && trackpadScroll.takesOver(at: p, on: front(p))
+        let used = pointerDispatcher.trackpad(type, at: p, pan: pan, scale: CGFloat(factor), uptime: uptimeMs,
+                                              platform: .mouse(action, at: p, uptime: uptimeMs), consumed: takenOver)
+        guard isPan else { return used }
+        var scrolled = false
+        if !used || takenOver { scrolled = trackpadScroll.onScrollingEvent(pan, at: p, on: front(p), uptime: uptimeMs, clock: recomposer.frameClock) }
+        if type == .panEnd { trackpadScroll.onScrollStopped(fling: true) }
+        return used || scrolled
     }
     private var indirectPointers = IndirectPointerConverter()
     /// A touch pad that isn't the screen (AndroidComposeView.handleIndirectPointerEvent). True if something took it.

@@ -35,23 +35,26 @@ extension ComposeView {
         // As AWT does, Shift turns the wheel sideways.
         let delta = shift && notchesX == 0 ? CGPoint(x: notchesY, y: 0) : CGPoint(x: notchesX, y: notchesY)
         defer { requestFrame() }
-        if pointerDispatcher.scroll(at: p, delta: delta, uptime: Int64(now)) { return }
-        for (vertical, notches) in [(true, delta.y), (false, delta.x)] where notches != 0 {
-            let entries = front(p).scrollChain(at: p, vertical: vertical).drop { e in
-                if case .scrollable(let s, _) = e { return notches > 0 ? !s.canScrollForward : !s.canScrollBackward }
-                return true
-            }
-            guard let target = entries.first?.asScrollable, let owner = front(p).owningNode(of: target, at: p, vertical: vertical) else { continue }
-            let size = (vertical ? owner.frame.height : owner.frame.width) * scale
-            let d = LinuxGnomeConfig.calculateMouseWheelScroll(notches, bounds: size) / scale
-            if let w = wheel, w.vertical == vertical, w.chain.target === target { w.add(d, precise: precise, now: now) }
-            else {
-                guard let c = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-                wheel?.stop()
-                wheel = DesktopWheelScroll(c, vertical: vertical)
-                wheel?.add(d, precise: precise, now: now)
-            }
+        let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
+        if pointerDispatcher.scroll(at: p, delta: delta, uptime: Int64(now), consumed: takenOver), !takenOver { return }
+        let vertical = takenOver ? wheel!.vertical : abs(delta.y) >= abs(delta.x)
+        let notches = NonTouchScrollingLogic.component(delta, vertical: vertical)
+        guard notches != 0 else { return }
+        if takenOver {
+            if let w = wheel, let d = wheelPoints(notches, of: w.chain.target, at: p, vertical: vertical) { w.add(d, precise: precise, now: now) }
+            return
         }
+        guard let c = NonTouchScrollingLogic.chain(at: p, on: front(p), vertical: vertical, delta: notches, clock: recomposer.frameClock),
+              let d = wheelPoints(notches, of: c.target, at: p, vertical: vertical) else { return }
+        wheel?.stop()
+        wheel = DesktopWheelScroll(c, vertical: vertical)
+        wheel?.add(d, precise: precise, now: now)
+    }
+    /// How far `notches` move `target`, in points: more in a larger container.
+    @MainActor private func wheelPoints(_ notches: CGFloat, of target: Scrollable, at p: CGPoint, vertical: Bool) -> CGFloat? {
+        guard let owner = front(p).owningNode(of: target, at: p, vertical: vertical) else { return nil }
+        let size = (vertical ? owner.frame.height : owner.frame.width) * scale
+        return LinuxGnomeConfig.calculateMouseWheelScroll(notches, bounds: size) / scale
     }
     /// Carries the wheel's scroll on by a frame.
     @MainActor func stepWheel() {
