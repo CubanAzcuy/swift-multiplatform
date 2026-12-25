@@ -51,8 +51,15 @@ final class OwnerObserver {
         }, block)
     }
 
+    /// A read of the lookahead pass of a `LookaheadScope` asks for both passes; one only the approach pass made, for that pass alone.
     func layout<R>(_ node: LayoutNode, _ block: () -> R) -> R {
-        observe(node, action: { ($0 as? LayoutNode)?.requestLayout() }, block)
+        if let l = node.look, l.swapped {
+            return observe(l, action: { ($0 as? LookaheadPassDelegate)?.node?.requestLayout() }, block)
+        }
+        return observe(node, action: {
+            guard let n = $0 as? LayoutNode else { return }
+            n.requestLayout(approachOnly: n.look?.twoPass == true && n.approachInSubtree)
+        }, block)
     }
 
     func draw<R>(_ layer: RenderNode, _ block: () -> R) -> R {

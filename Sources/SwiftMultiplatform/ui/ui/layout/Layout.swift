@@ -157,11 +157,14 @@ public final class PlacementScope {
         case .node(let n)?:
             if dryRun { positions[ObjectIdentifier(n)] = pos; return }
             placedCount += 1
-            if n.placementZIndex != zIndex || n.placeOrder != placedCount {
-                n.placementZIndex = zIndex; n.placeOrder = placedCount
-                (parent ?? n.parent)?.invalidateDrawContent()
+            // Order and layers are of the pass that draws.
+            if n.look?.swapped != true {
+                if n.placementZIndex != zIndex || n.placeOrder != placedCount {
+                    n.placementZIndex = zIndex; n.placeOrder = placedCount
+                    (parent ?? n.parent)?.invalidateDrawContent()
+                }
+                n.setPlacementLayer(layer)
             }
-            n.setPlacementLayer(layer)
             n.motionOffset = motionFrame ? pos : nil
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:

@@ -154,7 +154,21 @@ extension LayoutNode {
         case .skipToLookaheadSize(let spec):
             if !ctx.lookahead, spec.enabled(), let la = lookaheadElements[k]?.size { return kind.isWidth ? la.width : la.height }
             return next(other)
+        case .approachLayout(let spec):
+            guard let scope = approachScope(k, ctx) else { return next(other) }
+            let m = IntrinsicStandIn(of: ChainMeasurable(node: self, index: k + 1, ctx: ctx), kind: kind)
+            let r = spec.measure(scope, m, kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other))
+            return kind.isWidth ? r.width : r.height
         case .node:
+            if let a = slots[k]?.custom?.firstNode(ApproachLayoutModifierNode.self), let scope = approachScope(k, ctx) {
+                let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
+                switch kind {
+                case .minWidth: return a.minApproachIntrinsicWidth(scope, m, other)
+                case .maxWidth: return a.maxApproachIntrinsicWidth(scope, m, other)
+                case .minHeight: return a.minApproachIntrinsicHeight(scope, m, other)
+                case .maxHeight: return a.maxApproachIntrinsicHeight(scope, m, other)
+                }
+            }
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
                 let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
                 switch kind {
@@ -172,6 +186,13 @@ extension LayoutNode {
         default:
             return next(other)
         }
+    }
+
+    /// The approach pass asks the approach element `k` once the lookahead has measured it; the lookahead asks it as any other.
+    private func approachScope(_ k: Int, _ ctx: MeasureContext) -> ApproachMeasureScope? {
+        guard !ctx.lookahead, lookaheadScopeNode != nil, let r = lookaheadElements[k] else { return nil }
+        return ApproachMeasureScope(lookaheadSize: r.size, lookaheadConstraints: look?.approachConstraints[k] ?? Constraints(),
+                                    layoutDirection: layoutDirection, density: ctx.scale, scopeRoot: lookaheadScopeNode)
     }
 
     private func contentIntrinsic(_ kind: IntrinsicKind, _ other: CGFloat, _ ctx: MeasureContext) -> CGFloat {
