@@ -1387,7 +1387,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             }
         }
 
-        keepAroundItems(firstLine, line + result.lines - 1)
+        if !ctx.lookahead { keepAroundItems(firstLine, line + result.lines - 1) }      // isKeepAroundDuringLookaheadDisabled
         let firstItem = items(inLine: line).lowerBound
         let size = finish(placed, index: firstItem, offset: offset, reachedEnd: reachedEnd, bottom: result.bottom)
         if isApproach {
@@ -1601,7 +1601,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         sgEnsure(anchor)
         let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
         lastSize = sized(pos > 0 ? viewport : sgLength() + mainStartPad + mainEndPad)
-        keepAroundStaggered(placed)
+        if !ctx.lookahead { keepAroundStaggered(placed) }
         var lanes = (indices: [Int](repeating: -1, count: L), offsets: [Double](repeating: 0, count: L))
         for p in placed where sg.lane[p.index] >= 0 && (lanes.indices[p.lane] < 0 || p.index < lanes.indices[p.lane]) {
             lanes.indices[p.lane] = p.index
