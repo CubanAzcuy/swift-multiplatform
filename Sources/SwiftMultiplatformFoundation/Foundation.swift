@@ -233,7 +233,7 @@ public struct Locale: Hashable, Sendable {
     }
     public var region: Region? { language.region }
 }
-public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { var out: [String: String] = [:], i = 0; while let entry = environ[i] { let line = String(cString: entry); i += 1; if let eq = line.firstIndex(of: "=") { out[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }; return out }; public var arguments: [String] { CommandLine.arguments } }
+public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { let all: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? = environ; var out: [String: String] = [:], i = 0; while let entry = all?[i] { let line = String(cString: entry); i += 1; if let eq = line.firstIndex(of: "=") { out[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }; return out }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
 public extension NSString {
     func replacingCharacters(in r: NSRange, with s: String) -> String {
