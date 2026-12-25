@@ -461,7 +461,7 @@ public extension AnnotatedString {
 }
 #endif
 
-#if !(os(Android) || os(Linux))
+#if canImport(UIKit)
 extension AnnotatedString {
     /// The sp of its ranges and placeholders multiplied by the text size setting (`TextStyle.atTextSize`).
     /// `size`: the text's own, in sp: a paragraph's line height keeps its proportion to it.

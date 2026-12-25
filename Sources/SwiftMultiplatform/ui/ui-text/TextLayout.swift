@@ -334,7 +334,7 @@ public extension TextAutoSize {
     }
 }
 
-#if !(os(Android) || os(Linux))
+#if canImport(UIKit)
 extension TextAutoSize {
     /// The sizes given in sp, multiplied by the text size setting. Sizes given as plain numbers are points.
     func atTextSize(_ scale: CGFloat) -> TextAutoSize {
