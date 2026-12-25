@@ -1052,6 +1052,7 @@ public final class Composer {
         ran.append(scope)
         if scope.isInvalid { undo.append { scope.isInvalid = true } }
         scope.isInvalid = false
+        scope.computedValues = nil
         scopeStack.append(scope)
         let observer = composition.observer
         observer?.onScopeEnter(scope)

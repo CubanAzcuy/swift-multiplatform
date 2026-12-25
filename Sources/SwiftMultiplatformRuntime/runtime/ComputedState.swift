@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: ported to Swift from compose.runtime 1.13.1's ComputedState.kt. Compose keeps the last value for each reader; here
-// the state keeps the one its readers were last told about.
+// Modified for SwiftMultiplatform: ported to Swift from compose.runtime 1.13.1's ComputedState.kt. A composition's scope keeps the value it
+// read, as Compose does; the state itself keeps the one its other readers were told about.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
@@ -25,7 +25,7 @@ import Foundation
 public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotTokenProvider, ComposeState {
     private let calculation: () -> T
     private let policy: SnapshotMutationPolicy<T>
-    /// What the readers have, and what it was made of. nil: nobody reads it.
+    /// What the readers have, and what it was made of. nil: nobody reads it, or they were told of a change and have not read since.
     private var told: T?
     private var dependencies: [StateObject] = []
     /// A reader got another value than `told`: the next change tells everyone.
@@ -38,9 +38,28 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
 
     public var value: T {
         // Nobody to tell of a change: straight to the calculation.
-        guard SnapshotEngine.isReadObserved else { return calculation() }
+        guard SnapshotEngine.isReadObserved else { return Snapshot.readOnly(calculation) }
         Snapshot.recordRead(self)
         let (value, read) = calculate()
+        remember(value, read)
+        // A scope of a composition is asked, at the next change, whether its own value still stands.
+        if let scope = Composer.current?.currentRecomposeScope {
+            if scope.computedValues == nil { scope.computedValues = [:] }
+            scope.computedValues![ObjectIdentifier(self)] = { self.stillHolds(value) }
+        }
+        return value
+    }
+
+    private func calculate() -> (T, [StateObject]) {
+        var seen = Set<ObjectIdentifier>(), read: [StateObject] = []
+        let value = Snapshot.observeReads({ if seen.insert(ObjectIdentifier($0)).inserted { read.append($0) } }) {
+            Snapshot.readOnly(calculation)
+        }
+        return (value, read)
+    }
+
+    /// A reader has `value`: follow what it was made of.
+    private func remember(_ value: T, _ read: [StateObject]) {
         let old = SnapshotEngine.withLock { told }
         let same = old.map { policy.equivalent($0, value) }
         SnapshotEngine.withLock {
@@ -48,24 +67,27 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
             if same == nil { told = value } else if same == false { differs = true }
         }
         Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
-        return value
     }
 
-    private func calculate() -> (T, [StateObject]) {
-        var seen = Set<ObjectIdentifier>(), read: [StateObject] = []
-        let value = Snapshot.observeReads({ if seen.insert(ObjectIdentifier($0)).inserted { read.append($0) } }, calculation)
-        return (value, read)
+    /// Compose's isInvalidFor, the other way round. A value that stands goes on being followed.
+    private func stillHolds(_ previous: T) -> Bool {
+        let (value, read) = Snapshot.global { calculate() }
+        guard policy.equivalent(previous, value) else { return false }
+        remember(value, read)
+        return true
     }
 
     func dependencyChanged() -> Bool {
+        // With no reader since the last change, nothing is calculated.
         guard let old = SnapshotEngine.withLock({ told }) else { return false }
         let (value, read) = Snapshot.global { calculate() }
         let same = policy.equivalent(old, value)
         let changed = SnapshotEngine.withLock {
-            defer { differs = false }
+            let changed = !same || differs
+            differs = false
             dependencies = read
-            if !same { told = value }
-            return !same || differs
+            if changed { told = nil }       // the readers read again, and are followed from then on
+            return changed
         }
         Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
         return changed

@@ -539,13 +539,44 @@ final class SnapshotFlowBox<T> {
     }
 
     func cancel() { handle = nil }
-}
 
-/// Emits the block's result now and whenever a state it read changes (distinct values only),
-/// like Compose's `snapshotFlow`. Cancel by ending iteration.
-public func snapshotFlow<T>(_ block: @escaping () -> T) -> AsyncStream<T> {
-    AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in      // a slow collector gets the latest value only
+    /// Runs `block` for `continuation` until it is finished or cancelled.
+    static func collect(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation) {
         nonisolated(unsafe) let box = SnapshotFlowBox(block, continuation)   // only touched on main after this
         continuation.onTermination = { _ in DispatchQueue.main.async { box.cancel() } }
     }
+}
+
+/// Compose's `snapshotFlow`: the block's result, then each new one when a state it read changes (distinct values only). Cold: the block
+/// runs when collection starts, each collector on its own, until that collector ends its loop or is cancelled.
+public func snapshotFlow<T>(_ block: @escaping () -> T) -> SnapshotFlow<T> { SnapshotFlow(block) }
+
+public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
+    private let block: () -> Element
+    init(_ block: @escaping () -> Element) { self.block = block }
+
+    public func makeAsyncIterator() -> AsyncIterator {
+        let (stream, continuation) = AsyncStream<Element>.makeStream(bufferingPolicy: .bufferingNewest(1))     // a slow collector gets the latest value only
+        SnapshotFlowBox.collect(block, continuation)
+        return AsyncIterator(base: stream.makeAsyncIterator(), collection: Collection { continuation.finish() })
+    }
+
+    public struct AsyncIterator: AsyncIteratorProtocol {
+        var base: AsyncStream<Element>.Iterator
+        let collection: Collection
+        public mutating func next() async -> Element? { await base.next() }
+    }
+
+    /// Ends the collection when its iterator goes: a `break` out of the loop stops the block from being run.
+    final class Collection {
+        private let end: () -> Void
+        init(_ end: @escaping () -> Void) { self.end = end }
+        deinit { end() }
+    }
+}
+
+/// For where an `AsyncStream` is asked for by its type: it follows the states from the moment it is made, for one collector.
+@_disfavoredOverload
+public func snapshotFlow<T>(_ block: @escaping () -> T) -> AsyncStream<T> {
+    AsyncStream(bufferingPolicy: .bufferingNewest(1)) { SnapshotFlowBox.collect(block, $0) }
 }

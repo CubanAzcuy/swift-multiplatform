@@ -283,5 +283,50 @@ final class CompareRuntimeTests: XCTestCase {
         let trace = recomposer.currentErrors.first?.composeStackTrace
         XCTAssertEqual(trace?.frames.first?.sourceInfo, "Outer (A.swift:1)")
     }
-}
 
+    // MARK: ComputedState.kt: a scope's own value; SnapshotFlow.kt: cold
+
+    func testAScopeThatStillHasItsValueDoesNotRunAgain() {
+        let n = mutableStateOf(0), positive = computedStateOf { n.value > 0 }, tick = mutableStateOf(0)
+        var first = 0, second: [Bool] = []
+        comp.setContent {
+            restartable(901, []) { first += 1; _ = positive.value }
+            restartable(902, []) { _ = tick.value; second.append(positive.value) }
+        }
+        n.value = 1
+        tick.value = 1              // the second scope reads true before the change is told
+        Snapshot.sendApplyNotifications()
+        n.value = 0
+        settle()
+        XCTAssertEqual(second.last, false)
+        XCTAssertEqual(first, 1, "false, then false again: nothing changed for the first scope")
+        n.value = 2; settle()
+        XCTAssertEqual(first, 2, "and it is still followed")
+    }
+
+    func testNoCalculationOnceNobodyReads() {
+        var runs = 0
+        let n = mutableStateOf(0), c = computedStateOf { runs += 1; return n.value }, show = mutableStateOf(true)
+        comp.setContent { restartable(903, []) { if show.value { _ = c.value } } }
+        show.value = false; settle()
+        n.value = 1; settle()
+        runs = 0
+        n.value = 2; settle()
+        n.value = 3; settle()
+        XCTAssertEqual(runs, 0)
+    }
+
+    @MainActor
+    func testSnapshotFlowIsColdAndForEveryCollector() async {
+        var runs = 0
+        let n = mutableStateOf(1), flow = snapshotFlow { runs += 1; return n.value }
+        XCTAssertEqual(runs, 0, "not before it is collected")
+        var a = flow.makeAsyncIterator(), b = flow.makeAsyncIterator()
+        let first = await a.next(), second = await b.next()
+        XCTAssertEqual([first, second], [1, 1])
+        n.value = 2
+        Snapshot.sendApplyNotifications()
+        let third = await a.next(), fourth = await b.next()
+        XCTAssertEqual([third, fourth], [2, 2])
+    }
+}
