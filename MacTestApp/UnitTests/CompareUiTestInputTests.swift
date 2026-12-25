@@ -214,21 +214,37 @@ final class CompareUiTestInputTests: XCTestCase {
     }
 
     // SemanticsNodeInteraction.kt's assertIsDeactivated
-    func testAnItemScrolledAwayIsDeactivated() throws {
-        let state = LazyListState()
+    func testAnItemThatLeftIsDeactivated() throws {
+        let count = mutableStateOf(4)
         try run({
-            LazyColumn(Modifier.size(200, 200), state: state) { s in
-                s.items((0..<100).map { $0 }) { i in Box(Modifier.size(200, 50).testTag("item \(i)")) {} }
+            LazyColumn(Modifier.size(200, 300)) { s in
+                s.items((0..<count.value).map { $0 }) { i in Box(Modifier.size(200, 50).testTag("item \(i)")) {} }
             }
         }) { t in
-            XCTAssertThrowsError(try t.onNodeWithTag("item 0").assertIsDeactivated(), "it is shown")
-            _ = try t.runOnIdle { state.requestScrollToItem(50) }
+            XCTAssertThrowsError(try t.onNodeWithTag("item 2").assertIsDeactivated(), "it is shown")
+            _ = try t.runOnIdle { count.value = 1 }
             try t.waitForIdle()
-            let pooled = t.allNodes(unmerged: false, deactivated: true).filter(\.isDeactivated).compactMap(\.config.testTag)
-            XCTAssertFalse(pooled.isEmpty)
-            let tag = try XCTUnwrap(pooled.first { $0.hasPrefix("item ") })
-            try t.onNodeWithTag(tag).assertDoesNotExist()
-            try t.onNodeWithTag(tag).assertIsDeactivated()
+            try t.onNodeWithTag("item 2").assertDoesNotExist()
+            try t.onNodeWithTag("item 2").assertIsDeactivated()
+        }
+    }
+
+    // CompositionContext.kt: subcompositions go on from the key hash
+    func testKeyHashesInSubcompositionsTellThePlacesApart() throws {
+        var boxes: [Int: Int] = [:], items: [Int: Int] = [:]
+        try run({
+            Column {
+                for n in 0..<2 {
+                    key(n) { BoxWithConstraints { _ in boxes[n] = Composer.current!.currentCompositeKeyHash } }
+                }
+                LazyColumn(Modifier.size(200, 100)) { s in
+                    s.items([0, 1]) { i in items[i] = Composer.current!.currentCompositeKeyHash; Box(Modifier.size(10, 10)) {} }
+                }
+            }
+        }) { _ in
+            XCTAssertEqual(boxes.count, 2)
+            XCTAssertNotEqual(boxes[0], boxes[1])
+            XCTAssertNotEqual(items[0], items[1])
         }
     }
 
