@@ -182,4 +182,18 @@ final class ComparePointerTests: XCTestCase {
             XCTAssertNil(state.activeOverscroll)
         }
     }
+
+    // MotionEventAdapter: a pen held over the screen hovers, as itself.
+    func testAHoveringPenEntersAsAPen() throws {
+        var seen: [String] = []
+        try run({
+            Box(Modifier.size(100, 100).pointerInput(0) { s in
+                try await s.awaitPointerEventScope { a in while true { let e = try await a.awaitPointerEvent(); seen.append("\(e.type) \(e.changes[0].type)") } }
+            }) {}
+        }) { t in
+            t.view!.pointerDispatcher.hover(at: CGPoint(x: 50, y: 50), uptime: 0, type: .stylus)
+            try t.waitForIdle()
+            XCTAssertEqual(seen, ["enter stylus"])
+        }
+    }
 }

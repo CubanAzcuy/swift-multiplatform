@@ -1036,7 +1036,8 @@ final class PointerInputDispatcher {
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
     /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
-    func hover(at p: CGPoint?, uptime: Int64) {
+    /// `type`: a pen that is held over the screen hovers too.
+    func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse) {
         guard tracked.isEmpty else { heldHover = (p, uptime); return }
         let newPath = p.map { hitPath($0) } ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
@@ -1045,9 +1046,9 @@ final class PointerInputDispatcher {
         func send(_ t: PointerTarget, _ type: PointerEventType) {
             let c = PointerInputChange(id: PointerId(value: -1), uptimeMillis: uptime, position: pos, pressed: false,
                                        pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
-                                       previousPressed: false, type: .mouse)
+                                       previousPressed: false, type: pointer)
             #if os(Android) || os(Linux)
-            let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime))
+            let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime, toolType: pointer == .stylus ? PlatformTouchEvent.TOOL_TYPE_STYLUS : pointer == .eraser ? PlatformTouchEvent.TOOL_TYPE_ERASER : PlatformTouchEvent.TOOL_TYPE_MOUSE))
             #else
             let e = PointerEvent(changes: [c], type: type)
             #endif

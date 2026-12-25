@@ -507,7 +507,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if kind == 3 {
             return focusOwner.dispatchRotary(RotaryScrollEvent(verticalScrollPixels: -v * vf, horizontalScrollPixels: -v * hf, uptimeMillis: now, inputDeviceId: Int(xPx)))
         }
-        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now); return true }
+        // A hover carries the tool (MotionEvent.TOOL_TYPE_*) where a wheel has its turn.
+        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
         if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now) { return true }
         var used = false
