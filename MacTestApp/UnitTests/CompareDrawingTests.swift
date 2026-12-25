@@ -1,0 +1,185 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// Drawing beside Compose 1.13.1: layer paint and outsets, progressive blur, shadow painters, vertices, mesh gradients.
+@MainActor
+final class CompareDrawingTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent { Box(Modifier.empty.fillMaxSize().background(.white).testTag("all")) { content() } }
+            try check(t)
+        }
+    }
+    /// Red, green and blue of the node's picture, in points.
+    private func pixels(_ t: ComposeUiTest, _ tag: String = "all") throws -> (CGFloat, CGFloat) -> [Int] {
+        let image = try XCTUnwrap(t.onNodeWithTag(tag).captureToImage().cgImage), w = image.width, h = image.height
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        let c = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let scale = CGFloat(w) / 200
+        return { x, y in let i = (Int(y * scale) * w + Int(x * scale)) * 4; return (0..<3).map { Int(data[i + $0]) } }
+    }
+    private func close(_ a: [Int], _ b: [Int], _ by: Int = 6, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(zip(a, b).allSatisfy { abs($0 - $1) <= by }, "\(a) is not \(b) \(message)", file: file, line: line)
+    }
+    private let red = Color(1, 0, 0), green = Color(0, 1, 0), blue = Color(0, 0, 1), black = Color(0, 0, 0)
+
+    // GraphicsLayerTest: the layer's paint.
+    func testALayersBlendModeAndColourFilter() throws {
+        try run({
+            Box(Modifier.size(200, 100).background(self.red)) {
+                Box(Modifier.offset(x: 20, y: 20).size(40, 40).graphicsLayer(blendMode: .multiply).background(self.blue)) {}
+                Box(Modifier.offset(x: 100, y: 20).size(40, 40).graphicsLayer(colorFilter: .tint(self.green)).background(self.blue)) {}
+            }
+        }) { t in
+            let p = try pixels(t)
+            close(p(40, 40), [0, 0, 0], 8, "blue times red")
+            close(p(120, 40), [0, 255, 0])
+            close(p(80, 40), [255, 0, 0])
+        }
+    }
+
+    // GraphicsLayerTest: outsets make room round an offscreen layer.
+    func testOutsetsOfAnOffscreenLayer() throws {
+        func box(_ x: CGFloat, _ outsets: LayerOutsets) {
+            Box(Modifier.offset(x: x, y: 50).size(40, 40).graphicsLayer(compositingStrategy: .offscreen, outsets: outsets)
+                .drawBehind { $0.drawRect(Color(1, 0, 0), topLeft: CGPoint(x: -10, y: -10), size: CGSize(width: 60, height: 60)) }) {}
+        }
+        try run({ box(30, .zero); box(120, LayerOutsets(10)) }) { t in
+            let p = try pixels(t)
+            close(p(25, 70), [255, 255, 255], 6, "cut at the bounds")
+            close(p(115, 70), [255, 0, 0]); close(p(165, 45), [255, 0, 0]); close(p(140, 70), [255, 0, 0])
+        }
+    }
+
+    func testALayerScaledToNothing() throws {
+        var bounds: CGRect?
+        try run({
+            Box(Modifier.offset(x: 50, y: 50).size(40, 40).graphicsLayer(scaleX: 0)) {
+                Box(Modifier.size(20, 20).onGloballyPositioned { bounds = $0.boundsInRoot(clipBounds: true) }) {}
+            }
+        }) { _ in
+            let b = try XCTUnwrap(bounds)
+            XCTAssertTrue([b.minX, b.minY, b.width, b.height].allSatisfy { $0.isFinite }, "\(b)")
+            XCTAssertEqual(b.width, 0, accuracy: 0.001)
+        }
+    }
+
+    // ProgressiveBlurTest: sharp where the radius is 0, blurred where it is large.
+    func testProgressiveBlur() throws {
+        try run({
+            Box(Modifier.size(200, 200).blur(.verticalGradient(startRadius: 0, endRadius: 24)).drawBehind { s in
+                for i in 0..<20 { s.drawRect(Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 10, y: 0), size: CGSize(width: 5, height: 200)) }
+            }) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertLessThan(p(102, 2)[0], 60, "sharp at the top"); XCTAssertGreaterThan(p(107, 2)[0], 200)
+            let dark = p(102, 180)[0], light = p(107, 180)[0]
+            XCTAssertLessThan(abs(dark - light), 40, "stripes run together at the bottom: \(dark) \(light)")
+        }
+    }
+
+    // DropShadowPainterTest.
+    func testDropShadowPainterHasASoftEdge() throws {
+        try run({
+            Box(Modifier.offset(x: 50, y: 50).size(80, 80).drawBehind { s in
+                DropShadowPainter(.rectangle, GraphicsShadow(radius: 12, color: Color(0, 0, 0))).draw(s, size: s.size)
+            }) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertLessThan(p(90, 90)[0], 30, "full in the middle")
+            let edge = p(50, 90)[0], out = p(44, 90)[0]
+            XCTAssertTrue(edge > 70 && edge < 190, "half at the edge: \(edge)")
+            XCTAssertTrue(out > edge && out < 250, "and on outward: \(out)")
+            close(p(20, 90), [255, 255, 255])
+        }
+    }
+
+    func testInnerShadowPainterFadesInwards() throws {
+        try run({
+            Box(Modifier.offset(x: 50, y: 50).size(80, 80).drawBehind { s in
+                InnerShadowPainter(.rectangle, GraphicsShadow(radius: 12, color: Color(0, 0, 0))).draw(s, size: s.size)
+            }) {}
+        }) { t in
+            let p = try pixels(t)
+            close(p(90, 90), [255, 255, 255])
+            XCTAssertLessThan(p(51, 90)[0], p(58, 90)[0]); XCTAssertLessThan(p(51, 90)[0], 200)
+            close(p(45, 90), [255, 255, 255], 2, "never outside")
+        }
+    }
+
+    // CanvasTest: drawVertices.
+    func testVertices() throws {
+        let vertices = Vertices(vertexMode: .Triangles,
+                                positions: [CGPoint(x: 20, y: 20), CGPoint(x: 180, y: 20), CGPoint(x: 20, y: 180)],
+                                textureCoordinates: [.zero, .zero, .zero], colors: [red, red, red], indices: [0, 1, 2])
+        try run({
+            Box(Modifier.size(200, 200).drawBehind { s in s.drawIntoCanvas { $0.drawVertices(vertices, .dst, Paint()) } }) {}
+        }) { t in
+            let p = try pixels(t)
+            close(p(40, 40), [255, 0, 0]); close(p(150, 150), [255, 255, 255])
+        }
+    }
+
+    // MeshGradientTest: the corners keep their colours, the middle is between them.
+    func testMeshGradient() throws {
+        let painter = MeshGradientPainter(rows: 1, columns: 1) { m in
+            m.setVertex(row: 0, column: 0, position: CGPoint(x: 0, y: 0), color: Color(1, 0, 0))
+            m.setVertex(row: 0, column: 1, position: CGPoint(x: 1, y: 0), color: Color(1, 0, 0))
+            m.setVertex(row: 1, column: 0, position: CGPoint(x: 0, y: 1), color: Color(0, 0, 1))
+            m.setVertex(row: 1, column: 1, position: CGPoint(x: 1, y: 1), color: Color(0, 0, 1))
+        }
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in painter.draw(s, size: s.size) }) {} }) { t in
+            let p = try pixels(t)
+            close(p(100, 2), [255, 0, 0], 12); close(p(100, 197), [0, 0, 255], 12)
+            let mixed = lerp(Color(1, 0, 0), Color(0, 0, 1), 0.5)
+            close(p(100, 100), [Int(mixed.r * 255), Int(mixed.g * 255), Int(mixed.b * 255)], 8, "mixed in Oklab")
+            close(p(3, 100), p(196, 100), 3)
+        }
+    }
+
+    // ShaderTest, BrushTest.
+    func testShadersAndTheLerpOfBrushes() throws {
+        let shader = LinearGradientShader(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 200, y: 0), colors: [red, blue])
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawRect(ShaderBrush(shader), topLeft: .zero, size: CGSize(width: 100, height: 200))
+        }) {} }) { t in
+            let p = try pixels(t)
+            XCTAssertGreaterThan(p(2, 100)[0], 230)
+            XCTAssertGreaterThan(p(96, 100)[0], 60, "the gradient belongs to the drawing, not to the rectangle filled")
+        }
+        let a = Brush.verticalGradient([red, red]), b = Brush.verticalGradient([blue, blue])
+        XCTAssertEqual(Interpolation.lerp(a, b, 0.5) as? Brush, Brush.verticalGradient([lerp(red, blue, 0.5), lerp(red, blue, 0.5)]))
+        XCTAssertEqual(Interpolation.lerp(SolidColor(red), SolidColor(blue), 0.5) as? Brush, SolidColor(lerp(red, blue, 0.5)))
+    }
+
+    // CanvasTest: saveLayer with the paint's blend mode.
+    func testSaveLayerBlends() throws {
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawRect(Color(1, 0, 0))
+            s.drawIntoCanvas { c in
+                let layer = Paint(); layer.blendMode = .multiply
+                c.saveLayer(nil, layer)
+                let p = Paint(); p.color = Color(0, 0, 1)
+                c.drawRect(CGRect(x: 50, y: 50, width: 100, height: 100), p)
+                c.restore()
+            }
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(100, 100), [0, 0, 0], 8); close(p(20, 20), [255, 0, 0])
+        }
+    }
+
+    func testDirectionsOfAPath() {
+        let r = CGRect(x: 10, y: 10, width: 40, height: 20)
+        for d in [Path.Direction.clockwise, .counterClockwise] {
+            let rect = Path(), oval = Path(), round = Path()
+            rect.addRect(r, d); oval.addOval(r, d)
+            round.addRoundRect(RoundRect(left: 10, top: 10, right: 50, bottom: 30, radiusX: 5, radiusY: 5), d)
+            for path in [rect, oval, round] {
+                XCTAssertEqual(path.computeDirection(), d)
+                XCTAssertEqual(path.getBounds().width, 40, accuracy: 0.1); XCTAssertEqual(path.getBounds().minX, 10, accuracy: 0.1)
+            }
+        }
+    }
+}

@@ -107,6 +107,20 @@ public final class GraphicsCanvas {
     public func rotate(_ degrees: CGFloat) { concat(CGAffineTransform(rotationAngle: degrees * .pi / 180)) }
     public func skew(_ sx: CGFloat, _ sy: CGFloat) { concat(CGAffineTransform(a: 1, b: tan(sy), c: tan(sx), d: 1, tx: 0, ty: 0)) }
 
+    /// The skew by angles (`skew` here takes radians as well).
+    public func skewRad(_ sxRad: CGFloat, _ syRad: CGFloat) { skew(sxRad, syRad) }
+    public func rotate(_ degrees: CGFloat, pivotX: CGFloat, pivotY: CGFloat) {
+        translate(pivotX, pivotY); rotate(degrees); translate(-pivotX, -pivotY)
+    }
+    public func rotateRad(_ radians: CGFloat, pivotX: CGFloat = 0, pivotY: CGFloat = 0) {
+        rotate(radians * 180 / .pi, pivotX: pivotX, pivotY: pivotY)
+    }
+    public func scale(_ sx: CGFloat, _ sy: CGFloat? = nil, pivotX: CGFloat, pivotY: CGFloat) {
+        translate(pivotX, pivotY); scale(sx, sy); translate(-pivotX, -pivotY)
+    }
+    public func withSave(_ block: () -> Void) { save(); block(); restore() }
+    public func withSaveLayer(_ bounds: CGRect, _ paint: Paint, _ block: () -> Void) { saveLayer(bounds, paint); block(); restore() }
+
     // MARK: Clips (last until restore)
 
     public func clipRect(_ rect: CGRect, clipOp: ClipOp = .intersect) {
@@ -184,6 +198,12 @@ public final class GraphicsCanvas {
                               size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
+    }
+    public func drawArcRad(_ rect: CGRect, startAngleRad: CGFloat, sweepAngleRad: CGFloat, useCenter: Bool, _ paint: Paint) {
+        drawArc(rect, startAngle: startAngleRad * 180 / .pi, sweepAngle: sweepAngleRad * 180 / .pi, useCenter: useCenter, paint)
+    }
+    public func drawOval(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, _ paint: Paint) {
+        drawOval(CGRect(x: left, y: top, width: right - left, height: bottom - top), paint)
     }
     public func drawLine(_ p1: CGPoint, _ p2: CGPoint, _ paint: Paint) {
         scope.faded(1, paint.colorFilter) {
