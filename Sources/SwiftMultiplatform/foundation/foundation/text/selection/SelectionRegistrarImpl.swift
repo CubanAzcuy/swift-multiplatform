@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. incrementId is not saved (the selection is not saved either). Setting subselections tells the texts whose highlight changes.
+// Modified for SwiftMultiplatform: translated to Swift. incrementId is saved, on Android and Linux. Setting subselections tells the texts whose highlight changes.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -54,6 +54,15 @@ final class SelectionRegistrarImpl: SelectionRegistrar {
         selectableMap[selectable.selectableId] = nil
         afterSelectableUnsubscribe?(selectable.selectableId)
     }
+#if os(Android) || os(Linux)
+    static var Saver: SwiftMultiplatformRuntime.Saver<SelectionRegistrarImpl, Any> {
+        SwiftMultiplatformRuntime.Saver(save: { Int($0.incrementId) as Any? }, restore: { saved in
+            let registrar = SelectionRegistrarImpl()
+            registrar.incrementId = Int64(saved as? Int ?? 1)
+            return registrar
+        })
+    }
+#endif
     func nextSelectableId() -> Int64 {
         defer { incrementId += 1 }
         return incrementId

@@ -27,10 +27,41 @@ public final class SelectionManager: SelectionStateHost {
         set {
             if selectionState.untrackedValue == newValue { return }
             selectionState.value = newValue
+            keptState?.selection = newValue
             if newValue != nil { host?.textSelection = self }
             updatePinnedSelectables()
             changed()
         }
+    }
+    /// The SelectionState of this container, which saves the selection.
+    private weak var keptState: SelectionState?
+    /// A restored selection whose texts have not all been placed yet.
+    private var restoring: Selection?
+    func keep(in state: SelectionState) {
+        if keptState === state { return }
+        keptState = state
+        if selection == nil { restoring = state.selection } else { state.selection = selection }
+    }
+    /// Gives each text its part of a restored selection, once both ends are there.
+    private func restoreSelection() {
+        guard let s = restoring, let coordinates = containerLayoutCoordinates,
+              selectionRegistrar.selectableMap[s.start.selectableId] != nil, selectionRegistrar.selectableMap[s.end.selectableId] != nil else { return }
+        restoring = nil
+        if selection != nil { return }
+        let all = selectionRegistrar.sort(coordinates)
+        let (first, last) = s.handlesCrossed ? (s.end, s.start) : (s.start, s.end)
+        guard let from = all.firstIndex(where: { $0.selectableId == first.selectableId }),
+              let to = all.firstIndex(where: { $0.selectableId == last.selectableId }), from <= to else { return }
+        var sub: [Int64: Selection] = [:]
+        for i in from...to {
+            let id = all[i].selectableId, length = all[i].getText().length
+            let low = i == from ? min(first.offset, length) : 0, high = i == to ? min(last.offset, length) : length
+            let a = Selection.AnchorInfo(direction: first.direction, offset: s.handlesCrossed ? high : low, selectableId: id)
+            let b = Selection.AnchorInfo(direction: last.direction, offset: s.handlesCrossed ? low : high, selectableId: id)
+            sub[id] = Selection(start: a, end: b, handlesCrossed: s.handlesCrossed)
+        }
+        selectionRegistrar.subselections = sub
+        selection = s
     }
     var isInTouchMode = true { didSet { if oldValue != isInTouchMode { changed() } } }
     var hasFocus = false { didSet { if oldValue != hasFocus { changed() } } }
@@ -58,6 +89,7 @@ public final class SelectionManager: SelectionStateHost {
     init(_ registrar: SelectionRegistrarImpl) {
         selectionRegistrar = registrar
         registrar.onPositionChangeCallback = { [weak self] id in
+            if self?.restoring != nil { self?.restoreSelection() }
             if let self, self.selectionRegistrar.subselections[id] != nil { self.changed() }
         }
         registrar.onSelectionUpdateStartCallback = { [weak self] isInTouchMode, layoutCoordinates, rawPosition, adjustment in

@@ -56,8 +56,12 @@ final class SelectionNodeRefNode: ModifierNode, LayoutAwareModifierNode {
 func selectableTextModifier(_ manager: SelectionManager, _ modifier: Modifier, _ userOnTextLayout: ((TextLayoutResult) -> Void)?,
                             file: StaticString, line: UInt, column: UInt) -> (Modifier, (TextLayoutResult) -> Void) {
     let registrar = manager.selectionRegistrar
-    let selectable = remember(ObjectIdentifier(registrar), file: file, line: line, column: column &+ 2) {
-        MultiWidgetSelectionDelegate(registrar.nextSelectableId())
+    // Compose's selectionIdSaver: the id is kept only for a text that has a selection.
+    let ids = SwiftMultiplatformRuntime.Saver<Int64, Any>(save: { [weak registrar] id in registrar?.hasSelection(id) == true ? Int(id) as Any : nil },
+                                                          restore: { ($0 as? Int).map { Int64($0) } })
+    let savedId = rememberSaveable(ObjectIdentifier(registrar), saver: ids, file: file, line: line, column: column &+ 5) { registrar.nextSelectableId() }
+    let selectable = remember(ObjectIdentifier(registrar), savedId, file: file, line: line, column: column &+ 2) {
+        MultiWidgetSelectionDelegate(savedId)
     }
     let id = selectable.selectableId
     selectable.ref.onMoved = { [weak registrar] in registrar?.notifyPositionChange(id) }
