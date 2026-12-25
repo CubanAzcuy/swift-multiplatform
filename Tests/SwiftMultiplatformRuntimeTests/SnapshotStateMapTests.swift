@@ -231,14 +231,25 @@ final class SnapshotStateMapTests: XCTestCase {
     private func writingWhileApplying(_ change: @escaping ([SnapshotStateMap<Int, Int>], Int) -> Void) {
         for _ in 0..<10 {
             let maps = (0..<100).map { _ in SnapshotStateMap<Int, Int>() }
-            let done = UnfairLock()
-            var finished = false
+            // Google's conflated channel: one signal a round, and one advance for the signals waiting.
+            let lock = UnfairLock()
+            var pending = false, finished = false
+            let signal = DispatchSemaphore(value: 0)
             DispatchQueue.concurrentPerform(iterations: 2) { side in
                 if side == 0 {
-                    for round in 0..<100 { change(maps, round) }
-                    done.withLock { finished = true }
+                    for round in 0..<100 {
+                        change(maps, round)
+                        if lock.withLock({ () -> Bool in defer { pending = true }; return !pending }) { signal.signal() }
+                    }
+                    lock.withLock { finished = true }
+                    signal.signal()
                 } else {
-                    while !done.withLock({ finished }) { Snapshot.takeSnapshot().dispose() }
+                    var more = true
+                    while more {
+                        signal.wait()
+                        more = !lock.withLock { () -> Bool in pending = false; return finished }
+                        Snapshot.takeSnapshot().dispose()
+                    }
                 }
             }
         }
