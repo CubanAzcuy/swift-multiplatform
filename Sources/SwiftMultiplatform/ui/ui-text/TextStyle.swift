@@ -161,11 +161,33 @@ public struct LineHeightStyle: Hashable {
     public static let Default = LineHeightStyle(alignment: .proportional, trim: .both)
 }
 
-/// Compose's LineBreak (strategy only: Simple / HighQuality / Balanced). Word-break strictness is
-/// CoreText's (locale aware).
-public enum LineBreak: Hashable {
-    case simple, paragraph, heading
-    public static let Simple = LineBreak.simple, Paragraph = LineBreak.paragraph, Heading = LineBreak.heading
+/// Compose's LineBreak. Android takes all three; CoreText chooses strictness and word breaks by the locale.
+public struct LineBreak: Hashable {
+    public struct Strategy: Hashable {
+        let rawValue: Int
+        public static let Simple = Strategy(rawValue: 0), HighQuality = Strategy(rawValue: 1), Balanced = Strategy(rawValue: 2)
+    }
+    public struct Strictness: Hashable {
+        let rawValue: Int
+        public static let Default = Strictness(rawValue: 0), Loose = Strictness(rawValue: 1), Normal = Strictness(rawValue: 2), Strict = Strictness(rawValue: 3)
+    }
+    public struct WordBreak: Hashable {
+        let rawValue: Int
+        public static let Default = WordBreak(rawValue: 0), Phrase = WordBreak(rawValue: 1)
+    }
+    public var strategy: Strategy
+    public var strictness: Strictness
+    public var wordBreak: WordBreak
+    public init(strategy: Strategy, strictness: Strictness, wordBreak: WordBreak) {
+        self.strategy = strategy; self.strictness = strictness; self.wordBreak = wordBreak
+    }
+    public func copy(strategy: Strategy? = nil, strictness: Strictness? = nil, wordBreak: WordBreak? = nil) -> LineBreak {
+        LineBreak(strategy: strategy ?? self.strategy, strictness: strictness ?? self.strictness, wordBreak: wordBreak ?? self.wordBreak)
+    }
+    public static let simple = LineBreak(strategy: .Simple, strictness: .Normal, wordBreak: .Default)
+    public static let heading = LineBreak(strategy: .Balanced, strictness: .Loose, wordBreak: .Phrase)
+    public static let paragraph = LineBreak(strategy: .HighQuality, strictness: .Strict, wordBreak: .Default)
+    public static let Simple = simple, Paragraph = paragraph, Heading = heading
 }
 
 /// Compose's Hyphens.

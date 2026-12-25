@@ -90,16 +90,29 @@ extension TextLayoutResult {
         return TextRange(Int(queryText(id, .wordStart, o, 0)), Int(queryText(id, .wordEnd, o, 0)))
     }
 
-    /// Inline content is not measured yet.
-    func placeholderRect(_ p: Placeholder, at offset: Int, _ line: LayoutLine) -> CGRect? { nil }
+    /// Where Android's PlaceholderSpan at `offset` landed (AndroidParagraph.placeholderRects).
+    func placeholderRect(_ p: Placeholder, at offset: Int, _ line: LayoutLine) -> CGRect? {
+        rendered?.placeholders[offset].map { CGRect(x: $0.minX / textScale, y: $0.minY / textScale, width: $0.width / textScale, height: $0.height / textScale) }
+    }
 }
 
 /// The paragraph in Kotlin.
 typealias RenderedText = TextHandle
-final class TextHandle { let id: Int32; init(_ id: Int32) { self.id = id }; deinit { Freed.texts.append(id) } }
+final class TextHandle {
+    let id: Int32
+    /// The inline content's places, in pixels, by the offset where each starts; one that is cut off has none.
+    var placeholders: [Int: CGRect] = [:]
+    init(_ id: Int32) { self.id = id }; deinit { Freed.texts.append(id) }
+}
 
 /// One paragraph laid out by Android's StaticLayout. Pixels.
-struct MeasuredText { var id: Int32; var width: Float; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var exceeded: Bool }
+struct MeasuredText {
+    var id: Int32; var width: Float; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var exceeded: Bool
+    /// Per line: 1 ellipsized, 2 a right-to-left paragraph.
+    var flags: [Int32] = []
+    /// Per placeholder, in the order they were given: where it is, or nil when cut off.
+    var placeholders: [CGRect?] = []
+}
 /// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, face (FontFaces), spans.
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
@@ -117,13 +130,21 @@ enum FontFaces {
     static func spec(_ code: Int) -> String? { faces.indices.contains(code - 3) ? faces[code - 3] : nil }
     static func code(_ design: FontDesign, _ family: FontFamily?, weight: FontWeight, italic: Bool) -> Int32 {
         guard case .faces(let list)? = family?.kind, !list.isEmpty else { return design == .monospaced ? 1 : design == .serif ? 2 : 0 }
-        let best = FontMatcher().matchFont(list, weight, italic ? .italic : .normal)[0]
-        var spec: String
-        switch best.source {
-        case .name(let n): spec = n
-        case .file(let url): spec = url.path
-        }
-        spec += "\t" + best.variationSettings.sorted { $0.key < $1.key }.map { "'\($0.key)' \($0.value)" }.joined(separator: ", ")
+        // The faces of one weight and style are tried in turn, one to a line: Kotlin takes the first that loads.
+        let spec = FontMatcher().matchFont(list, resolvedFontWeight(weight), italic ? .italic : .normal).map { font in
+            var settings = font.variationSettings
+            var name: String
+            switch font.source {
+            case .name(let n): name = n
+            case .file(let url):
+                name = url.path
+                // PlatformFontVariationSettings: the Bold text setting moves the weight axis too.
+                if androidFontWeightAdjustment != 0 {
+                    settings["wght"] = min(max((settings["wght"] ?? 400) + CGFloat(androidFontWeightAdjustment), 1), 1000)
+                }
+            }
+            return name + "\t" + settings.sorted { $0.key < $1.key }.map { "'\($0.key)' \($0.value)" }.joined(separator: ", ")
+        }.joined(separator: "\n")
         if let i = faces.firstIndex(of: spec) { return Int32(i + 3) }
         faces.append(spec)
         return Int32(faces.count + 2)
@@ -137,6 +158,8 @@ struct ParagraphLook {
     /// 1, 2 no extra room above the first and under the last line; 4, 8 where the extra room goes; 16 letter spacing is in ems;
     /// 32 underlined; 64 struck through; from 256 on the alignment.
     var bits: Int32 = 0
+    /// What Android alone reads, after the span words in the shared buffer: see `droidExtra`.
+    var extra: [Int32] = []
     init(_ st: TextStyle, minWidth: CGFloat, _ s: CGFloat, fontScale: Float = 0) {
         self.fontScale = fontScale
         switch st.letterSpacing { case .unspecified: break; case .sp(let v): letterSpacing = Float(v * s); case .em(let v): letterSpacing = Float(v); bits |= 16 }
@@ -147,7 +170,7 @@ struct ParagraphLook {
             switch how.alignment { case .top: break; case .center: bits |= 4; case .proportional: bits |= 8; case .bottom: bits |= 12 }
         }
         if let d = st.textDecoration { if d.contains(.underline) { bits |= 32 }; if d.contains(.lineThrough) { bits |= 64 } }
-        switch st.textAlign { case .left: bits |= 2 << 8; case .right: bits |= 3 << 8; case .center: bits |= 4 << 8; case .justify: bits |= 5 << 8; case .end: bits |= 6 << 8; default: return }
+        switch st.textAlign { case .left: bits |= 2 << 8; case .right: bits |= 3 << 8; case .center: bits |= 4 << 8; case .justify: bits |= 5 << 8; case .end: bits |= 6 << 8; default: break }
         self.minWidth = Int32((minWidth * s).rounded(.down))
     }
 }
@@ -158,11 +181,18 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
     let all = text.spanStyles + text.linkAnnotations.compactMap { l in l.item.styles?.style.map { AnnotatedString.Range($0, start: l.start, end: l.end) } }
     func argb(_ c: Color?) -> Int32 { c.map { Int32(bitPattern: $0.toArgb()) } ?? 0 }
     var fonts: [AnnotatedString.Range<SpanStyle>] = []
+    // The base style's background is under every span (applySpanStyle's fallback span).
+    if let b = st.background { out += [0, Int32(text.length), 2, 0, argb(b), 0, 0, 0, 0] }
     for r in all {
         let i = r.item; var has: Int32 = 0, size: Float = 0
         if i.color != nil { has |= 1 }
         if i.background != nil { has |= 2 }
+#if os(Android)
+        // Sizes in em are relative to what is around them: droidExtra sends those.
+        if i.fontSize.isSp { has |= 4; size = Float(i.fontSize.value * s) }
+#else
         if i.fontSize.isSpecified { has |= 4; size = Float((i.fontSize.isEm ? i.fontSize.value * st.size : i.fontSize.value) * s) }
+#endif
         if let d = i.textDecoration { if d.contains(.underline) { has |= 16 }; if d.contains(.lineThrough) { has |= 32 } }
         if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil { fonts.append(r) }
         if has != 0 { out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), 0, 0, 0] }
@@ -181,9 +211,73 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
             }
             if let f = o.item.fontStyle { italic = f == .italic }
         }
-        if covered { out += [Int32(a), Int32(b), 8, 0, 0, 0, Int32(weight.weight), italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)] }
+        if covered { out += [Int32(a), Int32(b), 8, 0, 0, 0, Int32(resolvedFontWeight(weight).weight), italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)] }
     }
     return out
+}
+
+/// The paragraph's settings that Android alone reads, then records of what a span or the base style asks for beyond the
+/// nine span words: (kind, start, end, values). An end of -1 is the base style, set on the paint.
+/// Header: ellipsis (0 none, 1 end, 2 start, 3 middle), direction (0 left to right, 1 right to left, 2 first strong or left to
+/// right, 3 first strong or right to left), hyphenation, break strategy, strictness, word break, first and rest indent,
+/// which indents are in em, line height mode, the height to ellipsize in (-1 none).
+func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [Int32] {
+    let st = input.style, p = st.paragraph
+    func bits(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
+    let ellipsis: Int32 = input.overflow == .ellipsis ? 1 : input.overflow == .startEllipsis ? 2 : input.overflow == .middleEllipsis ? 3 : 0
+    let rtl = input.layoutDirection == .rtl
+    let direction: Int32
+    switch p.textDirection {
+    case .ltr: direction = 0
+    case .rtl: direction = 1
+    case .contentOrLtr: direction = 2
+    case .contentOrRtl: direction = 3
+    case .content: direction = rtl ? 3 : 2
+    case .unspecified: direction = rtl ? 1 : 0
+    }
+    let line = p.lineBreak ?? .simple
+    var first: Int32 = 0, rest: Int32 = 0, em: Int32 = 0
+    if let t = p.textIndent, t.firstLine.isSpecified, t.restLine.isSpecified {
+        first = bits(t.firstLine.isEm ? t.firstLine.value : t.firstLine.value * s); if t.firstLine.isEm { em |= 1 }
+        rest = bits(t.restLine.isEm ? t.restLine.value : t.restLine.value * s); if t.restLine.isEm { em |= 2 }
+    }
+    var out: [Int32] = [ellipsis, direction, p.hyphens == .auto ? 1 : 0, Int32(line.strategy.rawValue), Int32(line.strictness.rawValue), Int32(line.wordBreak.rawValue),
+                        first, rest, em, Int32((p.lineHeightStyle ?? .Default).mode.number), maxHeight]
+    func record(_ kind: Int32, _ start: Int, _ end: Int, _ values: [Int32]) {
+        // The shared buffer has room for this much beside the spans.
+        if out.count + values.count + 3 < 4000 { out += [kind, Int32(start), Int32(end)] + values }
+    }
+    func string(_ v: String) -> [Int32] { let u = v.utf16.prefix(500); return [Int32(u.count)] + u.map { Int32($0) } }
+    func style(_ i: SpanStyle, _ a: Int, _ b: Int) {
+        if let v = i.baselineShift, v.isSpecified, v.multiplier != 0 { record(2, a, b < 0 ? input.text.length : b, [bits(v.multiplier)]) }
+        if let v = i.shadow, v != .None {
+            record(3, a, b, [Int32(bitPattern: v.color.toArgb()), bits(v.offset.x), bits(v.offset.y), bits(v.blurRadius)])
+        }
+        if let v = i.fontFeatureSettings, b >= 0 || v != "" { record(4, a, b, string(v)) }
+        if let v = i.localeList, !v.tags.isEmpty { record(5, a, b, string(v.tags.joined(separator: ","))) }
+        if b >= 0 {
+            if i.fontSize.isEm { record(6, a, b, [bits(i.fontSize.value)]) }
+            if i.letterSpacing.isSpecified { record(1, a, b, [i.letterSpacing.isEm ? 1 : 0, bits(i.letterSpacing.isEm ? i.letterSpacing.value : i.letterSpacing.value * s)]) }
+        }
+    }
+    style(SpanStyle(fontFeatureSettings: st.fontFeatureSettings, baselineShift: st.baselineShift, shadow: st.shadow, localeList: st.localeList), 0, -1)
+    for r in input.text.spanStyles { style(r.item, r.start, r.end) }
+    for l in input.text.linkAnnotations { if let i = l.item.styles?.style { style(i, l.start, l.end) } }
+    for r in input.text.placeholders {
+        let v = r.item
+        func unit(_ u: TextUnit) -> [Int32] { [bits(u.isEm ? u.value : u.value * s), u.isEm ? 1 : 0] }
+        record(7, r.start, r.end, unit(v.width) + unit(v.height) + [v.placeholderVerticalAlign.number])
+    }
+    return out
+}
+extension LineHeightStyle.Mode {
+    var number: Int { switch self { case .fixed: return 0; case .minimum: return 1; case .tight: return 2; case .perLine: return 3 } }
+}
+extension PlaceholderVerticalAlign {
+    /// PlaceholderSpan's ALIGN_ numbers.
+    var number: Int32 {
+        switch self { case .aboveBaseline: return 0; case .top: return 1; case .bottom: return 2; case .center: return 3; case .textTop: return 4; case .textBottom: return 5; case .textCenter: return 6 }
+    }
 }
 
 public final class TextLayouter {
@@ -197,33 +291,47 @@ public final class TextLayouter {
     func override(_ d: Density) -> Float { d.fontScale == fontScale ? 0 : Float(d.fontScale) }
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
         var key = input
-        key.constraints.minH = 0; key.constraints.maxH = .infinity
+        key.constraints.minH = 0
+        // An ellipsis also cuts where the height does, when the text may have more than one line.
+        let cutsAtHeight = input.overflow == .ellipsis && input.softWrap && input.maxLines > 1
+        if !cutsAtHeight { key.constraints.maxH = .infinity }
         if let c = cache[key] ?? cachePrev[key] { cache[key] = c; return sized(c, input) }
         misses += 1
         if cache.count >= 1500 { cachePrev = cache; cache.removeAll(keepingCapacity: true) }
         let s = textScale, w = key.constraints.maxW, wrap = input.softWrap && w.isFinite, st = input.style
         // One style over the whole text is part of the base style; anything else becomes Android spans.
         let whole = input.text.linkAnnotations.isEmpty && input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
-            && input.text.spanStyles[0].item.isColorOrWeight
+            && input.text.spanStyles[0].item.isColorOrWeight && st.background == nil && input.text.placeholders.isEmpty
         let span = whole ? input.text.spanStyles[0].item : nil
         let ellipsis = input.overflow != .clip && input.overflow != .visible
-        let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
+        var look = ParagraphLook(st, minWidth: key.constraints.minW, s, fontScale: input.fontScale)
+        let maxHeight = cutsAtHeight && key.constraints.maxH.isFinite ? Int32((key.constraints.maxH * s).rounded(.down)) : -1
+        var styled = input
+        if whole { styled.text = AnnotatedString(input.text.text) }
+        look.extra = droidExtra(styled, s, maxHeight: maxHeight)
+        let weight = span?.fontWeight ?? st.role.weight
+        let m = measureText(input.text.text, Float(st.size * s), Int32(resolvedFontWeight(weight).weight), st.role.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: !input.softWrap && ellipsis ? 1 : max(1, input.maxLines)), ellipsis,
-                            FontFaces.code(st.role.design, st.fontFamily, weight: span?.fontWeight ?? st.role.weight, italic: st.role.italic),
-                            whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s, fontScale: input.fontScale))
+                            FontFaces.code(st.role.design, st.fontFamily, weight: weight, italic: st.role.italic),
+                            whole ? [] : droidSpans(input.text, st, s), look)
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
         func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
         // StaticLayout keeps its own maxLines only when it ellipsizes: the other lines are cut here.
         let kept = Int(clamping: max(1, input.maxLines))
-        let lines = m.lines.prefix(kept).map { l in
-            LayoutLine(start: l.start, end: l.end, visibleEnd: l.end - (l.end > l.start && newline(l.end - 1) ? 1 : 0), base: 0, x: CGFloat(l.left) / s, width: CGFloat(l.width) / s,
-                       top: CGFloat(l.top) / s, baseline: CGFloat(l.baseline) / s, bottom: CGFloat(l.bottom) / s, isEllipsized: false, rtl: false, paragraph: 0)
+        let lines = m.lines.prefix(kept).enumerated().map { i, l in
+            let flags = i < m.flags.count ? m.flags[i] : 0
+            return LayoutLine(start: l.start, end: l.end, visibleEnd: l.end - (l.end > l.start && newline(l.end - 1) ? 1 : 0), base: 0, x: CGFloat(l.left) / s, width: CGFloat(l.width) / s,
+                       top: CGFloat(l.top) / s, baseline: CGFloat(l.baseline) / s, bottom: CGFloat(l.bottom) / s, isEllipsized: flags & 1 != 0, rtl: flags & 2 != 0, paragraph: 0)
         }
         let size = CGSize(width: CGFloat(m.width) / s, height: lines.last?.bottom ?? 0)
         // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme change.
         let spans = [ResolvedSpan(color: span?.color, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
         let r = TextLayoutResult(input: key, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: size.width, didExceedMaxLines: m.exceeded || m.lines.count > kept)
-        r.rendered = TextHandle(m.id)
+        let handle = TextHandle(m.id)
+        // Kotlin answers from the start of the text on, for the ranges it could set.
+        let places = input.text.placeholders.filter { $0.start >= 0 && $0.start < $0.end && $0.end <= input.text.length }.sorted { $0.start < $1.start }
+        for (p, rect) in zip(places, m.placeholders) { handle.placeholders[p.start] = rect }
+        r.rendered = handle
         cache[key] = r
         return sized(r, input)
     }
@@ -264,8 +372,11 @@ public final class TextLayouter {
             at = next
         }
         cut(at)
-        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map {
-            layout(TextLayoutInput(text: text.subSequence($0.start, $0.end), style: style, constraints: Constraints())).maxIntrinsicWidth
+        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map { piece in
+            var part = text.subSequence(piece.start, piece.end)
+            part.placeholders = text.placeholders.filter { $0.start >= piece.start && $0.end <= piece.end }
+                .map { AnnotatedString.Range($0.item, start: $0.start - piece.start, end: $0.end - piece.start, tag: $0.tag) }
+            return layout(TextLayoutInput(text: part, style: style, constraints: Constraints())).maxIntrinsicWidth
         }.max() ?? 0
     }
 }
