@@ -66,7 +66,6 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
             let tracker: EnterExitTransitionTracker? = child.isDeferred
                 ? c.rememberImpl(siteKey(#fileID, #line, #column), keys: []) { EnterExitTransitionTracker() } : nil
             scope.mutableTransformState = tracker?.transformState
-            #if os(Android) || os(Linux)
             // Compose: leaving content has no size in the lookahead pass, and its content gets the minimum constraints.
             let leaving = !visible(transition.targetState)
             let outer = modifier.layout { measurable, constraints in
@@ -77,11 +76,6 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
             Box(outer.then(enterExitModifier(child, enter: enter, exit: exit, label: label, site: site, mutableTransform: mutableTransform, tracker: tracker)), propagateMinConstraints: true) {
                 content(scope)
             }
-            #else
-            Box(modifier.then(enterExitModifier(child, enter: enter, exit: exit, label: label, site: site, mutableTransform: mutableTransform, tracker: tracker))) {
-                content(scope)
-            }
-            #endif
         } else {
             // It starts anew: the next time it enters, not from where it left to.
             flag.hasBeenVisible = false

@@ -761,11 +761,7 @@ public func animateValueAsState<T>(_ target: T, converter: TwoWayConverter<T>, a
     }
     controller.spec = animationSpec
     controller.finishedListener = finishedListener
-    #if os(Android) || os(Linux)
     SideEffect { [weak controller] in controller?.animate(to: target) }     // Compose: once the composition is applied
-    #else
-    controller.animate(to: target)
-    #endif
     return controller.animatable.asState
 }
 

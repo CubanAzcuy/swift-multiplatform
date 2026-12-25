@@ -203,7 +203,6 @@ public func veilOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targe
                                              animationSpec: animationSpec, matchParentSize: matchParentSize)), id: uid("veilOut"))
 }
 
-private final class VeilParent { var frame = CGRect.zero }
 
 // MARK: - Compose's createModifier (pixels, and what a gesture hands over)
 
@@ -441,16 +440,6 @@ func composeEnterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTrans
 
 // MARK: - Applying enter/exit to a Transition<EnterExitState>
 
-/// Springs animate the effects as a 0…1 fraction; give them a fraction-sized visibility threshold.
-private func fractionSpec(_ s: AnimationSpec?) -> AnimationSpec {
-    guard let s else { return defaultEnterExitSpring }
-    if case let .spring(d, k, _) = s { return .spring(dampingRatio: d, stiffness: k, visibilityThreshold: 0.001) }
-    if case let .delayedSpring(d, k, r, _) = s { return .delayedSpring(dampingRatio: d, stiffness: k, delayedRatio: r, visibilityThreshold: 0.001) }
-    return s
-}
-
-final class EnterExitLayoutBox { var fullSize: CGSize = .zero }
-
 /// Compose's `Transition<EnterExitState>.createModifier(enter, exit, label)`. Size and slide go through
 /// placement (hit testing follows), alpha and scale through a graphics layer (redraw only).
 func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, exit: ExitTransition, label: String,
@@ -458,111 +447,10 @@ func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, 
                        isEnabled: (() -> Bool)? = nil) -> Modifier {
     var result = Modifier.empty
     key(AnyHashable(site)) {
-        #if os(Android) || os(Linux)
-        let asCompose = true
-        #else
-        let asCompose = t.isDeferred
-        #endif
-        if asCompose {
-            guard let c = Composer.current else { return }
-            let tracker = tracker ?? c.rememberImpl(siteKey(#fileID, #line, #column), keys: [ObjectIdentifier(t)]) { EnterExitTransitionTracker() }
-            result = composeEnterExitModifier(t, enter: enter, exit: exit, label: label, mutableTransform: mutableTransform,
-                                              tracker: tracker, isEnabled: isEnabled)
-            return
-        }
-        let e = enter.data, x = exit.data
-        let direction = LocalLayoutDirection.current
-        func spec(_ seg: TransitionSegment<EnterExitState>, _ enterSpec: AnimationSpec?, _ exitSpec: AnimationSpec?) -> AnimationSpec {
-            if seg.isTransitioningTo(.preEnter, .visible) || seg.targetState == .visible { return fractionSpec(enterSpec) }
-            return fractionSpec(exitSpec)
-        }
-        // Alpha.
-        let alpha: TransitionAnimationState<Float>? = (e.fade != nil || x.fade != nil) ?
-            t.animateFloat(transitionSpec: { spec($0, e.fade?.animationSpec, x.fade?.animationSpec) }, label: "\(label) alpha") {
-                switch $0 { case .preEnter: return e.fade?.alpha ?? 1; case .visible: return 1; case .postExit: return x.fade?.alpha ?? 1 }
-            } : nil
-        // Scale.
-        let scale: TransitionAnimationState<Float>? = (e.scale != nil || x.scale != nil) ?
-            t.animateFloat(transitionSpec: { spec($0, e.scale?.animationSpec, x.scale?.animationSpec) }, label: "\(label) scale") {
-                switch $0 { case .preEnter: return e.scale?.scale ?? 1; case .visible: return 1; case .postExit: return x.scale?.scale ?? 1 }
-            } : nil
-        // Slide: −1 = enter offset, 0 = in place, +1 = exit offset.
-        let slide: TransitionAnimationState<Float>? = (e.slide != nil || x.slide != nil) ?
-            t.animateFloat(transitionSpec: { spec($0, e.slide?.animationSpec, x.slide?.animationSpec) }, label: "\(label) slide") {
-                switch $0 { case .preEnter: return e.slide != nil ? -1 : 0; case .visible: return 0; case .postExit: return x.slide != nil ? 1 : 0 }
-            } : nil
-        // Size: −1 = enter's initial size, 0 = full, +1 = exit's target size.
-        let size: TransitionAnimationState<Float>? = (e.changeSize != nil || x.changeSize != nil) ?
-            t.animateFloat(transitionSpec: { spec($0, e.changeSize?.animationSpec, x.changeSize?.animationSpec) }, label: "\(label) size") {
-                switch $0 { case .preEnter: return e.changeSize != nil ? -1 : 0; case .visible: return 0; case .postExit: return x.changeSize != nil ? 1 : 0 }
-            } : nil
-
-        if size != nil || slide != nil {
-            let clip = (e.changeSize?.clip ?? false) || (x.changeSize?.clip ?? false)
-            if clip && size != nil {
-                if let isEnabled { result = result.graphicsLayer { s in s.clip = isEnabled() } } else { result = result.clipToBounds() }
-            }
-            result = result.layout { measurable, constraints in
-                let p = measurable.measure(constraints)
-                let full = CGSize(width: p.width, height: p.height)
-                if let isEnabled, !isEnabled() { return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(.zero) } }
-                var box = full
-                var align = Alignment.bottomEnd
-                if let q = size?.value {
-                    if q < 0, let cs = e.changeSize {
-                        let s0 = cs.size(full), f = CGFloat(-q)
-                        box = CGSize(width: full.width + (s0.width - full.width) * f, height: full.height + (s0.height - full.height) * f)
-                        align = cs.alignment
-                    } else if q > 0, let cs = x.changeSize {
-                        let s1 = cs.size(full), f = CGFloat(q)
-                        box = CGSize(width: full.width + (s1.width - full.width) * f, height: full.height + (s1.height - full.height) * f)
-                        align = cs.alignment
-                    }
-                    box = CGSize(width: max(0, box.width), height: max(0, box.height))
-                }
-                var off = align.align(full, box, direction)
-                if let p = slide?.value {
-                    if p < 0, let sl = e.slide { let o = sl.slideOffset(full); off.x += o.x * CGFloat(-p); off.y += o.y * CGFloat(-p) }
-                    if p > 0, let sl = x.slide { let o = sl.slideOffset(full); off.x += o.x * CGFloat(p); off.y += o.y * CGFloat(p) }
-                }
-                let size = constraints.constrain(box)
-                return SwiftMultiplatform.layout(size.width, size.height) { _ in p.place(off) }
-            }
-        }
-        // Veil: over the content; with matchParentSize over all of the parent.
-        if e.veil != nil || x.veil != nil {
-            let color = t.animateColor(transitionSpec: { seg in
-                (seg.targetState == .visible ? e.veil?.animationSpec : x.veil?.animationSpec) ?? defaultEnterExitSpring
-            }, label: "\(label) veil") {
-                switch $0 {
-                case .visible: return e.veil?.targetColor ?? x.veil?.initialColor ?? Color(0, 0, 0, 0)
-                case .preEnter: return e.veil?.initialColor ?? Color(0, 0, 0, 0)
-                case .postExit: return x.veil?.targetColor ?? Color(0, 0, 0, 0)
-                }
-            }
-            let parent: VeilParent? = (e.veil ?? x.veil)?.matchParentSize == true ? remember { VeilParent() } : nil
-            if let parent {
-                result = result.onGloballyPositioned { c in
-                    let at = c.positionInParent
-                    parent.frame = CGRect(origin: CGPoint(x: -at.x, y: -at.y), size: c.parentLayoutCoordinates?.size ?? .zero)
-                }
-            }
-            result = result.drawWithContent { scope in
-                scope.drawContent()
-                if let a = isEnabled, !a() { return }
-                let c = color.value
-                guard c.alpha > 0 else { return }
-                if let parent { scope.drawRect(c, topLeft: parent.frame.origin, size: parent.frame.size) } else { scope.drawRect(c) }
-            }
-        }
-        if alpha != nil || scale != nil {
-            let origin = (t.targetState == .postExit ? x.scale?.transformOrigin : e.scale?.transformOrigin) ?? .center
-            result = result.graphicsLayer { s in
-                if let isEnabled, !isEnabled() { return }
-                if let a = alpha { s.alpha = CGFloat(min(max(a.value, 0), 1)) }
-                if let sc = scale { s.scaleX = CGFloat(sc.value); s.scaleY = CGFloat(sc.value); s.transformOrigin = origin }
-            }
-        }
+        guard let c = Composer.current else { return }
+        let tracker = tracker ?? c.rememberImpl(siteKey(#fileID, #line, #column), keys: [ObjectIdentifier(t)]) { EnterExitTransitionTracker() }
+        result = composeEnterExitModifier(t, enter: enter, exit: exit, label: label, mutableTransform: mutableTransform,
+                                          tracker: tracker, isEnabled: isEnabled)
     }
     return result
 }
