@@ -381,6 +381,11 @@ public struct PrecomposedSlotHandle {
     let countBlock: () -> Int
     let premeasureBlock: (Int, Constraints) -> Void
     let sizeBlock: (Int) -> CGSize
+    var traverseBlock: (AnyHashable, (TraversableNode) -> TraversalDecision) -> Void = { _, _ in }
+    /// The nodes with this key in what the slot composed, depth first.
+    public func traverseDescendants(_ key: AnyHashable, _ block: (TraversableNode) -> TraversalDecision) {
+        withoutActuallyEscaping(block) { traverseBlock(key, $0) }
+    }
     init(dispose: @escaping () -> Void, count: @escaping () -> Int, premeasure: @escaping (Int, Constraints) -> Void, size: @escaping (Int) -> CGSize) {
         disposeBlock = dispose; countBlock = count; premeasureBlock = premeasure; sizeBlock = size
     }
@@ -561,7 +566,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     fileprivate func handle(_ slotId: AnyHashable, _ slot: Slot) -> PrecomposedSlotHandle {
-        PrecomposedSlotHandle(dispose: { [weak self] in
+        var handle = PrecomposedSlotHandle(dispose: { [weak self] in
             guard let self, let s = self.slots[slotId], s.precomposed else { return }
             self.slots[slotId] = nil
             s.composition.disposeReleasingMovableContent()
@@ -570,6 +575,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             let ctx = n.lastMeasureContext
             if let ctx { _ = slot.root.layoutChildren[i].measure(c, ctx) }
         }, size: { i in i < slot.root.layoutChildren.count ? slot.root.layoutChildren[i].measuredSize : .zero })
+        handle.traverseBlock = { key, block in ModifierNode().traverse(key, slot.root.layoutChildren, block) }
+        return handle
     }
     /// The root of a slot that is there, and whether it was only composed ahead.
     func present(_ slotId: AnyHashable) -> (root: LayoutNode, isAhead: Bool)? { slots[slotId].map { ($0.root, $0.precomposed) } }
@@ -821,7 +828,7 @@ struct NodeMeasurable: Measurable {
     let ctx: MeasureContext
     func measure(_ constraints: Constraints) -> Placeable {
         let s = node.measure(constraints, ctx)
-        return Placeable(width: s.width, height: s.height, target: .node(node))
+        return Placeable(width: s.width, height: s.height, target: .node(node), measured: node.measuredRaw)
     }
     func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.minWidth, from: 0, height, ctx) }
     func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.maxWidth, from: 0, height, ctx) }

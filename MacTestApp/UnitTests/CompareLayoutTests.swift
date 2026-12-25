@@ -1,0 +1,166 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+private final class Padded: ModifierNode, LayoutModifierNode {
+    var measures = 0
+    func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
+        measures += 1
+        let p = measurable.measure(constraints.offset(horizontal: -20, vertical: 0))
+        return layout(p.width + 20, p.height) { _ in p.place(x: 10, y: 0) }
+    }
+}
+private struct PaddedElement: ModifierNodeElement {
+    let node: Padded
+    static func == (a: Self, b: Self) -> Bool { a.node === b.node }
+    func create() -> Padded { node }
+    func update(_ node: Padded) {}
+}
+/// Two words that wrap: narrow at the least, wide at the most.
+private struct Words: MeasurePolicy {
+    func measure(_ scope: MeasureScope, _ measurables: [Measurable], _ c: Constraints) -> MeasureResult {
+        scope.layout(c.constrainWidth(80), c.constrainHeight(10))
+    }
+    func minIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { 30 }
+    func maxIntrinsicWidth(_ measurables: [Measurable], _ height: CGFloat) -> CGFloat? { 80 }
+}
+
+/// Layout as Compose's ui.layout and ui.node.
+@MainActor
+final class CompareLayoutTests: XCTestCase {
+    private func run(_ body: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { try body($0) }
+    }
+
+    func testMeasuredSizeBeyondTheConstraints() throws {
+        var sizes: [CGFloat] = []
+        try run { t in
+            try t.setContent {
+                Layout(content: {
+                    Box(Modifier.requiredWidth(200).height(10))
+                    Box(Modifier.width(40).height(10))
+                    Layout(measurePolicy: { scope, _, _ in scope.layout(150, 10) })
+                }, measurePolicy: { scope, ms, _ in
+                    let ps = ms.map { $0.measure(Constraints(maxW: 100, maxH: 100)) }
+                    sizes = ps.flatMap { [$0.width, $0.measuredWidth] }
+                    return scope.layout(100, 100) { _ in for p in ps { p.place(x: 0, y: 0) } }
+                })
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(sizes, [100, 200, 40, 40, 100, 150])
+        }
+    }
+
+    func testPlacedIsHeardWhilePlacing() throws {
+        var first: CGFloat = -1, seen: CGFloat = -1
+        try run { t in
+            try t.setContent {
+                Column {
+                    Box(Modifier.size(20, 30).onPlaced { first = $0.size.height })
+                    Box(Modifier.layout { m, c in
+                        let p = m.measure(c)
+                        return layout(p.width, p.height) { _ in seen = first; p.place(x: 0, y: 0) }
+                    }.size(10, 10))
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(seen, 30)
+        }
+    }
+
+    func testPositionsAreToldParentFirst() throws {
+        var order: [String] = []
+        try run { t in
+            try t.setContent {
+                Box(Modifier.size(100, 100).onGloballyPositioned { _ in order.append("parent") }) {
+                    Box(Modifier.size(10, 10).onGloballyPositioned { _ in order.append("child") })
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(order, ["parent", "child"])
+        }
+    }
+
+    func testPositionIsToldWhenAnAncestorChangesSize() throws {
+        let height = mutableStateOf(CGFloat(100))
+        var shown: [CGFloat] = []
+        try run { t in
+            try t.setContent {
+                Box(Modifier.width(100).height(height.value).clipToBounds()) {
+                    Box(Modifier.requiredSize(50, 80).onGloballyPositioned { shown.append($0.boundsInRoot(clipBounds: true).height) })
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(shown.count, 1)
+            height.value = 40; try t.waitForIdle()
+            XCTAssertEqual(shown.count, 2)
+            XCTAssertEqual(shown.last, 40)
+        }
+    }
+
+    func testIntrinsicsOfANodeAskWithoutMeasuringWhatIsInside() throws {
+        let narrow = Padded(), wide = Padded()
+        try run { t in
+            try t.setContent {
+                Column {
+                    Box(Modifier.width(IntrinsicSize.Min).testTag("min").then(PaddedElement(node: narrow))) { Layout(measurePolicy: Words()) }
+                    Box(Modifier.width(IntrinsicSize.Max).testTag("max").then(PaddedElement(node: wide))) { Layout(measurePolicy: Words()) }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("min").getBoundsInRoot().width, 50)
+            XCTAssertEqual(try t.onNodeWithTag("max").getBoundsInRoot().width, 100)
+        }
+    }
+
+    func testRemeasureNow() throws {
+        let node = Padded()
+        try run { t in
+            try t.setContent { Box(Modifier.empty.then(PaddedElement(node: node)).size(10, 10)) }
+            try t.waitForIdle()
+            let before = node.measures
+            node.remeasureSync()
+            XCTAssertGreaterThan(node.measures, before)
+        }
+    }
+
+    func testAPrecomposedSlotInUseStaysAndItsNodesAreFound() throws {
+        let state = SubcomposeLayoutState()
+        try run { t in
+            try t.setContent {
+                SubcomposeLayout(state: state) { scope, c in
+                    let ps = scope.subcompose("a") { Box(Modifier.size(10, 10).testTag("a")) }.map { $0.measure(c) }
+                    return scope.layout(10, 10) { _ in for p in ps { p.place(x: 0, y: 0) } }
+                }
+            }
+            try t.waitForIdle()
+            let handle = state.precompose("a") { Box(Modifier.size(10, 10).testTag("a")) }
+            handle.dispose()
+            try t.waitForIdle()
+            try t.onNodeWithTag("a").assertIsDisplayed()
+        }
+    }
+
+    func testACustomLayoutThatAsksWhereItIsIsPlacedAgainWhenItsRowMoves() throws {
+        let state = LazyListState()
+        var at: CGFloat = -1
+        try run { t in
+            try t.setContent {
+                LazyColumn(Modifier.size(100, 200), state: state) { l in
+                    l.items(count: 30) { i in
+                        Box(Modifier.size(100, 50)) {
+                            if i == 2 {
+                                Layout(measurePolicy: { scope, _, _ in
+                                    scope.layout(10, 10) { placement in at = placement.coordinates?.positionInRoot.y ?? -1 }
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(at, 100)
+            state.scrollBy(20); try t.waitForIdle()
+            XCTAssertEqual(at, 80)
+        }
+    }
+}

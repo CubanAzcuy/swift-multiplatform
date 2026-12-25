@@ -49,7 +49,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public let recomposer = Recomposer()
     public let lifecycle = Lifecycle()
     public let viewModelStore: ViewModelStore
-    let rootNode = LayoutNode(kind: .box(.topStart))
+    /// Compose's RootMeasurePolicy: what is at the top is measured with the window's constraints, the least size too.
+    let rootNode = LayoutNode(kind: .box(.topStart, propagateMin: true))
     lazy var focusOwner = FocusOwner(root: rootNode)
     lazy var pointerDispatcher = PointerInputDispatcher(root: rootNode)
     private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
@@ -368,24 +369,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
 
-    /// Same steps as ComposeView.step. Returns the frame's words, or nil when nothing changed.
-    public func frame(nanos: Int64) -> [Int32]? {
-        let t0 = CACurrentMediaTime(), bodies = Composer.recomposedBodies
-        defer {
-            if onFrame != nil {
-                swiftTimes.append((nanos, FrameTimings(recomposeMs: recomposeMs, recomposedScopes: Composer.recomposedBodies &- bodies, layoutMs: layoutMs, recordMs: recordMs)))
-                if swiftTimes.count > 32 { swiftTimes.removeFirst() }
-            }
-        }
-        AndroidPrefetchScheduler.shared.doFrame(nanos)
-        frameMillis = Double(nanos) / 1e6
-        MainActor.assumeIsolated { stepWheel() }
-        recomposer.frameClock.sendFrame(nanos)
-        recomposer.performRecompose(deferMovableContent: true)
-        focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
-        // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
-        if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
-        let t1 = CACurrentMediaTime()
+    /// The pending layout and what hears of it: callbacks, positions and rects.
+    private func runLayout() {
+        isLayingOut = true
+        defer { isLayingOut = false }
         // Movable content that layout moved, or that waited for it, is put in and laid out in the same frame.
         var laidOut = false, passes = 0
         repeat {
@@ -408,6 +395,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             passes += 1
         } while recomposer.finishMovableContent() && needsLayout && passes < 3
         if !removedNodes.isEmpty { detachRemovedNodes() }
+        if laidOut { positionWatch.reportResized(self, postLayout) }
         if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
@@ -418,6 +406,33 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             postLayout.flush(rootOffsetInWindow: .zero)
         }
         if laidOut || moved { positionWatch.dispatchRects(rootNode, window: rectWindow) }
+    }
+
+    /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.
+    func measureAndLayout() {
+        if needsLayout, !isLayingOut { runLayout() }
+    }
+    private var isLayingOut = false
+
+    /// Same steps as ComposeView.step. Returns the frame's words, or nil when nothing changed.
+    public func frame(nanos: Int64) -> [Int32]? {
+        let t0 = CACurrentMediaTime(), bodies = Composer.recomposedBodies
+        defer {
+            if onFrame != nil {
+                swiftTimes.append((nanos, FrameTimings(recomposeMs: recomposeMs, recomposedScopes: Composer.recomposedBodies &- bodies, layoutMs: layoutMs, recordMs: recordMs)))
+                if swiftTimes.count > 32 { swiftTimes.removeFirst() }
+            }
+        }
+        AndroidPrefetchScheduler.shared.doFrame(nanos)
+        frameMillis = Double(nanos) / 1e6
+        MainActor.assumeIsolated { stepWheel() }
+        recomposer.frameClock.sendFrame(nanos)
+        recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
+        // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
+        if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
+        let t1 = CACurrentMediaTime()
+        runLayout()
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0

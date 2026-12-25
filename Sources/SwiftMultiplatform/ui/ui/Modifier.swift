@@ -181,11 +181,16 @@ public struct Placeable {
     enum Target { case node(LayoutNode), chain(LayoutNode, Int) }
     let target: Target?
 
-    public init(width: CGFloat, height: CGFloat) { self.width = width; self.height = height; target = nil }
-    init(width: CGFloat, height: CGFloat, target: Target) { self.width = width; self.height = height; self.target = target }
+    private let measured: CGSize?
 
-    public var measuredWidth: CGFloat { width }
-    public var measuredHeight: CGFloat { height }
+    public init(width: CGFloat, height: CGFloat) { self.width = width; self.height = height; target = nil; measured = nil }
+    init(width: CGFloat, height: CGFloat, target: Target, measured: CGSize? = nil) {
+        self.width = width; self.height = height; self.target = target; self.measured = measured
+    }
+
+    /// What the child measured to; `width` and `height` are that held to the constraints it was given.
+    public var measuredWidth: CGFloat { measured?.width ?? width }
+    public var measuredHeight: CGFloat { measured?.height ?? height }
     public var size: CGSize { CGSize(width: width, height: height) }
 
     /// Position of `line` from the top (horizontal lines) or start (vertical lines); nil if the child
@@ -290,6 +295,13 @@ public protocol LayoutModifierNode: ModifierNode {
 }
 
 public extension LayoutModifierNode {
+    /// Measures and places now (Compose's `remeasureSync`).
+    func remeasureSync() { owner?.forceRemeasure() }
+    /// Draws the layer this node was placed in again, its block run anew.
+    func invalidateLayer() { owner?.invalidateLayer(of: self) }
+    /// Another block for that layer, without placing again (Compose's `updateLayerBlock`). Nothing when it has none.
+    func updateLayerBlock(_ layerBlock: ((inout GraphicsLayerScope) -> Void)?) { owner?.updateLayerBlock(layerBlock, of: self) }
+
     // Compose's defaults: `measure` with a stand-in that answers with its natural size, so nothing is laid out.
     func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat {
         measure(IntrinsicStandIn(of: m, kind: .minWidth), Constraints(maxH: height)).width
