@@ -1441,10 +1441,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     private func commit(_ state: LazyListState, index: Int, offset: CGFloat,
                         placed placedIn: [Placed], reachedEnd: Bool, bottom: CGFloat, viewport: CGFloat) {
-        var placed = placedIn
-        let animatedExtra = applyItemAnimations(&placed)
+        let placed = placedIn
+        let animated = applyItemAnimations(placed)
         // Items that fade out keep their room.
-        if let end = animatedExtra.map({ $0.main + (vertical ? $0.slot.root.measuredSize.height : $0.slot.root.measuredSize.width) }).max() {
+        if let end = animated.fading.map({ $0.main + (vertical ? $0.slot.root.measuredSize.height : $0.slot.root.measuredSize.width) }).max() {
             if vertical { lastSize.height = max(lastSize.height, min(viewport, end)) } else { lastSize.width = max(lastSize.width, min(viewport, end)) }
         }
         state.index = index
@@ -1474,7 +1474,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
-        visible = placed + animatedExtra + beyondPlaced
+        visible = animated.fading + placed + animated.leaving + beyondPlaced      // what fades out is under the rest
         visibleProvider = provider
         state.node?.setLazyChildren(visible.map { $0.slot.root })
 
@@ -1577,41 +1577,70 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     private var tracker = LazyAnimationTracker()
 
-    /// Starts placement / fade animations for a data change and returns the fading-out items to place.
-    private func applyItemAnimations(_ placed: inout [Placed]) -> [Placed] {
+    /// Compose's LazyLayoutItemAnimator: what was placed elsewhere slides there, what the data adds fades in and what it removes fades out.
+    /// Returns the fading items, to draw under the rest, and those on their way out of the viewport.
+    private func applyItemAnimations(_ placed: [Placed]) -> (fading: [Placed], leaving: [Placed]) {
         let providerChanged = tracker.previousProvider != nil && tracker.previousProvider !== provider
+        // A header that may be pinned doesn't move with the scroll.
+        let sticky = Set(provider.stickyIndices)
         defer {
             tracker.previousProvider = provider
-            tracker.anchor = placed.first?.slot.key
+            tracker.anchor = placed.first { !sticky.contains($0.index) }?.slot.key
+            tracker.firstIndex = placed.first?.index ?? 0
             tracker.lastPlaced.removeAll(keepingCapacity: true)
             for p in placed { tracker.lastPlaced.append((p.slot.key, p.main, p.cross)) }
         }
-        guard providerChanged || tracker.active else { return [] }
+        guard tracker.previousProvider != nil else { return ([], []) }
         tracker.last = Dictionary(tracker.lastPlaced.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
         // How far the anchor item moved: scrolling, not a data change.
-        var delta: CGFloat = 0
+        var delta: CGFloat = 0, anchored = false
         if let a = tracker.anchor, let old = tracker.last[a], let now = placed.first(where: { $0.slot.key == a }) {
             delta = now.main - old.main
+            anchored = true
         }
         let clock = recomposer?.frameClock
-        if providerChanged {
-            let oldProvider = tracker.previousProvider
-            for p in placed {
-                guard let node = p.slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2) else { continue }
+        let oldProvider = tracker.previousProvider
+        func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs }
+        func size(_ slot: Slot) -> CGFloat { vertical ? slot.root.measuredSize.height : slot.root.measuredSize.width }
+        // Without new data an item may still move, when one before it changes its size. A staggered grid's estimates move items too.
+        if providerChanged || (anchored && !staggered) {
+            var fromStart: [(p: Placed, previous: Int, spec: AnimationSpec)] = [], fromEnd: [(p: Placed, previous: Int, spec: AnimationSpec)] = []
+            for p in placed where providerChanged || !sticky.contains(p.index) {
                 let key = p.slot.key
                 if let old = tracker.last[key] {
                     let dMain = old.main + delta - p.main, dCross = old.cross - p.cross
-                    if let spec = node.specs.placement, abs(dMain) > 0.5 || abs(dCross) > 0.5 {
+                    if abs(dMain) > 0.5 || abs(dCross) > 0.5, let spec = specs(p.slot)?.placement {
                         startPlacement(p.slot, from: dMain, cross: dCross, spec: spec, clock: clock)
                     }
-                } else if let spec = node.specs.fadeIn, oldProvider?.index(of: key) == nil {
-                    startFade(p.slot, from: 0, to: 1, spec: spec, clock: clock, onEnd: nil)
+                } else if providerChanged, let node = specs(p.slot) {
+                    if let previous = oldProvider?.index(of: key) {
+                        // It comes from outside the viewport: in from the edge it was beyond.
+                        if previous != p.index, let spec = node.placement {
+                            if previous < tracker.firstIndex { fromStart.append((p, previous, spec)) } else { fromEnd.append((p, previous, spec)) }
+                        }
+                    } else if let spec = node.fadeIn {
+                        startFade(p.slot, from: 0, to: 1, spec: spec, clock: clock, onEnd: nil)
+                    }
                 }
             }
+            var accumulated: [Int: CGFloat] = [:]
+            for item in fromStart.sorted(by: { $0.previous > $1.previous }) {
+                accumulated[item.p.lane, default: 0] += size(item.p.slot) + spacing
+                startPlacement(item.p.slot, from: -accumulated[item.p.lane]! - item.p.main, cross: 0, spec: item.spec, clock: clock)
+            }
+            accumulated = [:]
+            let viewport = vertical ? lastSize.height : lastSize.width
+            for item in fromEnd.sorted(by: { $0.previous < $1.previous }) {
+                accumulated[item.p.lane, default: 0] += size(item.p.slot) + spacing
+                let from = viewport + accumulated[item.p.lane]! - size(item.p.slot) - spacing
+                startPlacement(item.p.slot, from: from - item.p.main, cross: 0, spec: item.spec, clock: clock)
+            }
+        }
+        if providerChanged {
             // Removed items that were visible fade out where they were.
             for (key, old) in tracker.last where provider.index(of: key) == nil && tracker.disappearing[key] == nil {
-                guard let slot = active[key],
-                      let spec = slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs.fadeOut else { continue }
+                tracker.movingAway[key] = nil
+                guard let slot = active[key], let spec = specs(slot)?.fadeOut else { continue }
                 tracker.disappearing[key] = (slot, old.main, old.cross)
                 startFade(slot, from: tracker.anims[key]?.alpha ?? 1, to: 0, spec: spec, clock: clock) { [weak self] in
                     guard let self, let d = self.tracker.disappearing.removeValue(forKey: key) else { return }
@@ -1622,16 +1651,63 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 }
             }
         }
-        var extra: [Placed] = []
+        var shown = Set<AnyHashable>()
+        for p in placed { shown.insert(p.slot.key) }
+        if providerChanged { startMovingAway(shown, clock) }
+        var fading: [Placed] = [], leaving: [Placed] = []
+        func kept(_ slot: Slot, _ main: CGFloat, _ cross: CGFloat) -> Placed {
+            slot.pass = pass
+            return Placed(slot: slot, main: main, cross: cross, lane: 0,
+                          crossSize: vertical ? slot.root.measuredSize.width : slot.root.measuredSize.height, index: -1)
+        }
         for (key, d) in tracker.disappearing {
             guard active[key] === d.slot else { tracker.disappearing[key] = nil; continue }
-            d.slot.pass = pass
-            let main = d.main + delta
-            tracker.disappearing[key] = (d.slot, main, d.cross)
-            extra.append(Placed(slot: d.slot, main: main, cross: d.cross, lane: 0,
-                                crossSize: vertical ? d.slot.root.measuredSize.width : d.slot.root.measuredSize.height, index: -1))
+            tracker.disappearing[key] = (d.slot, d.main + delta, d.cross)
+            fading.append(kept(d.slot, d.main + delta, d.cross))
         }
-        return extra
+        for (key, m) in tracker.movingAway {
+            guard active[key] === m.slot, !shown.contains(key), (tracker.anims[key]?.placementToken ?? 0) != 0,
+                  let i = provider.index(of: key) else { tracker.movingAway[key] = nil; continue }
+            if m.slot.generation != generation { remeasureLeaving(i) }
+            tracker.movingAway[key] = (m.slot, m.main + delta, m.cross)
+            leaving.append(kept(m.slot, m.main + delta, m.cross))
+        }
+        return (fading, leaving)
+    }
+
+    /// The items the new data put outside the viewport slide out past the edge they went beyond.
+    private func startMovingAway(_ shown: Set<AnyHashable>, _ clock: FrameClock?) {
+        var toStart: [(key: AnyHashable, index: Int, slot: Slot, spec: AnimationSpec)] = [], toEnd = toStart
+        for (key, _) in tracker.last where !shown.contains(key) {
+            guard let slot = active[key], slot.pass != pass, let new = provider.index(of: key),
+                  new != tracker.previousProvider?.index(of: key),
+                  let spec = slot.root.findModifierNode(LazyItemAnimationNode.self, depth: 2)?.specs.placement else { continue }
+            if new < (state?.index ?? 0) { toStart.append((key, new, slot, spec)) } else { toEnd.append((key, new, slot, spec)) }
+        }
+        let viewport = vertical ? lastSize.height : lastSize.width
+        for (items, atStart) in [(toStart.sorted { $0.index > $1.index }, true), (toEnd.sorted { $0.index < $1.index }, false)] {
+            var accumulated: [CGFloat: CGFloat] = [:]       // by lane, told by where across it was
+            for item in items {
+                guard let old = tracker.last[item.key] else { continue }
+                remeasureLeaving(item.index)
+                let size = (vertical ? item.slot.root.measuredSize.height : item.slot.root.measuredSize.width) + spacing
+                accumulated[old.cross, default: 0] += size
+                let target = atStart ? -accumulated[old.cross]! : viewport + accumulated[old.cross]! - size
+                tracker.movingAway[item.key] = (item.slot, target, old.cross)
+                startPlacement(item.slot, from: old.main - target, cross: 0, spec: item.spec, clock: clock) { [weak self] in
+                    self?.tracker.movingAway[item.key] = nil
+                    self?.state?.node?.requestLayout()
+                }
+            }
+        }
+    }
+
+    /// An item that leaves may show other content now.
+    private func remeasureLeaving(_ i: Int) {
+        let s = slot(for: i)
+        s.pass = pass
+        guard let ctx = lastMeasureContext, !staggered, s.root.needsMeasure else { return }
+        _ = s.root.measure(itemConstraints(laneSizes[0], fixedMain?(vertical ? lastSize.height : lastSize.width)), ctx)
     }
 
     private func anim(_ key: AnyHashable) -> LazyItemAnim {
@@ -1642,28 +1718,58 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private func applyAnim(_ slot: Slot, _ a: LazyItemAnim) {
         guard let layer = slot.root.isolationLayer else { return }
         let sign: CGFloat = reverse ? -1 : 1
-        layer.props.translationX = vertical ? a.tx : a.tx * sign
+        // Right to left, what is across a vertical list and along a horizontal one is mirrored.
+        let across: CGFloat = state?.node?.layoutDirection == .rtl ? -1 : 1
+        layer.props.translationX = vertical ? a.tx * across : a.tx * sign * across
         layer.props.translationY = vertical ? a.ty * sign : a.ty
         layer.props.alpha = a.alpha
         state?.node?.requestDraw()
     }
 
-    private func startPlacement(_ slot: Slot, from dMain: CGFloat, cross dCross: CGFloat, spec: AnimationSpec, clock: FrameClock?) {
+    private func startPlacement(_ slot: Slot, from dMain: CGFloat, cross dCross: CGFloat, spec: AnimationSpec, clock: FrameClock?,
+                                onEnd: (() -> Void)? = nil) {
         let key = slot.key
         let a = anim(key)
-        // Continue from where a running placement is.
-        let startMain = dMain + (vertical ? a.ty : a.tx), startCross = dCross + (vertical ? a.tx : a.ty)
+        // Continue from where a running placement is, with its speed; only a spring can take that over.
+        let running = a.placementToken != 0
+        var spec = spec
+        if running, case .spring = spec {} else if running { spec = .spring(stiffness: Spring.StiffnessMediumLow) }
+        let start: [Float] = [Float(dMain + (vertical ? a.ty : a.tx)), Float(dCross + (vertical ? a.tx : a.ty))]
+        let speed: [Float] = running ? a.velocity : [0, 0]
         a.placementToken += 1
         let token = a.placementToken
-        func set(_ f: CGFloat) {
-            if vertical { a.ty = startMain * f; a.tx = startCross * f } else { a.tx = startMain * f; a.ty = startCross * f }
+        let vertical = vertical
+        func set(_ v: [Float]) {
+            if vertical { a.ty = CGFloat(v[0]); a.tx = CGFloat(v[1]) } else { a.tx = CGFloat(v[0]); a.ty = CGFloat(v[1]) }
             applyAnim(slot, a)
         }
-        set(1)
+        set(start)
+        #if os(Android) || os(Linux)
+        let threshold = Float(1 / PixelGrid.scale)                       // IntOffset.VisibilityThreshold
+        #else
+        let threshold = max(0.001, 0.01 * max(abs(start[0]), abs(start[1])))   // a hundredth of the way
+        #endif
+        let engine = SpecEngine(spec: spec, start: start, end: [0, 0], startVelocity: speed, threshold: threshold)
         Task { @MainActor [weak self] in
-            _ = await animateScalar(from: 1, to: 0, velocity: 0, spec: spec, clock: clock,
-                                    isCurrent: { a.placementToken == token && self != nil }) { f in set(f) }
-            if a.placementToken == token { a.placementToken = 0; set(0); self?.dropIfIdle(key) }
+            var velocity = speed, current = start
+            var startNanos: Int64?, last: Int64 = 0
+            while true {
+                let now: Int64
+                if let c = FrameClock.current ?? clock { now = await c.awaitFrame() } else { now = await withFrameNanos() }
+                guard a.placementToken == token, self != nil, !Task.isCancelled else { return }
+                if startNanos == nil { startNanos = now; last = now }
+                let dt = Float(min(now - last, 33_333_333)) / 1e9
+                last = now
+                let step = engine.value(elapsedNanos: now - startNanos!, dt: dt, current: current, velocity: &velocity)
+                current = step.value
+                a.velocity = velocity
+                if step.finished { break }
+                set(current)
+            }
+            a.placementToken = 0; a.velocity = [0, 0]
+            set([0, 0])
+            if let onEnd { onEnd() }
+            self?.dropIfIdle(key)
         }
     }
 

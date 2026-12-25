@@ -92,3 +92,25 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    private func row(_ i: Int, _ height: CGFloat = 50) { Box(Modifier.animateItem().size(100, height).testTag("i\(i)")) {} }
+
+    // LazyLayoutItemAnimator: what data moves out of the viewport, or into it, slides; what it removes fades where it was.
+    func testItemsMovedByDataAreThereAtTheEnd() throws {
+        let order = mutableStateOf(Array(0..<30)), height = mutableStateOf(CGFloat(50))
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let items = order.value, h = height.value
+                LazyColumn(Modifier.fillMaxSize()) { l in l.items(items, key: { $0 }) { i in self.row(i, i == 1 ? h : 50) } }
+            }
+            order.value = [20] + Array(1..<20) + [0] + Array(21..<30)       // 20 comes in from the end, 0 leaves past it
+            try t.waitForIdle()
+            try t.onNodeWithTag("i20").assertExists()
+            try t.onNodeWithTag("i0").assertDoesNotExist()
+            height.value = 100
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("i2").fetchSemanticsNode().unclippedBoundsInRoot.minY, 150)
+        }
+    }
+}
