@@ -274,7 +274,7 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
     return out
 }
 
-/// A path effect of a span's outline as words, in pixels; a stamped shape is not carried, and gives none.
+/// A path effect of a span's outline as words, in pixels.
 func spanPathEffect(_ e: PathEffect, _ s: CGFloat) -> [Int32] {
     func bits(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
     switch e {
@@ -283,7 +283,20 @@ func spanPathEffect(_ e: PathEffect, _ s: CGFloat) -> [Int32] {
     case let .chain(outer, inner):
         let a = spanPathEffect(outer, s), b = spanPathEffect(inner, s)
         return a.isEmpty ? b : b.isEmpty ? a : [3] + a + b
-    case .stamped: return []
+    case let .stamped(shape, advance, phase, style):
+        // The shape's outline after its length, as the recorder writes a path (Bridge.kt's spanPath).
+        var path: [Int32] = []
+        func point(_ p: CGPoint) { path += [bits(p.x * s), bits(p.y * s)] }
+        for v in shape.path.cgPath.verbs {
+            switch v {
+            case .move(let a): path.append(0); point(a)
+            case .line(let a): path.append(1); point(a)
+            case let .quad(a, b): path.append(2); point(a); point(b)
+            case let .cubic(a, b, c): path.append(3); point(a); point(b); point(c)
+            case .close: path.append(4)
+            }
+        }
+        return [4, bits(advance * s), bits(phase * s), style == .translate ? 0 : style == .rotate ? 1 : 2, Int32(path.count)] + path
     }
 }
 
