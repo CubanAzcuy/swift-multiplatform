@@ -45,7 +45,7 @@ using skiko::node::RenderNodeContext;
 struct sc_player {
     sk_sp<RenderNodeContext> context = sk_make_sp<RenderNodeContext>(false, true);
     struct Layer {
-        sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect, commands; bool offscreen = false;
+        sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect, commands; bool offscreen = false, modulate = false;
         float ol = 0, ot = 0, orr = 0, ob = 0; int32_t blend = -1; sk_sp<SkColorFilter> filter;      // outsets and the layer paint
     };
     std::map<int32_t, Layer> layers;
@@ -364,7 +364,7 @@ void layerPaint(sc_player::Layer &l) {
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;
         }
     }
-    if (alpha < 1 || filter || l.offscreen || l.blend >= 0 || l.filter) {
+    if ((alpha < 1 && !l.modulate) || filter || l.offscreen || l.blend >= 0 || l.filter) {
         SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); p.setColorFilter(l.filter);
         if (l.blend >= 0) p.setBlendMode((SkBlendMode)l.blend);
         l.node->setLayerPaint(p);
@@ -406,7 +406,7 @@ void sc_play(sc_player *player, const int32_t *w, int32_t count) {
         case 11: {
             auto &l = player->layer(w[i + 1]);
             l.node->setRotationX(f(w[i + 2])); l.node->setRotationY(f(w[i + 3])); l.node->setCameraDistance(f(w[i + 4]));
-            l.offscreen = w[i + 5] == 1; l.blend = w[i + 6];
+            l.offscreen = w[i + 5] == 1; l.modulate = w[i + 5] == 2; l.blend = w[i + 6];
             float ol = f(w[i + 7]), ot = f(w[i + 8]), orr = f(w[i + 9]), ob = f(w[i + 10]);
             bool moved = ol != l.ol || ot != l.ot || orr != l.orr || ob != l.ob;
             l.ol = ol; l.ot = ot; l.orr = orr; l.ob = ob;
