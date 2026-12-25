@@ -96,7 +96,9 @@ enum SnapshotEngine {
     static let lock = NSRecursiveLock()
     static var nextId = 2
     static var open = SnapshotIdSet()
-    static var pins: [ObjectIdentifier: Snapshot] = [:]
+    /// What every open snapshot keeps readable (Compose's pinningTable). A snapshot's place is taken as it is made and given up as it
+    /// closes; it holds no reference to the snapshot.
+    static var pinningTable = SnapshotDoubleIndexHeap()
     static var global: GlobalSnapshot = makeInitialGlobal()
     /// Writes to non-record state objects (Lifecycle, bridges) since the last global advance.
     static var plainPending: [ObjectIdentifier: StateObject] = [:]
@@ -108,8 +110,19 @@ enum SnapshotEngine {
         nextId += 1
         open.insert(id)
         let g = GlobalSnapshot(id: id, invalid: .empty)
-        pins[ObjectIdentifier(g)] = g
+        trackPinning(g)
         return g
+    }
+
+    static func trackPinning(_ snap: Snapshot) {
+        snap.pinningTrackingHandle = pinningTable.add(min(snap.invalid.lowest(snap.snapshotId), snap.snapshotId))
+    }
+
+    static func releasePinning(_ snap: Snapshot) {
+        if snap.pinningTrackingHandle >= 0 {
+            pinningTable.remove(snap.pinningTrackingHandle)
+            snap.pinningTrackingHandle = -1
+        }
     }
 
     @inline(__always)
@@ -119,11 +132,7 @@ enum SnapshotEngine {
         return try body()
     }
 
-    static func lowestPinned() -> Int {
-        var m = Int.max
-        for s in pins.values { m = min(m, s.pin) }
-        return m
-    }
+    static func lowestPinned() -> Int { pinningTable.lowestOrDefault(Int.max) }
 
     // MARK: Records
 
@@ -203,12 +212,12 @@ enum SnapshotEngine {
         changed.append(contentsOf: plainPending.values)
         plainPending.removeAll()
         open.remove(old.snapshotId)
-        pins[ObjectIdentifier(old)] = nil
+        releasePinning(old)
         let gid = nextId
         nextId += 1
         open.insert(gid)
         let g = GlobalSnapshot(id: gid, invalid: openBut(gid))
-        pins[ObjectIdentifier(g)] = g
+        trackPinning(g)
         global = g
         return changed
     }
@@ -280,7 +289,7 @@ enum SnapshotEngine {
                     : MutableSnapshot(id: sid, invalid: invalid, parent: nil, readObserver: readObserver,
                                       writeObserver: writeObserver)
                 global.invalid.insert(sid)
-                pins[ObjectIdentifier(snap)] = snap
+                trackPinning(snap)
                 return snap
             }
             precondition(!parentSnap.isDisposed, "snapshot is disposed")
@@ -302,7 +311,7 @@ enum SnapshotEngine {
                                              writeObserver: mergeObservers(writeObserver, p.writeObserver))
             }
             if !parentSnap.readOnly { advance(parentSnap) }    // parent's later writes stay invisible to the child
-            pins[ObjectIdentifier(snap)] = snap
+            trackPinning(snap)
             if let p = parentSnap as? MutableSnapshot, !p.isGlobal, snap is NestedMutableSnapshot { p.openNested += 1 }
             return snap
         }
@@ -372,18 +381,18 @@ enum SnapshotEngine {
             guard let actions = conflicts(snap, g.snapshotId, g.invalid) else { return false }
             releaseOwnRecords(snap, actions)
             ownIds(snap).forEach { open.remove($0) }
-            pins[ObjectIdentifier(snap)] = nil
+            releasePinning(snap)
             snap.applied = true
             // A new global that sees the applied ids.
             let old = global
             open.remove(old.snapshotId)
-            pins[ObjectIdentifier(old)] = nil
+            releasePinning(old)
             let gid = nextId
             nextId += 1
             open.insert(gid)
             let ng = GlobalSnapshot(id: gid, invalid: openBut(gid))
             ng.modified = old.modified
-            pins[ObjectIdentifier(ng)] = ng
+            trackPinning(ng)
             global = ng
             for (st, action, _) in actions {
                 if case .merged(let m) = action { _ = newRecord(st.firstRecord, gid, from: m) }
@@ -408,7 +417,7 @@ enum SnapshotEngine {
             advance(p)
             p.previousIds.formUnion(own)
             p.invalid.subtract(own)
-            pins[ObjectIdentifier(snap)] = nil
+            releasePinning(snap)
             snap.applied = true
             closed(snap)
             for (k, v) in snap.modified { p.modified[k] = v }
@@ -454,7 +463,7 @@ enum SnapshotEngine {
                 }
             }
             own.forEach { open.remove($0) }
-            pins[ObjectIdentifier(snap)] = nil
+            releasePinning(snap)
             snap.isDisposed = true
         }
     }
@@ -616,7 +625,8 @@ public class Snapshot {
 
     public var readOnly: Bool { true }
     var isGlobal: Bool { false }
-    var pin: Int { min(invalid.lowest(snapshotId), snapshotId) }
+    /// This snapshot's place in the pinning table, or -1.
+    var pinningTrackingHandle = -1
 
     /// The outermost snapshot this one was taken from.
     public var root: Snapshot { parent?.root ?? self }

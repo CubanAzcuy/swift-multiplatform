@@ -26,6 +26,9 @@ public final class RecomposeScope {
     var awaitingInsert = false
     /// The states read by the last run, while the scope is in movable content that has left its place and not arrived.
     var movingReads: Set<ObjectIdentifier>?
+    /// The states it read, each with the run that read it (Compose's trackedInstances), and the number of the last run.
+    var trackedReads: ScatterTable<Int>?
+    var readToken = 0
     /// The computed states the last run read, each with the question whether the value it got still stands.
     var computedValues: [ObjectIdentifier: () -> Bool]?
 
@@ -84,7 +87,7 @@ public final class RecomposeScope {
         if let c = composition {
             c.observer?.onScopeDisposed(self)
             c.invalidScopes[ObjectIdentifier(self)] = nil
-            c.observations.removeScope(self)
+            c.pendingInvalidScopes = true          // its reads go after the apply
             if let a = anchor { c.table.releaseAnchor(a) }
         }
         anchor = nil
@@ -92,42 +95,54 @@ public final class RecomposeScope {
         isInvalid = false
         movingReads = nil
         computedValues = nil
+        trackedReads = nil
     }
 }
 
-/// state -> scopes that read it during their last run (Compose's ScopeMap / observations).
-final class ScopeMap {
-    private var scopesByState: [ObjectIdentifier: [ObjectIdentifier: RecomposeScope]] = [:]
-    private var statesByScope: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
+/// A composition's observations: state -> the scopes that read it during their last run (Compose's `observations`), with each
+/// scope's side of them (RecomposeScopeImpl's trackedInstances: what it read, and in which run).
+final class Observations {
+    let map = ScopeMap<RecomposeScope>()
 
-    func add(_ state: ObjectIdentifier, _ scope: RecomposeScope) {
-        let sid = ObjectIdentifier(scope)
-        scopesByState[state, default: [:]][sid] = scope
-        statesByScope[sid, default: []].insert(state)
+    /// RecomposeScopeImpl.recordRead with CompositionImpl.recordReadOf.
+    func record(_ state: ObjectIdentifier, _ scope: RecomposeScope) {
+        let tracked: ScatterTable<Int>
+        if let t = scope.trackedReads { tracked = t } else { tracked = ScatterTable<Int>(); scope.trackedReads = tracked }
+        if tracked.put(state, scope.readToken) != scope.readToken { map.add(state, scope) }
     }
 
-    func removeScope(_ scope: RecomposeScope) {
-        let sid = ObjectIdentifier(scope)
-        guard let states = statesByScope.removeValue(forKey: sid) else { return }
-        for st in states {
-            scopesByState[st]?[sid] = nil
-            if scopesByState[st]?.isEmpty == true { scopesByState[st] = nil }
+    /// RecomposeScopeImpl.end: what an earlier run read and the last one did not is no longer observed.
+    func dropStaleReads(of scope: RecomposeScope) {
+        guard let tracked = scope.trackedReads else { return }
+        let token = scope.readToken
+        tracked.removeIf { state, read in
+            if read == token { return false }
+            map.remove(state, scope)
+            return true
         }
     }
 
-    func isRead(_ state: ObjectIdentifier) -> Bool { scopesByState[state] != nil }
-
-    func states(of scope: RecomposeScope) -> Set<ObjectIdentifier> { statesByScope[ObjectIdentifier(scope)] ?? [] }
-
-    func scopes(for state: ObjectIdentifier) -> [RecomposeScope] {
-        guard let m = scopesByState[state] else { return [] }
-        return Array(m.values)
+    /// Everything `scope` reads, now and not at the next apply: it moves somewhere else.
+    func removeScope(_ scope: RecomposeScope) {
+        scope.trackedReads?.forEach { state, _ in map.remove(state, scope) }
+        scope.trackedReads = nil
     }
 
-    func removeAll() {
-        scopesByState.removeAll()
-        statesByScope.removeAll()
+    /// The reads of released scopes, in one go after an apply that released any (CompositionImpl.applyChanges).
+    func removeReleased() { map.removeScopeIf { $0.anchor?.isValid != true } }
+
+    func isRead(_ state: ObjectIdentifier) -> Bool { map.contains(state) }
+
+    func states(of scope: RecomposeScope) -> Set<ObjectIdentifier> {
+        var states = Set<ObjectIdentifier>()
+        scope.trackedReads?.forEach { state, _ in states.insert(state) }
+        return states
     }
+
+    func forEachScope(of state: ObjectIdentifier, _ body: (RecomposeScope) -> Void) { map.forEachScopeOf(state, body) }
+
+    /// Only when every scope in it is released.
+    func removeAll() { map.clear() }
 }
 
 /// The result of a composition pass that has not been applied yet (Compose's ChangeList).
@@ -219,7 +234,9 @@ public final class Composition {
     var invalidScopes: [ObjectIdentifier: RecomposeScope] = [:] { didSet { invalidOrder = nil } }
     /// `invalidScopes` by their place in the table (Compose keeps its invalidations in that order), for one state of both.
     private var invalidOrder: (version: Int, scopes: [(location: Int, scope: RecomposeScope)])?
-    let observations = ScopeMap()
+    let observations = Observations()
+    /// A scope was released since its observations were last swept.
+    var pendingInvalidScopes = false
     private(set) lazy var composer = Composer(composition: self)
     public private(set) var isDisposed = false
     public private(set) var isDeactivated = false
@@ -501,7 +518,7 @@ public final class Composition {
     public func recordModifications(of ids: Set<ObjectIdentifier>) { onStatesChanged(ids) }
 
     /// True if a scope of this composition read the state object in its last run.
-    public func observes(_ state: StateObject) -> Bool { !observations.scopes(for: ObjectIdentifier(state)).isEmpty }
+    public func observes(_ state: StateObject) -> Bool { observations.isRead(ObjectIdentifier(state)) }
 
     /// State that changed since the running pass took its snapshot (nil: no pass). What the pass read is only observed once
     /// it is committed, so until then nobody else would hear of these changes.
@@ -525,8 +542,8 @@ public final class Composition {
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
-            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true {
-                scope.invalidate(by: id)
+            observations.forEachScope(of: id) { scope in
+                if skip?.contains(ObjectIdentifier(scope)) != true { scope.invalidate(by: id) }
             }
         }
     }
@@ -601,10 +618,11 @@ public final class Composition {
     /// Scope releases, read observations and lambda refreshes (deferred to the final apply when paused).
     func commitBookkeeping(_ p: PendingComposition) {
         for s in p.releases { s.release() }
-        for s in p.ran { observations.removeScope(s) }
+        for s in p.ran { s.readToken &+= 1 }
         for (state, scope) in p.reads where scope.anchor?.isValid == true {
-            observations.add(state, scope)
+            observations.record(state, scope)
         }
+        for s in p.ran { observations.dropStaleReads(of: s) }
         for f in p.lambdaUpdates { f() }
         movableStore.add(p.movableInserts)
     }
@@ -659,6 +677,12 @@ public final class Composition {
             }
         }
         if !sideEffects.isEmpty { trace("Compose:sideeffects") { for f in sideEffects { f() } } }
+        if pendingInvalidScopes {
+            trace("Compose:unobserve") {
+                pendingInvalidScopes = false
+                observations.removeReleased()
+            }
+        }
     }
 
     /// What a resumed slice remembered hears of it where it is in the content, not after everything the first slice reached

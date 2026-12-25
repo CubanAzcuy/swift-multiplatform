@@ -337,7 +337,7 @@ extension Composition {
         for k in ds..<(ds + sub.slots.count) {
             guard let s = recomposeScope(table.slots[k]) else { continue }
             s.composition = self
-            for state in s.movingReads ?? [] { observations.add(state, s) }
+            for state in s.movingReads ?? [] { observations.record(state, s) }
             s.movingReads = nil
             let runs = s.isInvalid || s === bodyScope || !sameLocals
             s.isInvalid = false

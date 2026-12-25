@@ -567,7 +567,7 @@ public final class Composer {
     private func invalidateAhead(_ state: ObjectIdentifier) {
         guard !composition.isComposingConcurrently, composition.observations.isRead(state),
               let next = frames.last(where: { !$0.inserting })?.reader else { return }
-        for scope in composition.observations.scopes(for: state) {
+        composition.observations.forEachScope(of: state) { scope in
             if let anchor = scope.anchor, anchor.isValid, anchor.location >= next { scope.invalidate(by: state) }
         }
     }
