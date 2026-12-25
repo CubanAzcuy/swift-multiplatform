@@ -196,4 +196,86 @@ final class ComparePointerTests: XCTestCase {
             XCTAssertEqual(seen, ["enter stylus"])
         }
     }
+
+    // Draggable's onDragStarted and onDragStopped suspend in Compose; both forms exist here.
+    func testDraggableTakesSuspendingCallbacks() throws {
+        var started: [CGPoint] = [], stopped = 0, moved: CGFloat = 0
+        let state = DefaultDraggableState { moved += $0 }
+        try run({
+            Box(Modifier.size(100, 100).testTag("box").draggable(state, orientation: .horizontal,
+                                                                onDragStarted: { p in await Task.yield(); started.append(p) },
+                                                                onDragStopped: { _ in await Task.yield(); stopped += 1 })) {}
+        }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 10, y: 50)); $0.moveTo(CGPoint(x: 80, y: 50)); $0.up() }
+            try t.waitUntil { stopped == 1 }
+            XCTAssertEqual(started.count, 1)
+            XCTAssertGreaterThan(moved, 0)
+        }
+    }
+
+    // AnchoredDraggable's flingBehavior and overscrollEffect parameters, lastVelocity and Saver.
+    func testAnchoredDraggableTakesAFlingBehaviorAndKeepsItsValue() throws {
+        let state = AnchoredDraggableState(initialValue: 0, anchors: DraggableAnchors { $0.at(0, 0); $0.at(1, 100) })
+        try run({
+            Box(Modifier.size(100, 100).testTag("box").anchoredDraggable(state, orientation: .horizontal,
+                                                                        flingBehavior: AnchoredDraggableDefaults.flingBehavior(state))) {}
+        }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 5, y: 50)); $0.moveTo(CGPoint(x: 95, y: 50)); $0.up() }
+            try t.waitForIdle()
+            XCTAssertEqual(state.currentValue, 1)
+            XCTAssertEqual(state.offset, 100)
+        }
+        let saver = AnchoredDraggableState<Int>.Saver()
+        XCTAssertEqual(saver.save(state), 1)
+        XCTAssertEqual(saver.restore(1)?.currentValue, 1)
+    }
+
+    private final class BothWays: OverscrollEffect {
+        var scrolled = CGPoint.zero, flings = 0
+        func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat { performScroll(delta) }
+        @MainActor func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async { _ = await performFling(velocity) }
+        func applyToScroll(_ delta: CGPoint, source: NestedScrollSource, performScroll: (CGPoint) -> CGPoint) -> CGPoint {
+            scrolled.x += delta.x; scrolled.y += delta.y
+            return performScroll(delta)
+        }
+        @MainActor func applyToFling(_ velocity: Velocity, performFling: @MainActor (Velocity) async -> Velocity) async { flings += 1; _ = await performFling(velocity) }
+        var isInProgress: Bool { false }
+        var displacement: CGFloat { 0 }
+    }
+
+    // Scrollable2D's overscrollEffect hears both axes.
+    func testScrollable2DGivesItsEffectBothAxes() throws {
+        let effect = BothWays()
+        var total = CGPoint.zero
+        let state = DefaultScrollable2DState { d in total.x += d.x; total.y += d.y; return d }
+        try run({ Box(Modifier.size(200, 200).testTag("box").scrollable2D(state, overscrollEffect: effect)) {} }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 10, y: 10)); $0.moveTo(CGPoint(x: 100, y: 120)); $0.up() }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(effect.scrolled.x, 0)
+            XCTAssertGreaterThan(effect.scrolled.y, 0)
+            XCTAssertGreaterThan(total.x, 0)
+            XCTAssertEqual(effect.flings, 1)
+        }
+    }
+
+    // ScrollExtensions.kt and TransformableState.kt: the suspending forms beside the immediate ones.
+    func testSuspendingScrollByAndZoomByReportAndTransform() async {
+        var used: CGFloat = 0, zoom: CGFloat = 1
+        let scroll = DefaultScrollableState { d in let c = min(d, 30); used += c; return c }
+        let consumed = await scroll.scrollBy(value: 50)
+        XCTAssertEqual(consumed, 30)
+        XCTAssertEqual(used, 30)
+        scroll.scrollBy(1)          // the immediate one needs no await
+        XCTAssertEqual(used, 31)
+        let transform = TransformableState { z, _, _ in zoom *= z }
+        await transform.zoomBy(zoomFactor: 2)
+        XCTAssertEqual(zoom, 2)
+    }
+    func testScrollable2DAnimatesByAnOffset() async {
+        var moved = CGPoint.zero
+        let state = DefaultScrollable2DState { d in moved = CGPoint(x: moved.x + d.x, y: moved.y + d.y); return d }
+        let used = await state.animateScrollBy(value: CGPoint(x: 30, y: -40))
+        XCTAssertEqual(moved.x, 30, accuracy: 0.5)
+        XCTAssertEqual(used.y, -40, accuracy: 0.5)
+    }
 }

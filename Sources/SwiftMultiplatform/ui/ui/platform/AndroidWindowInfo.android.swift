@@ -37,6 +37,8 @@ public struct AndroidWindow {
     public var fontWeightAdjustment = 0
     /// Kotlin's `configurationWords`: the rest of android.content.res.Configuration.
     var configurationWords: [Int32] = []
+    /// The ComposeView's padding, in dp: left, top, right, bottom.
+    var padding: [CGFloat] = [0, 0, 0, 0]
     /// The widest a dialog gets by itself (Android's config_prefDialogWidth).
     public var dialogWidth: CGFloat = 320
     /// Folds and hinges, in dp from the view's top left.

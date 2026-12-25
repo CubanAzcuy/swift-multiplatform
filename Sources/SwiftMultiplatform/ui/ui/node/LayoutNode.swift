@@ -95,6 +95,8 @@ protocol LayoutOwner: AnyObject {
     /// Taken out of the tree, for good or on the way to another place in it.
     func onNodesRemoved(_ nodes: [LayoutNode])
     var rootOffsetInWindow: CGPoint { get }
+    /// How a scaled or turned host view shows the content in the window: the linear part, about the root's corner.
+    var rootTransformInWindow: CGAffineTransform { get }
     var windowOffsetOnScreen: CGPoint { get }
     /// Frame clock driving layout animations (animateBounds, approachLayout).
     var frameClock: FrameClock? { get }

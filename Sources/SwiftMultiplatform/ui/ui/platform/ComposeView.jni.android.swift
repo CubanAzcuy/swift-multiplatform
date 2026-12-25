@@ -159,10 +159,14 @@ private func readWindow() -> AndroidWindow {
     window.fontWeightAdjustment = weightAdjustment
     window.animatorDurationScale = Float(bitPattern: UInt32(bitPattern: w[t + 8]))
     window.configurationWords = (0..<13).map { w[t + 9 + $0] }
+    window.padding = (0..<4).map { CGFloat(w[t + 22 + $0]) / d }
     return window
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }
+
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_parentComposition")
+public func parentComposition(_ e: JNIEnvironment, _ cls: jclass, _ view: jint) { ComposeView.parentLocals = ViewFactoryHolder.all[view]?.value?.locals }
 
 /// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_start")
@@ -659,8 +663,10 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_trimMemory")
 public func trimMemory(_ e: JNIEnvironment, _ cls: jclass) { host?.trimMemory() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_positionChanged")
-public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy: jint, _ sx: jint, _ sy: jint, _ w: jint, _ h: jint) {
-    host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h)
+public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy: jint, _ sx: jint, _ sy: jint, _ w: jint, _ h: jint,
+                            _ a: jfloat, _ b: jfloat, _ c: jfloat, _ d: jfloat) {
+    host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h,
+                          transform: CGAffineTransform(a: CGFloat(a), b: CGFloat(b), c: CGFloat(c), d: CGFloat(d), tx: 0, ty: 0))
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_stop")
 public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }

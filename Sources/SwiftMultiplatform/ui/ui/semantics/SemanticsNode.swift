@@ -35,8 +35,11 @@ public final class SemanticsNode {
     var unclippedBoundsInRoot: CGRect { layoutNode.map { $0.shownRect(placed, upTo: config.boundsElementIndex) } ?? placed }
     public var positionInRoot: CGPoint { unclippedBoundsInRoot.origin }
     private var windowOffset: CGPoint { layoutNode?.rootOwner?.rootOffsetInWindow ?? .zero }
-    public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: windowOffset.x, dy: windowOffset.y) }
-    public var positionInWindow: CGPoint { CGPoint(x: positionInRoot.x + windowOffset.x, y: positionInRoot.y + windowOffset.y) }
+    public var boundsInWindow: CGRect { boundsInRoot.applying(layoutNode?.rootOwner?.rootTransformInWindow ?? .identity).offsetBy(dx: windowOffset.x, dy: windowOffset.y) }
+    public var positionInWindow: CGPoint {
+        let p = positionInRoot.applying(layoutNode?.rootOwner?.rootTransformInWindow ?? .identity)
+        return CGPoint(x: p.x + windowOffset.x, y: p.y + windowOffset.y)
+    }
     public var positionOnScreen: CGPoint {
         let o = layoutNode?.rootOwner?.windowOffsetOnScreen ?? .zero, p = positionInWindow
         return CGPoint(x: p.x + o.x, y: p.y + o.y)

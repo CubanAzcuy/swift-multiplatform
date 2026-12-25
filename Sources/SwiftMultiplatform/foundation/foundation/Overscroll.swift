@@ -86,6 +86,12 @@ final class WrappedOverscrollEffect: OverscrollEffect {
     @MainActor func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async {
         if handles { await inner.applyToFling(velocity, performFling: performFling) } else { _ = await performFling(velocity) }
     }
+    func applyToScroll(_ delta: CGPoint, source: NestedScrollSource, performScroll: (CGPoint) -> CGPoint) -> CGPoint {
+        handles ? inner.applyToScroll(delta, source: source, performScroll: performScroll) : performScroll(delta)
+    }
+    @MainActor func applyToFling(_ velocity: Velocity, performFling: @MainActor (Velocity) async -> Velocity) async {
+        if handles { await inner.applyToFling(velocity, performFling: performFling) } else { _ = await performFling(velocity) }
+    }
     var isInProgress: Bool { inner.isInProgress }
     var displacement: CGFloat { isDrawn ? inner.displacement : 0 }
     var node: ModifierNode? { isDrawn ? inner.node : nil }

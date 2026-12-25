@@ -198,6 +198,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         rootNode.owner = self; rootNode.isolate(); rootNode.windowRulers = RulerSource(rootNode, 0); rootNode.windowRulers?.update(WindowInsetsRulersProvider.result(windowInsets))
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
+        applyPadding(window.padding)
         // requestOwnerFocus: the Android view has the focus while something in it does, so another view lets go of its own.
         focusOwner.onFocusGained = { [unowned self] in ime(.focusView) }
         focusOwner.leaveView = { [unowned self] direction in
@@ -213,27 +214,41 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
         let focus: FocusManager = focusOwner, insets = windowInsets
+        let parent = ComposeView.parentLocals
+        ComposeView.parentLocals = nil
         comp.setContent { [unowned self] in
-            let v = self.platformState.value
-            CompositionLocalProvider(
-                LocalDensity.provides(v.density), LocalViewConfiguration.provides(v.viewConfiguration), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
-                LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
-                LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
-                LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
-                LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
-                LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value),
-                LocalHostDefaultProvider.provides(ViewTreeHostDefaultProvider(view: self.number))
-            ) {
-                CompositionLocalProvider(
-                    LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
-                    LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)), LocalClipboard.provides(AndroidClipboard(manager: AndroidClipboardManager(view: self))),
-                    LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
-                    LocalTextToolbar.provides(self.textToolbar),
-                    LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
-                    LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
-                    LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
-                ) { ProvideAndroidCompositionLocals(self, content: content) }
+            if let parent {
+                CompositionLocalProvider(parent.value) { self.hostContent(focus, insets, content) }
+            } else {
+                self.hostContent(focus, insets, content)
             }
+        }
+    }
+
+    /// Set while a view inside an `AndroidView` starts: what is provided around that AndroidView.
+    nonisolated(unsafe) static var parentLocals: MutableState<CompositionLocalContext>?
+
+    /// The content inside what every view provides itself.
+    private func hostContent(_ focus: FocusManager, _ insets: WindowInsetsHolder, _ content: @escaping () -> Void) {
+        let v = self.platformState.value
+        CompositionLocalProvider(
+            LocalDensity.provides(v.density), LocalViewConfiguration.provides(v.viewConfiguration), LocalConfiguration.provides(v.configuration), LocalWindowInfo.provides(v.windowInfo),
+            LocalAccessibilityManager.provides(v.accessibility), LocalLayoutDirection.provides(v.layoutDirection),
+            LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
+            LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
+            LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
+            LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value),
+            LocalHostDefaultProvider.provides(ViewTreeHostDefaultProvider(view: self.number))
+        ) {
+            CompositionLocalProvider(
+                LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
+                LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)), LocalClipboard.provides(AndroidClipboard(manager: AndroidClipboardManager(view: self))),
+                LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
+                LocalTextToolbar.provides(self.textToolbar),
+                LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
+                LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
+                LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
+            ) { ProvideAndroidCompositionLocals(self, content: content) }
         }
     }
 
@@ -248,6 +263,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         needsLayout = true; needsDraw = true
         requestFrame()
         return (Int32((wrapped.width * scale).rounded()), Int32((wrapped.height * scale).rounded()))
+    }
+    private var padding: [CGFloat] = [0, 0, 0, 0]
+    /// The content is inside the view's padding, as AbstractComposeView lays its child out. Says whether it changed.
+    @discardableResult private func applyPadding(_ p: [CGFloat]) -> Bool {
+        guard p != padding else { return false }
+        padding = p
+        let h = p[0] + p[2], v = p[1] + p[3]
+        rootNode.setModifier(p == [0, 0, 0, 0] ? .empty : Modifier.empty.layout { m, c in
+            let inner = m.measure(Constraints(minW: max(0, c.minW - h), maxW: max(0, c.maxW - h), minH: max(0, c.minH - v), maxH: max(0, c.maxH - v)))
+            return MeasureResult(width: min(max(inner.width + h, c.minW), c.maxW), height: min(max(inner.height + v, c.minH), c.maxH),
+                                 contentOffset: CGPoint(x: p[0], y: p[1]))
+        })
+        return true
     }
     private func points(_ px: Int32) -> CGFloat { px < 0 ? .infinity : CGFloat(px) / scale }
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
@@ -265,7 +293,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // LocalWindowInfo's containerSize is the window's, also for a view that is only a part of it (LazyWindowInfo).
         if let size = rectWindow.size, size != .zero { values.windowInfo.containerSize = size }
         if platformState.value != values { platformState.value = values }
-        if resized { needsLayout = true; needsDraw = true }
+        if applyPadding(window.padding) || resized { needsLayout = true; needsDraw = true }
         requestFrame()
     }
     private var fontWeightAdjustment = 0
@@ -413,7 +441,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if !down { w.onDismissRequest?() }
         return true
     }
-    var rootOffsetInWindow: CGPoint { .zero }
+    var rootOffsetInWindow: CGPoint { rectWindow.inWindow }
+    var rootTransformInWindow: CGAffineTransform { rectWindow.transform }
     /// Where Android has the view, for RelativeLayoutBounds (RectManager.updateOffsets).
     private var rectWindow = RectWindow()
     /// The activity's window in this view's coordinates, while popups and dialogs get windows of their own: the view does
@@ -431,10 +460,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     /// The view moved in its window or on the screen, or the window changed size (pixels): no layout of ours, but
     /// onLayoutRectChanged and onVisibilityChanged hear of it.
-    public func positionChanged(windowX: Int32, windowY: Int32, screenX: Int32, screenY: Int32, windowWidth: Int32, windowHeight: Int32) {
+    public func positionChanged(windowX: Int32, windowY: Int32, screenX: Int32, screenY: Int32, windowWidth: Int32, windowHeight: Int32,
+                                transform: CGAffineTransform = .identity) {
         let new = RectWindow(inWindow: CGPoint(x: CGFloat(windowX) / scale, y: CGFloat(windowY) / scale),
                              onScreen: CGPoint(x: CGFloat(screenX) / scale, y: CGFloat(screenY) / scale),
-                             size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale))
+                             size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale), transform: transform)
         guard new != rectWindow else { return }
         rectWindow = new
         if let size = new.size, size != .zero, platformState.untrackedValue.windowInfo.containerSize != size {
@@ -444,8 +474,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // Before the first layout there is nothing to tell of.
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }
-    /// Where the ComposeView is on the screen: the window isn't told apart from it here.
-    var windowOffsetOnScreen: CGPoint { let p = locationOnScreen(); return CGPoint(x: CGFloat(p.0) / scale, y: CGFloat(p.1) / scale) }
+    /// Where the window is on the screen.
+    var windowOffsetOnScreen: CGPoint {
+        let p = locationOnScreen(), inWindow = rectWindow.inWindow
+        return CGPoint(x: CGFloat(p.0) / scale - inWindow.x, y: CGFloat(p.1) / scale - inWindow.y)
+    }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
 
@@ -478,16 +511,17 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // The content that Android wraps grew or shrank: it measures again.
         if laidOut, wrapping != nil, rootNode.measuredSize != wrapped { wrapped = rootNode.measuredSize; ime(.requestLayout) }
         if laidOut { positionWatch.reportResized(self, postLayout) }
-        if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
+        if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: rootOffsetInWindow) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
         let moved = positionWatch.changed
         if moved {
             // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
             positionWatch.report(self, postLayout)
-            postLayout.flush(rootOffsetInWindow: .zero)
+            postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
         }
         if laidOut || moved { positionWatch.dispatchRects(rootNode, window: rectWindow) }
+        if laidOut { pointerDispatcher.resendHover(uptime: Int64(CACurrentMediaTime() * 1000)) }
     }
 
     /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.
@@ -591,34 +625,31 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if kind == 3 {
             return focusOwner.dispatchRotary(RotaryScrollEvent(verticalScrollPixels: -v * vf, horizontalScrollPixels: -v * hf, uptimeMillis: now, inputDeviceId: Int(xPx)))
         }
-        // A hover carries the tool (MotionEvent.TOOL_TYPE_*) where a wheel has its turn.
-        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse); return true }
+        // A hover carries the tool (MotionEvent.TOOL_TYPE_*) where a wheel has its turn, and where `v` is over 0 the id its
+        // pointer also presses with, plus one.
+        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse, id: v > 0 ? Int(v) - 1 : -1); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
-        if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now) { return true }
-        var used = false
-        for (vertical, d) in [(true, CGFloat(-v * vf) / scale), (false, CGFloat(h * hf) / scale)] where d != 0 {
-            let entries = front(p).scrollChain(at: p, vertical: vertical).drop { e in
-                if case .scrollable(let s, _) = e { return d > 0 ? !s.canScrollForward : !s.canScrollBackward }
-                return true
-            }
-            // Parts of a notch come from a touchpad or a free wheel: straight there.
-            let notches = vertical ? v : h, precise = notches != notches.rounded(), at = CACurrentMediaTime() * 1000
-            if let w = wheel, w.vertical == vertical, w.chain.target === entries.first?.asScrollable {
-                w.add(d, precise: precise, now: at); used = true; continue
-            }
-            guard let c = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-            stopWheel()
-            wheel = DesktopWheelScroll(c, vertical: vertical)
-            wheel?.add(d, precise: precise, now: at); used = true
-        }
-        return used
+        let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
+        if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now, consumed: takenOver), !takenOver { return true }
+        let delta = CGPoint(x: CGFloat(h * hf) / scale, y: CGFloat(-v * vf) / scale)
+        let vertical = takenOver ? wheel!.vertical : abs(delta.y) >= abs(delta.x)
+        let d = NonTouchScrollingLogic.component(delta, vertical: vertical)
+        guard d != 0 else { return takenOver }
+        // Parts of a notch come from a touchpad or a free wheel: straight there.
+        let notches = vertical ? v : h, precise = notches != notches.rounded(), at = CACurrentMediaTime() * 1000
+        if takenOver { wheel!.add(d, precise: precise, now: at); return true }
+        guard let c = NonTouchScrollingLogic.chain(at: p, on: front(p), vertical: vertical, delta: d, clock: recomposer.frameClock) else { return false }
+        stopWheel()
+        wheel = DesktopWheelScroll(c, vertical: vertical)
+        wheel?.add(d, precise: precise, now: at)
+        return true
     }
     @MainActor public func pointerIconCode(xPx: Float, yPx: Float, stylus: Bool = false) -> Int32 {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
         switch stylus ? front(p).stylusHoverIcon(at: p) : front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; case .type(let t)?: return Int32(t); default: return 0 }
     }
-    /// What a trackpad swipe scrolls, one way each.
-    private var trackpadScroll: [Bool: (chain: ScrollChain, way: CGFloat, velocity: VelocityTracker)] = [:]
+    /// The two finger swipe that is scrolling (TrackpadScrollingLogic.swift).
+    private let trackpadScroll = TrackpadScrollingLogic()
     /// MotionEventAdapter's Pan and Scale events; what no handler takes scrolls (TrackpadScrollingLogic). Pixels.
     @MainActor public func trackpad(_ phase: Int32, xPx: Float, yPx: Float, panX: Float, panY: Float, scale factor: Float, uptimeMs: Int64) -> Bool {
         let types: [PointerEventType] = [.panStart, .panMove, .panEnd, .scaleStart, .scaleChange, .scaleEnd]
@@ -626,39 +657,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let type = types[Int(phase)], p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
         let pan = CGPoint(x: CGFloat(panX) / scale, y: CGFloat(panY) / scale)
         defer { requestFrame() }
-        if type == .panStart { endTrackpadScroll(fling: false); stopWheel() }
+        if type == .panStart { trackpadScroll.onScrollStopped(fling: false); stopWheel() }
         let action = type == .panStart || type == .scaleStart ? PlatformTouchEvent.ACTION_DOWN
             : type == .panEnd || type == .scaleEnd ? PlatformTouchEvent.ACTION_UP : PlatformTouchEvent.ACTION_MOVE
-        var used = pointerDispatcher.trackpad(type, at: p, pan: pan, scale: CGFloat(factor), uptime: uptimeMs,
-                                              platform: .mouse(action, at: p, uptime: uptimeMs))
-        guard type == .panStart || type == .panMove || type == .panEnd else { return used }
-        if !used {
-            // Positive offsets go toward the end, as the scroll chain counts.
-            for (vertical, d) in [(true, pan.y), (false, pan.x)] where d != 0 {
-                if trackpadScroll[vertical] == nil {
-                    let entries = front(p).scrollChain(at: p, vertical: vertical).drop { e in
-                        if case .scrollable(let s, _) = e { return d > 0 ? !s.canScrollForward : !s.canScrollBackward }
-                        return true
-                    }
-                    guard let chain = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-                    chain.begin()
-                    trackpadScroll[vertical] = (chain, 0, VelocityTracker())
-                }
-                trackpadScroll[vertical]!.chain.dispatchDrag(d)
-                used = true
-            }
-        }
-        for (vertical, d) in [(true, pan.y), (false, pan.x)] where trackpadScroll[vertical] != nil {
-            trackpadScroll[vertical]!.way += d
-            let way = trackpadScroll[vertical]!.way
-            trackpadScroll[vertical]!.velocity.addPosition(timeMillis: Double(uptimeMs), position: CGPoint(x: way, y: 0))
-        }
-        if type == .panEnd { endTrackpadScroll(fling: true) }
-        return used
-    }
-    @MainActor private func endTrackpadScroll(fling: Bool) {
-        for (_, var s) in trackpadScroll { s.chain.release(velocity: fling ? s.velocity.calculateVelocity().x : 0) }
-        trackpadScroll = [:]
+        let isPan = type == .panStart || type == .panMove || type == .panEnd
+        // While it scrolls, what is under the pointer finds its pans consumed.
+        let takenOver = isPan && trackpadScroll.takesOver(at: p, on: front(p))
+        let used = pointerDispatcher.trackpad(type, at: p, pan: pan, scale: CGFloat(factor), uptime: uptimeMs,
+                                              platform: .mouse(action, at: p, uptime: uptimeMs), consumed: takenOver)
+        guard isPan else { return used }
+        var scrolled = false
+        if !used || takenOver { scrolled = trackpadScroll.onScrollingEvent(pan, at: p, on: front(p), uptime: uptimeMs, clock: recomposer.frameClock) }
+        if type == .panEnd { trackpadScroll.onScrollStopped(fling: true) }
+        return used || scrolled
     }
     private var indirectPointers = IndirectPointerConverter()
     /// A touch pad that isn't the screen (AndroidComposeView.handleIndirectPointerEvent). True if something took it.

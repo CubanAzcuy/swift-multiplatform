@@ -1007,12 +1007,13 @@ final class PointerInputDispatcher {
     }
 
     /// Scroll wheel / trackpad: a Scroll event to the handlers under the pointer. True if consumed.
-    func scroll(at p: CGPoint, delta: CGPoint, uptime: Int64) -> Bool {
+    func scroll(at p: CGPoint, delta: CGPoint, uptime: Int64, consumed: Bool = false) -> Bool {
         let path = hitPath(p)
         guard !path.isEmpty else { return false }
         let c = PointerInputChange(id: PointerId(value: -2), uptimeMillis: uptime, position: p, pressed: false,
                                    pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false,
                                    type: .mouse, scrollDelta: delta)
+        if consumed { c.consume() }
         #if os(Android) || os(Linux)
         let e = PointerEvent(changes: [c], type: .scroll, platformEvent: .mouse(PlatformTouchEvent.ACTION_SCROLL, at: p, uptime: uptime))
         #else
@@ -1026,7 +1027,8 @@ final class PointerInputDispatcher {
 
     private var trackpadPath: [PointerTarget] = []
     /// A Pan or Scale event to the handlers under the cursor. True if consumed.
-    func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?) -> Bool {
+    func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?,
+                  consumed: Bool = false) -> Bool {
         if type == .panStart || type == .scaleStart || trackpadPath.isEmpty { trackpadPath = hitPath(p) }
         let path = trackpadPath.filter(\.isAttached)
         if type == .panEnd || type == .scaleEnd { trackpadPath = [] }
@@ -1034,6 +1036,7 @@ final class PointerInputDispatcher {
         let c = PointerInputChange(id: PointerId(value: -3), uptimeMillis: uptime, position: p, pressed: false,
                                    pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false, type: .mouse)
         c.panOffset = pan; c.scaleFactor = scale
+        if consumed { c.consume() }
         let e = PointerEvent(changes: [c], type: type, platformEvent: platform)
         for t in path { t.dispatch(e, .initial) }
         for t in path.reversed() { t.dispatch(e, .main) }
@@ -1045,14 +1048,17 @@ final class PointerInputDispatcher {
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
     /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
     /// `type`: a pen that is held over the screen hovers too.
-    func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse) {
+    func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse, id: Int = -1) {
         guard tracked.isEmpty else { heldHover = (p, uptime); return }
+        #if os(Android) || os(Linux)
+        hoverKind = pointer; hoverId = id
+        #endif
         let newPath = p.map { hitPath($0) } ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(newPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let pos = p ?? hoverPosition
         func send(_ t: PointerTarget, _ type: PointerEventType) {
-            let c = PointerInputChange(id: PointerId(value: -1), uptimeMillis: uptime, position: pos, pressed: false,
+            let c = PointerInputChange(id: PointerId(value: id), uptimeMillis: uptime, position: pos, pressed: false,
                                        pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
                                        previousPressed: false, type: pointer)
             #if os(Android) || os(Linux)
@@ -1068,6 +1074,15 @@ final class PointerInputDispatcher {
         hoverPath = newPath
         hoverPosition = pos
     }
+
+    #if os(Android) || os(Linux)
+    private var hoverKind = PointerType.mouse, hoverId = -1
+    /// After a layout, what has come under a pointer that lies still is told (AndroidComposeView's resend of the last hover).
+    func resendHover(uptime: Int64) {
+        guard !hoverPath.isEmpty, tracked.isEmpty else { return }
+        hover(at: hoverPosition, uptime: uptime, type: hoverKind, id: hoverId)
+    }
+    #endif
 
     /// A node on a path has left the content: it is told that the gesture is over and hears no more of it
     /// (HitPathTracker.removePointerInputModifierNode). During a dispatch it is taken off afterwards.

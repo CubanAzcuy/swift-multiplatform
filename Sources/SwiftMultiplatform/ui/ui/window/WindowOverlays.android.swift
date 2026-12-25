@@ -23,16 +23,17 @@ struct AndroidWindowAttributes: Equatable {
     var securePolicy = SecureFlagPolicy.inherit
     var excludeFromSystemGesture = false
     var usePlatformDefaultWidth = false
+    var windowType = 1002
     var blurBehindRadius = CGFloat.nan, scrimAlpha = Float.nan
     init() {}
     init(_ p: PopupProperties) {
         securePolicy = p.securePolicy; excludeFromSystemGesture = p.excludeFromSystemGesture; usePlatformDefaultWidth = p.usePlatformDefaultWidth
-        blurBehindRadius = p.blurBehindRadius; scrimAlpha = p.scrimAlpha
+        blurBehindRadius = p.blurBehindRadius; scrimAlpha = p.scrimAlpha; windowType = p.windowType
     }
     /// A dialog darkens with its own layer, and its window covers the whole screen.
-    init(_ p: DialogProperties) { securePolicy = p.securePolicy }
+    init(_ p: DialogProperties) { securePolicy = p.securePolicy; windowType = p.windowType }
     static func == (a: AndroidWindowAttributes, b: AndroidWindowAttributes) -> Bool {
-        a.securePolicy == b.securePolicy && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
+        a.securePolicy == b.securePolicy && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
             && a.blurBehindRadius.bitPattern == b.blurBehindRadius.bitPattern && a.scrimAlpha.bitPattern == b.scrimAlpha.bitPattern
     }
 }
@@ -51,7 +52,7 @@ extension ComposeView {
     }
 
     /// One window's words: its layer, its semantics node, 0 popup or 1 dialog, x, y, width and height in pixels from the
-    /// view's corner, the flags, the blur's radius in pixels and the dim behind it (-1: none).
+    /// view's corner, the flags, the blur's radius in pixels, the dim behind it (-1: none) and the window's type.
     func windowWords(_ o: LayoutNode, layer: Int32) -> [Int32] {
         guard let spec = o.overlay else { return [] }
         var dialog: Int32 = 0, flags: Int32 = 0
@@ -66,7 +67,7 @@ extension ComposeView {
         func px(_ v: CGFloat) -> Int32 { Int32((v * scale).rounded()) }
         let blur = spec.window.blurBehindRadius.isNaN ? -1 : px(spec.window.blurBehindRadius)
         let dim = spec.window.scrimAlpha.isNaN ? -1 : spec.window.scrimAlpha
-        return [layer, o.semanticsId, dialog, px(r.minX), px(r.minY), px(r.width), px(r.height), flags, blur, Int32(bitPattern: dim.bitPattern)]
+        return [layer, o.semanticsId, dialog, px(r.minX), px(r.minY), px(r.width), px(r.height), flags, blur, Int32(bitPattern: dim.bitPattern), Int32(truncatingIfNeeded: spec.window.windowType)]
     }
 
     /// Adds the list of windows to the frame when it changed. A dialog on its way out keeps the window it had.
@@ -89,7 +90,7 @@ extension ComposeView {
         }
         guard list != sentWindows else { return }
         sentWindows = list
-        writer.out.append(Op.windows); writer.out.append(Int32(list.count / 10)); writer.out += list
+        writer.out.append(Op.windows); writer.out.append(Int32(list.count / 11)); writer.out += list
     }
 
     /// PopupLayout.onTouchEvent's ACTION_OUTSIDE: a finger went down beyond every window of this view.

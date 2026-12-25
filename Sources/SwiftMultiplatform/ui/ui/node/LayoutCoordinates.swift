@@ -98,8 +98,9 @@ public struct LayoutCoordinates: Equatable {
             r = r.intersection(top.frame)
             if r.isNull || r.isEmpty { return .zero }
         }
-        return r.offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y)
+        return r.applying(rootTransform).offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y)
     }
+    private var rootTransform: CGAffineTransform { attachedNode?.rootOwner?.rootTransformInWindow ?? .identity }
 
     /// Where the parent's content starts, inside all its modifiers (Compose's `parentLayoutCoordinates`).
     private func insideParent(_ n: LayoutNode?) -> CGPoint {
@@ -137,11 +138,11 @@ public struct LayoutCoordinates: Equatable {
         return CGPoint(x: q.x - o.x, y: q.y - o.y)
     }
     public func localToWindow(_ p: CGPoint) -> CGPoint {
-        let q = localToRoot(p)
+        let q = localToRoot(p).applying(rootTransform)
         return CGPoint(x: q.x + rootOffsetInWindow.x, y: q.y + rootOffsetInWindow.y)
     }
     public func windowToLocal(_ p: CGPoint) -> CGPoint {
-        rootToLocal(CGPoint(x: p.x - rootOffsetInWindow.x, y: p.y - rootOffsetInWindow.y))
+        rootToLocal(CGPoint(x: p.x - rootOffsetInWindow.x, y: p.y - rootOffsetInWindow.y).applying(rootTransform.inverted()))
     }
     /// Converts a point local to `source` into this element's local coordinates.
     public func localPositionOf(_ source: LayoutCoordinates, _ p: CGPoint) -> CGPoint { rootToLocal(source.localToRoot(p)) }

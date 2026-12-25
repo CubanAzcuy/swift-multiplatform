@@ -192,12 +192,31 @@ final class BringIntoViewRequesterNode: ModifierNode {
         }
     }
 
+    #if os(Android)
+    /// What scrolls around the ComposeView hears of it too (AndroidComposeView's bringIntoView: requestRectangleOnScreen).
+    private func askParentViews(_ rect: CGRect?) {
+        guard let view = target.owner?.rootOwner as? ComposeView, let frame = element?.frame else { return }
+        let r = rect.map { $0.offsetBy(dx: frame.minX, dy: frame.minY) } ?? frame
+        view.ime(.requestRectangle, Int(r.minX * view.scale), Int(r.minY * view.scale), Int(r.maxX * view.scale), Int(r.maxY * view.scale))
+    }
+    #endif
+
     /// Runs the scrolls together. While the keyboard moves they follow it, then one more pass corrects.
     @MainActor
     func show(_ rect: CGRect?) async {
         for _ in 0..<2 {
             _ = await clock?.awaitFrame()                    // pending composition and layout first
             if Task.isCancelled { return }
+            #if os(Android) || os(Linux)
+            // While the keyboard moves, a container that shrinks for it keeps the focused element in view by itself
+            // (ContentInViewNode.onRemeasured). What is still covered when it has stopped is brought up then.
+            var frames = 0
+            while keyboardMoving, frames < 120, let clock {
+                _ = await clock.awaitFrame()
+                if Task.isCancelled { return }
+                frames += 1
+            }
+            #endif
             let moving = keyboardMoving
             let clock = self.clock
             var other: Task<Void, Never>?
@@ -206,6 +225,9 @@ final class BringIntoViewRequesterNode: ModifierNode {
                 let child = node.chainCoordinates(at.index)
                 other = Task { @MainActor in await b.bringIntoView(child) { rect ?? CGRect(origin: .zero, size: child.size) } }
             }
+            #if os(Android) || os(Linux)
+            var tasks = aim(steps, rect)
+            #else
             let follow: (BringIntoViewStep) -> Task<Void, Never> = { step in
                 BringIntoViewScrolls.start(step.state) {
                     step.state.stopFling()
@@ -220,9 +242,6 @@ final class BringIntoViewRequesterNode: ModifierNode {
                     }
                 }
             }
-            #if os(Android) || os(Linux)
-            var tasks = moving ? steps.map(follow) : aim(steps, rect)
-            #else
             var tasks = steps.map(follow)
             #endif
             if let other { tasks.append(other) }
@@ -231,6 +250,9 @@ final class BringIntoViewRequesterNode: ModifierNode {
             } onCancel: { [tasks] in
                 tasks.forEach { $0.cancel() }
             }
+            #if os(Android)
+            if !tasks.contains(where: \.isCancelled) { askParentViews(rect) }
+            #endif
             // A cancelled scroll means a newer request or a finger took over: leave it alone.
             guard moving, !tasks.contains(where: \.isCancelled) else { return }
         }

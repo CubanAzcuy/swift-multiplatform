@@ -16,20 +16,32 @@ import SwiftMultiplatformFoundation
 public extension PointerInputScope {
     /// Repeats `block` for every gesture; between gestures waits until all pointers are up.
     func awaitEachGesture(_ block: @PointerInputActor (AwaitPointerEventScope) async throws -> Void) async throws {
-        while !Task.isCancelled {
-            try await awaitPointerEventScope { scope in
-                do {
-                    try await block(scope)
-                    try await scope.awaitAllPointersUp()
-                } catch is PointerEventTimeoutCancellationException {
-                    try await scope.awaitAllPointersUp()
-                } catch is CancellationError where !Task.isCancelled {
-                    // Thrown by the block (awaitRelease): that gesture is over, not the handler.
-                    try await scope.awaitAllPointersUp()
-                }
-            }
+        #if os(Android) || os(Linux)
+        // One scope for all of them, as Compose: nothing that arrives between two gestures is missed.
+        try await awaitPointerEventScope { scope in
+            while !Task.isCancelled { try await scope.gesture(block) }
         }
+        #else
+        while !Task.isCancelled {
+            try await awaitPointerEventScope { scope in try await scope.gesture(block) }
+        }
+        #endif
         throw CancellationError()
+    }
+}
+
+private extension AwaitPointerEventScope {
+    /// One round of awaitEachGesture.
+    func gesture(_ block: @PointerInputActor (AwaitPointerEventScope) async throws -> Void) async throws {
+        do {
+            try await block(self)
+            try await awaitAllPointersUp()
+        } catch is PointerEventTimeoutCancellationException {
+            try await awaitAllPointersUp()
+        } catch is CancellationError where !Task.isCancelled {
+            // Thrown by the block (awaitRelease): that gesture is over, not the handler.
+            try await awaitAllPointersUp()
+        }
     }
 }
 
@@ -120,8 +132,14 @@ public extension AwaitPointerEventScope {
             if distance >= slop {
                 let over: CGPoint
                 switch orientation {
+                #if os(Android) || os(Linux)
+                // TouchSlopDetector: the other axis comes along whole.
+                case .horizontal?: over = CGPoint(x: total.x - copysign(slop, total.x), y: total.y)
+                case .vertical?: over = CGPoint(x: total.x, y: total.y - copysign(slop, total.y))
+                #else
                 case .horizontal?: over = CGPoint(x: total.x - copysign(slop, total.x), y: 0)
                 case .vertical?: over = CGPoint(x: 0, y: total.y - copysign(slop, total.y))
+                #endif
                 case nil:
                     let len = hypot(total.x, total.y)
                     over = CGPoint(x: total.x - total.x / len * slop, y: total.y - total.y / len * slop)
@@ -142,6 +160,15 @@ public extension AwaitPointerEventScope {
     /// Compose's `drag(pointerId, onDrag)`: true if the pointer went up, false if cancelled.
     func drag(_ pointerId: PointerId, _ onDrag: (PointerInputChange) -> Void) async throws -> Bool {
         var pointer = pointerId
+        #if os(Android) || os(Linux)
+        // An up that somebody consumed cancels the drag.
+        while true {
+            guard let change = try await awaitDragOrCancellation(pointer) else { return false }
+            if change.changedToUpIgnoreConsumed { return true }
+            onDrag(change)
+            pointer = change.id
+        }
+        #else
         while true {
             let e = try await awaitPointerEvent()
             guard let change = e.changes.first(where: { $0.id == pointer }) else { return false }
@@ -152,6 +179,7 @@ public extension AwaitPointerEventScope {
             if change.isConsumed { return false }
             if change.positionChangedIgnoreConsumed() { onDrag(change) }
         }
+        #endif
     }
 
     /// Compose's `awaitLongPressOrCancellation`: the change of the pointer (or of the one that took over) that was held long
@@ -446,15 +474,23 @@ public extension PointerInputScope {
     }
 
     /// `alongAxis`: the drag's amounts are only along `orientation`.
-    private func dragGesture(_ orientation: Orientation?, alongAxis: Bool,
+    internal func dragGesture(_ orientation: Orientation?, alongAxis: Bool,
                              _ onDragStart: @escaping (PointerInputChange, PointerInputChange, CGPoint) -> Void,
                              _ onDragEnd: @escaping (PointerInputChange) -> Void, _ onDragCancel: @escaping () -> Void,
                              immediately: @escaping () -> Bool, _ onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
         claimGestures(orientation == nil ? .drag : orientation == .horizontal ? .horizontal : .vertical)
         try await awaitEachGesture { scope in
-            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
-            var overSlop = CGPoint.zero
+            #if os(Android) || os(Linux)
+            // Without slop the down is taken before what is inside sees it in the Main pass.
+            let initialDown = try await scope.awaitFirstDown(requireUnconsumed: false, pass: .initial)
             let now = immediately()
+            if now { initialDown.consume() }
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            #else
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            let now = immediately()
+            #endif
+            var overSlop = CGPoint.zero
             if now {
                 down.consume()
                 onDragStart(down, down, .zero)

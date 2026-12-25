@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift, on draggable2D and nested scrolling. OverscrollEffect has one axis here, so there is no overscroll; a wheel and a trackpad scroll one axis at a time and don't come here.
+// Modified for SwiftMultiplatform: translated to Swift, on draggable2D and nested scrolling. A trackpad's pans are taken on Android and Linux; a mouse wheel scrolls one axis at a time and doesn't come here.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -25,12 +25,17 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Scrolls both ways at once. A finger moving down and right gives positive points to `state`.
-    func scrollable2D(_ state: Scrollable2DState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+    func scrollable2D(_ state: Scrollable2DState, enabled: Bool = true, overscrollEffect: OverscrollEffect? = nil, flingBehavior: FlingBehavior? = nil,
                       interactionSource: MutableInteractionSource? = nil) -> Modifier {
         composed { m in
             let logic = remember { ScrollingLogic2D() }
             logic.state = state; logic.flingBehavior = flingBehavior; logic.enabled = enabled
             logic.clock = Composer.current?.composition.recomposer?.frameClock
+            logic.overscroll = overscrollEffect
+            var m = m
+            #if os(Android) || os(Linux)
+            if enabled { m = m.pointerInput(ObjectIdentifier(logic)) { try await logic.receiveTrackpad($0) } }
+            #endif
             return m.nestedScroll(logic, dispatcher: logic.dispatcher)
                 .draggable2D(logic, enabled: enabled, interactionSource: interactionSource, onDragStarted: { _ in logic.dragStarted() },
                              onDragStopped: { logic.dragStopped($0) })
@@ -41,6 +46,7 @@ public extension Modifier {
 final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     var state: Scrollable2DState?
     var flingBehavior: FlingBehavior?
+    var overscroll: OverscrollEffect?
     var enabled = true
     var clock: FrameClock?
     let dispatcher = NestedScrollDispatcher()
@@ -54,6 +60,12 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
         let own = scrollBy(left)
         let post = dispatcher.dispatchPostScroll(consumed: own, available: CGPoint(x: left.x - own.x, y: left.y - own.y), source: source)
         return CGPoint(x: pre.x + own.x + post.x, y: pre.y + own.y + post.y)
+    }
+
+    /// Through the effect, when there is something to scroll that way.
+    private func scrollWithOverscroll(_ delta: CGPoint, _ source: NestedScrollSource, _ scrollBy: (CGPoint) -> CGPoint) -> CGPoint {
+        guard let overscroll, state?.canScroll(delta) == true else { return performScroll(delta, source, scrollBy) }
+        return overscroll.applyToScroll(delta, source: source) { performScroll($0, source, scrollBy) }
     }
 
     // Dragging: holds the state's scroll until the finger leaves.
@@ -79,7 +91,7 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     }
     func dispatchRawDelta(_ delta: CGPoint) {
         guard let scope else { waiting.x += delta.x; waiting.y += delta.y; return }
-        _ = performScroll(delta, .userInput) { scope.scrollBy($0) }
+        _ = scrollWithOverscroll(delta, .userInput) { scope.scrollBy($0) }
     }
     func dragStopped(_ velocity: Velocity) {
         drags?.finish(); drags = nil
@@ -90,10 +102,20 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     }
 
     @MainActor func onScrollStopped(_ velocity: Velocity) async {
+        if let overscroll, state?.canScroll(CGPoint(x: velocity.x, y: velocity.y)) == true {
+            await overscroll.applyToFling(velocity) { await nestedFling($0) }
+        } else {
+            _ = await nestedFling(velocity)
+        }
+    }
+
+    /// The parents before and after; returns what is left.
+    @MainActor private func nestedFling(_ velocity: Velocity) async -> Velocity {
         let pre = await dispatcher.dispatchPreFling(velocity)
         let available = Velocity(velocity.x - pre.x, velocity.y - pre.y)
         let left = await doFlingAnimation(available)
-        _ = await dispatcher.dispatchPostFling(consumed: Velocity(available.x - left.x, available.y - left.y), available: left)
+        let post = await dispatcher.dispatchPostFling(consumed: Velocity(available.x - left.x, available.y - left.y), available: left)
+        return Velocity(left.x - post.x, left.y - post.y)
     }
 
     /// One throw along the direction of `available`; its points go to both axes.
@@ -107,7 +129,7 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
         await state.scroll(.default) { [self] s in
             let along = AlongScope { d in
                 guard dispatcher.node?.isAttached == true else { return 0 }
-                let used = performScroll(CGPoint(x: way.x * d, y: way.y * d), .sideEffect) { s.scrollBy($0) }
+                let used = scrollWithOverscroll(CGPoint(x: way.x * d, y: way.y * d), .sideEffect) { s.scrollBy($0) }
                 return hypot(used.x, used.y) * (d < 0 ? -1 : 1)
             }
             left = await (flingBehavior ?? ScrollableDefaults.flingBehavior()).performFling(along, initialVelocity: speed, clock: clock)
@@ -119,6 +141,30 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
         init(_ by: @escaping (CGFloat) -> CGFloat) { self.by = by }
         func scrollBy(_ pixels: CGFloat) -> CGFloat { by(pixels) }
     }
+
+    #if os(Android) || os(Linux)
+    /// A two finger swipe that nothing inside took (Trackpad2DScrollingLogic): the content goes the other way than the pan counts.
+    @PointerInputActor func receiveTrackpad(_ scope: PointerInputScope) async throws {
+        try await scope.awaitPointerEventScope { events in
+            var way = CGPoint.zero, scrolling = false
+            let tracker = VelocityTracker()
+            while true {
+                let e = try await events.awaitPointerEvent()
+                guard e.type == .panStart || e.type == .panMove || e.type == .panEnd, let c = e.changes.first else { continue }
+                let delta = CGPoint(x: -c.panOffset.x, y: -c.panOffset.y)
+                if !scrolling {
+                    guard !c.isConsumed, delta != .zero, assumeMainActor({ self.state?.canScroll(delta) == true }) else { continue }
+                    scrolling = true; way = .zero; tracker.resetTracking(); dragStarted()
+                }
+                c.consume()
+                way.x += delta.x; way.y += delta.y
+                tracker.addPosition(timeMillis: Double(c.uptimeMillis), position: way)
+                if delta != .zero { dispatchRawDelta(delta) }
+                if e.type == .panEnd { scrolling = false; dragStopped(tracker.calculateVelocity()) }
+            }
+        }
+    }
+    #endif
 
     // What a scroll container inside has left over (ScrollableNestedScrollConnection).
     func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {

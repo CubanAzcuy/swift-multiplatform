@@ -698,6 +698,14 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     func onSemanticsChanged() { semanticsDirty = true }
     var windowOffsetOnScreen: CGPoint { window.map { $0.convert(CGPoint.zero, to: $0.screen.coordinateSpace) } ?? .zero }
     var rootOffsetInWindow: CGPoint { window.map { convert(CGPoint.zero, to: $0) } ?? .zero }
+    var rootTransformInWindow: CGAffineTransform {
+        guard let window else { return .identity }
+        let o = convert(CGPoint.zero, to: window), x = convert(CGPoint(x: 1000, y: 0), to: window), y = convert(CGPoint(x: 0, y: 1000), to: window)
+        let t = CGAffineTransform(a: (x.x - o.x) / 1000, b: (x.y - o.y) / 1000, c: (y.x - o.x) / 1000, d: (y.y - o.y) / 1000, tx: 0, ty: 0)
+        // A view that is only moved gets exactly the identity, not one with rounding errors.
+        let plain = abs(t.a - 1) < 1e-6 && abs(t.d - 1) < 1e-6 && abs(t.b) < 1e-6 && abs(t.c) < 1e-6
+        return plain ? .identity : t
+    }
     var frameClock: FrameClock? { recomposer.frameClock }
     /// Delegate of the UILargeContentViewerInteraction (the interaction holds it weakly).
     #if !os(tvOS)
@@ -1038,7 +1046,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
         if laidOut || moved {
             let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
-            positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y)))
+            positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
         return laidOut
     }

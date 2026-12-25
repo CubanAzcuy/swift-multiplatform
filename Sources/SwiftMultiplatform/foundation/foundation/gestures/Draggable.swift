@@ -5,8 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+import SwiftMultiplatformRuntime
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
@@ -20,7 +22,7 @@ import SwiftMultiplatformFoundation
 /// Returns the velocity at the end (0 when finished, the current one when interrupted).
 @MainActor
 func animateScalar(from start: CGFloat, to end: CGFloat, velocity v0: CGFloat, spec: AnimationSpec,
-                   clock: FrameClock?, isCurrent: () -> Bool, apply: (CGFloat) -> Void) async -> CGFloat {
+                   clock: FrameClock?, isCurrent: () -> Bool, speed: ((CGFloat) -> Void)? = nil, apply: (CGFloat) -> Void) async -> CGFloat {
     let engine = SpecEngine(spec: spec, start: [Float(start)], end: [Float(end)], startVelocity: [Float(v0)], threshold: 0.01)
     var vel: [Float] = [Float(v0)], current: [Float] = [Float(start)]
     var startNanos: Int64?, last: Int64 = 0
@@ -33,7 +35,8 @@ func animateScalar(from start: CGFloat, to end: CGFloat, velocity v0: CGFloat, s
         last = now
         let step = engine.value(elapsedNanos: now - startNanos!, dt: dt, current: current, velocity: &vel)
         current = step.value
-        if step.finished { apply(end); return 0 }
+        if step.finished { speed?(0); apply(end); return 0 }
+        speed?(CGFloat(vel[0]))
         apply(CGFloat(current[0]))
     }
 }
@@ -132,6 +135,41 @@ public extension Modifier {
                    onDragStopped: @escaping (CGFloat) -> Void = { _ in },
                    reverseDirection: Bool = false,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        draggableNode(state, orientation: orientation, enabled: enabled, interactionSource: interactionSource, startDragImmediately: startDragImmediately,
+                      onDragStarted: { p, _ in onDragStarted(p) }, onDragStopped: { v, _ in onDragStopped(v) },
+                      reverseDirection: reverseDirection, file: file, line: line, column: column)
+    }
+
+    /// The same with Compose's suspending `onDragStarted` and `onDragStopped`: each runs in a task of the element's, cancelled when it leaves.
+    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+                   interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
+                   onDragStarted: @escaping @MainActor (CGPoint) async -> Void,
+                   onDragStopped: @escaping @MainActor (CGFloat) async -> Void = { _ in },
+                   reverseDirection: Bool = false,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        draggableNode(state, orientation: orientation, enabled: enabled, interactionSource: interactionSource, startDragImmediately: startDragImmediately,
+                      onDragStarted: { p, tasks in tasks.launch { await onDragStarted(p) } },
+                      onDragStopped: { v, tasks in tasks.launch { await onDragStopped(v) } },
+                      reverseDirection: reverseDirection, file: file, line: line, column: column)
+    }
+
+    /// Only `onDragStopped` suspends.
+    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+                   interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
+                   onDragStarted: @escaping (CGPoint) -> Void = { _ in },
+                   onDragStopped: @escaping @MainActor (CGFloat) async -> Void,
+                   reverseDirection: Bool = false,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        draggableNode(state, orientation: orientation, enabled: enabled, interactionSource: interactionSource, startDragImmediately: startDragImmediately,
+                      onDragStarted: { p, _ in onDragStarted(p) }, onDragStopped: { v, tasks in tasks.launch { await onDragStopped(v) } },
+                      reverseDirection: reverseDirection, file: file, line: line, column: column)
+    }
+
+    private func draggableNode(_ state: DraggableState, orientation: Orientation, enabled: Bool,
+                               interactionSource: MutableInteractionSource?, startDragImmediately: Bool,
+                               onDragStarted: @escaping (CGPoint, TaskScope) -> Void,
+                               onDragStopped: @escaping (CGFloat, TaskScope) -> Void,
+                               reverseDirection: Bool, file: StaticString, line: UInt, column: UInt) -> Modifier {
         guard enabled else { return self }
         let started = memoLambda(file, line, column, onDragStarted)
         let stopped = memoLambda(file, line, column, onDragStopped)
@@ -158,7 +196,7 @@ public extension Modifier {
             let turns = state as? DragTurns
             var turn: MutatorMutex.Turn?
             let start: (CGPoint) -> Void = { p in
-                active = true; way = 0; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p)
+                active = true; way = 0; turn = turns?.dragMutex.take(.userInput); session.begin(interactionSource); started.fn(p, scope.node.coroutineScope)
             }
             let finish: (Bool) -> Void = { cancelled in
                 active = false
@@ -169,7 +207,7 @@ public extension Modifier {
                 v = Velocity(min(max(v.x, -most), most), min(max(v.y, -most), most))
                 #endif
                 session.end(interactionSource, cancelled: cancelled)
-                stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
+                stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign, scope.node.coroutineScope)
             }
             defer { if active { finish(true) } }        // taken away in the middle of a drag
             scope.node.indirectDrag = IndirectPointerInputDragCycleDetector(IndirectDrag(
@@ -180,10 +218,17 @@ public extension Modifier {
                     active = false
                     turns?.dragMutex.end(turn)
                     session.end(interactionSource, cancelled: false)
-                    stopped.fn((vertical ? v.y : v.x) * sign)
+                    stopped.fn((vertical ? v.y : v.x) * sign, scope.node.coroutineScope)
                 },
                 cancelled: { finish(true) }))
+            #if os(Android) || os(Linux)
+            // Compose's DragStarted: where the slop was crossed, less what went past it.
+            try await scope.dragGesture(vertical ? .vertical : .horizontal, alongAxis: true,
+                                        { _, change, over in start(CGPoint(x: change.position.x - over.x, y: change.position.y - over.y)) },
+                                        { _ in finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
+            #else
             try await scope.detectDrag(vertical ? .vertical : .horizontal, start, { finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
+            #endif
         }
     }
 
@@ -265,6 +310,15 @@ public struct DraggableAnchors<T: Hashable>: Equatable {
 
 
 public enum AnchoredDraggableDefaults {
+    /// Half the way to the next anchor.
+    public static let PositionalThreshold: @Sendable (CGFloat) -> CGFloat = { $0 / 2 }
+    public static var DecayAnimationSpec: DecayAnimationSpec { exponentialDecay() }
+    /// Compose's `flingBehavior(state, positionalThreshold, animationSpec)`, for `anchoredDraggable`'s parameter.
+    public static func flingBehavior<T: Hashable>(_ state: AnchoredDraggableState<T>,
+                                                  positionalThreshold: @escaping (CGFloat) -> CGFloat = PositionalThreshold,
+                                                  animationSpec: AnimationSpec = SnapAnimationSpec) -> FlingBehavior {
+        AnchoredFlingBehavior(state: state, positionalThreshold: positionalThreshold, animationSpec: animationSpec)
+    }
     /// How it settles: Compose's tween on Android and Linux, a spring elsewhere.
     public static var SnapAnimationSpec: AnimationSpec {
         #if os(Android) || os(Linux)
@@ -273,6 +327,24 @@ public enum AnchoredDraggableDefaults {
         .spring()
         #endif
     }
+}
+
+/// To the anchor the throw asks for.
+struct AnchoredFlingBehavior<T: Hashable>: FlingBehavior {
+    let state: AnchoredDraggableState<T>
+    let positionalThreshold: (CGFloat) -> CGFloat
+    let animationSpec: AnimationSpec
+    @MainActor func performFling(_ scope: ScrollScope, initialVelocity: CGFloat, clock: FrameClock?) async -> CGFloat {
+        await state.fling(initialVelocity, positionalThreshold: positionalThreshold, animationSpec: animationSpec)
+        return 0
+    }
+}
+
+/// What a fling behaviour of the app's scrolls between the anchors.
+final class AnchoredScrollScope<T: Hashable>: ScrollScope {
+    let state: AnchoredDraggableState<T>
+    init(_ s: AnchoredDraggableState<T>) { state = s }
+    func scrollBy(_ pixels: CGFloat) -> CGFloat { state.dispatchRawDelta(pixels) }
 }
 
 /// Compose's AnchoredDraggableState: an offset between anchors that settles to one of them.
@@ -331,6 +403,30 @@ public final class AnchoredDraggableState<T: Hashable> {
     public var currentValue: T { currentValueState.value }
     public var settledValue: T { settledValueState.value }
     public var isAnimationRunning: Bool { animating.value }
+    private let lastVelocityState = mutableStateOf(CGFloat(0))
+    /// The speed of the last animation, as it went.
+    public var lastVelocity: CGFloat { lastVelocityState.value }
+    private func note(_ speed: CGFloat) { if lastVelocityState.untrackedValue != speed { lastVelocityState.value = speed } }
+
+    /// A throw, settled with a threshold and a spec of the caller's (AnchoredDraggableDefaults.flingBehavior).
+    @MainActor func fling(_ velocity: CGFloat, positionalThreshold: @escaping (CGFloat) -> CGFloat, animationSpec: AnimationSpec) async {
+        let proposed = computeTarget(offset: offsetState.untrackedValue, velocity: velocity, threshold: positionalThreshold)
+        dragTarget = nil
+        #if os(Android) || os(Linux)
+        held = false
+        #endif
+        await animateTo(confirmValueChange(proposed) ? proposed : currentValueState.untrackedValue, velocity: velocity, animationSpec: animationSpec)
+    }
+
+    /// After a fling behaviour of the app's own: at an anchor, that is the value.
+    @MainActor func flingEnded() {
+        dragTarget = nil
+        #if os(Android) || os(Linux)
+        held = false
+        #endif
+        let o = offsetState.untrackedValue
+        if let t = anchors.closestAnchor(o), abs(anchors.positionOf(t) - o) < 0.5 { currentValueState.value = t; settledValueState.value = t }
+    }
     /// The value the state would settle to now (closest anchor in the drag direction past the threshold).
     #if os(Android) || os(Linux)
     public var targetValue: T { target.value }
@@ -404,14 +500,14 @@ public final class AnchoredDraggableState<T: Hashable> {
     }
 
     /// The way the finger goes decides, wherever the drag began.
-    func computeTarget(offset: CGFloat, velocity: CGFloat) -> T {
+    func computeTarget(offset: CGFloat, velocity: CGFloat, threshold given: ((CGFloat) -> CGFloat)? = nil) -> T {
         let current = currentValueState.untrackedValue
         guard !offset.isNaN, anchors.size > 0 else { return current }
         let forward = velocity > 0
         if velocity == 0 { return anchors.closestAnchor(offset) ?? current }
         let left = anchors.closestAnchor(offset, searchUpwards: false) ?? anchors.closestAnchor(offset)!, right = anchors.closestAnchor(offset, searchUpwards: true) ?? anchors.closestAnchor(offset)!
         if abs(velocity) >= abs(velocityThreshold()) { return forward ? right : left }
-        let a = anchors.positionOf(left), b = anchors.positionOf(right), threshold = abs(positionalThreshold(abs(a - b)))
+        let a = anchors.positionOf(left), b = anchors.positionOf(right), threshold = abs(given?(abs(a - b)) ?? positionalThreshold(abs(a - b)))
         return abs((forward ? a : b) - offset) >= threshold ? (forward ? right : left) : (forward ? left : right)
     }
 
@@ -475,6 +571,7 @@ public final class AnchoredDraggableState<T: Hashable> {
             let time = min(now - began!, duration), value = CGFloat(decay.getValueFromNanos(time, initialValue: x, initialVelocity: v))
             remaining = CGFloat(decay.getVelocityFromNanos(time, initialValue: x, initialVelocity: v))
             if time >= duration || (velocity > 0 ? value >= end : value <= end) { break }
+            note(remaining)
             dragTo(value)
         }
         dragTo(end)
@@ -504,7 +601,7 @@ public final class AnchoredDraggableState<T: Hashable> {
         var target = target, from = start, to = end, speed = velocity
         while true {
             speed = await animateScalar(from: from, to: to, velocity: speed, spec: animationSpec ?? snapAnimationSpec, clock: clock,
-                                        isCurrent: { my == token && anchors.positionOf(dragTarget ?? target) == to }) {
+                                        isCurrent: { my == token && anchors.positionOf(dragTarget ?? target) == to }, speed: { self.note($0) }) {
                                             dragTo(withinAnchors ? min(max($0, anchors.minAnchor()), anchors.maxAnchor()) : $0) }
             if my == token, let latest = dragTarget { target = latest }
             let now = anchors.positionOf(target)
@@ -515,7 +612,7 @@ public final class AnchoredDraggableState<T: Hashable> {
         if my == token, Task.isCancelled { animating.value = false; return }        // a finger stopped it on the way
         #else
         _ = await animateScalar(from: start, to: end, velocity: velocity, spec: animationSpec ?? snapAnimationSpec, clock: clock,
-                                isCurrent: { my == token }) { offsetState.value = $0 }
+                                isCurrent: { my == token }, speed: { self.note($0) }) { offsetState.value = $0 }
         #endif
         if my == token {
             animating.value = false
@@ -548,6 +645,13 @@ public final class AnchoredDraggableState<T: Hashable> {
     }
 }
 
+public extension AnchoredDraggableState {
+    /// Keeps `currentValue`.
+    static func Saver() -> SwiftMultiplatformRuntime.Saver<AnchoredDraggableState<T>, T> {
+        SwiftMultiplatformRuntime.Saver(save: { $0.currentValue }, restore: { AnchoredDraggableState(initialValue: $0) })
+    }
+}
+
 public extension Modifier {
     /// Compose's `anchoredDraggable(state, orientation, enabled, reverseDirection, interactionSource,
     /// startDragImmediately)`: drags between anchors and settles with `state.settle(velocity)`.
@@ -562,13 +666,45 @@ public extension Modifier {
     }
 }
 
+public extension Modifier {
+    /// Compose's `anchoredDraggable` with a `flingBehavior` (see `AnchoredDraggableDefaults.flingBehavior`) that takes the throw.
+    /// `overscrollEffect` hears the drag and the fling; `Modifier.overscroll` shows it.
+    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
+                                        reverseDirection: Bool? = nil, interactionSource: MutableInteractionSource? = nil,
+                                        startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect? = nil, flingBehavior: FlingBehavior,
+                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let reverse = reverseDirection ?? (orientation == .horizontal && Composer.current != nil && LocalLayoutDirection.current == .rtl)
+        let clock = Composer.current?.composition.recomposer?.frameClock
+        return anchoredDraggable(state, orientation: orientation, enabled: enabled, reverseDirection: reverse, interactionSource: interactionSource,
+                                 startDragImmediately: startDragImmediately, overscrollEffect: overscrollEffect, settle: { v in
+                                     let left = await flingBehavior.performFling(AnchoredScrollScope(state), initialVelocity: v, clock: state.clock ?? clock)
+                                     state.flingEnded()
+                                     return v - left
+                                 }, file: file, line: line, column: column)
+    }
+
+    /// The same settled by the state.
+    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
+                                        reverseDirection: Bool? = nil, interactionSource: MutableInteractionSource? = nil,
+                                        startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect,
+                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let reverse = reverseDirection ?? (orientation == .horizontal && Composer.current != nil && LocalLayoutDirection.current == .rtl)
+        return anchoredDraggable(state, orientation: orientation, enabled: enabled, reverseDirection: reverse, interactionSource: interactionSource,
+                                 startDragImmediately: startDragImmediately, overscrollEffect: overscrollEffect, settle: { await state.settle($0) },
+                                 file: file, line: line, column: column)
+    }
+}
+
 extension Modifier {
     /// The same with the caller's own way to settle (Compose's flingBehavior).
     func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
-                                        startDragImmediately: Bool = false, settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
+                                        startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect? = nil,
+                                        settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         // A state made outside of the composition settles by this window's frames too.
         if state.clock == nil { state.clock = Composer.current?.composition.recomposer?.frameClock }
         let ds = remember(file: file, line: line, column: column) { AnchoredDragAdapter(state) }
+        overscrollEffect?.bounce?.clock = state.clock
+        ds.overscroll = overscrollEffect
         // Whether it moves is asked when the finger lands (MovingDraggable), so the page isn't composed again for it.
         return draggable(ds, orientation: orientation, enabled: enabled, interactionSource: interactionSource,
                          startDragImmediately: startDragImmediately,
@@ -578,7 +714,11 @@ extension Modifier {
                              // The same touch may have sent it somewhere, as a tap on a menu's item does: that goes on.
                              if !state.held { return }
                              #endif
-                             _ = await settle(v)
+                             if let overscrollEffect {
+                                 await overscrollEffect.applyToFling(v) { speed in speed - (await settle(speed)) }
+                             } else {
+                                 _ = await settle(v)
+                             }
                          } },
                          reverseDirection: reverseDirection, file: file, line: line, column: column)
     }
@@ -589,7 +729,10 @@ protocol MovingDraggable { var isMoving: Bool { get } }
 final class AnchoredDragAdapter<T: Hashable>: DraggableState, MovingDraggable {
     var isMoving: Bool { state.animating.untrackedValue }
     unowned let state: AnchoredDraggableState<T>
+    var overscroll: OverscrollEffect?
     init(_ s: AnchoredDraggableState<T>) { state = s }
-    func dispatchRawDelta(_ delta: CGFloat) { state.dispatchRawDelta(delta) }
+    func dispatchRawDelta(_ delta: CGFloat) {
+        if let overscroll { _ = overscroll.applyToScroll(delta, source: .userInput) { state.dispatchRawDelta($0) } } else { state.dispatchRawDelta(delta) }
+    }
 }
 #endif

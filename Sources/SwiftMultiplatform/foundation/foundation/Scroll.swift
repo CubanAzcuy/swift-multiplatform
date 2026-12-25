@@ -105,6 +105,13 @@ public extension Scrollable {
         }
         return consumed
     }
+    /// Compose's suspending `scrollBy(value)`: waits its turn, unlike `scrollBy(_:)`, and returns how much was scrolled.
+    @MainActor @discardableResult
+    func scrollBy(value: CGFloat) async -> CGFloat {
+        var consumed: CGFloat = 0
+        await scroll { consumed = $0.scrollBy(value) }
+        return consumed
+    }
     /// Compose's `stopScroll(scrollPriority)`: ends the scroll that runs, unless it goes first.
     @MainActor func stopScroll(_ scrollPriority: MutatePriority = .default) async {
         await scroll(scrollPriority) { [self] _ in stopFling() }
