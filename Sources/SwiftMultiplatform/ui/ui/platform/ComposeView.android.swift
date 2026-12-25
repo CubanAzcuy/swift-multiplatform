@@ -516,6 +516,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             postLayout.flush(rootOffsetInWindow: .zero)
         }
         if laidOut || moved { positionWatch.dispatchRects(rootNode, window: rectWindow) }
+        if laidOut { pointerDispatcher.resendHover(uptime: Int64(CACurrentMediaTime() * 1000)) }
     }
 
     /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.

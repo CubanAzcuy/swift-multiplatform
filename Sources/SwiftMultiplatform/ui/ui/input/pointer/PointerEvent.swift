@@ -1050,6 +1050,9 @@ final class PointerInputDispatcher {
     /// `type`: a pen that is held over the screen hovers too.
     func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse, id: Int = -1) {
         guard tracked.isEmpty else { heldHover = (p, uptime); return }
+        #if os(Android) || os(Linux)
+        hoverKind = pointer; hoverId = id
+        #endif
         let newPath = p.map { hitPath($0) } ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(newPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
@@ -1071,6 +1074,15 @@ final class PointerInputDispatcher {
         hoverPath = newPath
         hoverPosition = pos
     }
+
+    #if os(Android) || os(Linux)
+    private var hoverKind = PointerType.mouse, hoverId = -1
+    /// After a layout, what has come under a pointer that lies still is told (AndroidComposeView's resend of the last hover).
+    func resendHover(uptime: Int64) {
+        guard !hoverPath.isEmpty, tracked.isEmpty else { return }
+        hover(at: hoverPosition, uptime: uptime, type: hoverKind, id: hoverId)
+    }
+    #endif
 
     /// A node on a path has left the content: it is told that the gesture is over and hears no more of it
     /// (HitPathTracker.removePointerInputModifierNode). During a dispatch it is taken off afterwards.

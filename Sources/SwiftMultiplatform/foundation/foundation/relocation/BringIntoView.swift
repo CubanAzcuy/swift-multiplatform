@@ -192,6 +192,15 @@ final class BringIntoViewRequesterNode: ModifierNode {
         }
     }
 
+    #if os(Android)
+    /// What scrolls around the ComposeView hears of it too (AndroidComposeView's bringIntoView: requestRectangleOnScreen).
+    private func askParentViews(_ rect: CGRect?) {
+        guard let view = target.owner?.rootOwner as? ComposeView, let frame = element?.frame else { return }
+        let r = rect.map { $0.offsetBy(dx: frame.minX, dy: frame.minY) } ?? frame
+        view.ime(.requestRectangle, Int(r.minX * view.scale), Int(r.minY * view.scale), Int(r.maxX * view.scale), Int(r.maxY * view.scale))
+    }
+    #endif
+
     /// Runs the scrolls together. While the keyboard moves they follow it, then one more pass corrects.
     @MainActor
     func show(_ rect: CGRect?) async {
@@ -241,6 +250,9 @@ final class BringIntoViewRequesterNode: ModifierNode {
             } onCancel: { [tasks] in
                 tasks.forEach { $0.cancel() }
             }
+            #if os(Android)
+            if !tasks.contains(where: \.isCancelled) { askParentViews(rect) }
+            #endif
             // A cancelled scroll means a newer request or a finger took over: leave it alone.
             guard moving, !tasks.contains(where: \.isCancelled) else { return }
         }
