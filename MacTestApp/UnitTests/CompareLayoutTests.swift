@@ -405,3 +405,26 @@ final class CompareMotionScaleTests: XCTestCase {
         }
     }
 }
+
+/// Insets that are read while measuring.
+@MainActor
+final class CompareLazyInsetsTests: XCTestCase {
+    func testAPaddingFollowsInsetsWithoutComposingAgain() throws {
+        let state = mutableStateOf(CGFloat(10))
+        var composed = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                composed += 1
+                let insets = WindowInsets.asking(["test"]) { WindowInsets(left: state.value) }.union(WindowInsets(top: 5))
+                Box(Modifier.size(100, 100).windowInsetsPadding(insets)) { Box(Modifier.fillMaxSize().testTag("in")) }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 10)
+            state.value = 30
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 30)
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minY, 5)
+            XCTAssertEqual(composed, 1)
+        }
+    }
+}

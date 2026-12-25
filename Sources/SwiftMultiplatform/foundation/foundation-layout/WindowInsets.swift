@@ -16,10 +16,40 @@ import SwiftMultiplatformFoundation
 
 /// Compose's WindowInsets: insets in points (left/right are absolute; start/end map in `asPaddingValues`).
 public struct WindowInsets: Equatable {
-    public var left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat
-    public init(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) {
-        self.left = left; self.top = top; self.right = right; self.bottom = bottom
+    private var l, t, r, b: CGFloat
+    /// Set for insets that change by themselves (the window's, and what is made of them): read when a side is asked for, as
+    /// Compose's `getLeft(density)` is, so that a padding modifier reads them while measuring and nothing composes again.
+    private var ask: Ask?
+    private final class Ask {
+        let key: [AnyHashable], read: () -> WindowInsets
+        init(_ key: [AnyHashable], _ read: @escaping () -> WindowInsets) { self.key = key; self.read = read }
     }
+    public init(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) {
+        l = left; t = top; r = right; b = bottom
+    }
+    /// `key` says what is read: two with the same key are the same insets.
+    static func asking(_ key: [AnyHashable], _ read: @escaping () -> WindowInsets) -> WindowInsets {
+        var insets = WindowInsets()
+        insets.ask = Ask(key, read)
+        return insets
+    }
+    /// The four numbers now.
+    var settled: WindowInsets { ask.map { $0.read().settled } ?? self }
+    private var key: [AnyHashable] { ask?.key ?? [l, t, r, b] }
+    /// Without reading anything: whether the two stand for the same insets. What a modifier compares.
+    func sameSource(_ o: WindowInsets) -> Bool {
+        if ask == nil, o.ask == nil { return l == o.l && t == o.t && r == o.r && b == o.b }
+        return ask?.key == o.ask?.key
+    }
+    public static func == (x: WindowInsets, y: WindowInsets) -> Bool {
+        let x = x.settled, y = y.settled
+        return x.l == y.l && x.t == y.t && x.r == y.r && x.b == y.b
+    }
+
+    public var left: CGFloat { get { ask == nil ? l : settled.l } set { self = settled; l = newValue } }
+    public var top: CGFloat { get { ask == nil ? t : settled.t } set { self = settled; t = newValue } }
+    public var right: CGFloat { get { ask == nil ? r : settled.r } set { self = settled; r = newValue } }
+    public var bottom: CGFloat { get { ask == nil ? b : settled.b } set { self = settled; b = newValue } }
 #if canImport(UIKit)
     init(_ e: UIEdgeInsets) { self.init(left: e.left, top: e.top, right: e.right, bottom: e.bottom) }
 #endif
@@ -28,14 +58,17 @@ public struct WindowInsets: Equatable {
 
     /// Compose's `union`: the larger of each side.
     public func union(_ o: WindowInsets) -> WindowInsets {
-        WindowInsets(left: max(left, o.left), top: max(top, o.top), right: max(right, o.right), bottom: max(bottom, o.bottom))
+        if ask != nil || o.ask != nil { return .asking(["union", key, o.key]) { settled.union(o.settled) } }
+        return WindowInsets(left: max(left, o.left), top: max(top, o.top), right: max(right, o.right), bottom: max(bottom, o.bottom))
     }
     public func add(_ o: WindowInsets) -> WindowInsets {
-        WindowInsets(left: left + o.left, top: top + o.top, right: right + o.right, bottom: bottom + o.bottom)
+        if ask != nil || o.ask != nil { return .asking(["add", key, o.key]) { settled.add(o.settled) } }
+        return WindowInsets(left: left + o.left, top: top + o.top, right: right + o.right, bottom: bottom + o.bottom)
     }
     /// Compose's `exclude`: what's left after `o` is consumed.
     public func exclude(_ o: WindowInsets) -> WindowInsets {
-        WindowInsets(left: max(0, left - o.left), top: max(0, top - o.top), right: max(0, right - o.right),
+        if ask != nil || o.ask != nil { return .asking(["exclude", key, o.key]) { settled.exclude(o.settled) } }
+        return WindowInsets(left: max(0, left - o.left), top: max(0, top - o.top), right: max(0, right - o.right),
                      bottom: max(0, bottom - o.bottom))
     }
 
@@ -60,7 +93,9 @@ public struct WindowInsets: Equatable {
             let rtl = Composer.current != nil && LocalLayoutDirection.current == .rtl
             if sides.contains(.start) { sides.insert(rtl ? .right : .left) }
             if sides.contains(.end) { sides.insert(rtl ? .left : .right) }
+            sides.subtract([.start, .end])
         }
+        if ask != nil { let physical = sides; return .asking(["only", key, physical.rawValue]) { settled.only(physical) } }
         return WindowInsets(left: sides.contains(.left) ? left : 0, top: sides.contains(.top) ? top : 0,
                      right: sides.contains(.right) ? right : 0, bottom: sides.contains(.bottom) ? bottom : 0)
     }
@@ -97,23 +132,27 @@ let LocalWindowInsetsHolder = staticCompositionLocalOf { WindowInsetsHolder() }
 #if !(os(Android) || os(Linux))
 public extension WindowInsets {
     private static var holder: WindowInsetsHolder { LocalWindowInsetsHolder.current }
+    private static func of(_ name: String, _ read: @escaping (WindowInsetsHolder) -> WindowInsets) -> WindowInsets {
+        let h = holder
+        return .asking([ObjectIdentifier(h), name]) { read(h) }
+    }
 
     /// Status bar, home indicator, notch / Dynamic Island, rounded corners (iOS safe area).
-    static var safeDrawing: WindowInsets { holder.safeArea.value.union(holder.ime) }
+    static var safeDrawing: WindowInsets { of("safeDrawing") { $0.safeArea.value.union($0.ime) } }
     static var safeContent: WindowInsets { safeDrawing }
-    static var safeGestures: WindowInsets { holder.safeArea.value }
-    static var systemBars: WindowInsets { holder.safeArea.value }
-    static var statusBars: WindowInsets { holder.statusBar.value }
+    static var safeGestures: WindowInsets { of("safeArea") { $0.safeArea.value } }
+    static var systemBars: WindowInsets { safeGestures }
+    static var statusBars: WindowInsets { of("statusBars") { $0.statusBar.value } }
     /// The home indicator area.
-    static var navigationBars: WindowInsets { holder.safeArea.value.only(.bottom) }
-    static var displayCutout: WindowInsets { holder.safeArea.value.only(.horizontal).union(holder.statusBar.value) }
-    static var tappableElement: WindowInsets { holder.statusBar.value }
-    static var systemGestures: WindowInsets { holder.safeArea.value }
-    static var mandatorySystemGestures: WindowInsets { holder.safeArea.value.only(.bottom) }
+    static var navigationBars: WindowInsets { safeGestures.only(.bottom) }
+    static var displayCutout: WindowInsets { safeGestures.only(.horizontal).union(statusBars) }
+    static var tappableElement: WindowInsets { statusBars }
+    static var systemGestures: WindowInsets { safeGestures }
+    static var mandatorySystemGestures: WindowInsets { safeGestures.only(.bottom) }
     static var waterfall: WindowInsets { .zero }
     static var captionBar: WindowInsets { .zero }
     /// The software keyboard, animated with the keyboard.
-    static var ime: WindowInsets { holder.ime }
+    static var ime: WindowInsets { of("ime") { $0.ime } }
     static var isImeVisible: Bool { holder.imeVisible.value }
 }
 #endif
@@ -129,10 +168,10 @@ struct InsetsPaddingElement: ModifierNodeElement {
     var adds = false
     /// Insets that change by themselves, read while measuring.
     var source: MutableWindowInsets? = nil
-    static func == (a: Self, b: Self) -> Bool { a.insets == b.insets && a.pad == b.pad && a.adds == b.adds && a.source === b.source }
+    static func == (a: Self, b: Self) -> Bool { a.insets.sameSource(b.insets) && a.pad == b.pad && a.adds == b.adds && a.source === b.source }
     func create() -> InsetsPaddingNode { let n = InsetsPaddingNode(); update(n); return n }
     func update(_ node: InsetsPaddingNode) {
-        if node.insets != insets || node.pad != pad || node.adds != adds || node.source !== source {
+        if !node.insets.sameSource(insets) || node.pad != pad || node.adds != adds || node.source !== source {
             node.insets = insets; node.pad = pad; node.adds = adds; node.source = source; node.owner?.requestLayout()
         }
     }
@@ -144,7 +183,8 @@ public final class MutableWindowInsets {
     public init(_ initialInsets: WindowInsets = .zero) { state = mutableStateOf(initialInsets) }
     public var insets: WindowInsets {
         get { state.value }
-        set { state.value = newValue }
+        // A state compares values, and two that read the same now need not be the same insets.
+        set { if !state.untrackedValue.sameSource(newValue) { state.value = newValue } }
     }
 }
 
@@ -155,7 +195,7 @@ final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalMo
     var providedLocals: [ObjectIdentifier: Any] = [:]
 
     private func resolve() -> WindowInsets {
-        let insets = source?.insets ?? insets
+        let insets = (source?.insets ?? insets).settled
         let consumed = current(ModifierLocalConsumedWindowInsets)
         provide(ModifierLocalConsumedWindowInsets, adds ? consumed.add(insets) : consumed.union(insets))
         return pad ? insets.exclude(consumed) : .zero
@@ -200,9 +240,10 @@ struct InsetsSizeElement: ModifierNodeElement {
     enum Side { case top, bottom, start, end }
     let insets: WindowInsets
     let side: Side
+    static func == (a: Self, b: Self) -> Bool { a.insets.sameSource(b.insets) && a.side == b.side }
     func create() -> InsetsSizeNode { let n = InsetsSizeNode(); update(n); return n }
     func update(_ node: InsetsSizeNode) {
-        if node.insets != insets || node.side != side { node.insets = insets; node.side = side; node.owner?.requestLayout() }
+        if !node.insets.sameSource(insets) || node.side != side { node.insets = insets; node.side = side; node.owner?.requestLayout() }
     }
 }
 
@@ -210,7 +251,7 @@ final class InsetsSizeNode: ModifierNode, LayoutModifierNode, ModifierLocalModif
     var insets = WindowInsets.zero, side = InsetsSizeElement.Side.top
     var providedLocals: [ObjectIdentifier: Any] = [:]
     func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
-        let left = insets.exclude(current(ModifierLocalConsumedWindowInsets)), rtl = owner?.layoutDirection == .rtl
+        let left = insets.settled.exclude(current(ModifierLocalConsumedWindowInsets)), rtl = owner?.layoutDirection == .rtl
         switch side {
         case .top, .bottom:
             let h = side == .top ? left.top : left.bottom
