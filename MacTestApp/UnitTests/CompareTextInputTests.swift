@@ -146,4 +146,14 @@ final class CompareTextInputTests: XCTestCase {
         XCTAssertEqual(removed?.0, TextRange(2, 5))
         XCTAssertEqual(removed?.1, "c")
     }
+
+    // Html.android.kt with Android's compact mode.
+    func testFromHtml() {
+        let a = AnnotatedString.fromHtml("<p>One  <b>two</b> &amp;\n <a href=\"https://x.y\">three</a></p><ul><li>a</li><li>b</li></ul>")
+        XCTAssertEqual(a.text, "One two & three\nab")
+        XCTAssertEqual(a.spanStyles.map { [$0.start, $0.end] }, [[4, 7]])
+        XCTAssertEqual(a.linkAnnotations.map { [$0.start, $0.end] }, [[10, 15]])
+        XCTAssertEqual(a.bulletAnnotations.map { [$0.start, $0.end] }, [[16, 17], [17, 18]])
+        XCTAssertEqual(AnnotatedString.fromHtml("x<br/><font color=\"#ff0000\">y</font>").spanStyles.first?.item.color, Color(1, 0, 0, 1))
+    }
 }
