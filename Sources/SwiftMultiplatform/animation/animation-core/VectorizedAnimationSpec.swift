@@ -592,8 +592,10 @@ public final class AnimationScope<T> {
         startTimeNanos = start; lastFrameTimeNanos = start
     }
     /// Stops the animation at its current value (Compose's `cancelAnimation()`).
-    public func cancelAnimation() { isRunning = false; cancelled = true }
+    public func cancelAnimation() { isRunning = false; cancelled = true; onCancel?() }
     public func toAnimationState() -> AnimationState<T> {
+    /// Tells the AnimationState that runs with it.
+    var onCancel: (() -> Void)?
         AnimationState(typeConverter: typeConverter, initialValue: value, initialVelocityVector: velocityVector,
                        lastFrameTimeNanos: lastFrameTimeNanos, isRunning: isRunning)
     }
@@ -632,6 +634,7 @@ func runAnimation<A: AnimationProtocol>(_ animation: A, state: AnimationState<A.
         let play = min(scaledPlayTime(now - s.startTimeNanos, total: total), total)
         s.value = animation.getValueFromNanos(play)
         s.velocityVector = animation.getVelocityVectorFromNanos(play)
+            scope?.onCancel = { state?.isRunning = false }
         let finished = animation.isFinishedFromNanos(play)
         if finished { s.isRunning = false }
         if let state {
