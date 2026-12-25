@@ -384,8 +384,10 @@ private func htmlColor(_ s: String) -> Color? {
     ]
     let name = s.trimmingCharacters(in: .whitespaces).lowercased()
     let value = names[name] ?? (name.hasPrefix("#") ? Int(name.dropFirst(), radix: 16)
-                                : name.hasPrefix("0x") ? Int(name.dropFirst(2), radix: 16) : Int(name))
-    return value.map { Color(Float(($0 >> 16) & 0xFF) / 255, Float(($0 >> 8) & 0xFF) / 255, Float($0 & 0xFF) / 255, 1) }
+                                : name.hasPrefix("0x") ? Int(name.dropFirst(2), radix: 16)
+                                : name.hasPrefix("0") && name.count > 1 ? Int(name.dropFirst(), radix: 8) : Int(name))
+    // Android reads it into an Int: with a high alpha it is no colour.
+    return value.flatMap { $0 > Int(Int32.max) ? nil : $0 }.map { Color(Float(($0 >> 16) & 0xFF) / 255, Float(($0 >> 8) & 0xFF) / 255, Float($0 & 0xFF) / 255, 1) }
 }
 
 /// HTML 4's named entities, which TagSoup knows, as "name hex;".
