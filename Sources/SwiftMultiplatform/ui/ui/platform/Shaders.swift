@@ -402,8 +402,42 @@ enum Shaders {
             k *= (all(muv >= 0.0) && all(muv <= 1.0)) ? mask.sample(s, muv).r : 0.0;
         }
         float4 c = tex.sample(s, in.uv) * k;
-        if (c.a <= 0.001) discard_fragment();
+        if (c.a <= 0.001 && u.viewport.z < 0.5) discard_fragment();
         return c;
+    }
+
+    // A layer with a blend mode: the Porter-Duff modes (codes 1...14, premultiplied) here, the rest as the draws do. The clip and
+    // mask say how much of the blended result shows.
+    fragment float4 compositeFragmentFB(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
+                                        texture2d<float> mask [[texture(1)]],
+                                        constant LayerUniforms& u [[buffer(0)]], float4 dst [[color(0)]]) {
+        constexpr sampler s(address::clamp_to_edge, filter::linear);
+        float cover = layerClip(in.layerPos, in.position.xy, u);
+        if (u.params.w > 0.5) {
+            float2 muv = (in.layerPos - u.clipRadii.xy) / max(u.clipRadii.zw, float2(1e-3));
+            cover *= (all(muv >= 0.0) && all(muv <= 1.0)) ? mask.sample(s, muv).r : 0.0;
+        }
+        float4 src = tex.sample(s, in.uv) * u.params.x;
+        int m = int(u.viewport.z + 0.5);
+        float4 r;
+        switch (m) {
+        case 1: r = float4(0.0); break;
+        case 2: r = src; break;
+        case 3: r = dst; break;
+        case 4: r = src * (1.0 - dst.a) + dst; break;
+        case 5: r = src * dst.a; break;
+        case 6: r = dst * src.a; break;
+        case 7: r = src * (1.0 - dst.a); break;
+        case 8: r = dst * (1.0 - src.a); break;
+        case 9: r = src * dst.a + dst * (1.0 - src.a); break;
+        case 10: r = src * (1.0 - dst.a) + dst * src.a; break;
+        case 11: r = src * (1.0 - dst.a) + dst * (1.0 - src.a); break;
+        case 12: r = min(src + dst, float4(1.0)); break;
+        case 13: r = src * dst; break;
+        case 14: r = src + dst - src * dst; break;
+        default: r = blendAdvanced(src, dst, m); break;
+        }
+        return mix(dst, r, cover);
     }
 
     // Layer shadow (shadowElevation): ambient + spot Gaussian blur of a rounded rect, closed form

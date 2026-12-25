@@ -8,7 +8,8 @@ enum Op {
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
     static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
-    /// Join, miter and path effect of what is drawn next; and a layer's turn in depth and whether it is drawn on its own first.
+    /// Join, miter and path effect of what is drawn next; and a layer's turn in depth, how and whether it is drawn on its own first
+    /// (blend mode, outsets, colour filter). `depth` comes before the layer's `props`, which place it by the outsets.
     static let stroke: Int32 = 29, depth: Int32 = 11
 }
 
@@ -24,6 +25,7 @@ final class RenderNode {
     /// `props` or the result of `propsBlock`, kept until a state it read changes.
     var resolved: GraphicsLayerScope?
     var bounds: CGRect = .zero { didSet { if bounds.size != oldValue.size, propsBlock != nil { resolved = nil }; if bounds != oldValue, movesWithBounds { moved() } } }
+    var matrixCache: LayerMatrix?
     var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil; moved() } }
     var isDirty = true
     /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
@@ -31,7 +33,8 @@ final class RenderNode {
     var words: [Int32] = []
     var children: [RenderNode] = []
     var sentEffect: RenderEffect?
-    var sentDepth = SIMD4<Int32>(0, 0, Int32(bitPattern: Float(8).bitPattern), 0)      // rotationX, rotationY, cameraDistance, compositing strategy
+    /// Op.depth as last written: rotationX, rotationY, cameraDistance, compositing strategy, then the layer's paint and outsets.
+    var sentDepth: [Int32] = [0, 0, Int32(bitPattern: Float(8).bitPattern), 0, -1, 0, 0, 0, 0, 0, 0]
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
 
     init(role: Role, node: LayoutNode) { self.role = role; self.node = node; isRecorded = false; id = RenderNode.nextID; RenderNode.nextID += 1 }
@@ -403,6 +406,18 @@ final class FrameWriter {
                 l.resolved = p
             }
             l.sent = rect
+            var depth: [Int32] = [f(p.rotationX), f(p.rotationY), f(p.cameraDistance), p.compositingStrategy == .offscreen ? 1 : p.compositingStrategy == .modulateAlpha ? 2 : 0,
+                                  p.blendMode == .srcOver ? -1 : Int32(BlendMode.allCases.firstIndex(of: p.blendMode)!),
+                                  px(p.outsets.left), px(p.outsets.top), px(p.outsets.right), px(p.outsets.bottom)]
+            if let filter = p.colorFilter, let t = filter.tint {
+                depth += [1, 2, Int32(bitPattern: t.toArgb()), Int32(BlendMode.allCases.firstIndex(of: filter.blendMode)!)]
+            } else if let filter = p.colorFilter {
+                depth += [2, 20] + filter.matrix.values.map { Int32(bitPattern: $0.bitPattern) }
+            } else { depth += [0, 0] }
+            if depth != l.sentDepth {
+                l.sentDepth = depth
+                out.append(Op.depth); out.append(l.id); out += depth
+            }
             // A free-form outline goes ahead of the layer it is for.
             if let free {
                 let r = Recorder(atlas: atlas, scale: s)
@@ -428,11 +443,6 @@ final class FrameWriter {
                 l.sentEffect = p.renderEffect
                 let r = Recorder(atlas: atlas, scale: s); r.putEffect(p.renderEffect)
                 out.append(Op.effect); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
-            }
-            let depth = SIMD4<Int32>(f(p.rotationX), f(p.rotationY), f(p.cameraDistance), p.compositingStrategy == .offscreen ? 1 : p.compositingStrategy == .modulateAlpha ? 2 : 0)
-            if depth != l.sentDepth {
-                l.sentDepth = depth
-                out.append(Op.depth); out.append(l.id); for i in 0..<4 { out.append(depth[i]) }
             }
             propsWritten += 1
         }

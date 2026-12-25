@@ -53,6 +53,15 @@ public final class GraphicsLayer {
     public var compositingStrategy: CompositingStrategy = .auto { didSet { if compositingStrategy != oldValue { update() } } }
     public var renderEffect: RenderEffect? { didSet { if renderEffect != oldValue { update() } } }
     public var colorFilter: ColorFilter? { didSet { if colorFilter != oldValue { update() } } }
+    /// How the layer is blended with what is behind it where it is drawn.
+    public var blendMode: BlendMode = .srcOver { didSet { if blendMode != oldValue { update() } } }
+    private var outsets: LayerOutsets = .zero { didSet { if outsets != oldValue { update() } } }
+    /// Compose's `setOutsets`, in points: how far the layer's offscreen buffer reaches beyond its size.
+    public func setOutsets(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
+        outsets = LayerOutsets(left: left, top: top, right: right, bottom: bottom)
+    }
+    /// The outline a shadow falls from and `clip` cuts to.
+    public var outline: Outline { shape.createOutline(size: size, layoutDirection: render.node?.layoutDirection ?? .ltr) }
     /// True after `release()`.
     public private(set) var isReleased = false
 
@@ -84,7 +93,7 @@ public final class GraphicsLayer {
         p.clip = clip; p.shape = shape
         p.shadowElevation = shadowElevation; p.ambientShadowColor = ambientShadowColor; p.spotShadowColor = spotShadowColor
         p.compositingStrategy = compositingStrategy
-        p.renderEffect = colorFilter.map { f in renderEffect.map { .chain(outer: .colorFilter(f), inner: $0) } ?? .colorFilter(f) } ?? renderEffect
+        p.renderEffect = renderEffect; p.colorFilter = colorFilter; p.blendMode = blendMode; p.outsets = outsets
         render.props = p
         render.node?.requestDraw()
     }

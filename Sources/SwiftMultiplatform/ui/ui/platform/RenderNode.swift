@@ -18,6 +18,7 @@ final class RenderNode {
     var props = GraphicsLayerScope() { didSet { if props.movesDifferently(from: oldValue) { moved() } } }
     /// Layer bounds in root coordinates (from the latest placement).
     var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
+    var matrixCache: LayerMatrix?
     var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { moved() } }
 
     // Recording

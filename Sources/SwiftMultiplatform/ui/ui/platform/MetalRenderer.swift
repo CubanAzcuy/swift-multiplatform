@@ -604,9 +604,9 @@ public final class MetalRenderer {
         }
         var boundBlend = 0
         func setState(_ kind: Bound, _ u: LayerUniforms, _ sc: MTLScissorRect, _ tex: MTLTexture?) {
-            let blend = kind == .composite ? 0 : Int(u.viewport.z + 0.5)
+            let blend = Int(u.viewport.z + 0.5)
             if bound != kind || boundBlend != blend {
-                if blend != 0, let p = pipes.blends.pipeline(kind == .rect ? 0 : kind == .glyph ? 1 : 2, blend) {
+                if blend != 0, let p = pipes.blends.pipeline(kind == .rect ? 0 : kind == .glyph ? 1 : kind == .composite ? 3 : 2, blend) {
                     enc.setRenderPipelineState(p)
                 } else {
                     switch kind {
@@ -1190,7 +1190,7 @@ final class BlendPipelines {
         self.device = device; self.library = library; self.pixelFormat = pixelFormat
     }
 
-    /// kind: 0 rect, 1 glyph, 2 image.
+    /// kind: 0 rect, 1 glyph, 2 image, 3 offscreen layer.
     func pipeline(_ kind: Int, _ code: Int) -> MTLRenderPipelineState? {
         let key = kind * 64 + code
         lock.lock(); defer { lock.unlock() }
@@ -1201,8 +1201,10 @@ final class BlendPipelines {
     }
 
     private func make(_ kind: Int, _ code: Int) -> MTLRenderPipelineState? {
-        let names = [("rectVertex", "rectFragment"), ("glyphVertex", "glyphFragment"), ("imageVertex", "imageFragment")][kind]
-        if code >= 15, let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
+        let names = [("rectVertex", "rectFragment"), ("glyphVertex", "glyphFragment"), ("imageVertex", "imageFragment"),
+                     ("compositeVertex", "compositeFragment")][kind]
+        // A layer is blended in the shader: its clip must cut the result, not the source (dstIn would erase outside the shape).
+        if code >= 15 || kind == 3, let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
         return build(names.0, code >= 29 ? names.1 + "V" : names.1, blending: Self.factors(code))
     }
 

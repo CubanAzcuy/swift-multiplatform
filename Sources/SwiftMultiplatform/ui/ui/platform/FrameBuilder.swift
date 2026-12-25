@@ -287,7 +287,11 @@ final class FrameBuilder {
         var world = parentWorld * translation4(Float(rel.x), Float(rel.y), 0) * p.matrix(size: size)
         snapTranslation(&world)
 
-        let pad = p.renderEffect?.outsets ?? .zero          // offscreen texture padding (effects only)
+        var pad = p.renderEffect?.outsets ?? .zero          // offscreen texture padding (effects and `outsets`)
+        if !p.outsets.isZero {
+            let o = p.outsets
+            pad = LayerOutsets(left: pad.left + o.left, top: pad.top + o.top, right: pad.right + o.right, bottom: pad.bottom + o.bottom)
+        }
         let e = p.shadowElevation
         let reach = e > 0 ? pad.union(LayerOutsets(left: 2.7 * e, top: 2.7 * e, right: 2.7 * e, bottom: 3.2 * e)) : pad
         let bounds = aabb(world, CGRect(x: -reach.left, y: -reach.top, width: size.width + reach.left + reach.right,
@@ -439,7 +443,9 @@ final class FrameBuilder {
         let format: MTLPixelFormat = wide ? .rgba16Float : .bgra8Unorm
         subSig.combine(format.rawValue)
         subSig.combine(w); subSig.combine(h)
-        p.renderEffect?.hash(into: &subSig)
+        // The colour filter is the last pass over the layer (Compose's layer paint).
+        let effect = p.colorFilter.map { f in p.renderEffect.map { RenderEffect.chain(outer: .colorFilter(f), inner: $0) } ?? .colorFilter(f) } ?? p.renderEffect
+        effect?.hash(into: &subSig)
         let contentSignature = subSig.finalize()
 
         var fresh = false
@@ -450,8 +456,8 @@ final class FrameBuilder {
             fresh = true
         }
         guard let tex = layer.offscreen else { return }
-        let (passes, output, trailing, newTextures) = planEffects(p.renderEffect, layer: layer, content: tex,
-                                                                    size: size, pad: pad)
+        let (passes, output, trailing, newTextures) = planEffects(effect, layer: layer, content: tex,
+                                                                    size: size, pad: pad, outsets: p.outsets)
         if newTextures { fresh = true }
         let needsRender = fresh || layer.offscreenSignature != contentSignature
         layer.offscreenSignature = contentSignature
@@ -461,7 +467,7 @@ final class FrameBuilder {
 
         var u = LayerUniforms(matrix: world, clipRect: .zero, clipRadii: .zero,
                               params: SIMD4(alpha * Float(p.alpha), 0, 0, 0),
-                              viewport: SIMD4(Float(target.width), Float(target.height), 0, 0))
+                              viewport: SIMD4(Float(target.width), Float(target.height), Float(p.blendMode.gpuCode), 0))
         u.apply(currentAA)
         var mask: MTLTexture?
         if p.clip, let path = p.shape.genericPath(size: size, layoutDirection: layer.node?.layoutDirection ?? .ltr) {
@@ -482,6 +488,7 @@ final class FrameBuilder {
         let quad = SIMD4(Float(-pad.left + trailing.x), Float(-pad.top + trailing.y), Float(fullW), Float(fullH))
         commands.append(.composite(u, output, quad, scissorRect(scissor, target), mask))
         signature.combine(contentSignature)
+        signature.combine(p.blendMode.gpuCode)
         combine(world, alpha * Float(p.alpha), into: &signature)
     }
 
@@ -490,7 +497,7 @@ final class FrameBuilder {
     /// effects always re-render together). Offsets after the last other effect only move the composite quad.
     /// A large final blur first downsamples (2× steps) so sigma stays ≤ 10 texels; the composite upsamples.
     private func planEffects(_ effect: RenderEffect?, layer: RenderNode, content: MTLTexture, size: CGSize,
-                             pad: LayerOutsets) -> ([EffectPass], MTLTexture, CGPoint, Bool) {
+                             pad: LayerOutsets, outsets: LayerOutsets = .zero) -> ([EffectPass], MTLTexture, CGPoint, Bool) {
         guard let effect else {
             if !layer.effectTextures.isEmpty { layer.effectTextures.forEach { textures.recycle($0) }; layer.effectTextures = [] }
             return ([], content, .zero, false)
@@ -504,8 +511,9 @@ final class FrameBuilder {
         var allocated = false
         var src = content
         let fullW = size.width + pad.left + pad.right, fullH = size.height + pad.top + pad.bottom
-        let rect = SIMD4(Float(pad.left / fullW), Float(pad.top / fullH),
-                         Float((pad.left + size.width) / fullW), Float((pad.top + size.height) / fullH))
+        // Edge treatments work on the layer's own bounds, which `outsets` enlarge.
+        let rect = SIMD4(Float((pad.left - outsets.left) / fullW), Float((pad.top - outsets.top) / fullH),
+                         Float((pad.left + size.width + outsets.right) / fullW), Float((pad.top + size.height + outsets.bottom) / fullH))
         var pxPerPt = Float(scale)
 
         func target(_ w: Int, _ h: Int) -> MTLTexture? {

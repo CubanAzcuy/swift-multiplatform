@@ -39,7 +39,10 @@ using skiko::node::RenderNodeContext;
 
 struct sc_player {
     sk_sp<RenderNodeContext> context = sk_make_sp<RenderNodeContext>(false, true);
-    struct Layer { sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect; bool offscreen = false; };
+    struct Layer {
+        sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect, commands; bool offscreen = false;
+        float ol = 0, ot = 0, orr = 0, ob = 0; int32_t blend = -1; sk_sp<SkColorFilter> filter;      // outsets and the layer paint
+    };
     std::map<int32_t, Layer> layers;
     std::map<int32_t, sk_sp<SkImage>> pictures;      // vector images, drawn once
     std::vector<int32_t> roots;
@@ -231,23 +234,26 @@ void place(sc_player &player, int32_t id, const int32_t *p) {
     RenderNode &n = *l.node;
     float x = std::trunc(f(p[2])), y = std::trunc(f(p[3])), w = std::trunc(f(p[4])), h = std::trunc(f(p[5]));
     float alpha = f(p[13]), clip = f(p[14]), elevation = f(p[15]), r = f(p[16]);
-    n.setBounds(SkRect::MakeXYWH(x, y, w, h));
+    float ol = l.ol, ot = l.ot;
+    n.setBounds(SkRect::MakeXYWH(x - ol, y - ot, w + ol + l.orr, h + ot + l.ob));
     n.setTranslationX(f(p[6])); n.setTranslationY(f(p[7]));
     n.setScaleX(f(p[8])); n.setScaleY(f(p[9])); n.setRotationZ(f(p[10]));
-    n.setPivot({f(p[11]), f(p[12])});
+    n.setPivot({f(p[11]) + ol, f(p[12]) + ot});
     n.setShadowElevation(elevation);
     n.setAmbientShadowColor((SkColor)p[20]); n.setSpotShadowColor((SkColor)p[21]);
     if (clip > 0 || (elevation > 0 && clip != -2 && clip != -3 && clip != -4)) {       // the outline: clips, casts the shadow, or both
         bool even = r >= 0 && r == f(p[17]) && r == f(p[18]) && r == f(p[19]);
-        if (even) n.setClipRRect(SkRRect::MakeRectXY(SkRect::MakeWH(w, h), r, r), SkClipOp::kIntersect, true);
-        else n.setClipPath(std::isnan(r) ? player.free : corners(w, h, p + 16), SkClipOp::kIntersect, true);
+        if (even) n.setClipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(ol, ot, w, h), r, r), SkClipOp::kIntersect, true);
+        else n.setClipPath((std::isnan(r) ? player.free : corners(w, h, p + 16)).makeTransform(SkMatrix::Translate(ol, ot)), SkClipOp::kIntersect, true);
         n.setClip(clip > 0);        // clip 0 with a shadow is left unclipped
     } else if (clip == -4) {        // part of the layer: a carousel item's mask
-        n.setClipRect(SkRect::MakeLTRB(std::trunc(f(p[16])), std::trunc(f(p[17])), std::trunc(f(p[18])), std::trunc(f(p[19]))));
+        n.setClipRect(SkRect::MakeLTRB(std::trunc(f(p[16])) + ol, std::trunc(f(p[17])) + ot, std::trunc(f(p[18])) + ol, std::trunc(f(p[19])) + ot));
         n.setClip(true);
     } else if (clip == -2 || clip == -3) {      // a scroll container: room for shadows across the scroll axis
         float o = std::round(30 * player.density), ox = clip == -2 ? o : 0, oy = o - ox;
-        n.setClipRect(SkRect::MakeLTRB(-ox, -oy, w + ox, h + oy)); n.setClip(true);
+        n.setClipRect(SkRect::MakeLTRB(ol - ox, ot - oy, ol + w + ox, ot + h + oy)); n.setClip(true);
+    } else if (clip == 0 && (ol != 0 || ot != 0 || l.orr != 0 || l.ob != 0)) {     // the layer's clip, not its outsets'
+        n.setClipRect(SkRect::MakeXYWH(ol, ot, w, h)); n.setClip(true);
     } else { n.setClipRect(std::nullopt); n.setClip(clip == 0); }
     n.setAlpha(alpha);
 }
@@ -269,8 +275,19 @@ void layerPaint(sc_player::Layer &l) {
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;
         }
     }
-    if (alpha < 1 || filter || l.offscreen) { SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); l.node->setLayerPaint(p); }
+    if (alpha < 1 || filter || l.offscreen || l.blend >= 0 || l.filter) {
+        SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); p.setColorFilter(l.filter);
+        if (l.blend >= 0) p.setBlendMode((SkBlendMode)l.blend);
+        l.node->setLayerPaint(p);
+    }
     else l.node->setLayerPaint(std::nullopt);
+}
+// What was drawn in a layer, moved in by its outsets.
+void record(sc_player &player, sc_player::Layer &l) {
+    SkCanvas *canvas = l.node->beginRecording();
+    canvas->translate(l.ol, l.ot);
+    play(player, canvas, l.commands.data(), l.commands.size());
+    l.node->endRecording();
 }
 }  // namespace
 
@@ -282,9 +299,9 @@ void sc_play(sc_player *player, const int32_t *w, int32_t count) {
     while (i < count) switch (w[i]) {
         case 1: place(*player, w[i + 1], w + i); layerPaint(player->layer(w[i + 1])); i += 22; break;
         case 2: {
-            RenderNode &n = *player->node(w[i + 1]);
-            play(*player, n.beginRecording(), w + i + 3, w[i + 2]);
-            n.endRecording();
+            auto &l = player->layer(w[i + 1]);
+            l.commands.assign(w + i + 3, w + i + 3 + w[i + 2]);
+            record(*player, l);
             i += 3 + w[i + 2]; break;
         }
         case 3: i += 6; break;
@@ -300,8 +317,19 @@ void sc_play(sc_player *player, const int32_t *w, int32_t count) {
         case 11: {
             auto &l = player->layer(w[i + 1]);
             l.node->setRotationX(f(w[i + 2])); l.node->setRotationY(f(w[i + 3])); l.node->setCameraDistance(f(w[i + 4]));
-            l.offscreen = w[i + 5] == 1; layerPaint(l);
-            i += 6; break;
+            l.offscreen = w[i + 5] == 1; l.blend = w[i + 6];
+            float ol = f(w[i + 7]), ot = f(w[i + 8]), orr = f(w[i + 9]), ob = f(w[i + 10]);
+            bool moved = ol != l.ol || ot != l.ot || orr != l.orr || ob != l.ob;
+            l.ol = ol; l.ot = ot; l.orr = orr; l.ob = ob;
+            l.filter = nullptr;
+            if (w[i + 11] == 1) l.filter = SkColorFilters::Blend((SkColor)w[i + 13], (SkBlendMode)w[i + 14]);
+            else if (w[i + 11] == 2) {
+                float m[20]; for (int k = 0; k < 20; k++) m[k] = f(w[i + 13 + k]) / (k % 5 == 4 ? 255.0f : 1.0f);
+                l.filter = SkColorFilters::Matrix(m);
+            }
+            if (moved && !l.commands.empty()) record(*player, l);
+            layerPaint(l);
+            i += 13 + w[i + 12]; break;
         }
         default: fprintf(stderr, "Compose: op %d at %d of %d\n", w[i], i, count); return;
     }

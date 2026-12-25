@@ -215,6 +215,8 @@ extension CGRect {
     }
     /// The smallest rectangle around the points.
     init(boxing points: [CGPoint]) {
+        // A point of a layer scaled to nothing is infinitely far away: nothing of it is anywhere (Compose's empty bounds).
+        if points.contains(where: { !$0.x.isFinite || !$0.y.isFinite }) { self = .zero; return }
         let xs = points.map(\.x), ys = points.map(\.y)
         self.init(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
