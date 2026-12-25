@@ -1185,6 +1185,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
             if needsDraw, !skipDraw {
                 needsDraw = false
+                testDrewUnshown = false
                 let overlays = overlayNodes
                 let host = updateOverlayHost(!overlays.isEmpty && usesOverlayHost)
                 let content = updateContentHost(usesContentHost)
@@ -1239,6 +1240,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             } else if needsDraw {
                 // A test's frame: the drawing code runs, as on screen, and nothing goes to the GPU.
                 needsDraw = false
+                testDrewUnshown = true
                 let frame = frameBuilder.build(root: rootNode, overlays: overlayNodes, scale: scale, viewportPx: metalLayer.drawableSize)
                 r.recorded = frame.recordedLayers
                 lastFrameRecordedLayers = r.recorded
@@ -1260,13 +1262,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         recomposer.performRecompose(deferMovableContent: true)
         focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         skipDraw = !draw
-        if draw { needsDraw = true }      // the frame before may have run the drawing code without showing it
+        if draw, testDrewUnshown { needsDraw = true }
         _ = layoutAndDraw(transactional: false)
         skipDraw = false
     }
     /// Work that keeps a test from being idle (Compose's idling resources): animations and effects
     /// awaiting frames, pending recomposition, requested layout.
     var testNeedsDraw: Bool { needsDraw }
+    /// A test's frame ran the drawing code without showing it: the next one that is shown has it to do.
+    private var testDrewUnshown = false
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
     var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed || modifierLocalManager.isPending || focusOwner.isInvalidationScheduled }
 
