@@ -40,4 +40,31 @@ final class AuditFindingsDrawingTests: XCTestCase {
         XCTAssertEqual(merged.size, 34)
         XCTAssertEqual(merged.role.weight, title.role.weight)
     }
+
+    /// textFieldMinSize: ten letters H of the field's style, in both kinds of field.
+    func testAnEmptyFieldIsTenLettersWide() throws {
+        try runComposeUiTest(size: CGSize(width: 390, height: 200)) { t in
+            let style = TextStyle(size: 17), ten = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: style, constraints: Constraints())).size.width
+            try t.setContent {
+                Column {
+                    Row { BasicTextField(state: rememberTextFieldState(), modifier: Modifier.testTag("line"), textStyle: style, lineLimits: .singleLine) }
+                    Row { BasicTextField(value: "", onValueChange: { _ in }, modifier: Modifier.testTag("lines"), textStyle: style) }
+                    Row { BasicTextField(value: "", onValueChange: { _ in }, modifier: Modifier.testTag("narrow").width(40), textStyle: style) }
+                }
+            }
+            XCTAssertEqual(try t.onNodeWithTag("line").fetchSemanticsNode().size.width, ten, accuracy: 1)
+            XCTAssertEqual(try t.onNodeWithTag("lines").fetchSemanticsNode().size.width, ten, accuracy: 1)
+            XCTAssertEqual(try t.onNodeWithTag("narrow").fetchSemanticsNode().size.width, 40, accuracy: 0.5)
+        }
+    }
+
+    /// onImeActionPerformed: the handler is not asked about None and Default.
+    func testTheKeyboardHandlerIsAskedOnlyAboutAnAction() {
+        for (action, asked) in [(ImeAction.none, 0), (.default, 0), (.search, 1), (.done, 1)] {
+            let c = TextFieldController(TextFieldState()); var calls = 0
+            c.options = KeyboardOptions(imeAction: action); c.onImeAction = { _ in calls += 1 }
+            c.inputImeAction()
+            XCTAssertEqual(calls, asked, "\(action)")
+        }
+    }
 }

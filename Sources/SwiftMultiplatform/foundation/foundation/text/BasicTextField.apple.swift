@@ -141,7 +141,8 @@ final class TextFieldController: PlatformTextInputClient {
             }
         }
         let def: () -> Void = { perform(action) }
-        if let h = onImeAction { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
+        // As onImeActionPerformed: the handler is not asked about None or Default. Nothing set at all is the keyboard's Done, as Android's keyboards send it.
+        if let h = onImeAction, action != .none, action != .default { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
     }
     func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
@@ -546,12 +547,15 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         let scroll = c.scrollState
         let textMod = Modifier
             .layout { m, cons in
-                let p = m.measure(Constraints(minW: cons.minW, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
+                // The least width, ten letters, reaches the text too (`textFieldMinSize`, propagateMinConstraints).
+                let ten = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
+                let least = max(cons.minW, min(TextLayouter.shared.layout(ten).size.width, cons.maxW))
+                let p = m.measure(Constraints(minW: least, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
                 // TextFieldTextLayoutModifier: a state field is told at every measure; a value field (CoreTextField) only of a new layout.
                 if onValueChange == nil, let l = c.layout { onTextLayout?(l) }
                 c.viewportWidth = cons.maxW
                 if c.followedSelection != c.state.selection { c.followedSelection = c.state.selection; c.ensureCaretVisible() }
-                return MeasureResult(width: min(max(p.width, cons.minW), cons.maxW), height: p.height,
+                return MeasureResult(width: min(max(p.width, least), cons.maxW), height: p.height,
                                      contentOffset: CGPoint(x: -scroll.value, y: 0))
             }
             .onGloballyPositioned { coords in c.textCoordinates = coords; c.textOrigin = coords.layoutRect.origin }
