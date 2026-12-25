@@ -12,7 +12,8 @@ import SwiftMultiplatformRuntime
 
 /// What Swift asks of Android's input method (and Kotlin does in `Bridge.ime`).
 public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
-    autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting, keepScreenOn, contentSensitive, clickSound }
+    autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting, keepScreenOn, contentSensitive, clickSound,
+    addGestureExclusion, removeGestureExclusion, addKeepClear, removeKeepClear, secureWindow }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {

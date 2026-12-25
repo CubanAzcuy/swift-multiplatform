@@ -106,6 +106,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Starts Android's drag with a picture and a clip (ClipData.encoded). False where the system has none.
     var startDrag: (_ shadow: Int32, _ clip: String, _ flags: Int32) -> Bool = { _, _, _ in false }
     var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }
+    /// Popups and dialogs with SecureFlagPolicy.secureOn.
+    var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
     /// Dark clock and icons in the system bars, for a light app (Android's isAppearanceLightStatusBars). They follow the phone's own theme until set.

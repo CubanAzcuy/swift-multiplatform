@@ -196,7 +196,7 @@ public final class TooltipState {
         if isPersistent || priority == .userInput {
             await withTaskCancellationHandler { await withCheckedContinuation { waiting = $0 } } onCancel: { Task { @MainActor in if self.token == my { self.resume() } } }
         } else {
-            try? await Task.sleep(nanoseconds: BasicTooltipDefaults.TooltipDuration)
+            try? await Task.sleep(nanoseconds: UInt64(BasicTooltipDefaults.TooltipDuration) * 1_000_000)
         }
         if my == token, priority != .preventUserInput { dismiss() }
     }

@@ -18,8 +18,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum BasicTooltipDefaults { static let TooltipDuration: UInt64 = 1_500_000_000 }
-
 /// The popup by its anchor, and what opens it: a long press, the mouse over it, or the keyboard's focus.
 func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping () -> Void, state: TooltipState, modifier: Modifier, onDismissRequest: (() -> Void)?, focusable: Bool, enableUserInput: Bool, hasAction: Bool,
                      file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {

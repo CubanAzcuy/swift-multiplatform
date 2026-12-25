@@ -19,8 +19,10 @@ public struct PopupProperties: Equatable {
     public var dismissOnBackPress: Bool
     public var dismissOnClickOutside: Bool
     public var clippingEnabled: Bool
+    public var securePolicy: SecureFlagPolicy
     public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true,
-                clippingEnabled: Bool = true) {
+                clippingEnabled: Bool = true, securePolicy: SecureFlagPolicy = .inherit) {
+        self.securePolicy = securePolicy
         self.focusable = focusable; self.dismissOnBackPress = dismissOnBackPress
         self.dismissOnClickOutside = dismissOnClickOutside; self.clippingEnabled = clippingEnabled
     }
@@ -30,7 +32,10 @@ public struct DialogProperties: Equatable {
     public var dismissOnBackPress: Bool
     public var dismissOnClickOutside: Bool
     public var usePlatformDefaultWidth: Bool
-    public init(dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, usePlatformDefaultWidth: Bool = true) {
+    public var securePolicy: SecureFlagPolicy
+    public init(dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, usePlatformDefaultWidth: Bool = true,
+                securePolicy: SecureFlagPolicy = .inherit) {
+        self.securePolicy = securePolicy
         self.dismissOnBackPress = dismissOnBackPress; self.dismissOnClickOutside = dismissOnClickOutside
         self.usePlatformDefaultWidth = usePlatformDefaultWidth
     }
@@ -69,6 +74,7 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, clipping: properties.clippingEnabled)
     emitNode(key, .box(.topStart), update: { node in
         node.setOverlay(spec)
+        node.setModifier(Modifier.empty.secureWindow(properties.securePolicy))
     }, content: content)
 }
 
@@ -84,7 +90,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
     let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
     let spec = OverlaySpec(kind: .popup(.topStart, .zero), onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider, clipping: properties.clippingEnabled))
-    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
+    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec); $0.setModifier(Modifier.empty.secureWindow(properties.securePolicy)) }, content: content)
 }
 
 #if !(os(Android) || os(Linux))
@@ -119,7 +125,7 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
         .semantics { $0.paneTitle = composeString("m3c_dialog", "Dialog"); $0.dismiss { dismiss(); return true } }
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
-        node.setModifier(scrim)
+        node.setModifier(scrim.secureWindow(properties.securePolicy))
     }, content: { dialogWindow(properties, content) })
 }
 

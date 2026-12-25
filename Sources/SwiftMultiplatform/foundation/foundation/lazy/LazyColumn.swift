@@ -303,10 +303,11 @@ public enum StaggeredGridItemSpan: Equatable {
 }
 
 public final class LazyListScope {
-    struct Interval {
+    struct Interval: LazyLayoutInterval {
         let count: Int
         let key: ((Int) -> AnyHashable)?
         let contentType: (Int) -> AnyHashable
+        var type: (Int) -> AnyHashable? { contentType }
         let content: (Int) -> Void
         var sticky = false
         /// Grids: span of local item i given the line scope.
@@ -393,17 +394,15 @@ struct DefaultLazyKey: Hashable, StableKeyConvertible {
 }
 
 final class LazyItemProvider {
+    private let list = MutableIntervalList<LazyListScope.Interval>()
     private let intervals: [LazyListScope.Interval]
-    private let starts: [Int]
-    let count: Int
+    var count: Int { list.size }
+    private var nearestKeys: (range: Range<Int>, map: NearestRangeKeyIndexMap)?
     private var keyIndex: [AnyHashable: Int]?
 
     init(_ intervals: [LazyListScope.Interval]) {
         self.intervals = intervals
-        var s: [Int] = [], total = 0
-        for iv in intervals { s.append(total); total += iv.count }
-        starts = s
-        count = total
+        for iv in intervals { list.addInterval(size: iv.count, value: iv) }
     }
 
     /// Whether every interval has the same items, by what its closures captured.
@@ -425,12 +424,8 @@ final class LazyItemProvider {
     private struct LineOf { let f: ((Int) -> Bool)? }
 
     private func locate(_ i: Int) -> (LazyListScope.Interval, Int) {
-        var lo = 0, hi = starts.count - 1
-        while lo < hi {
-            let mid = (lo + hi + 1) / 2
-            if starts[mid] <= i { lo = mid } else { hi = mid - 1 }
-        }
-        return (intervals[lo], i - starts[lo])
+        let run = list[i]
+        return (run.value, i - run.startIndex)
     }
 
     func key(_ i: Int) -> AnyHashable {
@@ -451,7 +446,7 @@ final class LazyItemProvider {
     /// Indices of sticky headers, ascending.
     lazy var stickyIndices: [Int] = {
         var out: [Int] = []
-        for (n, iv) in intervals.enumerated() where iv.sticky { out.append(starts[n]) }
+        for run in list.intervals where run.value.sticky { out.append(run.startIndex) }
         return out
     }()
 
@@ -467,7 +462,14 @@ final class LazyItemProvider {
     }
     lazy var hasFullLine: Bool = intervals.contains { $0.fullLine != nil }
 
-    func index(of key: AnyHashable) -> Int? {
+    /// `near`: the item to look around first, as Compose does. An item that has gone further is found too (Compose lets go of it),
+    /// for which all keys are read once.
+    func index(of key: AnyHashable, near: Int? = nil) -> Int? {
+        if let near, keyIndex == nil {
+            let range = calculateNearestItemsRange(max(near, 0))
+            if nearestKeys?.range != range { nearestKeys = (range, NearestRangeKeyIndexMap(range, list)) }
+            if let i = nearestKeys?.map.getIndex(key), i >= 0 { return i }
+        }
         if keyIndex == nil {
             var m: [AnyHashable: Int] = [:]
             m.reserveCapacity(count)
@@ -1073,7 +1075,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
 
         var line = lineOf(min(max(state.index, 0), max(0, provider.count - 1)))
-        if let k = state.anchorKey, let found = provider.index(of: k) { line = lineOf(found) }
+        if let k = state.anchorKey, let found = provider.index(of: k, near: state.index) { line = lineOf(found) }
         line = min(max(line, 0), n - 1)
         let scrolled = state.pendingScroll
         var offset = state.offset + scrolled
@@ -1312,7 +1314,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         if sg.provider !== provider || sg.lanes != L || sg.crossKey != laneSizes[0] || sg.main.count != n { sgReset(n, lanes: L, cross: laneSizes[0]) }
         var anchor = min(max(state.index, 0), n - 1)
-        if let k = state.anchorKey, let f = provider.index(of: k) { anchor = f }
+        if let k = state.anchorKey, let f = provider.index(of: k, near: state.index) { anchor = f }
         let laneCross = { (l: Int) -> CGFloat in self.lanePositions[l] }
 
         func measureItem(_ i: Int) -> Placed {
