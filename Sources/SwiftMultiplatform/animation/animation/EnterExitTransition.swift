@@ -109,6 +109,13 @@ struct TransitionID: Equatable {
 /// Compose's enter/exit default: spring(stiffness = StiffnessMediumLow).
 public let defaultEnterExitSpring = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow)
 
+/// Compose's DefaultScaleSpring: a finer threshold, so that the end of a scale doesn't jump. Apple keeps the plain spring.
+#if os(Android) || os(Linux)
+public let defaultScaleSpring = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow, visibilityThreshold: 0.002)
+#else
+public let defaultScaleSpring = defaultEnterExitSpring
+#endif
+
 // MARK: Fade
 
 public func fadeIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialAlpha: Float = 0) -> EnterTransition {
@@ -174,12 +181,12 @@ public func shrinkVertically(animationSpec: AnimationSpec = defaultEnterExitSpri
 
 // MARK: Scale
 
-public func scaleIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialScale: Float = 0,
+public func scaleIn(animationSpec: AnimationSpec = defaultScaleSpring, initialScale: Float = 0,
                     transformOrigin: TransformOrigin = .center) -> EnterTransition {
     EnterTransition(TransitionData(scale: Scale(scale: initialScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
                     id: TransitionID("scaleIn", initialScale, origin: transformOrigin, spec: animationSpec))
 }
-public func scaleOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetScale: Float = 0,
+public func scaleOut(animationSpec: AnimationSpec = defaultScaleSpring, targetScale: Float = 0,
                      transformOrigin: TransformOrigin = .center) -> ExitTransition {
     ExitTransition(TransitionData(scale: Scale(scale: targetScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
                    id: TransitionID("scaleOut", targetScale, origin: transformOrigin, spec: animationSpec))
@@ -352,7 +359,7 @@ func composeEnterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTrans
                                             forcedInitialValue: state.alphaHandoffValue) {
             switch $0 { case .visible: return 1; case .preEnter: return e.fade?.alpha ?? 1; case .postExit: return x.fade?.alpha ?? 1 }
         }
-        let scale = scaleAnimation?.animate(transitionSpec: { spec($0, e.scale?.animationSpec, x.scale?.animationSpec) },
+        let scale = scaleAnimation?.animate(transitionSpec: { spec($0, e.scale?.animationSpec, x.scale?.animationSpec, defaultScaleSpring) },
                                             forcedInitialValue: state.scaleHandoffValue, forcedInitialVelocity: state.scaleHandoffVelocity) {
             switch $0 { case .visible: return 1; case .preEnter: return e.scale?.scale ?? 1; case .postExit: return x.scale?.scale ?? 1 }
         }
