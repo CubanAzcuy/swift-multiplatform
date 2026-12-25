@@ -82,7 +82,9 @@ final class ShadowRenderer {
                 let out = radius * 2 + max(0, spread)
                 let area = rect.insetBy(dx: -out, dy: -out).offsetBy(dx: o.x, dy: o.y)
                 r.blendMode = .srcIn
-                r.addRect(area, brush: brush.placed(in: rect.offsetBy(dx: o.x, dy: o.y)), radii: .zero)
+                // Compose's brush spans the shadow's bitmap: the shape with the radius and the spread around it.
+                let picture = rect.insetBy(dx: -(radius + spread), dy: -(radius + spread)).offsetBy(dx: o.x, dy: o.y)
+                r.addRect(area, brush: brush.placed(in: picture), radii: .zero)
                 r.blendMode = .srcOver
             }
             end()
