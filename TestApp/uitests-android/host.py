@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The computer's side of run.sh: installs the app, starts it, reads what it says, and starts it again after the test it
 # died in or hung in. One start takes under two minutes; UITESTS_LOCK names a lock file to share the phone by.
-import fcntl, os, queue, subprocess, sys, threading, time
+import fcntl, glob, os, queue, re, subprocess, sys, threading, time
 
 APP = 'dev.swiftmultiplatform.uitests.android'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,13 +56,17 @@ def start(st):
                 hung = time.time() - last > HANG
                 if alive and not hung:
                     continue
+                if not alive:
+                    time.sleep(2)
+                    while not q.empty():
+                        tail = (tail + [q.get()])[-80:]
                 if alive or q.empty():
                     died(st, running, 'no answer for %d s' % HANG if alive else 'the app died', tail)
                     return
                 continue
             tag, _, text = line.partition(': ')
             if not tag.rstrip().endswith('/MCTEST'):
-                tail = (tail + [line])[-40:]
+                tail = (tail + [line])[-80:]
                 continue
             last = time.time()
             text = text.replace('MCTEST ', '', 1)
@@ -93,6 +97,19 @@ def start(st):
         adb('shell', 'am', 'force-stop', APP, check=False)
 
 
+def where(tail):
+    """The source lines of a crash's frames in the app's library, from the build's symbols."""
+    library = os.path.join(HERE, '.build/symbols/arm64-v8a/libComposeApp.so')
+    tool = glob.glob(os.path.join(sdk, 'ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-symbolizer'))
+    frames = [m.group(1) for line in tail for m in [re.search(r'#\d+ pc ([0-9a-f]+) .*libUiTests\.so', line)] if m]
+    if not frames or not tool or not os.path.exists(library):
+        return []
+    out = subprocess.run([sorted(tool)[-1], '--obj=' + library, '--demangle', '--inlines'] + ['0x' + f for f in frames[:8]],
+                         capture_output=True, text=True).stdout.split('\n')
+    pairs = [(out[i], out[i + 1]) for i in range(len(out) - 1) if out[i] and out[i + 1].startswith('/')]
+    return [f'at {f[:120]} ({p.split("/Sources/")[-1]})' for f, p in pairs if '<compiler-generated>' not in p][:6]
+
+
 def died(st, running, how, tail):
     if not running:
         print('The app stopped outside a test: ' + how)
@@ -102,11 +119,12 @@ def died(st, running, how, tail):
     printed = adb('shell', 'cat', f'/sdcard/Android/data/{APP}/files/output.txt', check=False).splitlines()
     said = [l for l in printed if 'Fatal error' in l or 'error:' in l][-3:]
     said += [l for l in tail if 'Fatal error' in l or 'error:' in l or 'Abort message' in l or 'signal ' in l or 'FATAL' in l]
+    said = where(tail) + said
     st.crashed.append(running)
-    st.why[running] = [how] + said[:4]
+    st.why[running] = [how] + said[:8]
     st.after = running
     print(f'CRASH {running} {how}', flush=True)
-    for line in said[:4]:
+    for line in said[:8]:
         print('    ' + line[:400], flush=True)
 
 
