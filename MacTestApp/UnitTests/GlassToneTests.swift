@@ -17,6 +17,8 @@ final class GlassToneTests: XCTestCase {
                 }
             }
             t.view?.overrideUserInterfaceStyle = dark ? .dark : .light
+            try t.waitForIdle()              // the view hears of it now, and the frames after it measure the backdrop
+            XCTAssertEqual(t.view?.traitCollection.userInterfaceStyle, dark ? .dark : .light)
             try self.settle(t)
         }
         return got
@@ -34,6 +36,7 @@ final class GlassToneTests: XCTestCase {
         }
         XCTAssertFalse(try inks(.regular, size: large, ground: black).scheme, "65 pt and more keeps to the appearance")
         XCTAssertFalse(try inks(.clear, size: small, ground: black).scheme, "clear glass doesn't turn")
+        XCTAssertTrue(try inks(.regular, size: small, ground: black, dark: true).scheme, "dark glass stays dark over black")
         XCTAssertFalse(try inks(.regular, size: small, ground: white, dark: true).scheme, "dark glass over white turns light")
         #endif
     }

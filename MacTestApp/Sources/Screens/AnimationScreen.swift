@@ -67,7 +67,8 @@ func SharedTransitionDemo() {
     }
     Text("SharedTransitionLayout", size: 20, role: .semibold)
     SharedTransitionLayout(Modifier.fillMaxWidth().height(260)) { scope in
-        AnimatedContent(selected.value) { av, sel in
+        // SharedTransitionLayout hands no least size on (as Compose): the card fills it only when the content asks.
+        AnimatedContent(selected.value, modifier: Modifier.fillMaxSize()) { av, sel in
             if sel < 0 {
                 Row(spacing: 12) {
                     for i in 0..<4 {

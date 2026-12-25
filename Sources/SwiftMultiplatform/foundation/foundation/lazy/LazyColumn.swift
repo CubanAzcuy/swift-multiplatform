@@ -1197,6 +1197,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// How much of the start of the list a pinned header covers.
     private(set) var stickingSize: CGFloat = 0
     nonisolated(unsafe) static var skippedMeasures = 0
+    /// Set by a list that was asked for its size along an axis without a limit, for `ComposeView.intrinsicContentSize`.
+    nonisolated(unsafe) static var unboundedWhileSizing = (width: false, height: false)
     /// Compose's `copyWithScrollDeltaWithoutRemeasure`: when the scroll keeps the same items on screen, only
     /// their offsets change. False: measure normally.
     private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
@@ -1243,6 +1245,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         let mainBound = vertical ? c.maxH : c.maxW
+        // Only asked how big it would like to be, with no limit: it has no answer short of making every item.
+        if ctx.sizing, !mainBound.isFinite || isGrid && !(vertical ? c.maxW : c.maxH).isFinite {
+            if vertical ? !c.maxH.isFinite : !c.maxW.isFinite { if vertical { LazyListHost.unboundedWhileSizing.height = true } else { LazyListHost.unboundedWhileSizing.width = true } }
+            else if vertical { LazyListHost.unboundedWhileSizing.width = true } else { LazyListHost.unboundedWhileSizing.height = true }
+            return CGSize(width: c.minW, height: c.minH)
+        }
         precondition(mainBound.isFinite,
                      "\(vertical ? "LazyColumn" : "LazyRow") was measured with unbounded \(vertical ? "height" : "width") (e.g. inside a scroll container of the same axis). Give it a size or weight.")
         guard let state else { return CGSize(width: c.minW, height: c.minH) }

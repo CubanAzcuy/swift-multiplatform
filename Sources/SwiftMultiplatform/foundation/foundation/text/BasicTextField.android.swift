@@ -484,11 +484,15 @@ public final class AndroidTextField {
 
     /// After a long press or double tap Android may widen the word to what it takes for one thing, such as an address.
     func suggestSelection() {
-        let was = state.selection, text = state.text
-        guard !secure, !text.isEmpty, !was.collapsed else { return }
-        host?.suggestSelection(text, was) { [weak self] r in
-            guard let self, self.state.text.sameCharacters(text), self.state.selection == was, r != was, r.max <= text.utf16.count else { return }
-            self.select(r)
+        // Compose asks about the text as shown (a VisualTransformation's or OutputTransformation's) and maps the answer back.
+        // In a value-based field it takes the answer only where that text is the value's own, as TextFieldSelectionManager.
+        let was = state.selection, text = state.text, shown = shownText
+        guard !secure, !shown.isEmpty, !was.collapsed else { return }
+        let visual = TextRange(d(was.min), d(was.max))
+        host?.suggestSelection(shown, visual) { [weak self] r in
+            guard let self, self.state.text.sameCharacters(text), self.shownText.sameCharacters(shown), self.state.selection == was,
+                  !self.valueBased || shown.sameCharacters(text), r != visual, r.max <= shown.utf16.count else { return }
+            self.select(TextRange(self.s(r.min), self.s(r.max)))
         }
     }
     /// `merge`: typing joins the undo step before it; cut and paste are steps of their own (NeverMerge).

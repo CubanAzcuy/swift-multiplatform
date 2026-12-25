@@ -443,7 +443,11 @@ public struct Brush: Equatable {
         if let st = stops, !(st.count == 2 && st[0].offset == 0 && st[1].offset == 1) { self.stops = st }
     }
 
-    private static func place(_ p: CGPoint?) -> SIMD2<Float> { p.map { SIMD2(Float($0.x), Float($0.y)) } ?? SIMD2(-.infinity, -.infinity) }
+    /// A centre; `Offset.Unspecified`, like none, is the middle.
+    private static func place(_ p: CGPoint?) -> SIMD2<Float> {
+        guard let p, p.isSpecified else { return SIMD2(-.infinity, -.infinity) }
+        return SIMD2(Float(p.x), Float(p.y))
+    }
     private static func evenStops(_ colors: [Color]) -> [ColorStop] {
         guard colors.count > 1 else { return colors.map { ColorStop(0, $0) } }
         return colors.enumerated().map { ColorStop(Float($0.offset) / Float(colors.count - 1), $0.element) }

@@ -140,7 +140,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
                 }
             }
         }.layout { measurable, constraints in
-            let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH - 10))
+            let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(0, constraints.maxH - 10)))
             let window = CGSize(width: constraints.maxW, height: constraints.maxH)
             // Open from the start: its button has no place yet when it is composed.
             if spot.value == nil { spot.value = place() }

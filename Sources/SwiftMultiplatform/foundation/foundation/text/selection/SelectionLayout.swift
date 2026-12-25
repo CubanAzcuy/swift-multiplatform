@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Offsets are Swift Ints; the text field has its own layout code, so getTextFieldSelectionLayout is left out.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 enum CrossStatus { case crossed, notCrossed, collapsed }
 enum Direction { case before, on, after }

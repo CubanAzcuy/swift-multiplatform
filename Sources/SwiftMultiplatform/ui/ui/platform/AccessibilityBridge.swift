@@ -11,7 +11,10 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
     /// What the semantics make of it; an element under alpha 0 is none (Compose's isTransparent), asked each time
     /// because a layer's alpha changes without the semantics changing.
     private(set) var isElement = false
-    override var isAccessibilityElement: Bool { get { isElement && !node.isTransparent } set { isElement = newValue } }
+    override var isAccessibilityElement: Bool {
+        get { isElement && !node.isTransparent && view?.accessibilityBridge?.isCovered(node.id) != true }
+        set { isElement = newValue }
+    }
 
     init(node: SemanticsNode, view: ComposeView, container: Any) {
         self.node = node
@@ -201,6 +204,62 @@ final class AccessibilityBridge {
 
     init(view: ComposeView) { self.view = view }
 
+    private var covered: Set<Int32> = []
+    /// What was covered when VoiceOver was last told to look again.
+    private var announced: Set<Int32>?
+    private var coveredAt: (frame: Int, layout: Int)?
+
+    /// Compose leaves out what something drawn over it hides completely. It is asked here for each element rather than when the list
+    /// is made: a layout or a layer that only moves uncovers without changing the semantics. Worked out at most once a frame, and
+    /// only while someone reads the elements.
+    func isCovered(_ id: Int32) -> Bool {
+        let now = (view.renderedFrameCount, view.layoutGeneration)
+        if coveredAt.map({ $0 != now }) ?? true {
+            coveredAt = now
+            covered = coveredNodes()
+        }
+        return covered.contains(id)
+    }
+
+    /// Called after a frame that moved something without changing the semantics: true when that covered or uncovered an element,
+    /// and VoiceOver was told.
+    @discardableResult
+    func coverMayHaveChanged() -> Bool {
+        let now = coveredNodes()
+        defer { announced = now }
+        guard let announced, announced != now else { return false }
+        coveredAt = nil
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        return true
+    }
+
+    /// Compose's `getAllUncoveredSemanticsNodesToIntObjectMap`, topmost first, with what is left of the screen.
+    private func coveredNodes() -> Set<Int32> {
+        let screen = view.bounds
+        var free = [screen], out: Set<Int32> = []
+        func visit(_ n: SemanticsNode, scrolls: Bool) {
+            if n.config.isHiddenFromAccessibility { return }
+            let r = n.boundsInRoot.intersection(screen)
+            // What a list holds can be scrolled out from under a bar: VoiceOver goes on to it, and it is brought into view.
+            if !scrolls, !r.isEmpty, !free.contains(where: { $0.intersects(r) }) { out.insert(n.id) }
+            let inside = scrolls || n.config.scrollBy != nil
+            for c in n.children.reversed() { visit(c, scrolls: inside) }
+            guard !r.isEmpty, !n.isTransparent, !n.config.isEmptyForAccessibility || n.config.isMergingSemanticsOfDescendants else { return }
+            free = free.flatMap { a -> [CGRect] in
+                let cut = a.intersection(r)
+                if cut.isEmpty { return [a] }
+                return [CGRect(x: a.minX, y: a.minY, width: a.width, height: cut.minY - a.minY),
+                        CGRect(x: a.minX, y: cut.maxY, width: a.width, height: a.maxY - cut.maxY),
+                        CGRect(x: a.minX, y: cut.minY, width: cut.minX - a.minX, height: cut.height),
+                        CGRect(x: cut.maxX, y: cut.minY, width: a.maxX - cut.maxX, height: cut.height)]
+                    .filter { $0.width > 0.5 && $0.height > 0.5 }        // slivers that rounding leaves
+            }
+        }
+        let windows = [view.rootNode.semanticsNodes(mergingEnabled: false)] + view.overlayNodes.map { $0.semanticsNodes(mergingEnabled: false) }
+        for roots in windows.reversed() { for n in roots.reversed() { visit(n, scrolls: false) } }
+        return out
+    }
+
     func invalidate() { dirty = true }
 
     var accessibilityElements: [SemanticsAccessibilityElement] {
@@ -210,6 +269,7 @@ final class AccessibilityBridge {
 
     private func rebuild() {
         dirty = false
+        coveredAt = nil
         var out: [SemanticsAccessibilityElement] = []
         var live: [Int32: String] = [:]
         var panes: Set<String> = []
@@ -298,6 +358,7 @@ final class AccessibilityBridge {
         dirty = true
         if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning {
             rebuild()
+            announced = coveredNodes()
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }

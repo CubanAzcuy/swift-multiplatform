@@ -84,12 +84,16 @@ final class ShadowNode: ModifierNode, DrawModifierNode {
         scope.recorder.blendMode = shadow.blendMode
         if !spec.inner { drawDropShadow(scope, rect, spec.shape, direction, shadow) }
         else if scope.size.width > 0, scope.size.height > 0 {
+            #if !(os(Android) || os(Linux))
+            drawInnerShadow(scope, rect, spec.shape, direction, shadow)
+            #else
             if clip == nil || clip!.shape != spec.shape || clip!.size != scope.size || clip!.direction != direction {
                 let p = Path()
                 p.addOutline(spec.shape.createOutline(size: scope.size, layoutDirection: direction))
                 clip = (spec.shape, scope.size, direction, p)
             }
             scope.clipPath(clip!.path) { drawInnerShadow(scope, rect, spec.shape, direction, shadow) }
+            #endif
         }
         scope.recorder.blendMode = old
         scope.drawContent()

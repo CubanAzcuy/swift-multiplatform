@@ -39,7 +39,13 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
     let explicitSize = size != nil || fontSize.isSpecified
     if let size { s.size = scaledFontSize(size, category: category) }
     if case .sp(let v) = fontSize { s.size = scaledFontSize(v, category: category) }
-    else if let v = fontSize.toPoints(fontSize: s.size) { s.size = v }
+    else if let v = fontSize.toPoints(fontSize: s.size) {
+        let inSp = s.spSize
+        s.size = v
+        s.spSize = inSp
+    }
+    // With an explicit size, BasicText would not know these were asked for at the normal setting.
+    let textScale = explicitSize && !s.spSize ? LocalDensity.current.fontScale : 1
     // If the caller overrode font size without overriding lineHeight, clear the inherited body
     // point-fixed lineHeight so CoreText uses the new size's natural ascent+descent+leading.
     if explicitSize && !lineHeight.isSpecified && style == nil && local == .Default {
@@ -52,10 +58,10 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
         if case .system(let d) = fam.kind { design = d; s.fontFamily = nil } else { s.fontFamily = fam }
     }
     s.role = s.role.with(weight: fontWeight, italic: italic, design: design)
-    if letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
+    if letterSpacing.isSpecified { s.letterSpacing = letterSpacing.timesSp(textScale) }
     if let textDecoration { s.textDecoration = textDecoration }
     if textAlign != .unspecified { s.paragraph.textAlign = textAlign }
-    if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight }
+    if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight.timesSp(textScale) }
     let resolvedColor = color ?? s.color ?? modifier.glassTone?.labelColor ?? LocalContentColor.current
     if LocalRedactionReasons.current.contains(.placeholder) {
         let box = remember(file: file, line: line, column: column) { TextLayoutBox() }
@@ -189,7 +195,7 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
             }
         }
         Row(spacing: 8, verticalAlignment: .center) {
-            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.fontSize.value, tint: fg) }
+            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.size, tint: fg) }
             // A circle holds only the symbol.
             if !(iconOnly && systemImage != nil) { Text(label, style: textStyle, fontWeight: weight, color: fg, textDecoration: underline ? .underline : nil, maxLines: 1) }
         }

@@ -14,21 +14,28 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Handles, menu and magnifier are asked for every frame (overlays) instead of being composables and modifiers, so their positions come from the last layout. Escape and Ctrl+A are added. ProcessText beyond the floating toolbar's are left out.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// The selection of one SelectionContainer.
 public final class SelectionManager: SelectionStateHost {
     let selectionRegistrar: SelectionRegistrarImpl
-    private let selectionState = mutableStateOf(Selection?.none)
+    let selectionState = mutableStateOf(Selection?.none)
     var selection: Selection? {
         get { selectionState.untrackedValue }
         set {
             if selectionState.untrackedValue == newValue { return }
             selectionState.value = newValue
             keptState?.selection = newValue
+            #if os(Android) || os(Linux)
             if newValue != nil { host?.textSelection = self }
+            #endif
             updatePinnedSelectables()
             changed()
         }
@@ -36,14 +43,14 @@ public final class SelectionManager: SelectionStateHost {
     /// The SelectionState of this container, which saves the selection.
     private weak var keptState: SelectionState?
     /// A restored selection whose texts have not all been placed yet.
-    private var restoring: Selection?
+    var restoring: Selection?
     func keep(in state: SelectionState) {
         if keptState === state { return }
         keptState = state
         if selection == nil { restoring = state.selection } else { state.selection = selection }
     }
     /// Gives each text its part of a restored selection, once both ends are there.
-    private func restoreSelection() {
+    func restoreSelection() {
         guard let s = restoring, let coordinates = containerLayoutCoordinates,
               selectionRegistrar.selectableMap[s.start.selectableId] != nil, selectionRegistrar.selectableMap[s.end.selectableId] != nil else { return }
         restoring = nil
@@ -65,32 +72,47 @@ public final class SelectionManager: SelectionStateHost {
     }
     var isInTouchMode = true { didSet { if oldValue != isInTouchMode { changed() } } }
     var hasFocus = false { didSet { if oldValue != hasFocus { changed() } } }
-    private var showToolbar = false { didSet { changed() } }
+    var showToolbar = false { didSet { changed() } }
     var hapticFeedBack: HapticFeedback?
     var clipboard: ClipboardManager?
     var handleColor: Int32 = 0
+    #if canImport(UIKit)
+    weak var view: UIView?
+    var menu: SelectionMenu?
+    let loupe = TextLoupe()
+    /// A finger is down on a selection handle: it owns the touch, the container's long press stays out of it.
+    var handleTouched = false
+    /// Changes when a selected text moves, so that the highlight and the handles are drawn where it is now.
+    let moved = mutableStateOf(0)
+    #endif
     /// The app's own menu, where it provides one.
-    private let appMenu = ToolbarRequester()
+    let appMenu = ToolbarRequester()
     weak var host: ComposeView?
     let focusRequester = FocusRequester()
     let containerRef = SelectionNodeRef()
     var containerLayoutCoordinates: LayoutCoordinates? { containerRef.coordinates }
-    private(set) var draggingHandle: TextHandleKind?
-    private(set) var currentDragPosition: CGPoint?
-    private var previousSelectionLayout: SelectionLayout?
+    var draggingHandle: TextHandleKind?
+    var currentDragPosition: CGPoint?
+    var previousSelectionLayout: SelectionLayout?
     private var isLongPressOrClickSelection = false
     private var pinned: [Int64: () -> Void] = [:]
+    #if os(Android) || os(Linux)
     private var spring = SelectionMagnifierSpring()
     var magnifierWidth: CGFloat = 0
-    private var escapeDown = false
-
     private lazy var mouseSelectionObserver = DefaultMouseSelectionObserver(selectionRegistrar, nil) { [weak self] in self?.containerLayoutCoordinates }
+    #endif
+    private var escapeDown = false
 
     init(_ registrar: SelectionRegistrarImpl) {
         selectionRegistrar = registrar
         registrar.onPositionChangeCallback = { [weak self] id in
             if self?.restoring != nil { self?.restoreSelection() }
-            if let self, self.selectionRegistrar.subselections[id] != nil { self.changed() }
+            if let self, self.selectionRegistrar.subselections[id] != nil {
+                self.changed()
+                #if canImport(UIKit)
+                self.moved.value = self.moved.untrackedValue &+ 1
+                #endif
+            }
         }
         registrar.onSelectionUpdateStartCallback = { [weak self] isInTouchMode, layoutCoordinates, rawPosition, adjustment in
             guard let self else { return }
@@ -126,7 +148,9 @@ public final class SelectionManager: SelectionStateHost {
             self.draggingHandle = nil
             self.currentDragPosition = nil
             self.previousSelectionLayout = nil
+            #if os(Android) || os(Linux)
             if self.isLongPressOrClickSelection && self.isNonEmptySelection() { self.suggestSelectionForLongPressOrDoubleClick() }
+            #endif
             self.isLongPressOrClickSelection = false
         }
         registrar.onSelectableChangeCallback = { [weak self] id in
@@ -142,8 +166,12 @@ public final class SelectionManager: SelectionStateHost {
         }
     }
 
-    private func changed() { host?.requestFrame() }
-    private func requestFocus() { MainActor.assumeIsolated { _ = focusRequester.requestFocus() } }
+    private func changed() {
+        #if os(Android) || os(Linux)
+        host?.requestFrame()
+        #endif
+    }
+    func requestFocus() { MainActor.assumeIsolated { _ = focusRequester.requestFocus() } }
 
     /// Texts with something selected stay composed when they leave a lazy list.
     private func updatePinnedSelectables() {
@@ -153,6 +181,7 @@ public final class SelectionManager: SelectionStateHost {
         }
     }
 
+    #if os(Android) || os(Linux)
     private func suggestSelectionForLongPressOrDoubleClick() {
         var last: (id: Int64, text: AnnotatedString, range: TextRange)?
         forEachSelectableWithSelection { id, text, range, isLast in if isLast { last = (id, text, range) }; return !isLast }
@@ -169,9 +198,11 @@ public final class SelectionManager: SelectionStateHost {
         }
     }
 
+    #endif
+
     func getAnchorSelectable(_ anchor: Selection.AnchorInfo) -> Selectable? { selectionRegistrar.selectableMap[anchor.selectableId] }
 
-    private func selectables() -> [Selectable] { containerLayoutCoordinates.map { selectionRegistrar.sort($0) } ?? [] }
+    func selectables() -> [Selectable] { containerLayoutCoordinates.map { selectionRegistrar.sort($0) } ?? [] }
 
     private func selectAllInSelectable(_ id: Int64, previousSelection: Selection?) -> (Selection?, [Int64: Selection]) {
         var sub: [Int64: Selection] = [:]
@@ -236,7 +267,7 @@ public final class SelectionManager: SelectionStateHost {
 
     private func isTriviallyCollapsedSelection() -> Bool { selection.map { $0.start == $0.end } ?? true }
 
-    private func isNonEmptySelection() -> Bool {
+    func isNonEmptySelection() -> Bool {
         guard let s = selection, s.start != s.end else { return false }
         if s.start.selectableId == s.end.selectableId { return true }
         return selectables().contains { selectionRegistrar.subselections[$0.selectableId].map { $0.start.offset != $0.end.offset } ?? false }
@@ -365,6 +396,7 @@ public final class SelectionManager: SelectionStateHost {
     public func copy() {
         if let text = getSelectedText(), text.length > 0 { clipboard?.setText(text) }
     }
+    #if os(Android) || os(Linux)
     /// The part of the root the selection shows in, nil for none.
     public func selectionBounds() -> CGRect? { getContentRect() }
     public func selectionMenuPoint() -> CGPoint? { getContentRect().map { CGPoint(x: $0.midX, y: $0.minY) } }
@@ -392,27 +424,35 @@ public final class SelectionManager: SelectionStateHost {
         return CGRect(x: left, y: top, width: right - left, height: bottom - top + HandleHeight * 4 / textScale)
     }
 
+    #endif
+
     func onRelease() {
         selectionRegistrar.subselections = [:]
         showToolbar = false
         previousSelectionLayout = nil
         if selection != nil {
             selection = nil
+            #if os(Android) || os(Linux)
             if isInTouchMode { hapticFeedBack?.performHapticFeedback(.textHandleMove) }
+            #endif
         }
+        #if canImport(UIKit)
+        restoring = nil
+        hideMenu()
+        #endif
     }
 
     private func convertToContainerCoordinates(_ layoutCoordinates: LayoutCoordinates, _ offset: CGPoint) -> CGPoint? {
         containerLayoutCoordinates?.localPositionOf(layoutCoordinates, offset)
     }
 
-    private func startSelection(_ position: CGPoint, isStartHandle: Bool, adjustment: SelectionAdjustment) {
+    func startSelection(_ position: CGPoint, isStartHandle: Bool, adjustment: SelectionAdjustment) {
         previousSelectionLayout = nil
         updateSelection(position, previousHandlePosition: nil, isStartHandle: isStartHandle, adjustment: adjustment)
     }
 
     @discardableResult
-    private func updateSelection(_ position: CGPoint, previousHandlePosition: CGPoint?, isStartHandle: Bool, adjustment: SelectionAdjustment) -> Bool {
+    func updateSelection(_ position: CGPoint, previousHandlePosition: CGPoint?, isStartHandle: Bool, adjustment: SelectionAdjustment) -> Bool {
         draggingHandle = isStartHandle ? .start : .end
         currentDragPosition = position
         changed()
@@ -466,6 +506,7 @@ public final class SelectionManager: SelectionStateHost {
         return builder.build()
     }
 
+    #if os(Android) || os(Linux)
     // MARK: The container's modifier
 
     func modifier(_ modifier: Modifier, file: StaticString, line: UInt, column: UInt) -> Modifier {
@@ -502,7 +543,9 @@ public final class SelectionManager: SelectionStateHost {
             }
     }
 
-    private func onKey(_ e: KeyEvent) -> Bool {
+    #endif
+
+    func onKey(_ e: KeyEvent) -> Bool {
         if e.key == .Escape {
             if e.type == .keyDown { escapeDown = selection != nil; if escapeDown { onRelease() }; return escapeDown }
             let used = escapeDown; escapeDown = false
@@ -516,6 +559,7 @@ public final class SelectionManager: SelectionStateHost {
         return false
     }
 
+    #if os(Android) || os(Linux)
     // MARK: Handles, menu and magnifier
 
     /// What Kotlin has to show; nil when there is no selection.
@@ -661,6 +705,7 @@ public final class SelectionManager: SelectionStateHost {
         func onStop() { done() }
         func onCancel() { done() }
     }
+    #endif
 }
 
 /// The box around the selected text of the first and last selectable, in the container's coordinates; nil when nothing is selected.

@@ -273,4 +273,24 @@ struct PlatformValues: Equatable {
                               layoutDirection: t.layoutDirection == .rightToLeft ? .rtl : .ltr)
     }
 }
+
+/// Compose's `LocalFontWeightAdjustment` (ui-text): set where only some content's text is to follow a weight adjustment, as
+/// `DeviceConfigurationOverride` does; nil where the view's traits say it.
+let LocalFontWeightAdjustment = staticCompositionLocalOf { nil as Int? }
+
+/// The weights of `text` and `style` a step bolder where the adjustment asks for bold text and the view itself has none. (Where
+/// the view's text is bold already it stays so: Apple has no lighter form to go back to.)
+func locallyAdjustedWeights(_ text: AnnotatedString, _ style: TextStyle) -> (AnnotatedString, TextStyle) {
+    guard let local = LocalFontWeightAdjustment.current, local >= 200, LocalView.current?.traitCollection.legibilityWeight != .bold
+    else { return (text, style) }
+    var text = text, style = style
+    style.role.weight = style.role.weight.bolder
+    text.spanStyles = text.spanStyles.map { r in
+        guard let w = r.item.fontWeight else { return r }
+        var item = r.item
+        item.fontWeight = w.bolder
+        return AnnotatedString.Range(item, start: r.start, end: r.end, tag: r.tag)
+    }
+    return (text, style)
+}
 #endif

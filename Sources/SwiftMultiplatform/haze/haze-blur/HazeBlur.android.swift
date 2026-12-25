@@ -96,9 +96,10 @@ extension Recorder {
                 case let .radial(c, r): put(c.x * scale); put(c.y * scale); put(r * scale)
                 case .brush(let b):
                     // The whole radius everywhere where there is no shader: one without AGSL, or two brushes in one.
-                    let kind = b.placed(in: CGRect(origin: .zero, size: p.size)).kind
-                    let none = b.shader.map { !$0.runs } ?? (kind == .composite || kind == .custom)
-                    putBrush(none ? .solid(Color(1, 1, 1)) : b, p.size)
+                    let before = words.count
+                    if b.shader.map(\.runs) != false { putBrush(b, p.size) }
+                    // Nothing but the length, if anything: no shader.
+                    if words.count <= before + 1 { words.removeSubrange(before...); putBrush(.solid(Color(1, 1, 1)), p.size) }
                 }
                 if kind == 1 || kind == 2 {
                     for v in m.intensities { put(CGFloat(v)) }

@@ -111,6 +111,8 @@ struct MeasureContext {
     /// Lookahead pass (LookaheadScope): approach modifiers are transparent; sizes and positions are
     /// recorded as the targets the following (approach) pass animates toward.
     var lookahead = false
+    /// Only asked how big something would like to be (no limit given): what scrolls doesn't stop the app for that.
+    var sizing = false
 }
 
 /// Persistent state for one modifier chain position (Compose keeps a Modifier.Node per element).
@@ -163,6 +165,15 @@ public final class LayoutNode {
     private(set) var needsMeasure = true
     /// Counts this node's measures; a child that hears two different constraints in one of them can't be measured again on its own.
     private var measureRun: UInt32 = 0, askedInRun: UInt32 = .max, measuredTwice = false
+    nonisolated(unsafe) static var policyRuns: UInt = 0
+    private var measuredByPolicyRun: UInt = 0
+    /// False when the measure policy that runs has measured this node before. Asked in an `assert` only.
+    func firstMeasure(in run: UInt) -> Bool {
+        guard run != 0 else { return true }
+        guard measuredByPolicyRun != run else { return false }
+        measuredByPolicyRun = run
+        return true
+    }
     /// A parent used its intrinsic sizes or alignment lines (Compose's intrinsicsUsageByParent and AlignmentLines.queried).
     var askedForMore = false
     var chainSizes: [CGSize] = []
@@ -1405,6 +1416,7 @@ public final class LayoutNode {
             if let h, c.minH == 0 { cc.minH = min(h, c.maxH) }
             size = measureChain(k + 1, cc, ctx)
         case let .scroll(state, vertical):
+            if !ctx.sizing { checkScrollableContainerConstraints(c, vertical ? .vertical : .horizontal) }
             var cc = c
             if vertical { cc.maxH = .infinity } else { cc.maxW = .infinity }      // the least size stays: short content fills what is shown
             let s = measureChain(k + 1, cc, ctx)
@@ -1473,11 +1485,14 @@ public final class LayoutNode {
             var scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
             scope.locals = compositionLocals
             let r: MeasureResult
+            // One run of the measure policy: each of its Measurables may be measured once in it.
+            LayoutNode.policyRuns &+= 1
+            let run = LayoutNode.policyRuns
             if let multi = holder.multi {
-                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }
+                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) as Measurable } }
                 r = multi.measure(scope, groups, c)
             } else if let policy = holder.policy {
-                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }, c)
+                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) }, c)
             } else {
                 r = MeasureResult(width: 0, height: 0)
             }
@@ -1502,9 +1517,9 @@ public final class LayoutNode {
             }
             return s
         case .row(let arrangement, _):
-            return measureStack(c, ctx, horizontal: true, spacing: PixelGrid.dimension(arrangement.spacing))
+            return measureStack(c, ctx, horizontal: true, spacing: arrangement.pixelSpacing)
         case .column(let arrangement, _):
-            return measureStack(c, ctx, horizontal: false, spacing: PixelGrid.dimension(arrangement.spacing))
+            return measureStack(c, ctx, horizontal: false, spacing: arrangement.pixelSpacing)
         case .lazyColumn:
             return lazyHost?.measure(c, ctx) ?? .zero
         }
@@ -1516,7 +1531,6 @@ public final class LayoutNode {
         let crossMax = horizontal ? c.maxH : c.maxW
         var cross: CGFloat = 0
         var totalWeight: CGFloat = 0
-        #if os(Android) || os(Linux)
         // As Compose's RowColumnMeasurePolicy: a child gets what the ones before it left, and the gap after it only what is left then.
         var used: CGFloat = 0, gap: CGFloat = 0, weightCount = 0
         for ch in children {
@@ -1529,18 +1543,6 @@ public final class LayoutNode {
             cross = max(cross, horizontal ? s.height : s.width)
         }
         if weightCount == 0 { used -= gap } else { used += spacing * CGFloat(weightCount - 1) }
-        #else
-        var used = spacing * CGFloat(max(0, children.count - 1))
-        for ch in children {
-            let w = ch.modifier.weight
-            if w > 0 { totalWeight += w; continue }
-            let avail = mainMax.isFinite ? max(0, mainMax - used) : .infinity
-            let cc = horizontal ? Constraints(maxW: avail, maxH: crossMax) : Constraints(maxW: crossMax, maxH: avail)
-            let s = ch.measure(cc, ctx)
-            used += horizontal ? s.width : s.height
-            cross = max(cross, horizontal ? s.height : s.width)
-        }
-        #endif
         if totalWeight > 0 {
             // With no maximum, the minimum is what there is to share (RowColumnMeasurePolicy's targetSpace).
             let target = mainMax.isFinite ? mainMax : (horizontal ? c.minW : c.minH)
@@ -1555,11 +1557,7 @@ public final class LayoutNode {
                 let s = ch.measure(cc, ctx)
                 cross = max(cross, horizontal ? s.height : s.width); taken += horizontal ? s.width : s.height
             }
-            #if os(Android) || os(Linux)
             used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
-            #else
-            used = mainMax.isFinite ? mainMax : max(used, target)
-            #endif
         }
         if hasAlignByChild, let (above, below) = baselineExtent(children, horizontal: horizontal) { cross = max(cross, above + below) }
         return horizontal ? CGSize(width: used, height: cross) : CGSize(width: cross, height: used)
@@ -1948,7 +1946,7 @@ public final class LayoutNode {
                 let y: CGFloat
                 if let line = ch.modifier.alignByLine, let (above, _) = extent, let b = ch.alignmentLinePosition(line) {
                     y = above - b
-                } else if PlatformAlignBy.atStart, ch.modifier.alignByLine != nil {
+                } else if ch.modifier.alignByLine != nil {      // a child without the line is at the top, as Compose's
                     y = 0
                 } else {
                     let v = ch.modifier.parentAlignment?.v ?? va
@@ -1963,22 +1961,13 @@ public final class LayoutNode {
                 if let line = ch.modifier.alignByLine, let (before, _) = extent, let x = ch.alignmentLinePosition(line) {
                     return CGPoint(x: mirror(before - x, ch.measured.width), y: ys[i])
                 }
-                if PlatformAlignBy.atStart, ch.modifier.alignByLine != nil { return CGPoint(x: 0, y: ys[i]) }
+                if ch.modifier.alignByLine != nil { return CGPoint(x: 0, y: ys[i]) }
                 let h = ch.modifier.parentAlignment?.h ?? ha
                 return CGPoint(x: h.align(ch.measured.width, size.width, layoutDirection), y: ys[i])
             }
         default:
             return list.map { $0.frame.origin.applying(.init(translationX: -contentRect.minX, y: -contentRect.minY)) }
         }
-    }
-
-    /// Compose puts an `alignBy` child that lacks the line at 0; Apple keeps the container's alignment.
-    enum PlatformAlignBy {
-        #if os(Android) || os(Linux)
-        static let atStart = true
-        #else
-        static let atStart = false
-        #endif
     }
 
     /// For a Row or Column with `alignBy` children: the largest distance before and after the shared line.

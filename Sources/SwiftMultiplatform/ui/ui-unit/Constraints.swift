@@ -15,6 +15,20 @@ public struct Constraints: Hashable {
     public var minW: CGFloat, maxW: CGFloat, minH: CGFloat, maxH: CGFloat
     public init(minW: CGFloat = 0, maxW: CGFloat = .infinity, minH: CGFloat = 0, maxH: CGFloat = .infinity) {
         self.minW = minW; self.maxW = maxW; self.minH = minH; self.maxH = maxH
+        // Compose's `requirePrecondition` for a mistake: always on Android and Linux, in debug builds on Apple.
+        #if os(Android) || os(Linux)
+        precondition(Self.isValid(minW, maxW, minH, maxH), Self.refusal(minW, maxW, minH, maxH))
+        #else
+        assert(Self.isValid(minW, maxW, minH, maxH), Self.refusal(minW, maxW, minH, maxH))
+        #endif
+    }
+    /// NaN passes (a measure of ours gone wrong, not the caller's mistake), and so does what rounding leaves over in sums of points.
+    static func isValid(_ minW: CGFloat, _ maxW: CGFloat, _ minH: CGFloat, _ maxH: CGFloat) -> Bool {
+        !(minW > maxW + 0.01 || minH > maxH + 0.01 || minW < -0.01 || minH < -0.01)
+    }
+    private static func refusal(_ minW: CGFloat, _ maxW: CGFloat, _ minH: CGFloat, _ maxH: CGFloat) -> String {
+        "maxWidth(\(maxW)) must be >= than minWidth(\(minW)), maxHeight(\(maxH)) must be >= than minHeight(\(minH)), "
+            + "minWidth(\(minW)) and minHeight(\(minH)) must be >= 0"
     }
 
     // Compose names

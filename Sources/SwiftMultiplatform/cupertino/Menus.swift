@@ -825,7 +825,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
                 var header = rows[i]; header.kind = .back
                 let content = [header, .divider] + MenuItem.rows(rows[i].children, whole: true)
                 Box(Modifier.layout { measurable, constraints in
-                    let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH - insets.top - insets.bottom))
+                    let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(0, constraints.maxH - insets.top - insets.bottom)))
                     // Its header lands on the row it came from, 8 pt higher (SwiftUI, iOS 26.5).
                     let y = max(insets.top, min(place.value.minY + sub.top - sizes.padding - 8, constraints.maxH - insets.bottom - p.height))
                     return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: place.value.minX, y: y) }
@@ -1022,7 +1022,7 @@ private func MenuControlGroup(items: [MenuItem], sizes: MenuSizes, onHeight: @es
                         .drawBehind { s in if cb.isPressed { s.drawRoundRect(MenuLook.highlight(colors.isDark), size: s.size, cornerRadius: 22) } }
                         .clickable(cb, enabled: !item.isDisabled, role: .button)
                         .semantics(mergeDescendants: true) { if item.isChecked { $0.selected = true } }
-                        .padding(top: sizes.pad ? 5 : 6.5, bottom: sizes.pad ? 9 : 8), spacing: sizes.pad ? 3 : 3.5, horizontalAlignment: .center) {
+                        .padding(top: sizes.pad ? 5 : 6.5, bottom: sizes.pad ? 9 : 8), verticalArrangement: .exactly(sizes.pad ? 3 : 3.5), horizontalAlignment: .center) {
                     Box(Modifier.height(sizes.pad ? 22 : 24), contentAlignment: .center) {
                         if let image = item.systemImage { Icon(systemName: image, contentDescription: nil, pointSize: sizes.size, tint: color) }
                     }
@@ -1037,7 +1037,8 @@ private func MenuControlGroup(items: [MenuItem], sizes: MenuSizes, onHeight: @es
 private func centeredAt(_ x: CGFloat) -> Modifier {
     Modifier.layout { m, c in
         let p = m.measure(Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: c.maxH))
-        return layout(0, p.height) { _ in p.placeRelative(x: x - p.width / 2, y: 0) }
+        // `placeRelative` mirrors nothing in a parent without width: mirrored by hand, about the leading edge.
+        return layout(0, p.height) { scope in p.place(x: (scope.layoutDirection == .rtl ? -x : x) - p.width / 2, y: 0) }
     }
 }
 
@@ -1076,7 +1077,7 @@ private func GlassMenuRow(item: MenuItem, sizes: MenuSizes, hasChecks: Bool, has
                 }
             }
         }
-        Column(Modifier.weight(1), spacing: sizes.pad ? 2 : 2.5) {
+        Column(Modifier.weight(1), verticalArrangement: .exactly(sizes.pad ? 2 : 2.5)) {
             Text(item.title, style: text, fontWeight: item.kind == .back ? .semiBold : nil, color: color)
             if let subtitle = item.subtitle { Text(subtitle, style: type.footnote, color: colors.secondaryLabel) }
         }

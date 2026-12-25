@@ -64,6 +64,9 @@ extension TextLayoutResult {
         let light = isLight(color)
         if let r = rendered, r.light == light, r.scale == scale, r.generation == atlas.generation, r.atlas == ObjectIdentifier(atlas) { return r }
         var out = RenderedText(scale: scale, generation: atlas.generation, atlas: ObjectIdentifier(atlas), light: light)
+        // TextMotion.Animated, Skia's subpixel positioning: each letter exactly where it falls, not on a pixel or one of its steps.
+        // CoreText's advances are linear already, which is the other half of it.
+        let animated = layoutInput.style.paragraph.textMotion == .Animated
         for (line, l) in lines.enumerated() {
             for run in (CTLineGetGlyphRuns(l.ctLine) as? [CTRun]) ?? [] {
                 let n = CTRunGetGlyphCount(run)
@@ -73,7 +76,7 @@ extension TextLayoutResult {
                 guard let font = attrs[kCTFontAttributeName as String].map({ $0 as! CTFont }) else { continue }
                 let spanIdx = Int32((attrs[TextLayouter.spanKey.rawValue] as? Int) ?? 0)
                 let span = spans.indices.contains(Int(spanIdx)) ? spans[Int(spanIdx)] : nil
-                if span?.shadow != nil { out.hasShadow = true }
+                if let shadow = span?.shadow, shadow != .None { out.hasShadow = true }
                 let baseline = l.baseline - (span?.baselineShift ?? 0)
                 var glyphs = [CGGlyph](repeating: 0, count: n)
                 var pos = [CGPoint](repeating: .zero, count: n)
@@ -90,12 +93,12 @@ extension TextLayoutResult {
                     let rawPx = (l.x + pos[i].x) * scale
                     if isColor {
                         guard let cg = atlas.colorGlyph(glyphs[i], font: font, fontID: fid, scale: scale) else { continue }
-                        let x = Float((rawPx).rounded() / scale) + cg.bearingX
+                        let x = Float((animated ? rawPx : rawPx.rounded()) / scale) + cg.bearingX
                         out.colorGlyphs.append(.init(bitmap: cg.bitmap, x: x, baseline: Float(baseline),
                                                      yOff: Float(pos[i].y) + cg.bearingY + cg.height, w: cg.width, h: cg.height, span: spanIdx))
                         continue
                     }
-                    let basePx = floor(rawPx + 0.002)
+                    let basePx = animated ? rawPx : floor(rawPx + 0.002)
                     let frac = max(0, rawPx - basePx)
                     let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps))))
                     guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase, light: lightRun, bold: bold) else { continue }
@@ -161,11 +164,12 @@ extension Recorder {
         for (i, span) in spans.enumerated() { if let o = span.outlined(paint) { outlined[Int32(i)] = o } }
         if rt.hasShadow {
             for g in rt.glyphs {
-                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh.color.a > 0 else { continue }
+                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh != .None, sh.color.a > 0 else { continue }
                 var c = sh.color
                 if alpha < 1 { c = c.copy(alpha: c.a * alpha) }
                 for (d, a) in Self.shadowTaps(sh) {
-                    let baseline = ((Float(origin.y + sh.offset.y + d.y) + g.baseline) * s).rounded() / s
+                    let at = Float(origin.y + sh.offset.y + d.y) + g.baseline
+                    let baseline = animated ? at : (at * s).rounded() / s
                     glyph(g.entry, x: ox + Float(sh.offset.x + d.x) + g.x, y: baseline - g.yOff, color: a == 1 ? c : c.copy(alpha: c.a * a))
                 }
             }
@@ -176,11 +180,11 @@ extension Recorder {
         }
         for cg in rt.colorGlyphs {
             guard let tex = TextureCache.shared.texture(for: cg.bitmap, device: atlas.device) else { continue }
-            let baseline = ((Float(origin.y) + cg.baseline) * s).rounded() / s
+            let baseline = animated ? Float(origin.y) + cg.baseline : ((Float(origin.y) + cg.baseline) * s).rounded() / s
             addImage(tex, rect: CGRect(x: CGFloat(ox + cg.x), y: CGFloat(baseline - cg.yOff), width: CGFloat(cg.w), height: CGFloat(cg.h)),
                      uv: SIMD4(0, 0, 1, 1), alpha: spanColor(cg.span).a, colorFilter: nil, nearest: false)
         }
-        if !outlined.isEmpty { addOutlines(layout, rt, outlined, origin: CGPoint(x: CGFloat(ox), y: (origin.y * scale).rounded() / scale), color: spanColor, alpha: alpha) }
+        if !outlined.isEmpty { addOutlines(layout, rt, outlined, origin: CGPoint(x: CGFloat(ox), y: animated ? origin.y : (origin.y * scale).rounded() / scale), color: spanColor, alpha: alpha) }
         DrawScope.drawBullets(layout, self, origin: CGPoint(x: CGFloat(ox), y: origin.y), color: color, alpha: alpha)
         for d in rt.decorations {
             let rect = d.rect.offsetBy(dx: origin.x, dy: origin.y)
@@ -215,7 +219,7 @@ extension Recorder {
             guard !path.isEmpty, let m = PathMasks.shared.mask(path, evenOdd: false, stroke: stroke, scale: scale * tScale,
                                                                device: atlas.device) else { continue }
             let rect = m.rect.offsetBy(dx: origin.x, dy: origin.y)
-            if let sh = layout.spans[Int(entry.span)].shadow, sh.color.a > 0 {
+            if let sh = layout.spans[Int(entry.span)].shadow, sh != .None, sh.color.a > 0 {
                 for (d, a) in Self.shadowTaps(sh) {
                     addMask(m.texture, rect: rect.offsetBy(dx: sh.offset.x + d.x, dy: sh.offset.y + d.y),
                             brush: .solid(sh.color), alpha: alpha * a)

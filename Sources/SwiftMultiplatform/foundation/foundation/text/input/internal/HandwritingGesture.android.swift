@@ -41,7 +41,7 @@ enum HandwritingGestureResult: Int { case failed = 0, success = 1, fallback = 2 
 extension AndroidTextField {
     func performHandwritingGesture(_ g: HandwritingGestureData) -> HandwritingGestureResult {
         clearGesturePreview()
-        guard editable, layout != nil else { return .failed }
+        guard editable, layout != nil, gesturesSeeTheValue else { return .failed }
         switch g.kind {
         case .select, .selectRange:
             let r = rangeForGesture(g)
@@ -56,7 +56,7 @@ extension AndroidTextField {
             replaceForGesture(r, "")
             return .success
         case .joinOrSplit:
-            if offsetMap != nil { return .failed }
+            if !valueBased && offsetMap != nil { return .failed }
             let o = offsetForGesture(CGPoint(x: g.areas[0], y: g.areas[1]))
             guard o >= 0, let l = layout, !isBidiBoundary(l, o) else { return fallback(g) }
             let spaces = rangeOfWhitespaces(shownText, o)
@@ -76,9 +76,12 @@ extension AndroidTextField {
         }
     }
 
+    /// Compose's value-based field takes no gesture while its VisualTransformation shows other text than the value's.
+    private var gesturesSeeTheValue: Bool { !valueBased || shownText.sameCharacters(state.text) }
+
     /// The highlight of what a gesture would take, until it is done or given up.
     func previewHandwritingGesture(_ g: HandwritingGestureData) -> Bool {
-        guard editable, layout != nil, [.select, .delete, .selectRange, .deleteRange].contains(g.kind) else { return false }
+        guard editable, layout != nil, gesturesSeeTheValue, [.select, .delete, .selectRange, .deleteRange].contains(g.kind) else { return false }
         let r = rangeForGesture(g)
         gesturePreview.value = r.collapsed ? nil : GesturePreview(range: r, deletion: g.kind == .delete || g.kind == .deleteRange)
         return true

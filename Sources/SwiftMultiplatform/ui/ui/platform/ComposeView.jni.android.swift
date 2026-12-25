@@ -565,13 +565,14 @@ public func handwriting(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ gran
     return jint(f.performHandwritingGesture(g).rawValue)
 }
 /// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items.
-/// 4: EditorInfo's strings. Null when no field is focused.
+/// 4: EditorInfo's strings. 6: the toolbar's "min max<TAB>text" for other apps and the classifier. Null when no field is focused.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeField")
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
     if what == 3 { return javaString(host.extraMenuItems) }
     // The languages the text classifier is asked with: the field's text's, else the user's.
     if what == 5 { return javaString((host.textField?.textLocales ?? LocaleList.current).tags.joined(separator: ",")) }
+    if what == 6 { return (host.textField?.ui.menuText).flatMap { javaString($0) } }
     // An app's own editor: the connection is all there is.
     if host.textField == nil, let c = host.inputConnection {
         if what == 1 { let r = c.selection; for (i, v) in [r.min, r.max, r.start, r.end, 0, 0, 0, 1, 0].enumerated() { textBuffer[i] = Int32(v) } }

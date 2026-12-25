@@ -13,7 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; keys are numbers, the state is saved as a property list, and what can't be saved is left out, not an error.
+// Modified for SwiftMultiplatform: translated to Swift; keys are numbers, the state is saved as a property list. What can't be saved stops the
+// app as in Compose, on Apple's platforms in debug builds only: a release build leaves it out.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
@@ -80,8 +81,8 @@ public final class SaveableStateRegistry: SaverScope {
         if let t = uuidTokens.removeValue(forKey: id) { unregisterToken(key, t) }
     }
 
-    /// The values of now, and those kept that nobody asked for. One that this registry's own `canBeSaved` refuses is left out
-    /// (Compose's fails there).
+    /// The values of now, and those kept that nobody asked for. One that this registry's own `canBeSaved` refuses is an error, as
+    /// in Compose; a release build on Apple leaves it out.
     public func performSave() -> [Int: Any] {
         if providers.isEmpty { return restored }
         var out = restored
@@ -95,8 +96,25 @@ public final class SaveableStateRegistry: SaverScope {
 
     private func value(of provider: () -> Any?) -> Any? {
         guard let v = provider() else { return nil }
-        return !asks || canBeSaved(v) ? v : nil
+        guard asks, !canBeSaved(v) else { return v }
+        requireSaveable(SavedValue.serializableInCompose(v), cannotBeSavedMessage(v))
+        return nil
     }
+}
+
+/// Where Compose stops for a value that can't be saved: always on Android and Linux, in debug builds on Apple.
+func requireSaveable(_ ok: @autoclosure () -> Bool, _ message: @autoclosure () -> String, file: StaticString = #file, line: UInt = #line) {
+    #if os(Android) || os(Linux)
+    precondition(ok(), message(), file: file, line: line)
+    #else
+    assert(ok(), message(), file: file, line: line)
+    #endif
+}
+
+/// Compose's `generateCannotBeSavedErrorMessage`.
+func cannotBeSavedMessage(_ value: Any) -> String {
+    "\(value) cannot be saved using the current SaveableStateRegistry. The default implementation only supports types which can be "
+        + "stored inside the Bundle. Please consider implementing a custom Saver for this class and pass it to rememberSaveable()."
 }
 
 /// Keeps the place of a value that saves nothing among others with the same key.
@@ -141,6 +159,22 @@ enum SavedValue {
             for (k, e) in d { guard let e = propertyList(e) else { return nil }; out[k] = e }
             return out
         default: return nil
+        }
+    }
+    /// What a property list can't hold but Compose keeps (a `Serializable`): an enum, a set or a pair of such things, the other
+    /// number types. Such a value is left out, not an error.
+    static func serializableInCompose(_ value: Any) -> Bool {
+        if propertyList(value) != nil { return true }
+        guard let v = unwrapped(value) else { return true }
+        if v is any BinaryInteger || v is any BinaryFloatingPoint || v is Character || v is UUID || v is URL { return true }
+        #if !(os(Android) || os(Linux))
+        if v is Decimal { return true }
+        #endif
+        let mirror = Mirror(reflecting: v)
+        switch mirror.displayStyle {
+        case .enum: return true
+        case .set, .collection, .tuple, .dictionary: return mirror.children.allSatisfy { serializableInCompose($0.value) }
+        default: return false
         }
     }
     static func value(_ saved: Any) -> Any {

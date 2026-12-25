@@ -52,13 +52,13 @@ public func rememberSaveable<T>(_ inputs: AnyHashable..., file: StaticString = #
 
 /// With a saver for the value itself: a state object, say.
 public func rememberSaveable<T, S>(_ inputs: AnyHashable..., saver: Saver<T, S>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, init initial: () -> T) -> T {
-    rememberSaveableImpl(inputs, file, line, column, save: { value, scope in SaveableHolder<T>.checked(saver.save(value, in: scope), scope) }, restore: { ($0 as? S).flatMap(saver.restore).map { .value($0) } }, initial)
+    rememberSaveableImpl(inputs, file, line, column, save: { value, scope in saver.save(value, in: scope) }, restore: { ($0 as? S).flatMap(saver.restore).map { .value($0) } }, initial)
 }
 
 /// With a saver for what a `MutableState` holds.
 public func rememberSaveable<T, S>(_ inputs: AnyHashable..., stateSaver: Saver<T, S>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                    init initial: () -> MutableState<T>) -> MutableState<T> {
-    rememberSaveableImpl(inputs, file, line, column, save: { state, scope in SaveableHolder<T>.checked(stateSaver.save(state.untrackedValue, in: scope), scope) }, restore: { saved in
+    rememberSaveableImpl(inputs, file, line, column, save: { state, scope in stateSaver.save(state.untrackedValue, in: scope) }, restore: { saved in
         (saved as? S).flatMap(stateSaver.restore).map { v in .into { $0.value = v; return $0 } }   // the state `init` makes, for its policy
     }, initial)
 }
@@ -115,17 +115,23 @@ private final class SaveableHolder<T>: RememberObserver {
         return save(value, registry ?? PropertyListSaverScope() as SaverScope)
     }
 
-    /// What a saver made has to be something the registry keeps: an error on Android and Linux, as Compose's requireCanBeSaved. A value
-    /// without a saver of its own is left out instead: Compose keeps every Serializable, each enum for one, which a property list can't.
-    static func checked<S>(_ saved: S?, _ scope: SaverScope) -> Any? {
-        guard let saved else { return nil }
-        #if os(Android) || os(Linux)
-        precondition(scope.canBeSaved(saved), "\(saved) cannot be saved using the current SaveableStateRegistry. Please consider implementing a custom Saver for this class.")
-        #endif
-        return saved
+    /// Compose's `requireCanBeSaved`: what is registered has to be something the registry keeps (`requireSaveable` says when it stops).
+    private func requireCanBeSaved(_ registry: SaveableStateRegistry) -> Bool {
+        guard let v = saved(), !registry.canBeSaved(v) else { return true }
+        return SavedValue.serializableInCompose(v)
+    }
+    private func refusal() -> String {
+        let v = saved() ?? value
+        guard String(describing: type(of: value)).hasPrefix("MutableState<") else { return cannotBeSavedMessage(v) }
+        return "MutableState containing \(v) cannot be saved using the current SaveableStateRegistry. The default implementation only "
+            + "supports types which can be stored inside the Bundle. Please consider implementing a custom Saver for this class and "
+            + "pass it as a stateSaver parameter to rememberSaveable()."
     }
 
-    func onRemembered() { token = registry?.registerToken(key) { [unowned self] in self.saved() } }
+    func onRemembered() {
+        if let registry { requireSaveable(requireCanBeSaved(registry), refusal()) }
+        token = registry?.registerToken(key) { [unowned self] in self.saved() }
+    }
     func onForgotten() {
         if let token { registry?.unregisterToken(key, token) }
         token = nil

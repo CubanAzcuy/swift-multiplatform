@@ -80,6 +80,8 @@ public struct Typography: Equatable {
 
     public static func resolve(_ traits: UITraitCollection) -> Typography {
         let regular = traits.modifyingTraits { $0.legibilityWeight = .regular }
+        let textScale = UIFont.preferredFont(forTextStyle: .body, compatibleWith: regular).pointSize
+            / UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
         func s(_ style: UIFont.TextStyle, _ role: FontRole = .regular) -> TextStyle {
             let ui = UIFont.preferredFont(forTextStyle: style, compatibleWith: regular)
             var t = TextStyle(size: ui.pointSize, role: role)
@@ -95,7 +97,7 @@ public struct Typography: Equatable {
             // NSAttributedString exactly (pair kerning stays intact too) — verified by TypographyParityTests.
             // `lineHeight` stays unspecified: a single line is as high as the font. Between lines SwiftUI adds the style's own
             // leading (iOS 26.5, exact for every style at every size), which the font made from the size alone doesn't have.
-            t.styleLeading = TextStyle.StyleLeading(size: ui.pointSize, leading: ui.leading)
+            t.styleLeading = TextStyle.StyleLeading(size: ui.pointSize, leading: ui.leading, textScale: textScale)
             return t
         }
         return Typography(largeTitle: s(.largeTitle), title1: s(.title1), title2: s(.title2), title3: s(.title3),
