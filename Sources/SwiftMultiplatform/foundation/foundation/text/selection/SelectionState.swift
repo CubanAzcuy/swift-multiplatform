@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The texts are read from the container's selection rather than kept; no Saver.
+// Modified for SwiftMultiplatform: translated to Swift. The texts are read from the container's selection rather than kept; the Saver (Android and Linux) keeps the anchors.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -48,6 +48,29 @@ public final class SelectionState {
 
     public init() {}
 
+#if os(Android) || os(Linux)
+    /// The container's selection, as it was last: what the Saver keeps.
+    var selection: Selection?
+
+    /// Compose's `SelectionState.Saver`. The texts follow from the anchors, so they are not saved.
+    public static var Saver: SwiftMultiplatformRuntime.Saver<SelectionState, Any> {
+        SwiftMultiplatformRuntime.Saver(save: { state -> Any? in
+            guard let s = state.selection else { return nil }
+            func words(_ a: Selection.AnchorInfo) -> [Int] { [a.offset, Int(a.selectableId), a.direction == .rtl ? 1 : 0] }
+            return words(s.start) + words(s.end) + [s.handlesCrossed ? 1 : 0]
+        }, restore: { saved in
+            let state = SelectionState()
+            if let w = saved as? [Int], w.count == 7 {
+                func anchor(_ i: Int) -> Selection.AnchorInfo {
+                    .init(direction: w[i + 2] == 1 ? .rtl : .ltr, offset: w[i], selectableId: Int64(w[i + 1]))
+                }
+                state.selection = Selection(start: anchor(0), end: anchor(3), handlesCrossed: w[6] == 1)
+            }
+            return state
+        })
+    }
+#endif
+
     public var selectedTexts: [AnnotatedString] { host.value?.selectedTexts ?? [] }
     public func selectAll() { manager?.selectAll() }
     public func clear() { manager?.clearSelection() }
@@ -69,6 +92,10 @@ public final class SelectionState {
 
 /// Compose's `rememberSelectionState()`.
 public func rememberSelectionState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SelectionState {
+#if os(Android) || os(Linux)
+    rememberSaveable(saver: SelectionState.Saver, file: file, line: line, column: column) { SelectionState() }
+#else
     remember(file: file, line: line, column: column) { SelectionState() }
+#endif
 }
 #endif

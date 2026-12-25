@@ -29,17 +29,26 @@ public final class ParagraphIntrinsics {
     let style: TextStyle
     let softWrap: Bool
 
+    /// The font arrivals there had been when this was made.
+    private let generation: Int
+
     public init(text: String, style: TextStyle, spanStyles: [AnnotatedString.Range<SpanStyle>] = [],
-                placeholders: [AnnotatedString.Range<Placeholder>] = [], softWrap: Bool = true) {
+                placeholders: [AnnotatedString.Range<Placeholder>] = [], softWrap: Bool = true,
+                fontFamilyResolver: (any FontFamily.Resolver)? = nil) {
         var t = AnnotatedString(text, spanStyles: spanStyles)
         t.placeholders = placeholders
         self.text = t; self.style = style; self.softWrap = softWrap
+        generation = FontLoads.generation.untrackedValue
+        if FontLoads.used { FontLoads.resolve(t, style, with: fontFamilyResolver ?? FontFamilyResolverImpl.shared) }
     }
 
     public lazy var minIntrinsicWidth: CGFloat = TextLayouter.shared.minIntrinsicWidth(text: text, style: style)
     public lazy var maxIntrinsicWidth: CGFloat = TextLayouter.shared.layout(
         TextLayoutInput(text: text, style: style, constraints: Constraints())).maxIntrinsicWidth
-    /// Fonts load while the text is measured, so none of them goes stale.
-    public var hasStaleResolvedFonts: Bool { false }
+    /// Whether an Async font of this text has arrived since it was measured.
+    public var hasStaleResolvedFonts: Bool {
+        FontLoads.used && (style.fontFamily?.needsResolver == true || text.spanStyles.contains { $0.item.fontFamily?.needsResolver == true })
+            && FontLoads.generation.value != generation
+    }
 }
 #endif

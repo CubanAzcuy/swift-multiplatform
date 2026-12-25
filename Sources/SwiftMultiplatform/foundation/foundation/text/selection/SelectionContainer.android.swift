@@ -36,8 +36,13 @@ public func SelectionContainer(state: SelectionState, modifier: Modifier = .empt
 private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, file: StaticString, line: UInt,
                                 column: UInt, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [modifier, state.map(ObjectIdentifier.init) as Any, SameClosure(f: content)]) {
-        let manager = remember(file: file, line: line, column: column) { SelectionManager(SelectionRegistrarImpl()) }
-        state?.manager = manager
+        // As Compose: the next selectable id is saved, so that ids stay the same through a restore.
+        let registrar = rememberSaveable(saver: SelectionRegistrarImpl.Saver, file: file, line: line, column: column &+ 6) { SelectionRegistrarImpl() }
+        let manager = remember(ObjectIdentifier(registrar), file: file, line: line, column: column) { SelectionManager(registrar) }
+        let kept = rememberSelectionState(file: file, line: line, column: column &+ 7)
+        let state = state ?? kept
+        state.manager = manager
+        manager.keep(in: state)
         manager.host = ComposeView.current
         manager.hapticFeedBack = LocalHapticFeedback.current
         manager.clipboard = LocalClipboardManager.current

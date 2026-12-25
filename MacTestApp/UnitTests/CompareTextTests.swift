@@ -549,4 +549,54 @@ extension CompareTextLinkTests {
         XCTAssertEqual(listened.copy(url: "b").linkInteractionListener, listened.linkInteractionListener)
         XCTAssertNotNil(AnnotatedString.fromHtml("<a href=\"x\">y</a>", linkInteractionListener: { _ in }).linkAnnotations.first?.item.linkInteractionListener)
     }
+
+    // OffsetMappingCalculator and calculateNextCursorPositionAndWedgeAffinity: added text has two sides.
+    func testWedges() {
+        // "123" shown as "(123) -".
+        let b = TextFieldBuffer(text: "123", selection: TextRange(0))
+        b.insert(0, "("); b.append(") -")
+        let m = OffsetMap(edits: b.edits)
+        XCTAssertEqual(m.toDisplayRange(0), TextRange(0, 1))
+        XCTAssertEqual(m.toDisplayRange(3), TextRange(4, 7))
+        XCTAssertEqual(m.toDisplayRange(1), TextRange(2))
+        XCTAssertEqual(m.toSourceRange(6), TextRange(3))
+        // Right from before ") -": over it, and after it.
+        var next = m.nextCursor(5, from: 4)
+        XCTAssertEqual(next.cursor, 7); XCTAssertEqual(next.end, true)
+        next = m.nextCursor(6, from: 7)
+        XCTAssertEqual(next.cursor, 4); XCTAssertEqual(next.end, false)
+        // All of "ab" replaced by one letter: its inside is the whole of it.
+        let r = TextFieldBuffer(text: "ab", selection: TextRange(0))
+        r.replace(0, 2, "XYZ")
+        let replaced = OffsetMap(edits: r.edits)
+        XCTAssertEqual(replaced.toSourceRange(1), TextRange(0, 2))
+        XCTAssertEqual(replaced.toDisplayRange(1), TextRange(0, 3))
+    }
+
+    // UndoManager of the value-based field: a snapshot every five seconds, or one forced.
+    func testLegacyUndoHistory() {
+        let h = LegacyUndoManager(maxStoredCharacters: 6)
+        h.snapshotIfNeeded(TextFieldValue(text: "a"), now: 10_000)
+        h.snapshotIfNeeded(TextFieldValue(text: "ab"), now: 11_000)
+        XCTAssertFalse(h.canUndo, "within five seconds")
+        h.snapshotIfNeeded(TextFieldValue(text: "abc"), now: 15_001)
+        XCTAssertEqual(h.undo()?.text, "a")
+        XCTAssertEqual(h.redo()?.text, "abc")
+        h.forceNextSnapshot()
+        h.snapshotIfNeeded(TextFieldValue(text: "abcd"), now: 15_002)
+        // 1 + 3 + 4 characters are more than six: the oldest goes.
+        XCTAssertEqual(h.undo()?.text, "abc")
+        XCTAssertNil(h.undo())
+    }
+
+    // TextFieldState.Saver keeps the styles added to the text.
+    func testSavedStyles() {
+        let state = TextFieldState(initialText: "hello")
+        state.edit { $0.addStyle(SpanStyle(fontWeight: .bold), 1, 3) }
+        let restored = TextFieldState()
+        restored.restore(from: state.savedValue)
+        XCTAssertEqual(restored.text, "hello")
+        XCTAssertEqual(restored.textStyles.getSpanStyles(TextRange(0, 5)), state.textStyles.getSpanStyles(TextRange(0, 5)))
+        XCTAssertEqual(restored.textStyles.getSpanStyles(TextRange(0, 5)).count, 1)
+    }
 }

@@ -137,7 +137,37 @@ public final class AndroidTextField {
 
     init(_ s: TextFieldState) { state = s }
     var host: ComposeView? { ComposeView.owning(focusManager) }
-    func d(_ o: Int) -> Int { offsetMap?.toDisplay(o) ?? o }
+    /// Compose's selectionWedgeAffinity: on which side of text an OutputTransformation added the ends of the selection
+    /// are shown; false is before it.
+    let wedge = mutableStateOf(SelectionWedgeAffinity(start: false, end: false))
+    func d(_ o: Int) -> Int {
+        guard let map = offsetMap else { return o }
+        if map.mapping != nil { return map.toDisplay(o) }
+        let r = map.toDisplayRange(o)
+        if r.collapsed { return r.min }
+        let s = state.selection
+        return (!s.collapsed && o == s.end ? wedge.value.end : wedge.value.start) ? r.max : r.min
+    }
+    /// A cursor takes `end` for both its ends, a selection for the end that moved.
+    func setWedge(end: Bool) {
+        let new = state.selection.collapsed ? SelectionWedgeAffinity(start: end, end: end) : SelectionWedgeAffinity(start: wedge.untrackedValue.start, end: end)
+        guard wedge.untrackedValue != new else { return }
+        wedge.value = new
+        notifyKeyboard(restart: false)
+    }
+    /// TextFieldSelectionState's placeCursorAtNearestOffset: in added text the nearer side.
+    func placeCursor(_ o: Int, at point: CGPoint) {
+        guard let map = offsetMap, map.mapping == nil, let l = layout else { select(TextRange(s(o))); return }
+        let source = map.toSourceRange(o), a = map.toDisplayRange(source.min), b = map.toDisplayRange(source.max)
+        let shown = TextRange(Swift.min(a.min, b.min), Swift.max(a.max, b.max))
+        if shown.collapsed { select(TextRange(source.min)); return }
+        func distance(_ i: Int) -> CGFloat {
+            let r = l.getCursorRect(Swift.min(i, l.layoutInput.text.length))
+            return hypot(r.midX - point.x, r.midY - point.y)
+        }
+        let atEnd = distance(shown.max) < distance(shown.min)
+        if source.collapsed { select(TextRange(source.min)); setWedge(end: atEnd) } else { select(TextRange(atEnd ? source.max : source.min)) }
+    }
     func s(_ o: Int) -> Int { offsetMap?.toSource(o) ?? o }
 
     /// An edit by the user: the input transformation sees it, undo remembers it and the keyboard hears what it doesn't know.
@@ -152,6 +182,8 @@ public final class AndroidTextField {
             state.commit(TextFieldBuffer(text: state.text, selection: state.selection), undoable: false, transformation: nil)
         }
         let filtered = !state.text.sameCharacters(wanted)
+        // updateWedgeAffinity: after an edit the cursor stands before what is added at it.
+        if !state.text.sameCharacters(before), state.selection.collapsed { wedge.value = SelectionWedgeAffinity(start: false, end: false) }
         notifyKeyboard(restart: filtered || restartIfChanged && !state.text.sameCharacters(before))
         onValueChange?(state)
     }
@@ -206,7 +238,7 @@ public final class AndroidTextField {
             if host?.textField === self { host?.textField = nil; host?.inputRequest = nil; host?.ime(.stop) }
             commands.closeConnection()
             // What was being composed stays as it is (finishComposingText).
-            state.commit(TextFieldBuffer(text: state.text, selection: TextRange(state.selection.max)), undoable: false, transformation: nil)
+            state.commit(TextFieldBuffer(text: state.text, selection: TextRange(state.selection.max)), undoable: false, transformation: transformation)
             notifyKeyboard(restart: false)
             onValueChange?(state)
         }
@@ -310,7 +342,8 @@ public final class AndroidTextField {
         ui.mouse = false
         if !readOnly { host?.ime(.showKeyboard); if !state.text.isEmpty { ui.showCursorHandle = true } }
         ui.toolbar = .none
-        select(TextRange(s(l.getOffsetForPosition(toText(root)))))
+        let p = toText(root)
+        placeCursor(l.getOffsetForPosition(p), at: p)
     }
     /// First and last offset of the words the finger touched so far; Compose's SelectionAdjustment.Word.
     func words(_ from: Int, _ to: Int) -> TextRange { let r = shownWords(from, to); return TextRange(s(r.min), s(r.max)) }
@@ -331,7 +364,7 @@ public final class AndroidTextField {
         let p = toText(root), line = l.getLineForVerticalPosition(p.y), o = l.getOffsetForPosition(p)
         host?.ime(.hapticLongPress)
         guard p.x >= l.getLineLeft(line), p.x <= l.getLineRight(line) else {
-            select(TextRange(s(o))); ui.showCursorHandle = true; ui.toolbar = .cursor; touchDrag?.only = false
+            placeCursor(o, at: p); ui.showCursorHandle = true; ui.toolbar = .cursor; touchDrag?.only = false
             return
         }
         guard !state.text.isEmpty else { return }
@@ -393,7 +426,8 @@ public final class AndroidTextField {
     func mouseCaret(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
         ui.mouse = true; ui.showCursorHandle = false; ui.toolbar = .none
-        select(TextRange(s(l.getOffsetForPosition(toText(root)))))
+        let p = toText(root)
+        placeCursor(l.getOffsetForPosition(p), at: p)
     }
     func mouseReleased() { if let f = mouseFrom, f.unit > 0 { suggestSelection() } }
     /// The menu a right click opens.
@@ -402,8 +436,8 @@ public final class AndroidTextField {
     func mouseMenu(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
         ui.mouse = true; ui.showCursorHandle = false
-        let o = s(l.getOffsetForPosition(toText(root))), sel = state.selection
-        if sel.collapsed || o < sel.min || o > sel.max { select(TextRange(o)) }
+        let p = toText(root), sel = state.selection
+        if !l.isPositionInsideSelection(p, TextRange(d(sel.min), d(sel.max))) { select(TextRange(s(l.getOffsetForPosition(p)))) }
         ui.toolbar = .none
         if ui.showDropdownMenu(root) { return }
         contextMenu?.status = .open(offset: CGPoint(x: root.x - outerOrigin.x, y: root.y - outerOrigin.y))
@@ -458,6 +492,8 @@ private func contentType(_ t: UITextContentType) -> ContentType {
     default: return ContentType(t.rawValue)
     }
 }
+
+struct SelectionWedgeAffinity: Equatable { var start, end: Bool }
 
 func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool, inputTransformation: InputTransformation?,
                    textStyle: TextStyle, keyboardOptions given: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,

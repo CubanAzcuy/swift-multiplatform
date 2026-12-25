@@ -105,6 +105,9 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
     // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`).
     if !state.text.sameCharacters(value) && state.composition == nil { state.restore(value, state.selection.coerceIn(0, value.utf16.count)) }
+#if os(Android) || os(Linux)
+    keepLegacyHistory(state)
+#endif
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -129,6 +132,9 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
     if (!state.text.sameCharacters(value.text) || state.selection != value.selection) && state.composition == nil {
         state.restore(value.text, value.selection)
     }
+#if os(Android) || os(Linux)
+    keepLegacyHistory(state)
+#endif
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -143,6 +149,15 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                       if v != value { onValueChange(v) }
                   }, interactionSource: interactionSource, file: file, line: line, column: column)
 }
+
+#if os(Android) || os(Linux)
+/// CoreTextField's `undoManager.snapshotIfNeeded(value)`, at every composition of a value-based field.
+private func keepLegacyHistory(_ state: TextFieldState) {
+    let history = state.undoState.legacy ?? LegacyUndoManager()
+    state.undoState.legacy = history
+    history.snapshotIfNeeded(TextFieldValue(text: state.text, selection: state.selection))
+}
+#endif
 
 private func legacyActions(_ a: KeyboardActions, _ ime: ImeAction) -> KeyboardActionHandler? {
     guard let h = a.handler(for: ime) else { return nil }

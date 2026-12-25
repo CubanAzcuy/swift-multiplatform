@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 extension LayoutNode {
     /// Opens the app's own menu at a right click, `rootPoint` in root coordinates. False when it has none.
-    func showTextContextMenuOnSecondaryClick(_ rootPoint: CGPoint, systemItems: @escaping () -> [TextContextMenuItem]) -> Bool {
+    func showTextContextMenuOnSecondaryClick(_ rootPoint: CGPoint, systemItems: @escaping () -> [TextContextMenuComponent]) -> Bool {
         guard let provider = LocalTextContextMenuDropdownProvider.value(in: compositionLocals) else { return false }
         let dataProvider = ClickTextContextMenuDataProvider(self, rootPoint, systemItems)
         Task { @MainActor in await provider.showTextContextMenu(dataProvider) }
@@ -36,8 +36,8 @@ extension LayoutNode {
 final class ClickTextContextMenuDataProvider: TextContextMenuDataProvider {
     private weak var node: LayoutNode?
     private let rootClickOffset: CGPoint
-    private let systemItems: () -> [TextContextMenuItem]
-    init(_ node: LayoutNode, _ rootClickOffset: CGPoint, _ systemItems: @escaping () -> [TextContextMenuItem]) {
+    private let systemItems: () -> [TextContextMenuComponent]
+    init(_ node: LayoutNode, _ rootClickOffset: CGPoint, _ systemItems: @escaping () -> [TextContextMenuComponent]) {
         self.node = node; self.rootClickOffset = rootClickOffset; self.systemItems = systemItems
     }
     func position(_ destinationCoordinates: LayoutCoordinates) -> CGPoint {

@@ -34,11 +34,20 @@ func textContextMenuSystemItem(_ key: TextContextMenuKeys, _ action: @escaping (
     case .selectAll: label = composeString("android:selectAll", "Select all")
     case .autofill: label = composeString("android:autofill", "Autofill")
     }
-    return TextContextMenuItem(key: key, label: label) { session in
+    let item = TextContextMenuItem(key: key, label: label) { session in
         action()
         // All of it selected leaves the menu up, as in the original.
         if key != .selectAll { session.close() }
     }
+    // ContextMenuIcons: Android's action mode drawables, from the theme.
+    switch key {
+    case .cut: item.iconName = "attr:actionModeCutDrawable"
+    case .copy: item.iconName = "attr:actionModeCopyDrawable"
+    case .paste: item.iconName = "attr:actionModePasteDrawable"
+    case .selectAll: item.iconName = "attr:actionModeSelectAllDrawable"
+    case .autofill: break
+    }
+    return item
 }
 
 /// Shows and hides the app's toolbar for one field or selection container.

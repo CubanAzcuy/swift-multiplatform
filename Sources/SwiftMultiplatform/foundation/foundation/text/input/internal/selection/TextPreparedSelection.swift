@@ -30,6 +30,8 @@ final class SelectionMovementDeletionContext {
     private let visibleTextLayoutHeight: CGFloat
     let initialValue: TextRange
     var selection: TextRange
+    /// The side of added text the cursor came to stand on (true: after it); nil: as it was.
+    private(set) var wedgeEnd: Bool?
     private let text: String
     private let length: Int
 
@@ -65,11 +67,11 @@ final class SelectionMovementDeletionContext {
         applyIfNotEmpty(resetCachedX: resetCachedX) {
             let old = selection.end, p = proposed()
             var new = p < 0 ? old : p
-            // Inside text an OutputTransformation added, the cursor would come back to where it was: go on past it.
-            if field.offsetMap != nil && new != old {
-                let step = new > old ? 1 : -1
-                while new > 0 && new < length && field.d(field.s(new)) == old { new += step }
-                new = field.d(field.s(new))
+            // Around text an OutputTransformation added or replaced, the cursor goes past it or changes sides.
+            if let map = field.offsetMap, new != old {
+                let next = map.nextCursor(new, from: old)
+                new = next.cursor
+                wedgeEnd = next.end ?? wedgeEnd
             }
             if new != old || !selection.collapsed { selection = TextRange(new) }
         }
@@ -126,6 +128,7 @@ final class SelectionMovementDeletionContext {
             field.editAsUser(restartIfChanged: false) { buffer in buffer.composition = nil; buffer.delete(a, b); buffer.selection = TextRange(a) }
             let now = field.state.selection
             selection = TextRange(field.d(now.start), field.d(now.end))
+            wedgeEnd = false
         }
     }
 

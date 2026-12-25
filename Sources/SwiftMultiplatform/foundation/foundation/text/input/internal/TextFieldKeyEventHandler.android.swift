@@ -25,7 +25,12 @@ extension AndroidTextField {
         // KeyEvent.cancelsTextSelection: Back, when it is let go.
         if !down && code == 4 && !state.selection.collapsed { ui.deselect(); return true }
         if !down { return consumedDownKeys.remove(code) != nil }
-        var consumed = processKeyDown(event, unicode: unicode)
+        // interceptDPadAndMoveFocus, the value-based field's: a D-pad leaves the field instead of moving its cursor.
+        if meta & 0x20000000 != 0 && state.undoState.legacy != nil && (19...22).contains(code) {
+            let to: FocusDirection = code == 19 ? .up : code == 20 ? .down : code == 21 ? .left : .right
+            if focusManager?.moveFocus(to) == true { consumedDownKeys.insert(code); return true }
+        }
+        var consumed = processKeyDown(event, unicode: unicode, soft: meta & 0x10000000 != 0)
         // Arrows and Tab that the field has no use for go to the next field.
         if !consumed && [19, 20, 21, 22, 61].contains(code) && !event.isCtrlPressed && !event.isAltPressed && (singleLine || code != 61) {
             let to: FocusDirection = code == 19 ? .up : code == 20 ? .down : code == 21 ? .left : code == 22 ? .right : event.isShiftPressed ? .previous : .next
@@ -35,9 +40,10 @@ extension AndroidTextField {
         return consumed
     }
 
-    private func processKeyDown(_ event: KeyEvent, unicode: UInt32) -> Bool {
+    private func processKeyDown(_ event: KeyEvent, unicode: UInt32, soft: Bool) -> Bool {
         if unicode >= 32, !(127..<160).contains(unicode), !event.isCtrlPressed, let u = UnicodeScalar(unicode) {
-            ui.hardwareKey()
+            // What a soft keyboard types leaves the touch interaction as it is.
+            if !soft { ui.hardwareKey() }
             guard editable else { return false }
             replaceSelection(String(Character(u)))
             preparedSelectionState.resetCachedX()
@@ -102,6 +108,7 @@ extension AndroidTextField {
         }
         if command == .UP || command == .DOWN || command == .LEFT_CHAR || command == .RIGHT_CHAR { consumed = c.initialValue != c.selection }
         if c.selection != c.initialValue { select(TextRange(s(c.selection.start), s(c.selection.end))) }
+        if let end = c.wedgeEnd { setWedge(end: end) }
         return consumed
     }
 }

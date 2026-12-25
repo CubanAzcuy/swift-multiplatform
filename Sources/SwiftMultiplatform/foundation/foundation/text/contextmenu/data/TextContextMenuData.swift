@@ -41,10 +41,27 @@ public final class TextContextMenuSeparator: TextContextMenuComponent {
 }
 public final class TextContextMenuItem: TextContextMenuComponent, CustomStringConvertible {
     public let label: String
+    /// An Android drawable resource (`R.drawable.…`) before the label in the dropdown menu; 0 for none.
+    public let leadingIcon: Int
     public let onClick: (TextContextMenuSession) -> Void
-    init(key: AnyHashable, label: String, onClick: @escaping (TextContextMenuSession) -> Void) { self.label = label; self.onClick = onClick; super.init(key: key) }
-    public var description: String { "TextContextMenuItem(key=\(key), label=\"\(label)\")" }
+    /// The same for a drawable of the system's theme (ContextMenuIcons), by the name `painterResource` takes.
+    var iconName: String?
+    /// A picture Kotlin handed over (what Android recognises in the selection).
+    var iconImage: ImageBitmap?
+    public init(key: AnyHashable, label: String, leadingIcon: Int = 0, onClick: @escaping (TextContextMenuSession) -> Void) {
+        self.label = label; self.leadingIcon = leadingIcon; self.onClick = onClick; super.init(key: key)
+    }
+    public var description: String { "TextContextMenuItem(key=\(key), label=\"\(label)\", leadingIcon=\(leadingIcon))" }
 }
+
+/// Compose's ProcessTextKey: the key of another app's item (Android's ACTION_PROCESS_TEXT).
+public struct ProcessTextKey: Hashable {
+    public let id: Int
+    init(_ id: Int) { self.id = id }
+}
+
+/// The key of what Android recognised in the selection (Compose's TextContextMenuTextClassificationItem).
+struct TextClassificationKey: Hashable { let index: Int }
 
 /// The menu that is open.
 public protocol TextContextMenuSession { func close() }

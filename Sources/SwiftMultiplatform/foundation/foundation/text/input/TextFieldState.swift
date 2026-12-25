@@ -47,7 +47,7 @@ public final class TextFieldState {
     /// The styles added with `TextFieldBuffer.addStyle`.
     public var textStyles: TextFieldTextStyles { stylesState.value }
     var styleBuffer: TextStyleBuffer? { stylesState.value.buffer }
-    private func setStyles(_ buffer: TextStyleBuffer?, _ length: Int) {
+    fileprivate func setStyles(_ buffer: TextStyleBuffer?, _ length: Int) {
         let new = TextFieldTextStyles(buffer: buffer.flatMap { $0.isEmpty ? nil : $0 }, length: length)
         if stylesState.value != new { stylesState.value = new }
     }
@@ -341,13 +341,21 @@ func adjustTextRange(_ range: TextRange, _ start: Int, _ end: Int, _ length: Int
 public final class UndoState {
     weak var owner: TextFieldState?
     var textUndoManager = TextUndoManager()
+    /// Set by the value-based BasicTextField on Android and Linux, which keeps Compose's UndoManager instead.
+    var legacy: LegacyUndoManager?
     private let version = mutableStateOf(0)
     private func changed() { version.value = version.untrackedValue &+ 1 }
 
-    public var canUndo: Bool { _ = version.value; return textUndoManager.canUndo || owner?.composition != nil }
-    public var canRedo: Bool { _ = version.value; return textUndoManager.canRedo }
+    public var canUndo: Bool { _ = version.value; return legacy?.canUndo ?? textUndoManager.canUndo || owner?.composition != nil }
+    public var canRedo: Bool { _ = version.value; return legacy?.canRedo ?? textUndoManager.canRedo }
 
     func record(pre: TextFieldCharSequence, post: TextFieldCharSequence, changes: ChangeList, behavior: TextFieldEditUndoBehavior) {
+        // UndoManager snapshots values as they are composed; a paste or a cut is one of its own.
+        if let legacy {
+            if behavior != .MergeIfPossible { legacy.forceNextSnapshot() }
+            changed()
+            return
+        }
         switch behavior {
         case .ClearHistory: textUndoManager.clearHistory()
         case .MergeIfPossible, .NeverMerge:
@@ -358,11 +366,22 @@ public final class UndoState {
 
     public func undo() {
         if owner?.cancelComposing() == true { return }
+        if let legacy, let owner {
+            legacy.makeSnapshot(TextFieldValue(text: owner.text, selection: owner.selection))
+            if let value = legacy.undo() { owner.restore(value.text, value.selection) }
+            changed()
+            return
+        }
         guard let op = textUndoManager.undo() else { return }
         owner?.apply(op.index, op.postText.utf16.count, op.preText, op.preSelection)
         changed()
     }
     public func redo() {
+        if let legacy, let owner {
+            if let value = legacy.redo() { owner.restore(value.text, value.selection) }
+            changed()
+            return
+        }
         guard let op = textUndoManager.redo() else { return }
         owner?.apply(op.index, op.preText.utf16.count, op.postText, op.postSelection)
         changed()
@@ -379,9 +398,9 @@ public func rememberTextFieldState(_ initialText: String = "", initialSelection:
     }
 }
 
-/// TextFieldState.Saver: [text, selectionStart, selectionEnd, history] (property-list values, so process restoration works).
+/// TextFieldState.Saver: [text, selectionStart, selectionEnd, history, styles] (property-list values, so process restoration works).
 extension TextFieldState: RestorableValue {
-    public var savedValue: Any { [text, selection.start, selection.end, undoState.textUndoManager.saved] as [Any] }
+    public var savedValue: Any { [text, selection.start, selection.end, undoState.textUndoManager.saved, styleBuffer?.saved ?? []] as [Any] }
     public func restore(from saved: Any) {
         guard let a = saved as? [Any], let t = a.first as? String else { return }
         let len = t.utf16.count
@@ -391,6 +410,7 @@ extension TextFieldState: RestorableValue {
         textState.value = t
         selectionState.value = TextRange(start, end)
         compositionState.value = nil
+        if a.count > 4, let styles = a[4] as? [Any], !styles.isEmpty { setStyles(TextStyleBuffer(saved: styles), len) }
     }
 }
 
@@ -465,6 +485,38 @@ public struct OffsetMap {
             else if o > e.start || (o == e.start && e.old == 0) { o = e.start + e.new }
         }
         return o
+    }
+    /// Where an offset is shown: both ends of the wedge where the offset is where text was put in, or in replaced text
+    /// (Compose's OffsetMappingCalculator.mapFromSource).
+    func toDisplayRange(_ offset: Int) -> TextRange {
+        if let mapping { return TextRange(mapping.originalToTransformed(offset)) }
+        var low = offset, high = offset
+        for e in edits {
+            if !(low <= e.start) { low = low >= e.start + e.old ? low + e.new - e.old : e.start }
+            if high >= e.start + e.old { high += e.new - e.old } else if high > e.start { high = e.start + e.new }
+        }
+        return TextRange(low, high)
+    }
+    /// The source offsets behind a shown one: all of what was replaced, for an offset inside its replacement (mapFromDest).
+    func toSourceRange(_ offset: Int) -> TextRange {
+        if let mapping { return TextRange(mapping.transformedToOriginal(offset)) }
+        var low = offset, high = offset
+        for e in edits.reversed() {
+            if low > e.start { low = low >= e.start + e.new ? low - (e.new - e.old) : e.start }
+            if high >= e.start + e.new && high > e.start { high -= e.new - e.old } else if high > e.start { high = e.start + e.old }
+        }
+        return TextRange(low, high)
+    }
+    /// The cursor move to `proposed` from `cursor` (both shown offsets), with the side of a wedge it then stands on
+    /// (Compose's calculateNextCursorPositionAndWedgeAffinity). `end` true: after the added text.
+    func nextCursor(_ proposed: Int, from cursor: Int) -> (cursor: Int, end: Bool?) {
+        let forward = proposed > cursor, source = toSourceRange(proposed)
+        let a = toDisplayRange(source.min), b = toDisplayRange(source.max)
+        let shown = TextRange(min(a.min, b.min), max(a.max, b.max))
+        if shown.collapsed { return source.collapsed ? (proposed, !forward) : (proposed, nil) }
+        if !source.collapsed { return forward ? (shown.max, false) : (shown.min, true) }
+        if forward { return proposed == shown.min ? (proposed, false) : (shown.max, true) }
+        return proposed == shown.max ? (proposed, true) : (shown.min, false)
     }
     public func toSource(_ offset: Int) -> Int {
         if let mapping { return mapping.transformedToOriginal(offset) }
