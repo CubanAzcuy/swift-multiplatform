@@ -205,6 +205,23 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(ranges(), [])
     }
 
+    func testAnnotatedStringCaseKeepsRanges() {
+        let us = Locale(identifier: "en_US")
+        let s = AnnotatedString("straße ok", spanStyles: [.init(SpanStyle(fontWeight: .bold), start: 7, end: 9)])
+        let up = s.toUpperCase(us)
+        XCTAssertEqual(up.text, "STRASSE OK")
+        XCTAssertEqual(up.spanStyles.map { [$0.start, $0.end] }, [[8, 10]])
+        XCTAssertEqual(AnnotatedString("ab cd").capitalize(us).text, "Ab cd")
+    }
+
+    func testTextFieldValueAroundTheSelection() {
+        let v = TextFieldValue(text: "hello", selection: TextRange(3, 1))
+        XCTAssertEqual(v.getSelectedText().text, "el")
+        XCTAssertEqual(v.getTextBeforeSelection(5).text, "h")
+        XCTAssertEqual(v.getTextAfterSelection(.max).text, "lo")
+        XCTAssertEqual(v.copy(text: "a").selection, TextRange(1, 1))
+    }
+
     // TextContextMenuProvider / TextToolbar: a menu the app provides gets the system's items, with what they do.
     private final class AppMenu: TextContextMenuProvider, TextToolbar {
         var items: [TextContextMenuItem] = [], shown = 0, hidden = 0

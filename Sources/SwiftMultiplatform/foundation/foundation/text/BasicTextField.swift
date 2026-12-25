@@ -41,7 +41,7 @@ public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, e
 }
 
 /// Compose's BasicSecureTextField: masked, no copy/cut, password autofill (isSecureTextEntry + .password).
-public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true,
+public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false,
                                  inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
                                  keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil,
                                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, cursorBrush: Brush? = nil,
@@ -49,7 +49,7 @@ public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .em
                                  textObfuscationCharacter: Character = "\u{2022}",
                                  interactionSource: MutableInteractionSource? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: false, inputTransformation: inputTransformation,
+    CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
                   textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction,
                   lineLimits: .singleLine, onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: nil,
                   decorator: decorator, secure: (textObfuscationMode, textObfuscationCharacter), onValueChange: nil,

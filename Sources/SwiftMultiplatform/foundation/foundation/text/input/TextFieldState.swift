@@ -688,6 +688,17 @@ public struct TextFieldValue: Hashable {
         self.text = text; self.selection = (selection ?? .Zero).coerceIn(0, length); self.composition = composition?.coerceIn(0, length)
     }
     public var annotatedString: AnnotatedString { AnnotatedString(text) }
+    public func copy(text: String? = nil, selection: TextRange? = nil, composition: TextRange?? = nil) -> TextFieldValue {
+        TextFieldValue(text: text ?? self.text, selection: selection ?? self.selection, composition: composition ?? self.composition)
+    }
+    /// At most `maxChars` UTF-16 units before the selection.
+    public func getTextBeforeSelection(_ maxChars: Int) -> AnnotatedString { piece(selection.min - maxChars, selection.min) }
+    public func getTextAfterSelection(_ maxChars: Int) -> AnnotatedString { piece(selection.max, selection.max + min(maxChars, text.utf16.count)) }
+    public func getSelectedText() -> AnnotatedString { piece(selection.min, selection.max) }
+    private func piece(_ start: Int, _ end: Int) -> AnnotatedString {
+        let ns = NSString(string: text), a = max(0, min(start, ns.length)), b = max(a, min(end, ns.length))
+        return AnnotatedString(ns.substring(with: NSRange(location: a, length: b - a)))
+    }
 }
 
 /// Compose's TextObfuscationMode for BasicSecureTextField.
