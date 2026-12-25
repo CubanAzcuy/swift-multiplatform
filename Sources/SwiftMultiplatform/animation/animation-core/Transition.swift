@@ -406,6 +406,9 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
         guard let old = seenTarget else { seenTarget = new; return }
         guard old != new else { return }
         seenTarget = new
+        // Compose's updateTarget: every animation is made anew, from where it is, also one whose own target stays the same
+        // (its spec is that of the new segment).
+        for a in running.values { a.reset() }
         if !(state is SeekableTransitionState<S>), state.currentBox.untrackedValue != old { state.currentBox.value = old }
     }
 
@@ -599,6 +602,8 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         return isFinished
     }
     func resetOffset() { offset = 0 }
+    /// One that is added while the transition runs starts from the transition's time then, as Compose's delayed spec.
+    func starts(atPlayTime playTime: Int64) { offset = playTime }
     private func set(_ value: T) {
         #if os(Android) || os(Linux)
         // Compose's `value` is a mutableStateOf: the same value again tells nobody. A seek in a measure would otherwise ask
@@ -795,7 +800,9 @@ public extension Transition {
         let spec = transitionSpec(segment)
         // Keyed by the transition, as Compose's `remember(this)`: another transition at this place has its own.
         let anim = c.rememberImpl(site, keys: [ObjectIdentifier(self)]) {
-            TransitionAnimationState(initial: initial, target: target, spec: spec, converter: typeConverter, label: label)
+            let anim = TransitionAnimationState(initial: initial, target: target, spec: spec, converter: typeConverter, label: label)
+            anim.starts(atPlayTime: hostPlayTimeNanos)
+            return anim
         }
         _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak self, weak anim] in
             TransitionAnimationRegistration(add: { if let anim { self?.add(anim) } }, remove: { if let anim { self?.remove(anim) } })
