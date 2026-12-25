@@ -242,20 +242,19 @@ public extension Modifier {
     static func dropShadow(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (DropShadowScope) -> Void) -> Modifier { empty.dropShadow(shape, file: file, line: line, column: column, block) }
     static func innerShadow(_ shape: Shape, _ shadow: GraphicsShadow) -> Modifier { empty.innerShadow(shape, shadow) }
     static func innerShadow(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (InnerShadowScope) -> Void) -> Modifier { empty.innerShadow(shape, file: file, line: line, column: column, block) }
-    static func focusTarget() -> Modifier { empty.focusTarget() }
     static func focusable(_ enabled: Bool = true) -> Modifier { empty.focusable(enabled) }
-    static func focusRequester(_ requester: FocusRequester) -> Modifier { empty.focusRequester(requester) }
-    static func onFocusChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onFocusChanged: @escaping (FocusState) -> Void) -> Modifier { empty.onFocusChanged(file: file, line: line, column: column, onFocusChanged) }
-    static func onFocusEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onFocusEvent: @escaping (FocusState) -> Void) -> Modifier { empty.onFocusEvent(file: file, line: line, column: column, onFocusEvent) }
-    static func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ scope: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusProperties(file: file, line: line, column: column, scope) }
     static func focusGroup() -> Modifier { empty.focusGroup() }
     static func keyboardShortcut(_ input: String, modifiers: UIKeyModifierFlags = .command, title: String? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) -> Modifier { empty.keyboardShortcut(input, modifiers: modifiers, title: title, file: file, line: line, column: column, action: action) }
+    static func onFocusChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onFocusChanged: @escaping (FocusState) -> Void) -> Modifier { empty.onFocusChanged(file: file, line: line, column: column, onFocusChanged) }
+    static func onFocusEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onFocusEvent: @escaping (FocusState) -> Void) -> Modifier { empty.onFocusEvent(file: file, line: line, column: column, onFocusEvent) }
+    static func focusTarget() -> Modifier { empty.focusTarget() }
+    static func focusModifier() -> Modifier { empty.focusModifier() }
     static func focusOrder(_ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusOrder(focusOrderReceiver) }
     static func focusOrder(_ focusRequester: FocusRequester) -> Modifier { empty.focusOrder(focusRequester) }
     static func focusOrder(_ focusRequester: FocusRequester, _ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusOrder(focusRequester, focusOrderReceiver) }
-#if os(Android) || os(Linux)
+    static func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ scope: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusProperties(file: file, line: line, column: column, scope) }
+    static func focusRequester(_ focusRequester: FocusRequester) -> Modifier { empty.focusRequester(focusRequester) }
     static func focusRestorer(_ fallback: FocusRequester = .Default) -> Modifier { empty.focusRestorer(fallback) }
-#endif
     static func onKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onKeyEvent(file: file, line: line, column: column, onKeyEvent) }
     static func onPreviewKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreviewKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onPreviewKeyEvent(file: file, line: line, column: column, onPreviewKeyEvent) }
     static func onInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onInterceptKeyBeforeSoftKeyboard: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onInterceptKeyBeforeSoftKeyboard(file: file, line: line, column: column, onInterceptKeyBeforeSoftKeyboard) }
