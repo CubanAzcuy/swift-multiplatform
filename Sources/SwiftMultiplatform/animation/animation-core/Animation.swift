@@ -370,9 +370,11 @@ public final class Animatable<T> {
     }
 
     /// Animates to `target`. Suspends until it finishes, hits a bound or is interrupted.
+    /// `block` is Compose's: run at every frame, after `value` and `velocity` took that frame's.
     @MainActor
     @discardableResult
-    public func animateTo(_ target: T, animationSpec: AnimationSpec = .spring(), initialVelocity: T? = nil) async -> AnimationResult<T> {
+    public func animateTo(_ target: T, animationSpec: AnimationSpec = .spring(), initialVelocity: T? = nil,
+                          block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
         token += 1
         let my = token
         targetValue = target
@@ -390,6 +392,8 @@ public final class Animatable<T> {
         var startNanos = lastFrameNanos
         var lastNanos: Int64 = startNanos ?? 0
         var current = start
+        // Compose: a run that goes on from a running one has its first frame at once, at the time the other one ended on.
+        if startNanos != nil, let block { block(self) }
         return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now; lastNanos = now }
@@ -403,15 +407,18 @@ public final class Animatable<T> {
             velocityVector = hit ? vel.map { _ in 0 } : vel
             valueState.value = converter.fromVector(clamped)
             if hit {
+                block?(self)
                 ended()
                 return AnimationResult(endReason: .boundReached, endValue: valueState.untrackedValue)
             }
             if step.finished {
                 velocityVector = vel.map { _ in 0 }
                 valueState.value = target
+                block?(self)
                 ended()
                 return AnimationResult(endReason: .finished, endValue: target)
             }
+            block?(self)
             return nil
         } ?? interrupted(my)
     }
@@ -419,7 +426,8 @@ public final class Animatable<T> {
     /// `animateTo` with a FloatAnimationSpec (a spec of your own too), applied to each dimension of the value.
     @MainActor
     @discardableResult
-    public func animateTo(_ target: T, animationSpec: FloatAnimationSpec, initialVelocity: T? = nil) async -> AnimationResult<T> {
+    public func animateTo(_ target: T, animationSpec: FloatAnimationSpec, initialVelocity: T? = nil,
+                          block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
         token += 1
         let my = token
         targetValue = target
@@ -445,8 +453,9 @@ public final class Animatable<T> {
             let (clamped, hit) = clamp(x)
             velocityVector = hit ? v.map { _ in 0 } : v
             valueState.value = converter.fromVector(clamped)
-            if !hit && play < duration { return nil }
+            if !hit && play < duration { block?(self); return nil }
             if !hit { valueState.value = target }
+            block?(self)
             ended()
             return AnimationResult(endReason: hit ? .boundReached : .finished, endValue: valueState.untrackedValue)
         } ?? interrupted(my)
@@ -455,7 +464,8 @@ public final class Animatable<T> {
     /// Decelerates from `initialVelocity` (units per second) until it stops (Compose's animateDecay).
     @MainActor
     @discardableResult
-    public func animateDecay(_ initialVelocity: T, animationSpec: DecayAnimationSpec = exponentialDecay()) async -> AnimationResult<T> {
+    public func animateDecay(_ initialVelocity: T, animationSpec: DecayAnimationSpec = exponentialDecay(),
+                             block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
         token += 1
         let my = token
         let anim = DecayAnimation(animationSpec: animationSpec, typeConverter: converter,
@@ -476,14 +486,17 @@ public final class Animatable<T> {
             valueState.value = converter.fromVector(clamped)
             if hit {
                 targetValue = valueState.untrackedValue
+                block?(self)
                 ended()
                 return AnimationResult(endReason: .boundReached, endValue: valueState.untrackedValue)
             }
             if anim.isFinishedFromNanos(play) {
+                block?(self)          // Compose's block sees the speed the run ends with
                 velocityVector = v.map { _ in 0 }
                 ended()
                 return AnimationResult(endReason: .finished, endValue: valueState.untrackedValue)
             }
+            block?(self)
             return nil
         } ?? interrupted(my)
     }
@@ -643,6 +656,8 @@ struct SpecEngine {
             var points = frames.filter { $0.vector.count == start.count && $0.timeMillis >= 0 && $0.timeMillis <= d }
                 .map { (Float($0.timeMillis), $0.vector, $0.easing) }
             points.sort { $0.0 < $1.0 }
+            if points.first?.0 != 0 { points.insert((0, start, .linear), at: 0) }
+            if points.last?.0 != Float(d) || points.count == 1 { points.append((Float(d), end, .linear)) }
             for i in 0..<(points.count - 1) where local <= points[i + 1].0 {
                 let (t0, v0, e) = points[i]
                 let (t1, v1, _) = points[i + 1]
@@ -656,8 +671,6 @@ struct SpecEngine {
                 // Ends where the last iteration ends (back at `start` for an even count in reverse mode).
                 return mode == .reverse && (n - 1) % 2 == 1 ? start : end
             }
-            if points.first?.0 != 0 { points.insert((0, start, .linear), at: 0) }
-            if points.last?.0 != Float(d) || points.count == 1 { points.append((Float(d), end, .linear)) }
             // Positive offset fast-forwards into the cycle; negative (StartOffset .delay) holds the start first.
             let shifted = max(0, tNanos + Int64(offset) * 1_000_000)
             let iteration = shifted / oneNanos
