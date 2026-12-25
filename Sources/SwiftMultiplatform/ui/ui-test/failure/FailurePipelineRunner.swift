@@ -37,7 +37,8 @@ final class FailurePipelineRunner {
         #if os(Android)
         // No files here: the hierarchy goes to logcat, and there is no picture without a view on screen.
         let artifacts: [FailureArtifact] = []
-        if hierarchy { logTest("ComposeUiTest", (try? test.onRoot().printToString()) ?? "No UI hierarchy found") }
+        if hierarchy { logTest("ComposeUiTest", (try? test.runWithoutImplicitWait { try test.onAllNodes(.isRoot()).printToString(maxDepth: .max) })
+            ?? "No UI hierarchy found") }
         _ = screenshot
         #else
         var artifacts: [FailureArtifact] = []

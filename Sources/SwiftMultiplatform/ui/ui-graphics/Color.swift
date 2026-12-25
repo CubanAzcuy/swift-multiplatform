@@ -176,7 +176,7 @@ public struct Color: Equatable, Hashable {
     static func fromLinear(_ c: Float) -> Float { c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055 }
 
     func toOklab() -> (Float, Float, Float) {
-        let lr = Self.toLinear(r), lg = Self.toLinear(g), lb = Self.toLinear(b)
+        let lr = Self.toLinearExt(r), lg = Self.toLinearExt(g), lb = Self.toLinearExt(b)
         let l = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
         let m = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
         let s = cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)

@@ -223,11 +223,16 @@ final class TextureCache {
         let t = up.texture
         bitmap.headroom = up.headroom
         bitmap.texture = t
-        let size = t.allocatedSize
-        entries[id] = Entry(bitmap: bitmap, bytes: size, tick: tick)
-        bytes += size
-        evict()
+        store(bitmap, t)
         return t
+    }
+
+    /// A dead bitmap's entry may still sit at this address: its bytes go with it.
+    private func store(_ bitmap: ImageBitmap, _ t: MTLTexture) {
+        let id = ObjectIdentifier(bitmap), size = t.allocatedSize
+        bytes += size - (entries[id]?.bytes ?? 0)
+        entries[id] = Entry(bitmap: bitmap, bytes: size, tick: tick)
+        evict()
     }
 
     private func evict() {
@@ -272,9 +277,7 @@ final class TextureCache {
         guard bitmap.texture == nil else { return }
         tick &+= 1
         bitmap.texture = t
-        entries[ObjectIdentifier(bitmap)] = Entry(bitmap: bitmap, bytes: t.allocatedSize, tick: tick)
-        bytes += t.allocatedSize
-        evict()
+        store(bitmap, t)
     }
 
     private static let uploadQueueLock = NSLock()

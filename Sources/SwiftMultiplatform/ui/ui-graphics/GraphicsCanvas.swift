@@ -215,10 +215,13 @@ public final class GraphicsCanvas {
             drawPath(Path(CGPath(roundedRect: rect, cornerWidth: min(radiusX, rect.width / 2), cornerHeight: min(radiusY, rect.height / 2),
                                  transform: nil)), paint)
         } else if let brush = paint.shader {
-            scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, style: paint.drawStyle, blendMode: paint.blendMode)
+            scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, style: paint.drawStyle,
+                                colorFilter: paint.colorFilter, blendMode: paint.blendMode)
         } else {
-            scope.drawRoundRect(paint.color, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX,
-                                style: paint.drawStyle, blendMode: paint.blendMode)
+            scope.faded(1, paint.colorFilter) {
+                scope.drawRoundRect(paint.color, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX,
+                                    style: paint.drawStyle, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawOval(_ rect: CGRect, _ paint: Paint) {
@@ -330,6 +333,10 @@ public extension DrawScope {
     var drawContext: DrawContext {
         let state = canvasState ?? CanvasState()
         canvasState = state
+        #if !os(Android) && !os(Linux)
+        // Ended with the recording: a clip or layer left open there holds what was drawn before it.
+        if !recorder.openCanvases.contains(where: { $0.state === state }) { recorder.openCanvases.append(GraphicsCanvas(self, state)) }
+        #endif
         return DrawContext(self, state)
     }
 

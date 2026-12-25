@@ -287,6 +287,7 @@ public final class ComposeUiTest {
                 // Compose recomposes in a frame, after what waits for that frame has run: with both waiting, the clock goes first.
                 if hasFrameAwaiters && mainClock.autoAdvance {
                     mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
+                    PointerTimeoutClock.advance(to: Double(mainClock.nanos) / 1e9)
                     frames += 1
                     if frames > 3_750 { throw ComposeNotIdleException("Not idle after 60 s of virtual time.") }
                     frame(sendClock: true); continue
@@ -296,6 +297,7 @@ public final class ComposeUiTest {
             passes = 0
             if hasFrameAwaiters && mainClock.autoAdvance {
                 mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
+                PointerTimeoutClock.advance(to: Double(mainClock.nanos) / 1e9)
                 frame(sendClock: true)
                 frames += 1
                 if frames > 3_750 {
@@ -432,28 +434,33 @@ public final class ComposeUiTest {
         #endif
     }
 
-    /// Waits (advancing virtual time) until `condition` holds.
-    public func waitUntil(_ conditionDescription: String? = nil, timeoutMillis: Int64 = 1_000, _ condition: () -> Bool) throws {
+    /// Waits until `condition` holds, a frame and 10 ms at a time, for `timeoutMillis` of real time, as Compose: what it waits for
+    /// may run on another thread. No frames while `autoAdvance` is off.
+    public func waitUntil(_ conditionDescription: String? = nil, timeoutMillis: Int64 = 1_000, _ condition: () throws -> Bool) throws {
         try waitForIdle()
-        do { try mainClock.advanceTimeUntil(timeoutMillis: timeoutMillis, condition) }
-        catch is ComposeTimeoutException {
-            throw ComposeTimeoutException("Condition \(conditionDescription.map { "(\($0)) " } ?? "")still not satisfied after \(timeoutMillis) ms")
+        let start = CACurrentMediaTime()
+        while !(try condition()) {
+            if mainClock.autoAdvance { mainClock.advanceTimeByFrame() }
+            testTurn(0.01)
+            if CACurrentMediaTime() - start > Double(timeoutMillis) / 1000 {
+                throw ComposeTimeoutException("Condition \(conditionDescription.map { "(\($0)) " } ?? "")still not satisfied after \(timeoutMillis) ms")
+            }
         }
     }
-    private func count(_ matcher: SemanticsMatcher, _ unmerged: Bool) -> Int {
-        (try? onAllNodes(matcher, useUnmergedTree: unmerged).fetchSemanticsNodes().count) ?? 0
+    private func count(_ matcher: SemanticsMatcher, _ unmerged: Bool) throws -> Int {
+        try onAllNodes(matcher, useUnmergedTree: unmerged).fetchSemanticsNodes().count
     }
     public func waitUntilNodeCount(_ matcher: SemanticsMatcher, _ n: Int, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
-        try waitUntil("exactly \(n) nodes match (\(matcher.description))", timeoutMillis: timeoutMillis) { count(matcher, useUnmergedTree) == n }
+        try waitUntil("exactly \(n) nodes match (\(matcher.description))", timeoutMillis: timeoutMillis) { try count(matcher, useUnmergedTree) == n }
     }
     public func waitUntilExactlyOneExists(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
         try waitUntilNodeCount(matcher, 1, timeoutMillis: timeoutMillis, useUnmergedTree: useUnmergedTree)
     }
     public func waitUntilAtLeastOneExists(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
-        try waitUntil("at least one node matches (\(matcher.description))", timeoutMillis: timeoutMillis) { count(matcher, useUnmergedTree) >= 1 }
+        try waitUntil("at least one node matches (\(matcher.description))", timeoutMillis: timeoutMillis) { try count(matcher, useUnmergedTree) >= 1 }
     }
     public func waitUntilDoesNotExist(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
-        try waitUntil("no node matches (\(matcher.description))", timeoutMillis: timeoutMillis) { count(matcher, useUnmergedTree) == 0 }
+        try waitUntil("no node matches (\(matcher.description))", timeoutMillis: timeoutMillis) { try count(matcher, useUnmergedTree) == 0 }
     }
 
     // MARK: Finders
@@ -1277,7 +1284,7 @@ public final class SemanticsNodeInteractionCollection {
     init(test: ComposeUiTest, selector: NodeSelector) { self.test = test; self.selector = selector }
 
     public func fetchSemanticsNodes() throws -> [TestSemanticsNode] {
-        try test.waitForIdle()
+        try test.waitForIdleImplicitly()
         try test.requireContent()
         return try selector.select(test.allNodes(unmerged: selector.unmerged))
     }

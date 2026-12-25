@@ -26,8 +26,8 @@ public extension SemanticsNodeInteraction {
     /// Sends one key event to the content's root; true if something handled it.
     @discardableResult
     func performKeyPress(_ keyEvent: KeyEvent) throws -> Bool {
-        _ = try fetchSemanticsNode("Failed to send key Event (\(keyEvent.key))")
-        guard let v = test.view else { return false }
+        let n = try fetchSemanticsNode("Failed to send key Event (\(keyEvent.key))")
+        guard let v = test.host(of: n) else { throw ComposeTestAssertionError("Failed to find owner") }
         let handled = v.injectKeyEvent(keyEvent)
         test.pump()
         return handled

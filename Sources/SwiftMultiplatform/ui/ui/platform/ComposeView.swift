@@ -192,6 +192,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     let seesThroughState = mutableStateOf(false)
     #endif
     private var heldTouches = Set<ObjectIdentifier>()
+    private var seenSemantics: Int32 = -1
 
     /// A system drag (drag and drop) took the touch: stop the scroll in place (no fling) and cancel the
     /// pointer handlers, so nothing else moves under the lifted item (UIScrollView does the same).
@@ -1094,6 +1095,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             // write schedules recomposition for the next frame, as in Compose.
             postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
         }
+        // What layout wrote reaches the layers that read it in this frame, not the next.
+        Snapshot.sendApplyNotifications()
         let moved = positionWatch.changed
         if moved {
             // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
@@ -1176,8 +1179,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             r.layoutEnd = CACurrentMediaTime()
             r.recordEnd = r.layoutEnd; r.encodeEnd = r.layoutEnd
             windDownEDRIfIdle()
-            if semanticsDirty || LayoutNode.semanticsInvalidated, accessibilityBridge != nil {
+            // The count too: another view's frame may have cleared the flag.
+            if semanticsDirty || LayoutNode.semanticsInvalidated || seenSemantics != LayoutNode.semanticsChanges, accessibilityBridge != nil {
                 semanticsDirty = false
+                seenSemantics = LayoutNode.semanticsChanges
                 LayoutNode.semanticsInvalidated = false
                 accessibilityBridge?.semanticsChanged()
             } else if laidOut || needsDraw, UIAccessibility.isVoiceOverRunning {
@@ -1474,7 +1479,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         LatencyHarness.shared.touchBegan(timestamp: now)
         Haptics.prepare()               // the haptic a control may fire on this touch must not start the engine cold
         if !pointerDispatcher.hasActivePointers, let t = touches.first { touchDownLocation = t.location(in: self) }
-        if !pointerDispatcher.hasActivePointers, let t = touches.first, dismissPopupIfOutside(t.location(in: self)) { return }
+        if !pointerDispatcher.hasActivePointers, let t = touches.first, dismissPopupIfOutside(t.location(in: self)) {
+            heldTouches.formUnion(touches.map(ObjectIdentifier.init)); return      // its moves and lift press nothing either
+        }
         // The touch that stops a moving page does nothing else: no press, no tap.
         if heldScroll != nil { heldTouches.formUnion(touches.map(ObjectIdentifier.init)); return }
         #if targetEnvironment(macCatalyst)

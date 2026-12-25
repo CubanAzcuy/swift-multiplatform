@@ -27,21 +27,22 @@ public extension Modifier {
     }
 
     /// Sees every touch, hover and wheel event of the element and what is inside, before they do, and takes none of them.
-    func motionEventSpy(_ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier {
-        let spy = SpyBox(watcher)
+    func motionEventSpy(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                        _ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier {
+        let spy = SpyBox(memoLambda(file, line, column, watcher))      // the running handler sees the newest one
         return then(SuspendingPointerInputElement(keys: [spy.id], shareWithSiblings: false) { [spy] scope in
             scope.interceptOutOfBoundsChildEvents = true
             try await scope.awaitPointerEventScope { await_ in
-                while true { if let e = try await await_.awaitPointerEvent(.initial).platformEvent { spy.watcher(e) } }
+                while true { if let e = try await await_.awaitPointerEvent(.initial).platformEvent { spy.watcher.fn(e) } }
             }
         })
     }
 }
 
 private struct SpyBox: @unchecked Sendable {
-    let watcher: (PlatformTouchEvent) -> Void
+    let watcher: Lambda<(PlatformTouchEvent) -> Void>
     let id = "motionEventSpy"
-    init(_ watcher: @escaping (PlatformTouchEvent) -> Void) { self.watcher = watcher }
+    init(_ watcher: Lambda<(PlatformTouchEvent) -> Void>) { self.watcher = watcher }
 }
 
 /// Function to request that the parents not intercept touches: what `pointerInteropFilter` is given.

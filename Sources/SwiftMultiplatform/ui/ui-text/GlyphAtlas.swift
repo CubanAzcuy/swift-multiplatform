@@ -547,7 +547,7 @@ public final class GlyphAtlas {
     private func allocate(w: Int, h: Int) -> (page: Int, u0: Float, v0: Float, u1: Float, v1: Float)? {
         var page = pages[pages.count - 1]
         if shelf.x + w + padding > page.width { shelf.x = padding; shelf.y += shelf.rowH + padding; shelf.rowH = 0 }
-        if shelf.y + h + padding > page.height {
+        if shelf.y + h + padding > page.height || w + padding * 2 > page.width {
             if pages.count >= softMaxPages { pendingRecycle = true }   // applied at next beginFrame
             if pages.count >= hardMaxPages { return nil }
             appendPage()

@@ -66,7 +66,10 @@ extension TextLayoutResult {
         let l = lines[getLineForVerticalPosition(position.y)]
         let i = CTLineGetStringIndexForPosition(l.ctLine, CGPoint(x: position.x - l.x, y: 0))
         if i == kCFNotFound { return l.start }
-        return Swift.min(Swift.max(i + l.base, l.start), l.visibleEnd)
+        // On the text's last line and before a hard break the trailing spaces are places for the caret.
+        let ns = layoutInput.text.text as NSString
+        let hard = l.end > l.start && [10, 13, 0x2029, 0x2028].contains(ns.character(at: l.end - 1))
+        return Swift.min(Swift.max(i + l.base, l.start), hard ? l.end - 1 : l.end >= ns.length ? l.end : l.visibleEnd)
     }
 
     public func getBoundingBox(_ offset: Int) -> CGRect {
@@ -95,7 +98,7 @@ extension TextLayoutResult {
                 guard os < oe else { continue }
                 let x1 = CTLineGetOffsetForStringIndex(l.ctLine, os - l.base, nil)
                 var x2 = CTLineGetOffsetForStringIndex(l.ctLine, oe - l.base, nil)
-                if oe >= l.visibleEnd && !CTRunGetStatus(run).contains(.rightToLeft) { x2 = Swift.max(x2, l.width) }
+                if oe >= l.visibleEnd && !l.rtl && !CTRunGetStatus(run).contains(.rightToLeft) { x2 = Swift.max(x2, l.width) }
                 out.append(CGRect(x: l.x + Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top))
             }
             if e >= l.end && l.end > l.visibleEnd && b > l.visibleEnd {   // selected newline: a small tail
@@ -647,7 +650,8 @@ public final class TextLayouter {
                 return (w, a, d, l)
             }
 
-            let full = CTLineCreateWithAttributedString(sub)
+            let ts = CTTypesetterCreateWithAttributedString(sub)      // shaped once: the whole line and the breaks
+            let full = CTTypesetterCreateLine(ts, CFRange(location: 0, length: 0))
             let (fullW, _, _, _) = metrics(full)
             let fullTrailing = CGFloat(CTLineGetTrailingWhitespaceWidth(full))
             maxIntrinsic = max(maxIntrinsic, fullW + firstIndent)
@@ -663,7 +667,15 @@ public final class TextLayouter {
                 let (w, a, d, l) = metrics(line)
                 let trailing = CGFloat(CTLineGetTrailingWhitespaceWidth(line))
                 let h = lh ?? (a + d + l + (raws.isEmpty ? 0 : style.lineGap))
-                if !raws.isEmpty && usedHeight + h > maxHeight + 0.5 { exceeded = true; return false }
+                // What LineHeightStyle will trim of the first line's top and of this one's bottom, were it the last.
+                var trimmed: CGFloat = 0
+                if let lh, lh > a + d {
+                    let extra = lh - (a + d), ratio = lhs.alignment.topRatio
+                    let above = ratio >= 0 ? extra * ratio : extra * a / max(a + d, 1)
+                    if lhs.trim.contains(.firstLineTop) { trimmed += above }
+                    if lhs.trim.contains(.lastLineBottom) { trimmed += extra - above }
+                }
+                if !raws.isEmpty && usedHeight + h - trimmed > maxHeight + 0.5 { exceeded = true; return false }
                 usedHeight += h
                 raws.append(Raw(line: line, start: s, end: e, visibleEnd: visibleEnd(s, min(e, p.end)), base: base ?? p.start,
                                 width: w - trailing, asc: a, desc: d, lead: l, indent: indent, rtl: rtl, para: pi,
@@ -676,7 +688,6 @@ public final class TextLayouter {
             if fullW - fullTrailing + firstIndent <= wrapWidth || p.end == p.start {
                 if !emit(full, p.start, end, indent: firstIndent, last: true) { break paraLoop }
             } else {
-                let ts = CTTypesetterCreateWithAttributedString(sub)
                 let subNS = sub.string as NSString
                 let hyphenate = ps.hyphens == .auto
                 let locale = (style.localeList?.tags.first).map { Locale(identifier: $0) } ?? Locale.current
@@ -892,11 +903,14 @@ public final class TextLayouter {
             top = y
         }
         var height = y
-        if input.minLines > lines.count, let first = lines.first ?? Optional.none {
-            let per = style.paragraph.lineHeight.toPoints(fontSize: style.size) ?? (first.bottom - first.top + (lines.count == 1 ? style.lineGap : 0))
-            height = max(height, per * CGFloat(input.minLines) - style.lineGap)
-        } else if input.minLines > 1, lines.isEmpty {
-            height = (CTFontGetAscent(defaultFont) + CTFontGetDescent(defaultFont)) * CGFloat(input.minLines)
+        if input.minLines > 1, input.minLines > lines.count {
+            // MinLinesConstrainer: one real line, and what each further line adds (trim included).
+            func box(_ t: String) -> CGFloat {
+                let i = TextLayoutInput(text: AnnotatedString(t), style: input.style, constraints: Constraints())
+                return TextLayouter.shared.layout(i).paragraphSize.height
+            }
+            let one = box("H")
+            height = max(height, one + (box("H\nH") - one) * CGFloat(input.minLines - 1))
         }
         let paraSize = CGSize(width: layoutWidth < 1e6 ? layoutWidth : maxIntrinsic, height: height)
         let size = c.constrain(CGSize(width: PixelGrid.ceil(paraSize.width), height: PixelGrid.ceil(paraSize.height)))

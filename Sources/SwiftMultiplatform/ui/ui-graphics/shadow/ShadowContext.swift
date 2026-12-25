@@ -42,6 +42,10 @@ public final class ShadowContext {
     func renderer(_ shape: Shape, _ size: CGSize, _ direction: LayoutDirection, _ shadow: GraphicsShadow, inner: Bool) -> ShadowRenderer {
         var shadow = shadow
         if !inner { shadow.offset = .zero }     // a drop shadow is the same picture wherever it falls
+        #if !(os(Android) || os(Linux))
+        // Not part of the blurred mask: a shadow fading or changing colour keeps the one it has.
+        shadow.color = .black; shadow.alpha = 1; shadow.brush = nil; shadow.blendMode = .srcOver
+        #endif
         let key = Key(shape: shape, size: size, direction: direction, scale: PixelGrid.scale, shadow: shadow, inner: inner)
         if let i = cache.firstIndex(where: { $0.0 == key }) {
             let found = cache.remove(at: i)

@@ -85,10 +85,14 @@ final class RenderNode {
         var p = GraphicsLayerScope(); p.size = bounds.size; block.fn(&p); return p
     }
     func dropOffscreen() {}
-    deinit { Freed.layers.append(id) }
+    deinit { Freed.lock.lock(); Freed.layers.append(id); Freed.lock.unlock() }
 }
 
-enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [], shaders: [Int32] = [], meshes: [Int32] = [] }
+/// Kotlin objects to drop with the next frame. A `deinit` runs on any thread: append and take under `lock`.
+enum Freed {
+    static let lock = NSLock()
+    static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [], shaders: [Int32] = [], meshes: [Int32] = []
+}
 
 final class Recorder {
     /// The chain element whose `drawBehind` block is running.
@@ -625,7 +629,7 @@ final class Picture {
     private static var next: Int32 = 1
     let id: Int32, alphaOnly: Bool
     init(alphaOnly: Bool) { self.alphaOnly = alphaOnly; id = Picture.next; Picture.next += 1 }
-    deinit { Freed.pictures.append(id) }
+    deinit { Freed.lock.lock(); Freed.pictures.append(id); Freed.lock.unlock() }
 }
 
 /// Walks the layer tree: records dirty layers and writes changed properties. Nothing else reaches Kotlin.
@@ -641,6 +645,7 @@ final class FrameWriter {
         // Recorded, but drawn nowhere: it may still be read.
         let waiting = RenderNode.waiting; RenderNode.waiting = []
         for l in waiting { if let l = l.value, l.pending != nil { visit(l, parentOrigin: .zero, scale: scale) } }
+        Freed.lock.lock(); defer { Freed.lock.unlock() }
         for id in Freed.layers { out.append(Op.freeLayer); out.append(id) }
         for id in Freed.texts { out.append(Op.freeText); out.append(id) }
         for id in Freed.pictures { out.append(Op.freePicture); out.append(id) }

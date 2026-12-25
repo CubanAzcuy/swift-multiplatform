@@ -64,7 +64,7 @@ final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
         glowColor = color == 0xff666666 ? nil : color
         self.padding = padding; self.mirrors = mirrors
     }
-    deinit { Freed.edges.append(id) }
+    deinit { Freed.lock.lock(); Freed.edges.append(id); Freed.lock.unlock() }
 
     func attach(to node: LayoutNode?, layer: RenderNode?, vertical: Bool) {
         host = node; self.vertical = vertical

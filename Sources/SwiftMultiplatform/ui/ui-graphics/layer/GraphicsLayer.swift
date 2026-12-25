@@ -129,7 +129,7 @@ public final class GraphicsLayer {
         guard !isReleased else { return }
         self.size = size
         waiting = block
-        render.node?.requestDraw()
+        render.node?.invalidateDrawContent()      // the node that draws the layer draws again, and records it
     }
 
     /// Compose's `record(density, layoutDirection, size, block)`: what `block` sees as the two, whatever the window says.
@@ -164,7 +164,8 @@ public final class GraphicsLayer {
     @MainActor
     public func toImageBitmap() async -> ImageBitmap? {
         await Task.yield()          // a frame that is due draws first
-        guard isRecorded, size.width > 0, size.height > 0, let owner = render.node?.rootOwner else { return nil }
+        // A recording still waiting is no picture yet; the one before it is not to be handed out.
+        guard waiting == nil, isRecorded, size.width > 0, size.height > 0, let owner = render.node?.rootOwner else { return nil }
 #if os(Android) || os(Linux)
         guard let view = owner as? ComposeView else { return nil }
         for _ in 0..<10 where render.pending != nil { view.onDrawRequested(); try? await Task.sleep(nanoseconds: 16_000_000) }

@@ -30,15 +30,7 @@ public protocol TextParagraphQueries: AnyObject {
 }
 
 extension TextParagraphQueries {
-    #if os(Android) || os(Linux)
-    /// The width it was laid out in, as AndroidParagraph.width; with no limit, the text's.
-    public var width: CGFloat {
-        let max = layoutResult.layoutInput.constraints.maxW
-        return max.isFinite ? max : layoutResult.paragraphSize.width
-    }
-    #else
     public var width: CGFloat { layoutResult.paragraphSize.width }
-    #endif
     public var height: CGFloat { layoutResult.paragraphSize.height }
     public var maxIntrinsicWidth: CGFloat { layoutResult.maxIntrinsicWidth }
     public var minIntrinsicWidth: CGFloat {

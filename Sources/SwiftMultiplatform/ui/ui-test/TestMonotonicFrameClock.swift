@@ -39,6 +39,9 @@ public final class TestMonotonicFrameClock: @unchecked Sendable {
     public init(frameDelayNanos: Int64 = 16_000_000, onPerformTraversals: @escaping (Int64) -> Void = { _ in }) {
         self.frameDelayNanos = frameDelayNanos
         self.onPerformTraversals = onPerformTraversals
+        // `delay` under this clock is virtual, as under Compose's test scheduler.
+        frameClock.isVirtual = true
+        frameClock.virtualNanos = { [weak self] in self?.currentTimeNanos ?? 0 }
     }
 
     public var hasAwaiters: Bool { frameClock.hasAwaiters }

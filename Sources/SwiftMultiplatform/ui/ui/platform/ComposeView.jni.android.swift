@@ -503,7 +503,9 @@ public func copy(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject) -> jint 
     if Int(jni.pointee.GetDirectBufferCapacity!(e, buffer)) < pending.count * 4 { return -jint(pending.count) }
     let p = jni.pointee.GetDirectBufferAddress!(e, buffer)!
     pending.withUnsafeBytes { p.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
-    return jint(pending.count)
+    let n = jint(pending.count)
+    pending = []      // it shares the writer's storage, which the next frame would otherwise have to copy
+    return n
 }
 /// The semantics tree. Same return value as `frame`.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_semantics")

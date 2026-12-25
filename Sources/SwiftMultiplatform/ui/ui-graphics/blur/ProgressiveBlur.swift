@@ -186,8 +186,10 @@ public struct ProgressiveBlurEffect: Equatable {
         switch m.source {
         case let .linear(a, b): h.combine(0); h.combine(a.x); h.combine(a.y); h.combine(b.x); h.combine(b.y)
         case let .radial(c, r): h.combine(1); h.combine(c.x); h.combine(c.y); h.combine(r)
-        case let .brush(b):
-            h.combine(2); h.combine(b.from); h.combine(b.to); h.combine(b.tileMode.rawValue)
+        case let .brush(unplaced):
+            // As placed in the layer: a turned brush, a composite or an app's own differs only there.
+            let b = unplaced.placed(in: CGRect(origin: .zero, size: size))
+            h.combine(2); h.combine(b.kind); h.combine(b.from); h.combine(b.to); h.combine(b.tileMode.rawValue)
             h.combine(b.start.a); h.combine(b.end.a)
             for s in b.stops ?? [] { h.combine(s.offset); h.combine(s.color.a) }
             if let s = b.shader { h.combine(ObjectIdentifier(s)); h.combine(s.uniformBytes) }

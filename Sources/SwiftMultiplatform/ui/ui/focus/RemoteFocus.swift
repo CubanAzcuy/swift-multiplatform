@@ -69,7 +69,10 @@ extension ComposeView {
                 owner.clearFocus(force: true)
             }
             let targets = owner.traversal.filter { $0.canFocus && ($0.owner?.frame.height ?? 0) > 0 }
-            if lost, let back = self.remoteReturn.popLast(), !targets.isEmpty {
+            // The entry is where a dialog returns to: it stays while that stop can't be reached.
+            if lost, !targets.isEmpty, let back = self.remoteReturn.last,
+               top == nil || targets.contains(where: { $0 === back.node.value }) {
+                self.remoteReturn.removeLast()
                 func away(_ t: FocusTargetNode) -> CGFloat { let f = t.owner!.frame; return hypot(f.midX - back.frame.midX, f.midY - back.frame.midY) }
                 (targets.first { $0 === back.node.value } ?? targets.min { away($0) < away($1) })?.requestFocus()
             } else if let first = targets.min(by: { a, b in

@@ -433,14 +433,10 @@ public final class LayoutNode {
     /// rebuilds only while assistive tech is running).
     func invalidateSemantics() {
         LayoutNode.semanticsInvalidated = true
-        #if os(Android)
         LayoutNode.semanticsChanges &+= 1
-        #endif
     }
-    #if os(Android)
     /// How often semantics changed, for those that have to know since when they last looked.
     static var semanticsChanges: Int32 = 0
-    #endif
     func readingSemantics(_ block: () -> Void) {
         if let o = lastMeasureContext?.observer { o.semantics(self, block) } else { block() }
     }

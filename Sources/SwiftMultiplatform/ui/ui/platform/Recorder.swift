@@ -432,7 +432,13 @@ final class Recorder {
     }
     /// A canvas that was never restored (`drawContext.canvas` outside `drawIntoCanvas`): closed before the layer is committed.
     private var projections: [() -> Void] = []
-    func closeProjections() { while let end = projections.last { end() } }
+    func closeProjections() {
+        for canvas in openCanvases.reversed() { canvas.finish() }
+        openCanvases = []
+        while let end = projections.last { end() }
+    }
+    /// The canvases a draw block took from `drawContext`.
+    var openCanvases: [GraphicsCanvas] = []
 
     /// ShaderBrush: `draw` records the shape in white into an isolated child layer whose RuntimeShader pass
     /// colours it (shader output × coverage). Children are reused across recordings by index, like clipPath.

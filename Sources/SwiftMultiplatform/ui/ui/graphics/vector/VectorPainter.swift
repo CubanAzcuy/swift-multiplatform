@@ -90,7 +90,7 @@ public final class VectorPainter: Painter {
         let r = scope.recorder, w = (scope.size.width * r.scale).rounded(.up), h = (scope.size.height * r.scale).rounded(.up)
         let filter = r.colorFilter ?? colorFilter ?? intrinsicColorFilter.value, tint = filter.map { $0.tintColor }
         if let image = imageVector, tint != .some(nil), 1...2048 ~= w, 1...2048 ~= h {
-            let one = image.onlyColor(root), key = ImageVector.PictureKey(size: scope.size, alphaOnly: one != nil, mirror: isMirrored)
+            let one = image.onlyColor(root), key = ImageVector.PictureKey(size: CGSize(width: w, height: h), alphaOnly: one != nil, mirror: isMirrored)
             if image.pictures.count > 8 { image.pictures.removeAll() }     // its size is being animated
             let p = image.pictures[key] ?? Picture(alphaOnly: key.alphaOnly)
             image.pictures[key] = p

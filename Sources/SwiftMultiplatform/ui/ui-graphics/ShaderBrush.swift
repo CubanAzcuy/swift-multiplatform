@@ -37,6 +37,8 @@ final class BrushExtra: Equatable {
     var local: CGAffineTransform?
     var custom: (make: (CGSize) -> Brush, value: any CustomShaderBrush, same: (any CustomShaderBrush) -> Bool)?
     var composite: (dst: Brush, src: Brush, mode: BlendMode)?
+    /// What `custom` made last, for one size, as Compose's ShaderBrush keeps its shader. Not part of `==` or `copy()`.
+    var made: (size: CGSize, brush: Brush)?
     /// What the whole is faded by (a composite or an app's brush has no colours of its own to fade).
     var fade: Float = 1
 
@@ -119,7 +121,8 @@ extension Brush {
     /// `placed(in:)` for a brush with more than places.
     func placedExtra(_ e: BrushExtra, in area: CGRect) -> Brush {
         if let custom = e.custom {
-            var made = custom.make(area.size)
+            var made: Brush
+            if let kept = e.made, kept.size == area.size { made = kept.brush } else { made = custom.make(area.size); e.made = (area.size, made) }
             if let outer = e.transform { made.changeExtra { $0.transform = ($0.transform ?? .identity).concatenating(outer) } }
             return made.multipliedAlpha(e.fade).placed(in: area)
         }
