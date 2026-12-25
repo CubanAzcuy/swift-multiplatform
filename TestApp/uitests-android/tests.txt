@@ -60,3 +60,19 @@ SizeTest
 SpDeviceTest
 TextUnitTest
 VelocityTest
+# Google's animation-core tests
+AnimatableTest
+DecayAnimationTest
+DeferredTargetAnimationTest
+DurationScaleTest
+EasingUnitTest
+IsInfiniteTest
+KeyframeArcAnimationTest
+MonoSplineTest
+SnapAnimationTest
+SuspendAnimationTest
+TweenAnimationTest
+TypeConverterTest
+AnimationTestUtils
+KeyframeAnimationTest
+RepeatableAnimationTest
