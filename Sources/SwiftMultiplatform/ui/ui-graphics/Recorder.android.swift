@@ -23,7 +23,7 @@ final class RenderNode {
     var props = GraphicsLayerScope() { didSet { resolved = nil; if props.movesDifferently(from: oldValue) { moved() } } }
     /// `props` or the result of `propsBlock`, kept until a state it read changes.
     var resolved: GraphicsLayerScope?
-    var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
+    var bounds: CGRect = .zero { didSet { if bounds.size != oldValue.size, propsBlock != nil { resolved = nil }; if bounds != oldValue, movesWithBounds { moved() } } }
     var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil; moved() } }
     var isDirty = true
     /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
@@ -63,7 +63,7 @@ final class RenderNode {
     func markDirty() { guard !isDirty else { return }; isDirty = true; node?.requestDraw() }
     func resolvedProps() -> GraphicsLayerScope {
         guard let block = propsBlock else { return props }
-        var p = GraphicsLayerScope(); block.fn(&p); return p
+        var p = GraphicsLayerScope(); p.size = bounds.size; block.fn(&p); return p
     }
     func dropOffscreen() {}
     deinit { Freed.layers.append(id) }

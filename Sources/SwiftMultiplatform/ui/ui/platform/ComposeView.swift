@@ -678,6 +678,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         wake()
     }
     func onSemanticsChanged() { semanticsDirty = true }
+    var windowOffsetOnScreen: CGPoint { window.map { $0.convert(CGPoint.zero, to: $0.screen.coordinateSpace) } ?? .zero }
     var rootOffsetInWindow: CGPoint { window.map { convert(CGPoint.zero, to: $0) } ?? .zero }
     var frameClock: FrameClock? { recomposer.frameClock }
     /// Delegate of the UILargeContentViewerInteraction (the interaction holds it weakly).

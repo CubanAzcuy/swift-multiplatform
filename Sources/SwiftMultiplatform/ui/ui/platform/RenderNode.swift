@@ -122,7 +122,7 @@ final class RenderNode {
     func resolvedProps() -> GraphicsLayerScope {
         var p = props
         if let block = propsBlock {
-            p = GraphicsLayerScope()
+            p = GraphicsLayerScope(); p.size = bounds.size
             block.fn(&p)
         }
         if case .element(let k) = role, let node { p.shape = node.resolved(p.shape, element: k) }

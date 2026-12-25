@@ -463,6 +463,11 @@ public enum CompositingStrategy: Equatable {
 /// Properties of a graphics layer (Compose's GraphicsLayerScope). Draw phase only: changing these
 /// never re-runs composition, layout, or the layer's recording.
 public struct GraphicsLayerScope: Equatable {
+    public static let DefaultCameraDistance: CGFloat = 8, DefaultShadowColor = Color(0, 0, 0)
+    /// In a `graphicsLayer { }` block: how large the layer is, such as for `$0.translationY = $0.size.height`.
+    public internal(set) var size = CGSize.zero
+    /// Pixels in a point.
+    public var density: CGFloat { PixelGrid.scale }
     public var scaleX: CGFloat = 1
     public var scaleY: CGFloat = 1
     public var alpha: CGFloat = 1

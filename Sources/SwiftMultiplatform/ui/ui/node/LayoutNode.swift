@@ -86,6 +86,7 @@ protocol LayoutOwner: AnyObject {
     /// Taken out of the tree, for good or on the way to another place in it.
     func onNodesRemoved(_ nodes: [LayoutNode])
     var rootOffsetInWindow: CGPoint { get }
+    var windowOffsetOnScreen: CGPoint { get }
     /// Frame clock driving layout animations (animateBounds, approachLayout).
     var frameClock: FrameClock? { get }
     var dragAndDropManager: DragAndDropManager? { get }
@@ -429,7 +430,7 @@ public final class LayoutNode {
         ownSemanticsId = 0      // a reused row is a new row to accessibility services (Compose's onReuse)
         for s in slots {
             guard let n = s?.custom, n.isAttached else { continue }
-            n.onReset(); n.detach(); n.attach(to: self)      // its tasks and registrations belong to the item before
+            n.reset(); n.detach(); n.attach(to: self)      // its tasks and registrations belong to the item before
         }
         for c in children { c.resetModifierNodes() }
     }

@@ -63,8 +63,8 @@ open class ModifierNode {
     public var nodeSize: CGSize { owner?.measuredSize ?? .zero }
     /// Layout direction of the node (Compose's `requireLayoutDirection()`).
     public var layoutDirection: LayoutDirection { owner?.layoutDirection ?? .ltr }
-    /// Coordinates of the node from the last placement.
-    public var coordinates: LayoutCoordinates? { owner.map { $0.coordinates(upTo: $0.chainIndex(of: self)) } }
+    /// Where the last placement put this modifier: inside those before it, around those after it.
+    public var coordinates: LayoutCoordinates? { owner.map { $0.chainCoordinates($0.chainIndex(of: self)) } }
 
     func attach(to node: LayoutNode) {
         owner = node
@@ -74,9 +74,15 @@ open class ModifierNode {
         onAttach()
     }
 
+    /// The row it is in shows another item: itself, then what it delegated.
+    func reset() {
+        onReset()
+        if let d = self as? DelegatingNode { for c in d.delegates { c.reset() } }
+    }
+
     func detach() {
-        if let d = self as? DelegatingNode { for c in d.delegates { c.detach() } }
-        onDetach()
+        onDetach()      // itself first, as in Compose: what it delegated is still there
+        if let d = self as? DelegatingNode { for c in d.delegates where c.isAttached { c.detach() } }
         placementHandle?.unregister(); placementHandle = nil
         coroutineScope.cancelAll()
         if self is ObserverModifierNode { ModifierNodeObserver.shared.observer.clear(self) }
@@ -116,6 +122,8 @@ open class DelegatingNode: ModifierNode {
     /// Adds `node` as a delegate; it shares this node's lifecycle and position in the chain.
     @discardableResult
     public func delegate<T: ModifierNode>(_ node: T) -> T {
+        precondition(node.delegatingParent == nil || node.delegatingParent === self, "Cannot delegate to an already delegated node")
+        if node.delegatingParent === self { return node }
         node.delegatingParent = self
         delegates.append(node)
         if isAttached, let owner { node.attach(to: owner); owner.updateCanShift() }

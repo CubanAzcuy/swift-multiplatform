@@ -311,6 +311,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return true
     }
     var rootOffsetInWindow: CGPoint { .zero }
+    /// Where the ComposeView is on the screen: the window isn't told apart from it here.
+    var windowOffsetOnScreen: CGPoint { let p = locationOnScreen(); return CGPoint(x: CGFloat(p.0) / scale, y: CGFloat(p.1) / scale) }
+    var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
 
     /// Same steps as ComposeView.step. Returns the frame's words, or nil when nothing changed.

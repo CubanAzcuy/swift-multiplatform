@@ -156,7 +156,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             var other: Task<Void, Never>?
             let steps = steps(rect) { [target] b in
                 guard let at = self.element, let node = target.owner else { return }
-                let child = node.coordinates(upTo: at.index)
+                let child = node.chainCoordinates(at.index)
                 other = Task { @MainActor in await b.bringIntoView(child) { rect ?? CGRect(origin: .zero, size: child.size) } }
             }
             var tasks = steps.map { step in

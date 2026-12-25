@@ -84,6 +84,28 @@ final class CompareUiPartsTests: XCTestCase {
         }) { _ in XCTAssertEqual(sum, 50); XCTAssertEqual(own, 66) }
     }
 
+    // A node's coordinates are those of its place in the chain; LayoutCoordinates.kt's parents and root.
+    func testCoordinatesOfANodeInTheMiddle() throws {
+        final class N: ModifierNode {}
+        struct E: ModifierNodeElement { let n: N; static func == (a: E, b: E) -> Bool { a.n === b.n }; func create() -> N { n }; func update(_ n: N) {} }
+        let n = N(); var height: CGFloat = 0
+        try run({
+            Box(Modifier.empty.padding(7)) {
+                Box(Modifier.empty.offset(x: 20, y: 30).padding(5).then(E(n: n)).padding(3).graphicsLayer { height = $0.size.height }.size(40, 40)) {}
+            }
+        }) { _ in
+            let c = n.requireLayoutCoordinates()
+            XCTAssertEqual(c.positionInRoot, CGPoint(x: 32, y: 42)); XCTAssertEqual(c.size, CGSize(width: 46, height: 46))
+            XCTAssertEqual(c.parentLayoutCoordinates?.positionInRoot, CGPoint(x: 7, y: 7))
+            XCTAssertEqual(c.parentLayoutCoordinates?.localPositionOf(c, .zero), c.positionInParent)
+            XCTAssertEqual(c.findRootCoordinates().size, CGSize(width: 200, height: 200)); XCTAssertNil(c.findRootCoordinates().parentLayoutCoordinates)
+            var m = CGAffineTransform.identity; c.transformFrom(c.findRootCoordinates(), &m)
+            XCTAssertEqual(CGPoint(x: 32, y: 42).applying(m), .zero)
+            let p = c.localToScreen(CGPoint(x: 3, y: 4)); XCTAssertEqual(c.screenToLocal(p), CGPoint(x: 3, y: 4))
+            XCTAssertEqual(height, 40)
+        }
+    }
+
     func testInspectorInfo() {
         var i = InspectorInfo(); i.name = "x"; i.properties["a"] = 1; i.properties["b"] = nil
         XCTAssertEqual(i.properties.map(\.name), ["a", "b"]); XCTAssertEqual("\(i)", "x(a=1, b=nil)")

@@ -84,7 +84,7 @@ final class CompareDragTests: XCTestCase {
             let i = UIDragInteraction(delegate: m), s = Drag([]); s.at = CGPoint(x: 60, y: 80)
             let items = m.dragInteraction(i, itemsForBeginning: s)
             XCTAssertEqual(items.first?.localObject as? String, "inner"); XCTAssertEqual(at, CGPoint(x: 10, y: 20)); XCTAssertEqual(outer, 0)
-            let shown = try XCTUnwrap(m.dragInteraction(i, previewForLifting: items[0], session: s))
+            let item = try XCTUnwrap(items.first), shown = try XCTUnwrap(m.dragInteraction(i, previewForLifting: item, session: s))
             XCTAssertEqual(shown.view.bounds.size, CGSize(width: 40, height: 40)); XCTAssertEqual(shown.target.center, CGPoint(x: 70, y: 80))
             let picture = try XCTUnwrap((shown.view as? UIImageView)?.image?.cgImage)
             var px = [UInt8](repeating: 0, count: 4)

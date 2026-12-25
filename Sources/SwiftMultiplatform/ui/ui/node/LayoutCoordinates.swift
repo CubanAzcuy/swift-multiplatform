@@ -168,6 +168,47 @@ public struct LayoutCoordinates: Equatable {
     }
 }
 
+public extension LayoutCoordinates {
+    /// Inside all modifiers of the parent: what this element was placed in. Nil at the root.
+    var parentLayoutCoordinates: LayoutCoordinates? { attachedNode?.parent.map { $0.insideCoordinates } }
+    /// The next one out: the modifier around this one, or what the parent gives its children.
+    var parentCoordinates: LayoutCoordinates? {
+        guard let n = attachedNode else { return nil }
+        return element > 0 && !wholeNode ? n.chainCoordinates(element - 1) : parentLayoutCoordinates
+    }
+    /// The ComposeView's own, or those of the popup or dialog it is in.
+    func findRootCoordinates() -> LayoutCoordinates {
+        guard var n = attachedNode else { return self }
+        while let p = n.parent { n = p }
+        return n.coordinates(upTo: 0)
+    }
+    /// The lines this element has for `alignBy`. Nil when it doesn't give `line`.
+    subscript(line: AlignmentLine) -> CGFloat? { attachedNode?.chainAlignmentLine(from: wholeNode ? 0 : element, line) }
+    /// Turns `matrix`, column by column, into what takes a point of `source` to one of this element. In points.
+    func transformFrom(_ source: LayoutCoordinates, _ matrix: inout CGAffineTransform) {
+        let o = localPositionOf(source, .zero), x = localPositionOf(source, CGPoint(x: 1, y: 0)), y = localPositionOf(source, CGPoint(x: 0, y: 1))
+        matrix = CGAffineTransform(a: x.x - o.x, b: x.y - o.y, c: y.x - o.x, d: y.y - o.y, tx: o.x, ty: o.y)
+    }
+    /// On the screen, which is more than the window where apps share it.
+    func localToScreen(_ p: CGPoint) -> CGPoint {
+        let q = localToWindow(p), o = attachedNode?.rootOwner?.windowOffsetOnScreen ?? .zero
+        return CGPoint(x: q.x + o.x, y: q.y + o.y)
+    }
+    func screenToLocal(_ p: CGPoint) -> CGPoint {
+        let o = attachedNode?.rootOwner?.windowOffsetOnScreen ?? .zero
+        return windowToLocal(CGPoint(x: p.x - o.x, y: p.y - o.y))
+    }
+    var positionOnScreen: CGPoint { localToScreen(.zero) }
+}
+
+extension LayoutNode {
+    func chainCoordinates(_ k: Int) -> LayoutCoordinates {
+        LayoutCoordinates(node: self, element: k, rect: elementRect(k), parentOrigin: parent?.frame.origin ?? .zero, rootOffsetInWindow: rootOwner?.rootOffsetInWindow ?? .zero)
+    }
+    /// Inside all its modifiers.
+    var insideCoordinates: LayoutCoordinates { chainCoordinates(modifier.elements.count) }
+}
+
 extension CGRect {
     var corners: [CGPoint] {
         [CGPoint(x: minX, y: minY), CGPoint(x: maxX, y: minY), CGPoint(x: minX, y: maxY), CGPoint(x: maxX, y: maxY)]
