@@ -236,9 +236,12 @@ public extension TwoWayConverter where T == CGSize {
                                       fromVector: { CGSize(width: CGFloat($0[0]), height: CGFloat($0[1])) }) }
 }
 public extension TwoWayConverter where T == CGRect {
+    /// Left, top, right, bottom, as Compose's. Not `minX` and the like: they turn a rect with a negative size around.
     static var rect: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.5,
-                                      toVector: { [Float($0.minX), Float($0.minY), Float($0.width), Float($0.height)] },
-                                      fromVector: { CGRect(x: CGFloat($0[0]), y: CGFloat($0[1]), width: CGFloat($0[2]), height: CGFloat($0[3])) }) }
+                                      toVector: { [Float($0.origin.x), Float($0.origin.y),
+                                                   Float($0.origin.x + $0.size.width), Float($0.origin.y + $0.size.height)] },
+                                      fromVector: { CGRect(x: CGFloat($0[0]), y: CGFloat($0[1]),
+                                                           width: CGFloat($0[2]) - CGFloat($0[0]), height: CGFloat($0[3]) - CGFloat($0[1])) }) }
 }
 public extension TwoWayConverter where T == Color {
     /// Interpolates in Oklab (perceptually even), like Compose's Color converter.
@@ -717,9 +720,16 @@ final class AnimateAsStateController<T>: RememberObserver {
 /// Generic animate-as-state; returns the observable state (read `.value` in a draw/layout lambda to
 /// keep the animation out of composition, or in composition to recompose per frame).
 public func animateValueAsState<T>(_ target: T, converter: TwoWayConverter<T>, animationSpec: AnimationSpec = .spring(),
+                                   visibilityThreshold: T? = nil, label: String = "ValueAnimation",
                                    finishedListener: ((T) -> Void)? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> MutableState<T> {
     guard let c = Composer.current else { preconditionFailure("animate*AsState outside composition") }
+    // Compose: a spring takes the threshold given here.
+    var animationSpec = animationSpec
+    if let visibilityThreshold, case let .spring(dampingRatio, stiffness, own) = animationSpec,
+       let threshold = converter.toVector(visibilityThreshold).first, own != threshold {
+        animationSpec = .spring(dampingRatio: dampingRatio, stiffness: stiffness, visibilityThreshold: threshold)
+    }
     let clock = c.composition.recomposer?.frameClock
     let controller = c.rememberImpl(siteKey(file, line, column), keys: []) {
         AnimateAsStateController(initial: target, converter: converter, spec: animationSpec, clock: clock)
@@ -737,7 +747,7 @@ public func animateValueAsState<T>(_ target: T, converter: TwoWayConverter<T>, a
 /// Compose's `animateFloatAsState` (default spring: no bounce, StiffnessMedium, threshold 0.01).
 /// Returns the current value: the caller recomposes each frame while it runs.
 public func animateFloatAsState(_ target: Float, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.01),
-                                finishedListener: ((Float) -> Void)? = nil,
+                                label: String = "FloatAnimation", finishedListener: ((Float) -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Float {
     animateValueAsState(target, converter: .float, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
@@ -766,7 +776,7 @@ public func animateFloatState(_ target: Float, stiffness: Float, dampingRatio: F
 }
 
 public func animateIntAsState(_ target: Int, animationSpec: AnimationSpec = .spring(visibilityThreshold: 1),
-                              finishedListener: ((Int) -> Void)? = nil,
+                              label: String = "IntAnimation", finishedListener: ((Int) -> Void)? = nil,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Int {
     animateValueAsState(target, converter: .int, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
@@ -789,7 +799,7 @@ public func animateIntSizeAsState(_ target: IntSize, animationSpec: AnimationSpe
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's animateDpAsState (points here).
 public func animateDpAsState(_ target: CGFloat, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.1),
-                             finishedListener: ((CGFloat) -> Void)? = nil,
+                             label: String = "DpAnimation", finishedListener: ((CGFloat) -> Void)? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> CGFloat {
     animateValueAsState(target, converter: .cgFloat, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
