@@ -555,7 +555,7 @@ extension CompareTextLinkTests {
         let style = TextStyle(fontSize: .sp(20))
         let one = m.measure("abc", style: style, density: Density(density: 1, fontScale: 1)).size
         let two = m.measure("abc", style: style, density: Density(density: 1, fontScale: 2)).size
-        XCTAssertGreaterThan(two.width, one.width * 1.7, "sp text grows with the font scale")
+        XCTAssertGreaterThan(two.width, one.width * 1.5, "sp text grows with the font scale, large sizes less (FontScaleConverterFactory)")
         XCTAssertEqual(m.measure("a", defaultLocaleList: LocaleList("ja")).layoutInput.style.localeList, LocaleList("ja"))
     }
 }

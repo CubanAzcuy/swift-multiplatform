@@ -54,9 +54,10 @@ final class GraphicsLayerTests: XCTestCase {
             same(try at(t, 110, 120), red); same(try at(t, 130, 120), blue)
             let n = recordings
             where_.value = 50; try t.waitForIdle()
+            let moved = recordings          // each picture taken below draws everything again
             same(try at(t, 110, 120), white); same(try at(t, 160, 120), red); same(try at(t, 180, 120), blue)
             XCTAssertGreaterThan(n, 0)
-            XCTAssertLessThanOrEqual(recordings, n + 1, "moving the copy records the source at most once more")
+            XCTAssertLessThanOrEqual(moved, n + 1, "moving the copy records the source at most once more")
         }
     }
 #endif

@@ -33,9 +33,7 @@ final class CompareSpeedStructuresTests: XCTestCase {
         let left = cache.layoutWithConstraints(t, Constraints(maxW: 100), .ltr)
         XCTAssertFalse(cache.layoutWithConstraints(t, Constraints(maxW: 100), .rtl) === left)
         let right = cache.layoutWithConstraints(t, Constraints(maxW: 100), .rtl)
-        let epoch = ParagraphLayoutCache.epoch
-        ParagraphLayoutCache.epoch = epoch + 1
-        defer { ParagraphLayoutCache.epoch = epoch }
+        TextLayouter.shared.clear()
         XCTAssertFalse(cache.layoutWithConstraints(t, Constraints(maxW: 100), .rtl) === right)
     }
 }

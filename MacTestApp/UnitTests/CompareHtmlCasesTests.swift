@@ -223,7 +223,9 @@ final class CompareHtmlCasesTests: XCTestCase {
         else { return XCTFail("no link") }
         XCTAssertEqual(url, "https://a.example/x")
         XCTAssertEqual(AnnotatedString.fromHtml("<p style=\"text-align:center\">1</p>2").paragraphStyles.first?.item.textAlign, .center)
-        XCTAssertEqual(AnnotatedString.fromHtml("<ul><li>one</li><li>two</li></ul>").bulletAnnotations.map(\.start), [0, 4])
+        // Each item is a paragraph of its own, as with withBulletListItem: no line break stands between them.
+        XCTAssertEqual(AnnotatedString.fromHtml("<ul><li>one</li><li>two</li></ul>").text, "onetwo")
+        XCTAssertEqual(AnnotatedString.fromHtml("<ul><li>one</li><li>two</li></ul>").bulletAnnotations.map(\.start), [0, 3])
     }
 
     private func marks(_ t: AnnotatedString) -> String {
