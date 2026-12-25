@@ -84,6 +84,40 @@ enum MutationPhase { case idle, mutatingPendingCatchUp, mutatingCatchingUp, muta
 
 // MARK: - SharedMutableTransformState
 
+/// The speed of one value that a gesture writes: Compose's VelocityTracker (least squares, the last 100 ms, a 40 ms
+/// gap starts anew, no limit), times in milliseconds, speeds per second.
+private struct GestureTrack {
+    private let x = VelocityTracker1D(strategy: .lsq2), y = VelocityTracker1D(strategy: .lsq2)
+    private var value: CGPoint?
+    private var time = 0.0
+
+    mutating func add(_ new: CGPoint, at now: Double) {
+        #if !(os(Android) || os(Linux))
+        // The content may be placed more than once for one value: that is no sample of its own.
+        if new == value { return }
+        #endif
+        value = new
+        time = now
+        x.addDataPoint(timeMillis: now, dataPoint: new.x)
+        y.addDataPoint(timeMillis: now, dataPoint: new.y)
+    }
+
+    func speed(at now: Double) -> CGPoint {
+        #if !(os(Android) || os(Linux))
+        // As a finger that rests before it lifts, on Apple: nothing is carried on. Compose has no such sample at the
+        // release and goes on with the last movement.
+        if now - time > 40 { return .zero }
+        #endif
+        return CGPoint(x: x.calculateVelocity(), y: y.calculateVelocity())
+    }
+
+    mutating func reset() {
+        value = nil
+        x.resetTracking()
+        y.resetTracking()
+    }
+}
+
 final class SharedMutableTransformState {
     private let phaseBox = mutableStateOf(MutationPhase.idle)
     var mutationPhase: MutationPhase {
@@ -184,27 +218,23 @@ final class SharedMutableTransformState {
     var transformOriginHandoffValue: TransformOrigin? { isHandoffActive ? lastTransformOrigin : nil }
     var slideHandoffValue: CGPoint? { isHandoffActive ? lastSlide : nil }
 
-    private var scaleVelocityTracker: VelocityTracker?
-    private var offsetVelocityTracker: VelocityTracker?
+    private var scaleTrack: GestureTrack?
+    private var offsetTrack: GestureTrack?
     private(set) var scaleHandoffVelocity: [Float]?
     private(set) var slideHandoffVelocity: [Float]?
 
+    private var currentMillis: Double { transformTestTimeSource?() ?? ProcessInfo.processInfo.systemUptime * 1000 }
+
     private func calculateHandoffVelocities() {
-        var scaleVelocity = scaleVelocityTracker?.calculateVelocity().x ?? 0
-        if scaleVelocity.isNaN { scaleVelocity = 0 }
-        scaleHandoffVelocity = [Float(scaleVelocity)]
-        if let v = lastMutableData?.offsetVelocityProvider?() {
-            slideHandoffVelocity = [Float(v.x), Float(v.y)]
-        } else {
-            let v = offsetVelocityTracker?.calculateVelocity()
-            let x = v?.x ?? 0, y = v?.y ?? 0
-            slideHandoffVelocity = [x.isNaN ? 0 : Float(x), y.isNaN ? 0 : Float(y)]
-        }
+        let now = currentMillis
+        scaleHandoffVelocity = [Float(scaleTrack?.speed(at: now).x ?? 0)]
+        let v = lastMutableData?.offsetVelocityProvider?() ?? offsetTrack?.speed(at: now) ?? .zero
+        slideHandoffVelocity = [Float(v.x), Float(v.y)]
     }
 
-    private func track(_ tracker: inout VelocityTracker?, _ value: CGPoint) {
-        if tracker == nil { tracker = VelocityTracker() }
-        tracker?.addPosition(timeMillis: transformTestTimeSource?() ?? ProcessInfo.processInfo.systemUptime * 1000, position: value)
+    private func track(_ track: inout GestureTrack?, _ value: CGPoint) {
+        if track == nil { track = GestureTrack() }
+        track?.add(value, at: currentMillis)
     }
 
     func evaluateTransformBlock(_ fullSize: CGSize) {
@@ -233,7 +263,7 @@ final class SharedMutableTransformState {
         if isMutating {
             lastScale = combined
             lastManualScale = isMutated ? transformScope.scale : 1
-            if isMutated { track(&scaleVelocityTracker, CGPoint(x: CGFloat(combined), y: 0)) }
+            if isMutated { track(&scaleTrack, CGPoint(x: CGFloat(combined), y: 0)) }
         }
         return combined
     }
@@ -260,7 +290,7 @@ final class SharedMutableTransformState {
         if isMutating {
             lastSlide = combined
             lastManualSlide = isMutated ? transformScope.offset : .zero
-            if isMutated { track(&offsetVelocityTracker, combined) }
+            if isMutated { track(&offsetTrack, combined) }
         }
         return combined
     }
@@ -281,12 +311,12 @@ final class SharedMutableTransformState {
         lastVeil = Color(0, 0, 0, 0)
         lastAlpha = 1
         lastScale = 1
-        scaleVelocityTracker?.resetTracking()
+        scaleTrack?.reset()
         lastTransformOrigin = .center
         lastSlide = .zero
         lastManualScale = 1
         lastManualSlide = .zero
-        offsetVelocityTracker?.resetTracking()
+        offsetTrack?.reset()
         scaleHandoffVelocity = nil
         slideHandoffVelocity = nil
         lastMutableData = nil
