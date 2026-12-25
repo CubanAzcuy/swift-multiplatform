@@ -277,7 +277,12 @@ final class CompareUiTestInputTests: XCTestCase {
             return 7
         }
         XCTAssertEqual(ran, 7)
+        #if os(Android)
+        // DeviceConfigurationOverride.android.kt, UiMode: only the type bits change, the night bits (16, not night) stay.
+        XCTAssertEqual([seen.uiMode, seen.keyboard], [16 | 4, 2])
+        #else
         XCTAssertEqual([seen.uiMode, seen.keyboard], [4, 2])
+        #endif
         XCTAssertThrowsError(try environment.runTest { _ in })
     }
 }

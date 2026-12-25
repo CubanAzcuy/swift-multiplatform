@@ -356,7 +356,12 @@ final class CompareTextTests: XCTestCase {
     // TextForegroundStyle: a SolidColor is a colour, a gradient stays over a colour, a copied colour takes its place.
     func testBrushAndColorMerge() {
         let gradient = Brush.horizontalGradient([.red, .blue])
+        #if os(Android) || os(Linux)
+        // Color.kt: an sRGB colour keeps its alpha in eight bits, `(alpha * 255.0f + 0.5f).toInt()`.
+        XCTAssertEqual(SpanStyle(brush: SolidColor(.red), alpha: 0.5).color?.a, 128 / 255)
+        #else
         XCTAssertEqual(SpanStyle(brush: SolidColor(.red), alpha: 0.5).color?.a, 0.5)
+        #endif
         XCTAssertNil(SpanStyle(brush: SolidColor(.red)).brush)
         let s = SpanStyle(brush: gradient, alpha: 0.5)
         XCTAssertNil(s.color)
