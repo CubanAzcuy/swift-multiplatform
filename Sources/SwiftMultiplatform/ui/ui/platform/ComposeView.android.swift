@@ -58,6 +58,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     let windowInsets = WindowInsetsHolder()
     /// The focused field, and how to reach Android's input method and clipboard.
     public var textField: AndroidTextField?
+    /// What the keyboard works on: the session's request, the connection made of it, and which session that is (0: none).
+    var inputRequest: (any PlatformTextInputMethodRequest)? { didSet { if inputRequest !== oldValue { inputConnection = nil; if inputRequest != nil { inputCount += 1 } } } }
+    var inputConnection: (any InputConnection)?
+    private var inputCount: Int32 = 0
+    var inputSession: Int32 { inputRequest == nil ? 0 : inputCount }
+    /// Where `establishTextInputSession` ends.
+    private(set) lazy var textInputSessions = TextInputSessionOwner(self)
     /// The focused field also when it can only be read: it has a selection, but no keyboard.
     public var selectionField: AndroidTextField?
     /// Handles, menu and magnifier for Kotlin, sent when they change.

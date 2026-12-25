@@ -28,10 +28,27 @@ final class TextFieldController: PlatformTextInputClient {
     var onImeAction: KeyboardActionHandler?
     weak var focusManager: FocusManager?
     var service: TextInputService?
+    /// The interceptors around the field, and its session while one of them has a say.
+    var interceptor: ChainedPlatformTextInputInterceptor?
+    private var inputTask: Task<Void, Never>?
     var layout: TextLayoutResult?
     /// The text's origin in the root, as laid out; `textCoordinates` maps to the screen (graphicsLayers around the field).
     var textOrigin = CGPoint.zero
     var textCoordinates: LayoutCoordinates?
+    /// The keyboard starts through a session, so that `InterceptPlatformTextInput` can change or keep the request. With
+    /// no interceptor it starts at once, in the same turn as the focus.
+    func startInput(_ service: TextInputService?, showKeyboard: Bool) {
+        inputTask?.cancel(); inputTask = nil
+        guard let service else { return }
+        let view = service.view as? ComposeView
+        view?.textInputSessions.end()
+        guard let interceptor, let view else { service.start(self, showKeyboard: showKeyboard); return }
+        inputTask = view.textInputSessions.launch(interceptor, TextFieldInputRequest(self, service, showKeyboard: showKeyboard))
+    }
+    func stopInput(_ service: TextInputService?) {
+        inputTask?.cancel(); inputTask = nil
+        service?.stop(self)
+    }
     func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
     func shown(_ r: CGRect) -> CGRect { textCoordinates?.shown(r) ?? r }
     func unshown(_ p: CGPoint) -> CGPoint { textCoordinates?.unshown(p) ?? p }
@@ -251,6 +268,28 @@ enum MacDots {
     static func spacing(_ size: CGFloat) -> CGFloat { size * 2.01 / 13 }
 }
 
+/// A built-in field's request: the field's own `UITextInput` view, set up for it.
+final class TextFieldInputRequest: PlatformTextInputMethodRequest {
+    weak var field: TextFieldController?
+    weak var service: TextInputService?
+    let showKeyboard: Bool
+    init(_ field: TextFieldController, _ service: TextInputService, showKeyboard: Bool) {
+        self.field = field; self.service = service; self.showKeyboard = showKeyboard
+    }
+    func createInputView() -> any UIView & UIKeyInput {
+        // The field is gone: a view that takes no keyboard.
+        guard let field, let service else { return NoKeyboardInput() }
+        if field.focused { service.start(field, showKeyboard: showKeyboard) }
+        return service.host
+    }
+}
+
+private final class NoKeyboardInput: UIView, UIKeyInput {
+    var hasText: Bool { false }
+    func insertText(_ text: String) {}
+    func deleteBackward() {}
+}
+
 func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool,
                    inputTransformation: InputTransformation?, textStyle: TextStyle, keyboardOptions: KeyboardOptions,
                    onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits,
@@ -289,6 +328,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.onImeAction = onKeyboardAction
     c.focusManager = focusManager
     c.service = service
+    c.interceptor = LocalChainedPlatformTextInputInterceptor.current
     c.dropTarget.host = c
     c.interactions = interactionSource
     c.onValueChange = onValueChange
@@ -343,7 +383,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         if c.focused { service?.notifyChanged(c) }
     }
     DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) {
-        return { service?.stop(c) }
+        return { c.stopInput(service) }
     }
     let markSize = textStyle.size, markInk = textStyle.color ?? LocalContentColor.current
     let misspelledColor = Color(UIColor.systemRed.resolvedColor(with: UITraitCollection(userInterfaceStyle: LocalColorScheme.current.isDark ? .dark : .light)))
@@ -646,10 +686,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             c.focused = fs.isFocused
             isFocused.value = fs.isFocused
             if fs.isFocused {
-                service?.start(c, showKeyboard: c.editable && keyboardOptions.showKeyboardOnFocus != false)
+                c.startInput(service, showKeyboard: c.editable && keyboardOptions.showKeyboardOnFocus != false)
                 c.bumpCaret()
             } else {
-                service?.stop(c)
+                c.stopInput(service)
                 c.finishComposing()
                 if c.secure { c.revealIndex.value = -1 }
                 if !c.state.selection.collapsed { c.inputSetSelection(NSRange(location: c.state.selection.end, length: 0)) }

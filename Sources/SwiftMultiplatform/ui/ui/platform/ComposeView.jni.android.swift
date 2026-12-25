@@ -438,20 +438,20 @@ public func clearFocus(_ e: JNIEnvironment, _ cls: jclass) { host.clearFocus() }
 /// One InputConnection call on the focused field; the numbers are StatelessInputConnection's.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeEdit")
 public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _ b: jint, _ text: jstring?) -> jboolean {
-    guard host != nil, let f = host.textField else { return 0 }
-    let c = f.commands, a = Int(a), b = Int(b), s = text.map { swiftString(e, $0) } ?? ""
+    guard host != nil, let c = host.inputConnection ?? host.textField.map({ TextFieldInputConnection($0) as any InputConnection }) else { return 0 }
+    let a = Int(a), b = Int(b), s = text.map { swiftString(e, $0) } ?? ""
     switch op {
-    case 1: c.commitText(s, a)
-    case 2: c.setComposingRegion(a, b)
-    case 3: c.setComposingText(s, a)
-    case 4: c.deleteSurroundingText(a, b)
-    case 5: c.deleteSurroundingTextInCodePoints(a, b)
-    case 6: c.setSelection(a, b)
-    case 7: c.finishComposingText()
+    case 1: _ = c.commitText(s, a)
+    case 2: _ = c.setComposingRegion(a, b)
+    case 3: _ = c.setComposingText(s, a)
+    case 4: _ = c.deleteSurroundingText(a, b)
+    case 5: _ = c.deleteSurroundingTextInCodePoints(a, b)
+    case 6: _ = c.setSelection(a, b)
+    case 7: _ = c.finishComposingText()
     case 8: return c.beginBatchEdit() ? 1 : 0
     case 9: return c.endBatchEdit() ? 1 : 0
     case 10: c.closeConnection()
-    default: f.imeAction([1: .none, 2: .go, 3: .search, 4: .send, 5: .next, 6: .done, 7: .previous][op == 11 ? a : 0] ?? .default)     // EditorInfo.IME_ACTION_*
+    default: _ = c.performEditorAction(op == 11 ? a : 0)
     }
     return 1
 }
@@ -461,13 +461,25 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
     if what == 3 { return javaString(host.extraMenuItems) }
+    // An app's own editor: the connection is all there is.
+    if host.textField == nil, let c = host.inputConnection {
+        if what == 1 { let r = c.selection; for (i, v) in [r.min, r.max, r.start, r.end, 0, 0, 0, 1, 0].enumerated() { textBuffer[i] = Int32(v) } }
+        return javaString(what == 0 || what == 2 ? c.text : "")
+    }
     guard let f = host.textField else {
         guard let s = host.selectedInContainer else { return nil }
         if what == 1 { let n = Int32(s.utf16.count); for (i, v) in [0, n, 0, n, 0, 0, 0, 0, 0].enumerated() { textBuffer[i] = v } }
         return javaString(what == 0 ? s : "")
     }
-    if what == 0 { return javaString(f.shownText) }
-    if what == 1 { for (i, v) in f.describe().enumerated() { textBuffer[i] = v } }
+    if what == 0 { return javaString(host.inputConnection?.text ?? f.shownText) }
+    if what == 1 {
+        for (i, v) in f.describe().enumerated() { textBuffer[i] = v }
+        // A wrapper around the connection may answer with another selection.
+        if let c = host.inputConnection, !(c is TextFieldInputConnection) {
+            let r = c.selection
+            textBuffer[0] = Int32(r.min); textBuffer[1] = Int32(r.max); textBuffer[2] = Int32(r.start); textBuffer[3] = Int32(r.end)
+        }
+    }
     if what == 2 { return javaString(f.state.text) }
     if what == 4 { return javaString(f.editorStrings()) }
     return javaString("")
@@ -489,6 +501,23 @@ public func commitContent(_ e: JNIEnvironment, _ cls: jclass, _ clip: jstring) -
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_suggested")
 public func suggested(_ e: JNIEnvironment, _ cls: jclass, _ a: jint, _ b: jint) { host.suggested(Int(a), Int(b)) }
+/// Which input session there is for the keyboard, 0 for none.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_inputSession")
+public func inputSession(_ e: JNIEnvironment, _ cls: jclass) -> jint { host?.inputSession ?? 0 }
+/// The session's request makes its connection: inputType, imeOptions and the initial selection come and go in the first
+/// four words of the shared buffer, privateImeOptions as the string.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_createInputConnection")
+public func createInputConnection(_ e: JNIEnvironment, _ cls: jclass, _ privateImeOptions: jstring) -> jstring? {
+    guard host != nil, let request = host.inputRequest else { return nil }
+    let info = EditorInfo(), options = swiftString(e, privateImeOptions)
+    info.inputType = Int(textBuffer[0]); info.imeOptions = Int(textBuffer[1])
+    info.initialSelStart = Int(textBuffer[2]); info.initialSelEnd = Int(textBuffer[3])
+    info.privateImeOptions = options.isEmpty ? nil : options
+    host.inputConnection = request.createInputConnection(info)
+    textBuffer[0] = Int32(truncatingIfNeeded: info.inputType); textBuffer[1] = Int32(truncatingIfNeeded: info.imeOptions)
+    textBuffer[2] = Int32(info.initialSelStart); textBuffer[3] = Int32(info.initialSelEnd)
+    return javaString(info.privateImeOptions ?? "")
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_fieldId")
 public func fieldId(_ e: JNIEnvironment, _ cls: jclass) -> jint { host?.textField?.id ?? 0 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_key")
