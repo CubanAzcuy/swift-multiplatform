@@ -619,7 +619,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         // A hover carries the tool (MotionEvent.TOOL_TYPE_*) where a wheel has its turn, and where `v` is over 0 the id its
         // pointer also presses with, plus one.
-        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse, id: v > 0 ? Int64(v) - 1 : -1); return true }
+        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now, type: h == 2 ? .stylus : h == 4 ? .eraser : .mouse, id: v > 0 ? Int(v) - 1 : -1); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
         let takenOver = wheel.map { NonTouchScrollingLogic.takesOver($0.chain, at: p, on: front(p)) } ?? false
         if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now, consumed: takenOver), !takenOver { return true }

@@ -1048,7 +1048,7 @@ final class PointerInputDispatcher {
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
     /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
     /// `type`: a pen that is held over the screen hovers too.
-    func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse, id: Int64 = -1) {
+    func hover(at p: CGPoint?, uptime: Int64, type pointer: PointerType = .mouse, id: Int = -1) {
         guard tracked.isEmpty else { heldHover = (p, uptime); return }
         let newPath = p.map { hitPath($0) } ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
