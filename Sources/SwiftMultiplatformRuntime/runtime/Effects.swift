@@ -772,8 +772,8 @@ public func ReusableContent(_ key: AnyHashable, file: StaticString = #fileID, li
 public func ReusableContentHost(_ active: Bool, file: StaticString = #fileID, line: UInt = #line,
                                 column: UInt = #column, content: () -> Void) {
     let c = composer()
-    c.startReusableContentHost(siteKey(file, line, column), active: active)
-    if active { content() } else { c.deactivateToEndGroup() }
+    let changed = c.startReusableContentHost(siteKey(file, line, column), active: active)
+    if active { content() } else { c.deactivateToEndGroup(changed: changed) }
     c.endGroup()
 }
 

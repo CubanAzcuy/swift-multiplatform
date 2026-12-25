@@ -774,7 +774,9 @@ public final class Composer {
 
     /// Group of `ReusableContentHost(active)`: own slot 0 is the last `active`. Becoming active again
     /// composes the kept children in reuse mode (nodes reused, state recreated).
-    public func startReusableContentHost(_ key: Int, active: Bool) {
+    /// Returns whether `active` is another value than last time, which `deactivateToEndGroup` takes.
+    @discardableResult
+    public func startReusableContentHost(_ key: Int, active: Bool) -> Bool {
         startGroup(key, objectKey: nil, flags: [])
         let old = nextSlot()
         let wasActive = old as? Bool
@@ -783,12 +785,15 @@ public final class Composer {
             reusingRestore.append((frames.count, reusing))
             reusing = true
         }
+        return wasActive != active
     }
 
     /// Inactive ReusableContentHost: the remaining children stay (with their nodes) but their remembered
     /// values are forgotten and their restart scopes released, as if deleted (Compose's
     /// `deactivateToEndGroup`).
-    public func deactivateToEndGroup() {
+    public func deactivateToEndGroup(changed: Bool = true) {
+        // It was inactive already: its nodes have heard of it, and nothing in there is left to forget.
+        if !changed { return skipRemaining() }
         finishOwnSlots()
         let i = frames.count - 1
         if frames[i].inserting { return }
