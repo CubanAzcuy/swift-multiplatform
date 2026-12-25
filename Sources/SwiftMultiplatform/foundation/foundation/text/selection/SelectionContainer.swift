@@ -18,6 +18,9 @@ let TextLongPressMillis: Int64 = 400
 
 /// One selectable text (a BasicText inside a SelectionContainer).
 final class Selectable {
+    /// Compose's selectable id: the same through a restore for a text that had a selection.
+    let id: Int64
+    init(_ id: Int64) { self.id = id }
     var text: AnnotatedString = AnnotatedString("")
     var layout: TextLayoutResult?
     /// Bounds in root coordinates (from the text's latest placement).
@@ -85,7 +88,7 @@ struct ClickCounter {
 }
 
 struct SelectionAnchor: Equatable {
-    let selectable: ObjectIdentifier
+    let selectable: Int64
     let offset: Int
 }
 
@@ -95,7 +98,45 @@ struct TextSelection: Equatable {
     var end: SelectionAnchor
 }
 
+/// The registrar's next selectable id. It is saved, so that ids stay the same through a restore.
+final class SelectionIds {
+    private var increment: Int64 = 1
+    func next() -> Int64 {
+        defer { increment += 1 }
+        return increment
+    }
+    static var saver: SwiftMultiplatformRuntime.Saver<SelectionIds, Any> {
+        SwiftMultiplatformRuntime.Saver(save: { Int($0.increment) as Any? }, restore: { saved in
+            let ids = SelectionIds()
+            ids.increment = Int64(saved as? Int ?? 1)
+            return ids
+        })
+    }
+}
+
 public final class SelectionManager: SelectionStateHost {
+    var ids = SelectionIds()
+    /// A restored selection, waiting for the texts at its two ends (SelectionState.Saver's list).
+    var restoring: [Int]?
+    var savedSelection: [Int]? {
+        guard let s = selection.untrackedValue else { return restoring }
+        return [s.start.offset, Int(s.start.selectable), 0, s.end.offset, Int(s.end.selectable), 0, 0]
+    }
+    /// Whether the text `id` has a part of the selection, or had one in what is being restored.
+    func hasSelection(_ id: Int64) -> Bool {
+        guard let s = selection.untrackedValue else { return restoring.map { Int64($0[1]) == id || Int64($0[4]) == id } ?? false }
+        if s.start.selectable == id || s.end.selectable == id { return true }
+        return selectables.first { $0.id == id }.map { range(for: $0) != nil } ?? false
+    }
+    func restoreSelection() {
+        guard let w = restoring else { return }
+        if selection.untrackedValue != nil { restoring = nil; return }
+        let start = SelectionAnchor(selectable: Int64(w[1]), offset: w[0]), end = SelectionAnchor(selectable: Int64(w[4]), offset: w[3])
+        guard [start, end].allSatisfy({ a in selectables.contains { $0.id == a.selectable && $0.layout != nil } }) else { return }
+        restoring = nil
+        selection.value = TextSelection(start: start, end: end)
+    }
+
     private(set) var selectables: [Selectable] = []
     let selection = mutableStateOf(nil as TextSelection?)
     /// Container origin in root coordinates, as laid out. Everything here is in that space; what meets the screen goes
@@ -129,7 +170,7 @@ public final class SelectionManager: SelectionStateHost {
     func unregister(_ s: Selectable) {
         selectables.removeAll { $0 === s }
         orderedDirty = true
-        if let sel = selection.value, sel.start.selectable == ObjectIdentifier(s) || sel.end.selectable == ObjectIdentifier(s) {
+        if let sel = selection.value, sel.start.selectable == s.id || sel.end.selectable == s.id {
             selection.value = nil
         }
     }
@@ -157,14 +198,14 @@ public final class SelectionManager: SelectionStateHost {
             ?? list.min { dist($0.bounds, p) < dist($1.bounds, p) }
         guard let s = hit, let l = s.layout else { return nil }
         let local = CGPoint(x: p.x - s.bounds.minX, y: p.y - s.bounds.minY)
-        return SelectionAnchor(selectable: ObjectIdentifier(s), offset: l.getOffsetForPosition(local))
+        return SelectionAnchor(selectable: s.id, offset: l.getOffsetForPosition(local))
     }
     private func dist(_ r: CGRect, _ p: CGPoint) -> CGFloat {
         let dx = max(r.minX - p.x, 0, p.x - r.maxX), dy = max(r.minY - p.y, 0, p.y - r.maxY)
         return dy * 10_000 + dx   // prefer the same line
     }
 
-    private func index(_ id: ObjectIdentifier, in list: [Selectable]) -> Int? { list.firstIndex { ObjectIdentifier($0) == id } }
+    private func index(_ id: Int64, in list: [Selectable]) -> Int? { list.firstIndex { $0.id == id } }
 
     /// Normalized (first, last) anchors in reading order.
     func normalized(_ sel: TextSelection, _ list: [Selectable]) -> (SelectionAnchor, SelectionAnchor)? {
@@ -177,7 +218,7 @@ public final class SelectionManager: SelectionStateHost {
     func range(for s: Selectable) -> Range<Int>? {
         guard let sel = selection.value else { return nil }
         let list = ordered
-        guard let (first, last) = normalized(sel, list), let i = index(ObjectIdentifier(s), in: list),
+        guard let (first, last) = normalized(sel, list), let i = index(s.id, in: list),
               let fi = index(first.selectable, in: list), let li = index(last.selectable, in: list),
               i >= fi, i <= li else { return nil }
         let len = s.text.length
@@ -196,7 +237,7 @@ public final class SelectionManager: SelectionStateHost {
     }
 
     func selectWord(at p: CGPoint) {
-        guard let a = anchor(at: p), let s = selectables.first(where: { ObjectIdentifier($0) == a.selectable }),
+        guard let a = anchor(at: p), let s = selectables.first(where: { $0.id == a.selectable }),
               let l = s.layout else { return }
         let w = l.getWordBoundary(a.offset)
         let end = w.length > 0 ? w.max : min(s.text.length, w.min + 1)
@@ -207,7 +248,7 @@ public final class SelectionManager: SelectionStateHost {
 
     /// Triple tap: the paragraph (up to the line breaks) under the finger.
     func selectParagraph(at p: CGPoint) {
-        guard let a = anchor(at: p), let s = selectables.first(where: { ObjectIdentifier($0) == a.selectable }) else { return }
+        guard let a = anchor(at: p), let s = selectables.first(where: { $0.id == a.selectable }) else { return }
         let text = s.text.text as NSString
         guard text.length > 0 else { return }
         var start = 0, end = 0
@@ -237,11 +278,11 @@ public final class SelectionManager: SelectionStateHost {
     public func selectAll() {
         let list = ordered
         guard let f = list.first, let l = list.last else { return }
-        selection.value = TextSelection(start: SelectionAnchor(selectable: ObjectIdentifier(f), offset: 0),
-                                        end: SelectionAnchor(selectable: ObjectIdentifier(l), offset: l.text.length))
+        selection.value = TextSelection(start: SelectionAnchor(selectable: f.id, offset: 0),
+                                        end: SelectionAnchor(selectable: l.id, offset: l.text.length))
     }
 
-    public func clearSelection() { selection.value = nil; hideMenu() }
+    public func clearSelection() { restoring = nil; selection.value = nil; hideMenu() }
 
     /// Compose's `getSelectedTexts()`.
     public var selectedTexts: [AnnotatedString] {
@@ -254,7 +295,7 @@ public final class SelectionManager: SelectionStateHost {
         let lengths = list.map { $0.text.length }
         func anchor(_ offset: Int) -> SelectionAnchor? {
             SelectionState.anchor(forGlobalOffset: offset, lengths: lengths)
-                .map { SelectionAnchor(selectable: ObjectIdentifier(list[$0.index]), offset: $0.offset) }
+                .map { SelectionAnchor(selectable: list[$0.index].id, offset: $0.offset) }
         }
         guard let start = anchor(range.start), let end = anchor(range.end) else { return }
         selection.value = TextSelection(start: start, end: end)
@@ -264,7 +305,7 @@ public final class SelectionManager: SelectionStateHost {
         let list = ordered
         guard let current = selection.value else {
             guard let first = list.first(where: { $0.text.length > 0 }), let l = first.layout else { return }
-            let id = ObjectIdentifier(first)
+            let id = first.id
             selection.value = TextSelection(start: SelectionAnchor(selectable: id, offset: 0),
                                             end: SelectionAnchor(selectable: id, offset: l.getWordBoundary(0).max))
             return
@@ -282,7 +323,7 @@ public final class SelectionManager: SelectionStateHost {
             offset = max(l.getWordBoundary(offset).max, offset + 1)
         }
         selection.value = TextSelection(start: current.start,
-                                        end: SelectionAnchor(selectable: ObjectIdentifier(list[i]), offset: offset))
+                                        end: SelectionAnchor(selectable: list[i].id, offset: offset))
     }
 
     public func copy() {
@@ -293,7 +334,7 @@ public final class SelectionManager: SelectionStateHost {
 
     /// Caret rect (root coordinates) of an anchor.
     func caretRect(_ a: SelectionAnchor) -> CGRect? {
-        guard let s = selectables.first(where: { ObjectIdentifier($0) == a.selectable }), let l = s.layout else { return nil }
+        guard let s = selectables.first(where: { $0.id == a.selectable }), let l = s.layout else { return nil }
         return l.getCursorRect(min(a.offset, s.text.length)).offsetBy(dx: s.bounds.minX, dy: s.bounds.minY)
     }
 
@@ -431,8 +472,13 @@ public func SelectionContainer(state: SelectionState, modifier: Modifier = .empt
 
 private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, file: StaticString, line: UInt,
                                 column: UInt, content: @escaping () -> Void) {
-    let manager = remember(file: file, line: line, column: column) { SelectionManager() }
-    state?.manager = manager
+    let ids = rememberSaveable(saver: SelectionIds.saver, file: file, line: line, column: column &+ 6) { SelectionIds() }
+    let manager = remember(ObjectIdentifier(ids), file: file, line: line, column: column) { SelectionManager() }
+    manager.ids = ids
+    let kept = rememberSelectionState(file: file, line: line, column: column &+ 7)
+    let state = state ?? kept
+    state.manager = manager
+    if let restored = state.restored { manager.restoring = restored; state.restored = nil }
     manager.view = LocalView.current
     manager.haptics = LocalHapticFeedback.current
     manager.clipboard = LocalClipboardManager.current
@@ -673,9 +719,14 @@ public func DisableSelection(file: StaticString = #fileID, line: UInt = #line, c
 /// BasicText's part: registers the text, records its layout and position, draws its highlight.
 func selectableTextModifier(_ manager: SelectionManager, _ text: AnnotatedString, _ modifier: Modifier,
                             file: StaticString, line: UInt, column: UInt) -> (Modifier, (TextLayoutResult) -> Void) {
-    let selectable = remember(file: file, line: line, column: column &+ 2) { Selectable() }
+    let ids = manager.ids
+    // Compose's selectionIdSaver: the id is kept only for a text that has a selection.
+    let saver = SwiftMultiplatformRuntime.Saver<Int64, Any>(save: { [weak manager] id in manager?.hasSelection(id) == true ? Int(id) as Any : nil },
+                                                            restore: { ($0 as? Int).map { Int64($0) } })
+    let id = rememberSaveable(ObjectIdentifier(ids), saver: saver, file: file, line: line, column: column &+ 5) { ids.next() }
+    let selectable = remember(ObjectIdentifier(ids), id, file: file, line: line, column: column &+ 2) { Selectable(id) }
     selectable.text = text
-    DisposableEffect(ObjectIdentifier(manager), file: file, line: line, column: column &+ 3) {
+    DisposableEffect(ObjectIdentifier(selectable), file: file, line: line, column: column &+ 3) {
         manager.register(selectable)
         return { manager.unregister(selectable) }
     }
@@ -685,6 +736,7 @@ func selectableTextModifier(_ manager: SelectionManager, _ text: AnnotatedString
         .onGloballyPositioned(file: file, line: line, column: column &+ 4) {
             if selectable.bounds != $0.layoutRect { manager.invalidateOrdered() }
             selectable.bounds = $0.layoutRect
+            manager.restoreSelection()
         }
     return (mod, { selectable.layout = $0 })
 }

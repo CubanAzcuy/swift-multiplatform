@@ -600,3 +600,36 @@ extension CompareTextLinkTests {
         XCTAssertEqual(restored.textStyles.getSpanStyles(TextRange(0, 5)).count, 1)
     }
 }
+
+extension CompareTextTests {
+    // SelectionContainer: the selection comes back with the page it is on (selectable ids and SelectionState.Saver).
+    func testSelectionIsSavedWithItsPage() throws {
+        let page = mutableStateOf("a")
+        var state: SelectionState?
+        try runComposeUiTest(size: CGSize(width: 200, height: 100)) { t in
+            try t.setContent {
+                let holder = rememberSaveableStateHolder()
+                let shown = page.value
+                holder.SaveableStateProvider(shown) {
+                    if shown == "a" {
+                        let s = rememberSelectionState()
+                        state = s
+                        SelectionContainer(state: s) { Column { Text("Alpha beta"); Text("gamma delta") } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            state?.select(TextRange(6, 15))
+            try t.waitForIdle()
+            let selected = state?.selectedTexts.map(\.text)
+            XCTAssertEqual(selected, ["beta", "gamma"])
+            let first = state
+            page.value = "b"
+            try t.waitForIdle()
+            page.value = "a"
+            try t.waitForIdle()
+            XCTAssertFalse(state === first)
+            XCTAssertEqual(state?.selectedTexts.map(\.text), selected)
+        }
+    }
+}
