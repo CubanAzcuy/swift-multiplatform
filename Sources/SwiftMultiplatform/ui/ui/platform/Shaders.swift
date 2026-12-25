@@ -573,6 +573,16 @@ enum Shaders {
     static float progIntensity(float2 p, constant ProgU& u, texture2d<float> mask, float2 texel) {
         constexpr sampler s(filter::linear, address::clamp_to_edge);
         if (u.kind == 3) return clamp(mask.sample(s, (p + u.origin) * texel).a, 0.0, 1.0);
+        if (u.kind == 4) {
+            float2 at = (p - u.start) / max(u.end, float2(0.0001));
+            for (int i = 0; i < 2; i++) {
+                int mode = i == 0 ? u.tile & 255 : u.tile >> 8;
+                if (mode == 1) at[i] = fract(at[i]);
+                else if (mode == 2) at[i] = 1.0 - abs(fract(at[i] * 0.5) * 2.0 - 1.0);
+                else if (mode == 3 && (at[i] < 0.0 || at[i] > 1.0)) return 0.0;
+            }
+            return clamp(mask.sample(s, at).a, 0.0, 1.0);
+        }
         float t = 0.0;
         if (u.kind == 0) {
             float2 ba = u.end - u.start;

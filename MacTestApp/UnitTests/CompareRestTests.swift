@@ -61,4 +61,32 @@ import SwiftMultiplatformRuntime
         XCTAssertEqual(kinds(AnnotatedString("x") + text), ["a", "span", "b"])
         XCTAssertEqual(kinds(text.mapAnnotations { $0 }), ["a", "span", "b"])
     }
+
+    /// A picture as the mask of a progressive blur: its alpha is the share of the radius, tiled as the shader says.
+    func testAPictureMasksAProgressiveBlur() throws {
+        // Clear above, opaque below.
+        let c = try XCTUnwrap(CGContext(data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 800,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        c.fill(CGRect(x: 0, y: 0, width: 200, height: 100))        // Core Graphics counts from the bottom
+        let mask = ImageBitmap(cgImage: try XCTUnwrap(c.makeImage()))
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                Box(Modifier.fillMaxSize().background(.white).testTag("all")) {
+                    Box(Modifier.size(200, 200).blur(.shader(maxRadius: 24) { _, _ in ImageShader(mask) }).drawBehind { s in
+                        for i in 0..<20 { s.drawRect(Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 10, y: 0), size: CGSize(width: 5, height: 200)) }
+                    }) {}
+                }
+            }
+            let image = try XCTUnwrap(t.onNodeWithTag("all").captureToImage().cgImage), w = image.width, h = image.height
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            let out = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            out.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            func red(_ x: Int, _ y: Int) -> Int { Int(data[(y * w / 200 * w + x * w / 200) * 4]) }
+            XCTAssertLessThan(red(102, 40), 60, "sharp where the picture is clear")
+            XCTAssertGreaterThan(red(107, 40), 200)
+            XCTAssertLessThan(abs(red(102, 160) - red(107, 160)), 40, "blurred where it is opaque")
+        }
+    }
 }

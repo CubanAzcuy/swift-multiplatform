@@ -96,8 +96,9 @@ extension Recorder {
                     if m.twoPoint { put(CGFloat(m.intensities[0])); put(CGFloat(m.intensities[1])) }
                 case let .radial(c, r): put(c.x * scale); put(c.y * scale); put(r * scale)
                 case .brush(let b):
-                    // A RuntimeShader is written in Metal's language: the whole radius everywhere then.
-                    putBrush(b.kind == .shader || b.kind == .image ? .solid(Color(1, 1, 1)) : b, p.size)
+                    // A RuntimeShader is written in Metal's language: the whole radius everywhere then. So for a picture that is
+                    // transformed besides.
+                    putBrush(b.kind == .shader || b.kind == .image && b.extra != nil ? .solid(Color(1, 1, 1)) : b, p.size)
                 }
                 if kind == 1 || kind == 2 {
                     for v in m.intensities { put(CGFloat(v)) }

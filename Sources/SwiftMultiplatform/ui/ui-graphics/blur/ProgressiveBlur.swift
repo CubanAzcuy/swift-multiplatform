@@ -191,6 +191,7 @@ public struct ProgressiveBlurEffect: Equatable {
             h.combine(b.start.a); h.combine(b.end.a)
             for s in b.stops ?? [] { h.combine(s.offset); h.combine(s.color.a) }
             if let s = b.shader { h.combine(ObjectIdentifier(s)); h.combine(s.uniformBytes) }
+            if let i = b.image { h.combine(ObjectIdentifier(i)); h.combine(b.tileModeY.rawValue) }
         }
     }
 }
