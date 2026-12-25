@@ -112,5 +112,6 @@ let textAlignLocal = styleLocalOf("textAlign") { TextAlign.Unspecified }
 let textDirectionLocal = styleLocalOf("textDirection") { TextDirection.unspecified }
 let hyphensLocal = styleLocalOf("hyphens") { Hyphens.Unspecified }
 let textMotionLocal = styleLocalOf("textMotion", { a, b, _ in a == b ? a : TextMotion.Animated }) { TextMotion.Static }
+let fontSynthesisLocal = styleLocalOf("fontSynthesis") { FontSynthesis.None }
 let fontWeightLocal = styleLocalOf("fontWeight", { a, b, t in lerp(a, b, t) }) { FontWeight.normal }
 #endif

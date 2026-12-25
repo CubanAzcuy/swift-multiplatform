@@ -285,6 +285,10 @@ public protocol TextMotionScope {
     func textMotion(_ value: TextMotion)
 }
 
+public protocol FontSynthesisScope {
+    func fontSynthesis(_ value: FontSynthesis)
+}
+
 public protocol LayoutStyleScope: ContentPaddingScope, ExternalPaddingScope, SizeScope, PositionScope, MinSizeScope, MaxSizeScope {}
 
 public protocol LayerStyleScope: AlphaScope, ScaleScope, TranslationScope, RotationScope, TransformOriginScope, ColorFilterScope,
@@ -294,7 +298,7 @@ public protocol DrawStyleScope: BorderScope, BackgroundScope, ForegroundScope, S
 
 public protocol TextStyleStyleScope: TextStyleScope, ContentColorScope, TextDecorationScope, FontFamilyScope, TextIndentScope,
     FontSizeScope, LineHeightScope, LetterSpacingScope, BaselineShiftScope, FontWeightScope, FontStyleScope, TextDirectionScope,
-    TextAlignScope, LineBreakScope, HyphensScope, TextMotionScope {}
+    TextAlignScope, LineBreakScope, HyphensScope, TextMotionScope, FontSynthesisScope {}
 
 /// What a `Style { }` block is given.
 public protocol StyleScope: CustomStyleScope, StyleStateScope, AnimateStyleScope, LayoutStyleScope, LayerStyleScope, DrawStyleScope,

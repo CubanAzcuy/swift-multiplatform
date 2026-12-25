@@ -126,6 +126,7 @@ private final class StyleScopeOnCommonStyle: StyleScope, CommonStyleScope {
         if let v = value.paragraph.lineBreak { lineBreak(v) }
         if value.paragraph.hyphens.isSpecified { hyphens(value.paragraph.hyphens) }
         if let motion = value.paragraph.textMotion { textMotion(motion) }
+        if let v = value.fontSynthesis { fontSynthesis(v) }
     }
     func contentColor(_ value: Color) { provide(contentFillLocal, StyleFill(value)) }
     func contentBrush(_ value: Brush) { provide(contentFillLocal, StyleFill(value)) }
@@ -146,5 +147,6 @@ private final class StyleScopeOnCommonStyle: StyleScope, CommonStyleScope {
     func lineBreak(_ value: LineBreak) { provide(lineBreakLocal, value) }
     func hyphens(_ value: Hyphens) { provide(hyphensLocal, value) }
     func textMotion(_ value: TextMotion) { provide(textMotionLocal, value) }
+    func fontSynthesis(_ value: FontSynthesis) { provide(fontSynthesisLocal, value) }
 }
 #endif

@@ -84,6 +84,7 @@ enum StyleId {
     static let innerShadow = 56
     static let contentBrush = 57
     static let fontFamily = 58
+    static let fontSynthesis = 59
     static let textIndent = 60
 }
 
@@ -109,7 +110,7 @@ private let InnerLayoutProperties = bits([StyleId.contentPaddingStart, StyleId.c
 private let OuterLayoutProperties = bits([StyleId.externalPaddingStart, StyleId.externalPaddingEnd, StyleId.externalPaddingTop, StyleId.externalPaddingBottom, StyleId.width, StyleId.height, StyleId.widthFraction, StyleId.heightFraction, StyleId.left, StyleId.top, StyleId.right, StyleId.bottom, StyleId.minWidth, StyleId.minHeight, StyleId.maxWidth, StyleId.maxHeight])
 private let DrawProperties = bits([StyleId.borderWidth, StyleId.borderColor, StyleId.borderBrush, StyleId.backgroundColor, StyleId.backgroundBrush, StyleId.foregroundColor, StyleId.foregroundBrush, StyleId.shape, StyleId.dropShadow, StyleId.innerShadow])
 private let LayerProperties = bits([StyleId.alpha, StyleId.scaleX, StyleId.scaleY, StyleId.translationX, StyleId.translationY, StyleId.transformOriginX, StyleId.transformOriginY, StyleId.rotationX, StyleId.rotationY, StyleId.rotationZ, StyleId.zIndex, StyleId.clip, StyleId.shape, StyleId.colorFilter])
-private let TextLayoutProperties = bits([StyleId.fontFamily, StyleId.textIndent, StyleId.fontSize, StyleId.lineHeight, StyleId.letterSpacing, StyleId.baselineShift, StyleId.lineBreak, StyleId.fontWeight, StyleId.fontStyle, StyleId.textAlign, StyleId.textDirection, StyleId.hyphens, StyleId.textMotion, StyleId.textDecoration])
+private let TextLayoutProperties = bits([StyleId.fontFamily, StyleId.textIndent, StyleId.fontSize, StyleId.lineHeight, StyleId.letterSpacing, StyleId.baselineShift, StyleId.lineBreak, StyleId.fontWeight, StyleId.fontStyle, StyleId.textAlign, StyleId.textDirection, StyleId.hyphens, StyleId.textMotion, StyleId.fontSynthesis, StyleId.textDecoration])
 private let TextDrawProperties = TextLayoutProperties | bits([StyleId.contentColor, StyleId.contentBrush])
 
 func phaseFlagsOf(_ set: UInt64) -> Int {
@@ -196,6 +197,7 @@ struct StyleableProperties {
     var baselineShift: BaselineShift = .Unspecified
     var hyphens: Hyphens = .unspecified
     var textMotion: TextMotion = .Static
+    var fontSynthesis: FontSynthesis = .None
     var fontSize: TextUnit = .unspecified
     var lineHeight: TextUnit = .unspecified
     var letterSpacing: TextUnit = .unspecified
@@ -253,6 +255,7 @@ struct StyleableProperties {
     mutating func set_baselineShift(_ v: BaselineShift) { put(StyleId.baselineShift); baselineShift = v }
     mutating func set_hyphens(_ v: Hyphens) { put(StyleId.hyphens); hyphens = v }
     mutating func set_textMotion(_ v: TextMotion) { put(StyleId.textMotion); textMotion = v }
+    mutating func set_fontSynthesis(_ v: FontSynthesis) { put(StyleId.fontSynthesis); fontSynthesis = v }
     mutating func set_fontSize(_ v: TextUnit) { put(StyleId.fontSize); fontSize = v }
     mutating func set_lineHeight(_ v: TextUnit) { put(StyleId.lineHeight); lineHeight = v }
     mutating func set_letterSpacing(_ v: TextUnit) { put(StyleId.letterSpacing); letterSpacing = v }
@@ -326,6 +329,7 @@ struct StyleableProperties {
             case StyleId.baselineShift: baselineShift = empty.baselineShift
             case StyleId.hyphens: hyphens = empty.hyphens
             case StyleId.textMotion: textMotion = empty.textMotion
+            case StyleId.fontSynthesis: fontSynthesis = empty.fontSynthesis
             case StyleId.fontSize: fontSize = empty.fontSize
             case StyleId.lineHeight: lineHeight = empty.lineHeight
             case StyleId.letterSpacing: letterSpacing = empty.letterSpacing
@@ -396,6 +400,7 @@ struct StyleableProperties {
             case StyleId.baselineShift: target.set_baselineShift(baselineShift)
             case StyleId.hyphens: target.set_hyphens(hyphens)
             case StyleId.textMotion: target.set_textMotion(textMotion)
+            case StyleId.fontSynthesis: target.set_fontSynthesis(fontSynthesis)
             case StyleId.fontSize: target.set_fontSize(fontSize)
             case StyleId.lineHeight: target.set_lineHeight(lineHeight)
             case StyleId.letterSpacing: target.set_letterSpacing(letterSpacing)
@@ -463,6 +468,7 @@ struct StyleableProperties {
         case StyleId.baselineShift: return baselineShift == other.baselineShift
         case StyleId.hyphens: return hyphens == other.hyphens
         case StyleId.textMotion: return textMotion == other.textMotion
+        case StyleId.fontSynthesis: return fontSynthesis == other.fontSynthesis
         case StyleId.fontSize: return fontSize == other.fontSize
         case StyleId.lineHeight: return lineHeight == other.lineHeight
         case StyleId.letterSpacing: return letterSpacing == other.letterSpacing
@@ -573,6 +579,7 @@ func lerp(_ a: StyleableProperties, _ b: StyleableProperties, _ animations: Styl
         case StyleId.baselineShift: result.set_baselineShift(pick(a.baselineShift, b.baselineShift))
         case StyleId.hyphens: result.set_hyphens(pick(a.hyphens, b.hyphens))
         case StyleId.textMotion: result.set_textMotion(pick(a.textMotion, b.textMotion))
+        case StyleId.fontSynthesis: result.set_fontSynthesis(pick(a.fontSynthesis, b.fontSynthesis))
         case StyleId.fontSize: result.set_fontSize(pick(a.fontSize, b.fontSize))
         case StyleId.lineHeight: result.set_lineHeight(pick(a.lineHeight, b.lineHeight))
         case StyleId.letterSpacing: result.set_letterSpacing(pick(a.letterSpacing, b.letterSpacing))

@@ -159,6 +159,7 @@ final class ResolvedStyle: StyleScope {
         if let v = value.paragraph.lineBreak { lineBreak(v) }
         if value.paragraph.hyphens.isSpecified { hyphens(value.paragraph.hyphens) }
         if let motion = value.paragraph.textMotion { textMotion(motion) }
+        if let v = value.fontSynthesis { fontSynthesis(v) }
         if value.textDirection != .unspecified { textDirection(value.textDirection) }
         if value.textAlign != .unspecified { textAlign(value.textAlign) }
     }
@@ -182,6 +183,7 @@ final class ResolvedStyle: StyleScope {
     func textDirection(_ value: TextDirection) { record(StyleId.textDirection); properties?.set_textDirection(value) }
     func hyphens(_ value: Hyphens) { record(StyleId.hyphens); properties?.set_hyphens(value) }
     func textMotion(_ value: TextMotion) { record(StyleId.textMotion); properties?.set_textMotion(value) }
+    func fontSynthesis(_ value: FontSynthesis) { record(StyleId.fontSynthesis); properties?.set_fontSynthesis(value) }
     func fontWeight(_ value: FontWeight) { record(StyleId.fontWeight); properties?.set_fontWeight(value) }
 
     func state<T>(_ key: StyleStateKey<T>, _ block: () -> Void, active: (StyleStateKey<T>, StyleState) -> Bool) {
