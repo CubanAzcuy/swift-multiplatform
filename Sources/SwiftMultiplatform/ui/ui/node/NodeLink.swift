@@ -13,7 +13,11 @@ final class NodeLink {
     /// Of an object that the app holds and may let go on another thread (a `GraphicsLayer`'s): truly weak.
     weak var shared: AnyObject?
     var object: AnyObject? { @inline(__always) get { own ?? shared } }
+    var node: LayoutNode? { object as? LayoutNode }
 }
+
+/// An element in a list, not kept by it.
+final class LinkedNode { @WeakNode var value: LayoutNode?; init(_ v: LayoutNode) { value = v } }
 
 /// `weak` for elements and layers.
 @propertyWrapper struct WeakNode<T: Linked> {

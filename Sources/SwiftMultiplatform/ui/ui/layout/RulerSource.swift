@@ -63,15 +63,15 @@ final class RulerSource {
 }
 
 enum RulerReaders {
-    private struct Readers { let ruler: Ruler; var nodes: [ObjectIdentifier: Weak<LayoutNode>]; var pruneAt = 16 }
+    private struct Readers { let ruler: Ruler; var nodes: [ObjectIdentifier: LinkedNode]; var pruneAt = 16 }
     nonisolated(unsafe) private static var all: [ObjectIdentifier: Readers] = [:]
     static func add(_ ruler: Ruler, _ node: LayoutNode) {
         let id = ObjectIdentifier(ruler), key = ObjectIdentifier(node)
         if all[id] == nil {
             for (k, e) in all where !e.nodes.values.contains(where: { $0.value?.rootOwner != nil }) { all[k] = nil }
-            all[id] = Readers(ruler: ruler, nodes: [key: Weak(node)])
+            all[id] = Readers(ruler: ruler, nodes: [key: LinkedNode(node)])
         } else if all[id]!.nodes[key]?.value !== node {
-            all[id]!.nodes[key] = Weak(node)
+            all[id]!.nodes[key] = LinkedNode(node)
             if all[id]!.nodes.count > all[id]!.pruneAt {
                 all[id]!.nodes = all[id]!.nodes.filter { $0.value.value?.rootOwner != nil }
                 all[id]!.pruneAt = max(16, all[id]!.nodes.count * 2)

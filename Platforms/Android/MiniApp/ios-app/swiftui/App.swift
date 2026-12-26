@@ -363,13 +363,23 @@ final class App: UIResponder, UIApplicationDelegate {
         return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
     }
 
+    /// Cycles and instructions of the whole process: its milliseconds grow when the system slows the processor down, these don't.
+    private func work() -> (cycles: Double, instructions: Double) {
+        typealias Usage = @convention(c) (Int32, Int32, UnsafeMutableRawPointer) -> Int32
+        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "proc_pid_rusage") else { return (0, 0) }
+        var v = [UInt64](repeating: 0, count: 64)       // rusage_info_v4: 16 bytes, then numbers
+        guard v.withUnsafeMutableBytes({ unsafeBitCast(f, to: Usage.self)(getpid(), 4, $0.baseAddress!) }) == 0 else { return (0, 0) }
+        return (Double(v[32]), Double(v[31]))
+    }
+
     /// The same line as the other two print. SwiftUI's drawing happens in a process of the system, which this doesn't see.
     private func measure(_ tick: SpeedTick) async {
         for (name, seconds) in [("warmup", 15.0), ("measured", 10.0)] {
-            let first = tick.frames, cpu = cpuSeconds(), start = CACurrentMediaTime()
+            let first = tick.frames, before = work(), cpu = cpuSeconds(), start = CACurrentMediaTime()
             try? await Task.sleep(for: .seconds(seconds))
             let used = cpuSeconds() - cpu, percent = Int(used * 100 / (CACurrentMediaTime() - start)), count = tick.frames - first
-            print("\(name) frames=\(count) cpums=\(String(format: "%.2f", used * 1000 / Double(max(1, count)))) percent=\(percent)")
+            let after = work()
+            print("\(name) frames=\(count) cpums=\(String(format: "%.2f", used * 1000 / Double(max(1, count)))) percent=\(percent) mcycles=\(String(format: "%.2f", (after.cycles - before.cycles) / 1e6 / Double(max(1, count)))) minstructions=\(String(format: "%.2f", (after.instructions - before.instructions) / 1e6 / Double(max(1, count))))")
             fflush(stdout)
         }
     }

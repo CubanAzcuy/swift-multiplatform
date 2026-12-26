@@ -35,7 +35,7 @@ final class WaitingFrameTests: XCTestCase {
             show(line, 7, frames: 3)
             if tick(line, Double(second)) { tries.append(second) }
         }
-        XCTAssertEqual(tries, [1, 12, 33, 74])
+        XCTAssertEqual(tries, [1, 4, 9, 18, 35, 68])
         show(line, 1, frames: 1.7)
         show(line, 4, frames: 3)
         XCTAssertTrue(tick(line, 101), "it was short again")

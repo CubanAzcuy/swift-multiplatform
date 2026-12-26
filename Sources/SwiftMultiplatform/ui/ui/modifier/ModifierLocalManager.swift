@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 /// Tells the readers of modifier locals when a provider above them came, went or changed its value. Once for all changes of a composition.
 final class ModifierLocalManager {
-    private var changed: [(node: Weak<LayoutNode>, key: ObjectIdentifier)] = [], new: [Weak<ModifierLocalConsumerNode>] = []
+    private var changed: [(node: LinkedNode, key: ObjectIdentifier)] = [], new: [Weak<ModifierLocalConsumerNode>] = []
     /// Readers there are: without any, nothing is kept.
     var consumers = 0
     var request: () -> Void = {}
@@ -40,7 +40,7 @@ final class ModifierLocalManager {
     func updatedProvider(_ node: LayoutNode?, _ key: ObjectIdentifier) {
         guard consumers > 0, let node else { return }
         if changed.isEmpty && new.isEmpty { request() }
-        changed.append((Weak(node), key))
+        changed.append((LinkedNode(node), key))
     }
     func insertedConsumer(_ c: ModifierLocalConsumerNode) {
         if changed.isEmpty && new.isEmpty { request() }

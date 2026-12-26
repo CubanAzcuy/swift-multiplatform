@@ -367,13 +367,22 @@ double cpuSeconds() {
   return _usage[0] + _usage[2] + ((_usage[1] & 0xFFFFFFFF) + (_usage[3] & 0xFFFFFFFF)) / 1e6;
 }
 
+typedef _WorkC = Int32 Function(Int32, Int32, Pointer<Int64>);
+typedef _Work = int Function(int, int, Pointer<Int64>);
+final _procUsage = DynamicLibrary.process().lookupFunction<_WorkC, _Work>('proc_pid_rusage');
+final _info = _malloc(512);
+
+/// Cycles and instructions of the whole process, in millions: its milliseconds grow when the system slows the processor down, these don't.
+(double, double) work() => _procUsage(pid, 4, _info) != 0 ? (0, 0) : (_info[32] / 1e6, _info[31] / 1e6);
+
 /// 15 seconds to warm up, then 10 measured, and the line the other apps print.
 Future<void> measure() async {
   for (final (name, seconds) in [('warmup', 15), ('measured', 10)]) {
-    final first = frames, cpu = cpuSeconds(), clock = Stopwatch()..start();
+    final before = work(), first = frames, cpu = cpuSeconds(), clock = Stopwatch()..start();
     await Future<void>.delayed(Duration(seconds: seconds));
-    final used = cpuSeconds() - cpu, count = frames - first, percent = (used * 100 / (clock.elapsedMicroseconds / 1e6)).floor();
-    stdout.writeln('$name frames=$count cpums=${(used * 1000 / max(1, count)).toStringAsFixed(2)} percent=$percent');
+    final used = cpuSeconds() - cpu, count = frames - first, percent = (used * 100 / (clock.elapsedMicroseconds / 1e6)).floor(), after = work();
+    stdout.writeln('$name frames=$count cpums=${(used * 1000 / max(1, count)).toStringAsFixed(2)} percent=$percent'
+        ' mcycles=${((after.$1 - before.$1) / max(1, count)).toStringAsFixed(2)} minstructions=${((after.$2 - before.$2) / max(1, count)).toStringAsFixed(2)}');
     await stdout.flush();
   }
 }

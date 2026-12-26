@@ -13,8 +13,9 @@ final class WaitingFrame: @unchecked Sendable {
     private var interval: CFTimeInterval = 0
     private var leftOut: CFTimeInterval = -.infinity
     private var isTrying = false
-    /// Until the next try. Longer each time it was of no use: while an app opens the line is long whatever we do.
-    private var pause: CFTimeInterval = 5
+    /// Until the next try. Longer each time it was of no use: while an app opens the line is long whatever we do. Once the line was short,
+    /// five seconds: a frame left out now and then is not seen, one after the other would be.
+    private var pause: CFTimeInterval = 1
     /// For tests and measuring.
     private(set) var count = 0
 
@@ -37,11 +38,11 @@ final class WaitingFrame: @unchecked Sendable {
         if isTrying, late >= 4 { isTrying = false; pause = min(pause * 2, 320) }
     }
 
-    /// Whether the frame of this tick is best left out: once in five seconds at most.
+    /// Whether the frame of this tick is best left out.
     func leavesOutFrame(now: CFTimeInterval, interval: CFTimeInterval, startsMoving: Bool) -> Bool {
         lock.lock(); defer { lock.unlock() }
         self.interval = interval
-        if startsMoving { late = 0; isTrying = false; pause = 5 }
+        if startsMoving { late = 0; isTrying = false; pause = 1 }
         guard late >= 4, now - leftOut > pause, interval > 1 / 70, interval < 1 / 50 else { return false }
         late = 0; leftOut = now; isTrying = true; count += 1
         return true
