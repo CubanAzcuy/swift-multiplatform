@@ -742,7 +742,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     func onLayoutRequested() { needsLayout = true; wake(); contentSizeMayHaveChanged() }
     private func contentSizeMayHaveChanged() {
-        if intrinsicAskedWidth != nil, !ownLayoutRequest, !isLayingOut { invalidateIntrinsicContentSize() }
+        if intrinsicAskedWidth != nil, !ownLayoutRequest, !isLayingOut, !LayoutNode.onlyScrolls { invalidateIntrinsicContentSize() }
     }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) {
         relayoutBoundaries.append(node)

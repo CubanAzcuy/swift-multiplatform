@@ -455,6 +455,8 @@ public final class LayoutNode {
         if let o = lastMeasureContext?.observer { o.semantics(self, block) } else { block() }
     }
     static var semanticsInvalidated = true
+    /// Set while a list asks for a layout only because it scrolls: its size, and so the size of the content, stays.
+    nonisolated(unsafe) static var onlyScrolls = false
     /// Stable number for accessibility services (Compose's LayoutNode.semanticsId).
     var semanticsId: Int32 {
         if ownSemanticsId == 0 { LayoutNode.lastSemanticsId += 1; ownSemanticsId = LayoutNode.lastSemanticsId }

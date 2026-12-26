@@ -178,6 +178,36 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         #endif
     }
 
+    /// Auto Layout asks a view for its size between two moves of the finger: a list in it still scrolls on.
+    func testAskingForTheSizeLeavesAScrolledListAlone() throws {
+        #if canImport(UIKit)
+        let state = LazyListState()
+        let view = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 200, height: 300)) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.size(200, 100)) {}
+                LazyColumn(Modifier.fillMaxWidth().weight(1), state: state) { s in
+                    s.stickyHeader { Box(Modifier.size(50, 30)) {} }
+                    s.items(count: 100) { _ in Box(Modifier.size(50, 40)) {} }
+                }
+            }
+        })
+        defer { view.disposeComposition() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.manualFrames = true
+        view.runTestFrame(nanos: 16_000_000)
+        XCTAssertTrue(state.canScrollForward)
+        let shown = state.layoutInfo.visibleItemsInfo.count
+        XCTAssertGreaterThan(shown, 3)
+        _ = view.intrinsicContentSize
+        XCTAssertTrue(state.canScrollForward, "the list took itself for scrolled to the end")
+        XCTAssertEqual(state.layoutInfo.visibleItemsInfo.count, shown)
+        XCTAssertEqual(state.dispatchRawDelta(55), 55)
+        view.runTestFrame(nanos: 32_000_000)
+        _ = view.intrinsicContentSize
+        XCTAssertEqual(state.dispatchRawDelta(55), 55)
+        #endif
+    }
+
     func testWhatIsCoveredIsNoElementForVoiceOver() throws {
         #if canImport(UIKit)
         try run { t in

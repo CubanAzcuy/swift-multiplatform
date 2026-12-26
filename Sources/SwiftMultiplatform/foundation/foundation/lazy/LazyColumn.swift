@@ -280,6 +280,8 @@ public final class LazyListState: Scrollable, TakesTurns {
         guard scrollToTake != 0 else { return }          // less than half a pixel: nothing would move
         #endif
         scrolledSinceLayout = true
+        LayoutNode.onlyScrolls = true          // the list stays as big as it is
+        defer { LayoutNode.onlyScrolls = false }
         node?.requestLayout()
     }
 
@@ -1254,6 +1256,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         let mainBound = vertical ? c.maxH : c.maxW
+        // Only asked how big it would be with no room at all: nothing is laid out, or a list on screen would lose its items and
+        // take itself for scrolled to the end until the next layout.
+        if ctx.sizing, (vertical ? c.maxH : c.maxW) <= 0 { return CGSize(width: c.minW, height: c.minH) }
         // Only asked how big it would like to be, with no limit: it has no answer short of making every item.
         if ctx.sizing, !mainBound.isFinite || isGrid && !(vertical ? c.maxW : c.maxH).isFinite {
             if vertical ? !c.maxH.isFinite : !c.maxW.isFinite { if vertical { LazyListHost.unboundedWhileSizing.height = true } else { LazyListHost.unboundedWhileSizing.width = true } }
