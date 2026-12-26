@@ -368,7 +368,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                 LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
                 LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
-            ) { ProvideAndroidCompositionLocals(self, content: content) }
+            ) {
+                // A group that can be skipped: another value above (the window's size arrives after the first composition) runs only
+                // what reads it, not the whole page, as with the content lambda in Compose.
+                ProvideAndroidCompositionLocals(self) { Restartable { content() } }
+            }
         }
     }
 

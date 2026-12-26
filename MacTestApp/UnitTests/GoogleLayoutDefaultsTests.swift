@@ -88,6 +88,37 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         XCTAssertEqual(width, 40)
     }
 
+    /// AbstractComposeView's content: values of the view that arrive after the first composition run only what reads them.
+    func testAPageIsBuiltOnceAtTheStart() throws {
+        var runs = 0
+        try run { t in
+            try t.setContent { runs += 1; Box(Modifier.size(10, 10)) {} }
+            try t.waitForIdle()
+        }
+        XCTAssertEqual(runs, 1)
+    }
+
+    #if canImport(UIKit)
+    /// Another configuration of the window runs what reads it, and not the page around that.
+    @available(iOS 17, tvOS 17, *)
+    func testAnotherConfigurationRunsOnlyWhatReadsIt() throws {
+        var runs = 0, readings = 0
+        let page = {
+            runs += 1
+            Restartable { _ = LocalConfiguration.current; _ = LocalWindowInfo.current; readings += 1 }
+        }
+        try run { t in
+            try t.setContent(page)
+            let view = try XCTUnwrap(t.view), before = (runs, readings)
+            view.traitOverrides.horizontalSizeClass = .regular
+            view.updateTraitsIfNeeded()
+            try t.waitForIdle()
+            XCTAssertGreaterThan(readings, before.1, "the reader heard of it")
+            XCTAssertEqual(runs, before.0, "the page did not run again")
+        }
+    }
+    #endif
+
     /// What the parent reads from a child is looked at again when only that changes, also beside a new color or size.
     func testAChangeOfParentDataIsSeenByTheParent() throws {
         let step = mutableStateOf(0)

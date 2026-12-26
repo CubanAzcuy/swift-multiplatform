@@ -515,7 +515,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LocalColorScheme.provides(scheme),
                 LocalTypography.provides(typography.value),
                 LocalContentColor.provides(scheme.label)
-            ) { _ = version.value; self?.content() }
+            ) {
+                // A group that can be skipped: another value above runs only what reads it, not the whole page, as with the content
+                // lambda in Compose.
+                Restartable { _ = version.value; self?.content() }
+            }
         }
         comp.setContent {
             if let parent { CompositionLocalProvider(parent.value) { body() } } else { body() }
