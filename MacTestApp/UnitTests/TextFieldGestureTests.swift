@@ -36,7 +36,12 @@ final class TextFieldGestureTests: XCTestCase {
             t.mainClock.advanceTimeBy(1000)
             try node.performTouchInput { $0.click(CGPoint(x: 65, y: $0.centerY)) }
             t.mainClock.advanceTimeBy(1000)
+            #if canImport(UIKit)
             XCTAssertEqual(self.text(s), "brave")
+            #else
+            XCTAssertTrue(s.selection.collapsed, "Compose's tap puts the cursor there")
+            XCTAssertTrue((6...11).contains(s.selection.start), "\(s.selection)")
+            #endif
             try node.performTouchInput { $0.click(CGPoint(x: 250, y: $0.centerY)) }
             t.mainClock.advanceTimeBy(500)
             XCTAssertEqual(s.selection, TextRange(s.text.utf16.count, s.text.utf16.count))
@@ -51,17 +56,21 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
-    /// UITextField: a long press moves the cursor with the loupe; nothing is selected.
+    /// UITextField: a long press moves the cursor with the loupe; nothing is selected. Compose selects by words.
     func testLongPressAndDragMovesTheCursor() throws {
         try field { t, s, node in
             try node.performTouchInput { i in
                 i.down(CGPoint(x: 20, y: i.centerY)); i.advanceEventTime(800)
-                for x in stride(from: CGFloat(24), through: 90, by: 6) { i.moveTo(CGPoint(x: x, y: i.centerY)) }
+                for x in stride(from: CGFloat(24), through: 66, by: 6) { i.moveTo(CGPoint(x: x, y: i.centerY)) }
                 i.up()
             }
             t.mainClock.advanceTimeBy(700)
+            #if canImport(UIKit)
             XCTAssertTrue(s.selection.collapsed, "selected \(self.text(s))")
             XCTAssertGreaterThan(s.selection.start, 6)
+            #else
+            XCTAssertEqual(self.text(s), "Hello brave")
+            #endif
         }
     }
 
@@ -71,6 +80,7 @@ final class TextFieldGestureTests: XCTestCase {
             t.mainClock.advanceTimeBy(700)
             XCTAssertEqual(self.text(s), "brave")
             let root = try node.fetchSemanticsNode().boundsInRoot
+            #if canImport(UIKit)
             func drag(from: CGPoint, to: CGFloat) throws {
                 try t.onRoot().performTouchInput { i in
                     i.down(from); i.advanceEventTime(60)
@@ -83,6 +93,22 @@ final class TextFieldGestureTests: XCTestCase {
             XCTAssertEqual(self.text(s), "brave world")
             try drag(from: CGPoint(x: 46, y: root.minY + 2), to: 0)
             XCTAssertEqual(self.text(s), s.text)
+            #else
+            // Android's handles are windows of their own: the finger is put on them through what those windows call. 1 is the start, 2 the end.
+            _ = root
+            let view = try XCTUnwrap(t.view)
+            func pull(_ handle: Int32, by dx: CGFloat) {
+                let px = Float(dx * t.density.density)
+                view.handleTouch(handle, 0, xPx: 0, yPx: 0, slopPx: 0)
+                for k in 1...12 { view.handleTouch(handle, 2, xPx: px * Float(k) / 12, yPx: 0, slopPx: 0) }
+                view.handleTouch(handle, 1, xPx: px, yPx: 0, slopPx: 0)
+                t.mainClock.advanceTimeBy(500)
+            }
+            pull(2, by: 120)
+            XCTAssertEqual(self.text(s), "brave world")
+            pull(1, by: -90)
+            XCTAssertEqual(self.text(s), s.text)
+            #endif
         }
     }
 

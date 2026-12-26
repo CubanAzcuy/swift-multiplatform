@@ -18,12 +18,14 @@ final class AuditFindingsDrawingTests: XCTestCase {
         XCTAssertEqual(c.b, wide.b, accuracy: 0.01)
     }
 
+    #if canImport(UIKit)        // Metal source; Android and Linux ask Skia for the uniforms
     /// 024-32
     func testACommentInsideTheUniformsMovesNothing() {
         let (fields, _) = RuntimeShader.parseUniforms("struct Uniforms {\n    float time; // seconds\n    float2 size;\n};")
         XCTAssertEqual(fields.count, 2)
         XCTAssertEqual(fields["size"]?.offset, 8)
     }
+    #endif
 
     /// 027-3
     func testMinLinesAreAsTallAsThatManyLines() {

@@ -137,15 +137,17 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
     }
 
     func testSpFollowTheTextSizeAndPointsDoNot() {
+        XCTAssertEqual(Density(density: 1, fontScale: 1.5).toDp(.sp(20)), 26)
+        #if canImport(UIKit)        // Android and Linux size the text when it is laid out, not in its style
         let sp = TextStyle(fontSize: .sp(20), lineHeight: .sp(24))
         XCTAssertEqual(sp.atTextSize(1), sp)
         XCTAssertEqual(sp.atTextSize(1.5).size, 26)          // FontScaleConverterFactory's table: large text grows less
         XCTAssertEqual(sp.atTextSize(1.5).lineHeight.value, 24 * 1.3, accuracy: 0.001)      // in proportion to the text
-        XCTAssertEqual(Density(density: 1, fontScale: 1.5).toDp(.sp(20)), 26)
         XCTAssertEqual(sp.atTextSize(1.5).atTextSize(1.5).size, 26)          // once
         XCTAssertEqual(TextStyle(size: 20).atTextSize(1.5).size, 20)
         XCTAssertEqual(TextStyle(size: 20).copy(fontSize: .sp(10)).atTextSize(2).size, 20)
         XCTAssertEqual(TextStyle(size: 20).merge(TextStyle(fontSize: .sp(10))).atTextSize(2).size, 20)
+        #endif
     }
 
     func testATypographySizeIsNotScaledTwice() {

@@ -600,7 +600,9 @@ public final class TextLayouter {
         let least = input.minLines > 1 ? minHeight(input) : 0
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: max(least, PixelGrid.ceil(r.paragraphSize.height))))
         if size == r.size && input.style.drawEquals(r.layoutInput.style) { return r }
-        let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
+        // As wide as asked for at least (TextDelegate.layoutText's coerceIn), whatever the text takes.
+        let paragraph = CGSize(width: max(r.paragraphSize.width, input.constraints.minW), height: r.paragraphSize.height)
+        let a = TextLayoutResult(input: input, size: size, paragraphSize: paragraph, lines: r.lines, spans: r.spans,
                                  maxIntrinsicWidth: r.knownIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
         a.measuresIntrinsicWidth = r.measuresIntrinsicWidth
         a.rendered = r.rendered
