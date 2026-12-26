@@ -7,9 +7,10 @@ import XCTest
 final class StraightClipTests: XCTestCase {
     func testOnWholePixels() {
         let target = CGRect(x: 0, y: 0, width: 300, height: 600)
-        XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.996, width: 100, height: 50.003), target), CGRect(x: 10, y: 20, width: 100, height: 50))
+        XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.999, width: 100, height: 50.0005), target), CGRect(x: 10, y: 20, width: 100, height: 50))
         XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: -20.4, y: -1e6, width: 1e4, height: 2e6), target), target, "edges outside don't matter")
         XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10.5, y: 20, width: 100, height: 50), target))
+        XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.996, width: 100, height: 50), target), "nearly is not enough: it would show")
         XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10, y: 20, width: 100, height: 50.4), target))
     }
 

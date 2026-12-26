@@ -738,7 +738,6 @@ final class FrameBuilder {
         for v in params { signature.combine(v.x); signature.combine(v.y); signature.combine(v.z); signature.combine(v.w) }
     }
 
-    /// Scale + translate only: a scissor rect clips it exactly.
     /// `r` with its edges on the pixels they lie on: the scissor cuts there exactly, and the shaders have no clip to work out. nil if an
     /// edge inside the target lies between two pixels, which only they can smooth.
     static func onWholePixels(_ r: CGRect, _ target: CGRect) -> CGRect? {
@@ -755,6 +754,7 @@ final class FrameBuilder {
     /// `MC_SHADER_CLIPS` in the environment: every clip in the shaders, to measure one against the other.
     nonisolated(unsafe) static var cutsStraightClips = ProcessInfo.processInfo.environment["MC_SHADER_CLIPS"] == nil
 
+    /// Scale + translate only: a scissor rect clips it exactly.
     private func isAxisAligned(_ m: simd_float4x4) -> Bool {
         m.columns.0.y == 0 && m.columns.1.x == 0 && m.columns.0.w == 0 && m.columns.1.w == 0 && m.columns.2.w == 0
     }
