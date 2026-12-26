@@ -10,11 +10,12 @@ import simd
 /// only the per-frame matrix and uniforms. With offscreen compositing, the rasterized texture is reused
 /// across frames until the content (or anything nested inside it) changes, so an alpha or transform
 /// animation re-runs nothing but the final composite.
-final class RenderNode {
+final class RenderNode: Linked {
+    let link = NodeLink()
     enum Role { case isolation, element(Int), scrollContent(Int) }
 
     var role: Role
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     var props = GraphicsLayerScope() { didSet { if props.movesDifferently(from: oldValue) { moved() } } }
     /// Layer bounds in root coordinates (from the latest placement).
     var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
@@ -72,12 +73,13 @@ final class RenderNode {
     init(role: Role, node: LayoutNode) {
         self.role = role
         self.node = node
+        link.own = self
     }
 
     // A GraphicsLayer's: recorded in `source`, at `sourceOffset` in it.
-    private(set) weak var source: RenderNode?
+    @WeakNode private(set) var source: RenderNode?
     private(set) var sourceOffset: CGPoint = .zero
-    init(recorded: Void) { role = .isolation; preRecorded = true }
+    init(recorded: Void) { role = .isolation; preRecorded = true; link.shared = self }
     func record(in source: RenderNode, at offset: CGPoint, size: CGSize, node: LayoutNode?) {
         self.source = source; sourceOffset = offset; self.node = node
         bounds = CGRect(origin: CGPoint(x: source.bounds.minX + offset.x, y: source.bounds.minY + offset.y), size: size)
@@ -174,6 +176,7 @@ final class RenderNode {
     }
 
     deinit {
+        link.own = nil
         texturePool?.recycle(offscreen); effectTextures.forEach { texturePool?.recycle($0) }
     }
 }

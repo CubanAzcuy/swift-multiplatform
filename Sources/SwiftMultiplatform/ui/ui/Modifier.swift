@@ -55,7 +55,7 @@ struct ModifierNodeKinds: OptionSet {
 /// LayoutAwareModifierNode, GlobalPositionAwareModifierNode, ParentDataModifierNode, TraversableNode,
 /// CompositionLocalConsumerModifierNode, ObserverModifierNode. `DelegatingNode` composes nodes.
 open class ModifierNode {
-    weak var owner: LayoutNode?
+    @WeakNode var owner: LayoutNode?
     /// Set for nodes created through `delegate(_:)`.
     weak var delegatingParent: DelegatingNode?
     public private(set) var isAttached = false

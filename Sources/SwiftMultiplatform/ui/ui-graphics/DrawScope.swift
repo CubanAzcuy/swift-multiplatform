@@ -925,7 +925,9 @@ public final class CacheDrawModifierNode: ModifierNode, DrawModifierNode, Observ
 }
 
 /// Per-node state for drawWithCache: the built result, valid until size or a read state changes.
-final class DrawCacheState {
+final class DrawCacheState: Linked {
+    let link = NodeLink()
+    init() { link.own = self }
     var size: CGSize = .zero
     var result: DrawResult?
     var valid = false { didSet { if !valid { releaseLayers() } } }
@@ -933,7 +935,7 @@ final class DrawCacheState {
     var density: Density?
     var graphicsLayers: [GraphicsLayer] = []
     func releaseLayers() { for l in graphicsLayers { l.release() }; graphicsLayers.removeAll() }
-    deinit { releaseLayers() }
+    deinit { link.own = nil; releaseLayers() }
 
     /// What to draw: built again when the size, the direction, the density or a state it read has changed.
     func resolve(_ scope: DrawScope, _ node: LayoutNode, _ ctx: (_ build: () -> DrawResult) -> DrawResult, _ build: @escaping (CacheDrawScope) -> DrawResult) -> DrawResult? {

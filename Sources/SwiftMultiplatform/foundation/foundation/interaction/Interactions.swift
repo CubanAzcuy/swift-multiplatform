@@ -66,7 +66,8 @@ public final class MutableInteractionSource: InteractionSource {
     public let draggedState = mutableStateOf(false)
     /// The LayoutNode of the indication node attached to this source (set at attach): lets the press
     /// gate find scroll-container ancestors when no node owns the gate directly.
-    public internal(set) weak var node: LayoutNode?
+    @WeakNode private var target: LayoutNode?
+    public internal(set) var node: LayoutNode? { get { target } set { target = newValue } }
     public init() {}
 
     public var interactions: AsyncStream<Interaction> {

@@ -456,6 +456,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// What `rememberSaveable` has, for Android to keep if it stops the app.
     public func save() -> [UInt8] { SavedState.encode(saveableStateRegistry.performSavePropertyList()) }
     /// The view's content ends. View models stay with the activity.
+    deinit { LayoutNode.ownerGone() }
+
     public func dispose() {
         requestFrame = {}
         composition?.dispose(); composition = nil
@@ -775,7 +777,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public var changedProperties: Int { writer.propsWritten }
 
     // Touch. Compose's pointer input sees every finger; a drag past the slop scrolls.
-    private weak var frontWindow: LayoutNode?
+    @WeakNode private var frontWindow: LayoutNode?
     /// The wheel's scroll that is under way (MouseWheelScrollingLogic.swift).
     var wheel: DesktopWheelScroll?
     /// The same on a `scrollable2D` (Scrollable2D.swift).

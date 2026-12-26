@@ -282,7 +282,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
     var viewport: () -> CGFloat = { 800 }
     /// Whether the content is scrollable at all.
     var canScroll: () -> Bool = { true }
-    weak var layoutNode: LayoutNode?
+    @WeakNode var layoutNode: LayoutNode?
     private var token = 0
     private var animating = false
     public static let rubberBandCoefficient: CGFloat = 0.55

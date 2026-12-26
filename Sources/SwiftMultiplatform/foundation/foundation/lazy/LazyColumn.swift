@@ -135,7 +135,7 @@ public final class LazyListState: Scrollable, TakesTurns {
     }
     /// Sticky headers stay below the content padding (UIKit's, under a bar) instead of at the edge of the list.
     var headersBelowPadding = false
-    weak var node: LayoutNode? { didSet { overscroll.layoutNode = node } }
+    @WeakNode var node: LayoutNode? { didSet { overscroll.layoutNode = node } }
     weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
     var overscroll: IOSOverscrollEffect { (givenOverscroll as? IOSOverscrollEffect) ?? ends.bounce }

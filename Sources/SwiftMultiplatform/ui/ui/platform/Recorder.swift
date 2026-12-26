@@ -170,18 +170,19 @@ final class MeshDraw {
 }
 
 final class Recorder {
-    private(set) var rects: [RectInstance] = []
-    private(set) var glyphs: [GlyphInstance] = []
-    private(set) var images: [ImageInstance] = []
+    // `@exclusivity(unchecked)`: used for every shape and letter, and nothing here runs code of others while it changes one.
+    @exclusivity(unchecked) private(set) var rects: [RectInstance] = []
+    @exclusivity(unchecked) private(set) var glyphs: [GlyphInstance] = []
+    @exclusivity(unchecked) private(set) var images: [ImageInstance] = []
     /// Painter.draw(alpha:colorFilter:) state: multiplied into / applied to everything drawn meanwhile.
-    var alphaMultiplier: Float = 1
+    @exclusivity(unchecked) var alphaMultiplier: Float = 1
     /// Current DrawScope clip (layer points); `noClip` when none.
-    var clip = Recorder.noClip
+    @exclusivity(unchecked) var clip = Recorder.noClip
     static let noClip = SIMD4<Float>(0, 0, -1, -1)
-    var colorFilter: ColorFilter?
+    @exclusivity(unchecked) var colorFilter: ColorFilter?
     /// While a picture brush draws all its tiles as one quad: 1 the sampler repeats, 2 it mirrors.
     var tileSampler: Float = 0
-    private(set) var segments: [Segment] = []
+    @exclusivity(unchecked) private(set) var segments: [Segment] = []
     /// What of `segments` was drawn between `enableZ` and `disableZ`, and where an open section began.
     private var zClosed: [Range<Int>] = [], zStart: Int?
     var zSections: [Range<Int>] { zStart.map { zClosed + [$0..<segments.count] } ?? zClosed }
@@ -189,25 +190,25 @@ final class Recorder {
         if on { zStart = zStart ?? segments.count }
         else if let from = zStart { zClosed.append(from..<segments.count); zStart = nil }
     }
-    var transform = CGAffineTransform.identity
+    @exclusivity(unchecked) var transform = CGAffineTransform.identity
     let atlas: GlyphAtlas
     let scale: CGFloat
     /// The density and layout direction a GraphicsLayer was recorded with, when not the window's.
     var givenDensity: CGFloat?, givenDirection: LayoutDirection?
     /// The layer being recorded and its origin in root points (GraphicsLayer readback).
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     var layerOrigin: CGPoint = .zero
     /// The chain element whose `drawBehind` block is running.
     var element: (node: LayoutNode, index: Int)?
     /// The layer being recorded (exact clipPath children hang off it) and the buffer pool to commit them.
-    weak var renderNode: RenderNode?
+    @WeakNode var renderNode: RenderNode?
     weak var pool: InstanceBufferPool?
     var pathClipIndex = 0
     /// DrawScope `blendMode:` of the draw call being recorded.
-    var blendMode: BlendMode = .srcOver
+    @exclusivity(unchecked) var blendMode: BlendMode = .srcOver
     /// Shader code of a vibrant foreground style; replaces `blendMode` while set.
-    var vibrancy = 0
-    private var segmentBlend = 0
+    @exclusivity(unchecked) var vibrancy = 0
+    @exclusivity(unchecked) private var segmentBlend = 0
 
     /// Starts a blend marker when the current draw's mode differs from the segments before it.
     @inline(__always) private func syncBlend() {
@@ -297,6 +298,37 @@ final class Recorder {
         } else {
             segments.append(.glyphs(page: e.pageIndex, i..<(i + 1)))
         }
+    }
+
+    /// `glyph` for a whole text: what its letters share is worked out once, and a colour once for each span.
+    @inline(__always)
+    func addGlyphs(_ list: [RenderedText.Glyph], skips: (Int32) -> Bool, color: (Int32) -> Color,
+                   at place: (RenderedText.Glyph) -> (x: Float, y: Float)) {
+        guard !list.isEmpty else { return }
+        syncBlend()
+        let (m, t) = affine, clip = clip
+        var span: Int32?, skipped = false, tint = SIMD4<Float>.zero
+        var page: Int?, first = glyphs.count
+        func close() {
+            guard let page, first < glyphs.count else { return }
+            if case let .glyphs(last, range)? = segments.last, last == page, range.upperBound == first {
+                segments[segments.count - 1] = .glyphs(page: page, range.lowerBound..<glyphs.count)
+            } else {
+                segments.append(.glyphs(page: page, first..<glyphs.count))
+            }
+        }
+        for g in list {
+            if g.span != span {
+                span = g.span; skipped = skips(g.span)
+                if !skipped { tint = filtered(color(g.span)) }
+            }
+            if skipped { continue }
+            let e = g.entry
+            if e.pageIndex != page { close(); page = e.pageIndex; first = glyphs.count }
+            let (x, y) = place(g)
+            glyphs.append(GlyphInstance(rect: SIMD4(x, y, e.width, e.height), uv: SIMD4(e.u0, e.v0, e.u1, e.v1), color: tint, m: m, t: t, clip: clip))
+        }
+        close()
     }
 
     func addLine(_ line: ShapedLine, origin: CGPoint, color: Color) {

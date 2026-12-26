@@ -34,7 +34,7 @@ extension LayoutNode {
 }
 
 final class ClickTextContextMenuDataProvider: TextContextMenuDataProvider {
-    private weak var node: LayoutNode?
+    @WeakNode private var node: LayoutNode?
     private let rootClickOffset: CGPoint
     private let systemItems: () -> [TextContextMenuComponent]
     init(_ node: LayoutNode, _ rootClickOffset: CGPoint, _ systemItems: @escaping () -> [TextContextMenuComponent]) {

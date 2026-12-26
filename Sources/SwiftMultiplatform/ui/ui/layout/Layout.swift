@@ -131,7 +131,7 @@ public final class PlacementScope {
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     var chainGraphics: GraphicsLayer?
-    weak var parent: LayoutNode?
+    @WeakNode var parent: LayoutNode?
     /// The modifier whose block this is, by its place in the chain; the count for the layout itself.
     let level: Int
     /// The size is known, the place not yet: a block that asks for it runs again when it is placed.
@@ -496,7 +496,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     weak var recomposer: Recomposer?
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     var locals: LocalMap = [:]
     var policy: ((SubcomposeMeasureScope, Constraints) -> MeasureResult)?
     var reusePolicy = SubcomposeSlotReusePolicy(maxSlotsToRetainForReuse: 0)
@@ -788,7 +788,7 @@ public extension Constraints {
 /// (approach modifiers transparent), recording every node's target size and position; the approach pass
 /// then measures normally and `animateBounds` / `approachLayout` animate toward those targets.
 public class LookaheadScopeRef: Equatable {
-    weak var root: LayoutNode?
+    @WeakNode var root: LayoutNode?
     init() {}
     public static func == (a: LookaheadScopeRef, b: LookaheadScopeRef) -> Bool { a === b }
 }

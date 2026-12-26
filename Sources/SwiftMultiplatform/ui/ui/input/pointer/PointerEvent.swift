@@ -325,7 +325,7 @@ final class PointerTarget {
         case tap(Lambda<(CGPoint) -> Void>)
         case interop(Lambda<(PlatformTouchEvent) -> Bool>)
     }
-    weak var layoutNode: LayoutNode?
+    @WeakNode var layoutNode: LayoutNode?
     let index: Int
     let kind: Kind
     var pressed = false

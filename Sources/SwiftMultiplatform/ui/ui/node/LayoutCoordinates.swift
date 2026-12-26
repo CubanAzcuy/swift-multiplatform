@@ -29,7 +29,7 @@ public struct LayoutCoordinates: Equatable {
     #if os(Android) || os(Linux)
     var parentSize = CGSize.zero
     #endif
-    private(set) weak var node: LayoutNode?
+    @WeakNode private(set) var node: LayoutNode?
     /// Layers of the node's own chain before this index move the element.
     private let element: Int
     /// The rectangle is the whole node's, not the one at `element`.
@@ -322,7 +322,9 @@ extension LayoutNode {
 
 /// Tells global position callbacks and popups when a `graphicsLayer` moves them without their layout changing.
 /// Does nothing on frames where no layer changed, and next to nothing when nothing asks for positions.
-final class PositionWatch {
+final class PositionWatch: Linked {
+    let link = NodeLink()
+    deinit { link.own = nil }
     private let observer: OwnerObserver
     private let requestFrame: () -> Void
     private var nodes: [ObjectIdentifier: Weak<LayoutNode>] = [:]
@@ -330,6 +332,7 @@ final class PositionWatch {
     private var popups: [ObjectIdentifier: (node: Weak<LayoutNode>, anchor: CGRect)] = [:]
     /// The elements with `onLayoutRectChanged` and `onVisibilityChanged`.
     let rects = RectWatch()
+    var hasRects: Bool { !rects.isEmpty }
     func dispatchRects(_ root: LayoutNode, window: RectWindow) {
         guard !rects.isEmpty else { return }
         rects.dispatch(root, window: window) { shown($0, of: $1, upTo: $2) }
@@ -340,6 +343,7 @@ final class PositionWatch {
     init(_ observer: OwnerObserver, requestFrame: @escaping () -> Void) {
         self.observer = observer
         self.requestFrame = requestFrame
+        link.own = self
     }
 
     func add(_ node: LayoutNode) { nodes[ObjectIdentifier(node)] = Weak(node) }

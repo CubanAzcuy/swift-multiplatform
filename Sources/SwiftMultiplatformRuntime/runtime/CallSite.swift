@@ -79,10 +79,11 @@ public enum CallSite {
 /// The main thread uses a static instance (no lookup); other threads use their thread dictionary, so
 /// compositions can run off the main thread (`Composition.recomposeConcurrently`).
 @usableFromInline final class ComposeThreadState {
-    @usableFromInline var callSite = 0
-    @usableFromInline var turns = CallSite.Turns()
-    var composers: [Composer] = []
-    var fileHashes: [UInt: UInt64] = [:]
+    // Read and written several times by every call, by one thread, and never while they change.
+    @exclusivity(unchecked) @usableFromInline var callSite = 0
+    @exclusivity(unchecked) @usableFromInline var turns = CallSite.Turns()
+    @exclusivity(unchecked) var composers: [Composer] = []
+    @exclusivity(unchecked) var fileHashes: [UInt: UInt64] = [:]
 
     static let main = ComposeThreadState()
     private static let key = "SwiftMultiplatform.ComposeThreadState"

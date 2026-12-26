@@ -20,7 +20,7 @@ public final class SemanticsNode {
     public internal(set) weak var parent: SemanticsNode?
     public let mergingEnabled: Bool
     public let id: Int32
-    weak var layoutNode: LayoutNode?
+    @WeakNode var layoutNode: LayoutNode?
     private let placed: CGRect
 
     init(config: SemanticsConfiguration, bounds: CGRect, layoutNode: LayoutNode, unmergedConfig: SemanticsConfiguration? = nil, mergingEnabled: Bool = true) {

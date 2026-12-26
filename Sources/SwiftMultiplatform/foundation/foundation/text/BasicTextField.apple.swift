@@ -92,7 +92,7 @@ final class TextFieldController: PlatformTextInputClient {
         startInput(service, showKeyboard: editable)
         service?.host.reloadInputViews()
     }
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     var inputContentType: UITextContentType? { node?.ownSemantics()?.contentType?.uiTextContentType }
     var inputLayout: TextLayoutResult? { layout }
     var inputTextOrigin: CGPoint { shown(textOrigin) }

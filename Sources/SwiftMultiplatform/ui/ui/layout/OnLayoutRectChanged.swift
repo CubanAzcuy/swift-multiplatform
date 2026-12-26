@@ -40,7 +40,7 @@ public struct RelativeLayoutBounds: Equatable {
     public let rootSize: CGSize
     var window: RectWindow
     /// For `calculateOcclusions`: the element's node.
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
 
     public static func == (a: Self, b: Self) -> Bool {
         a.boundsInRoot == b.boundsInRoot && a.rootSize == b.rootSize && a.window == b.window && a.node === b.node

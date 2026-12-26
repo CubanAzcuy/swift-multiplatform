@@ -225,7 +225,7 @@ final class GlassContainerState {
     var spacing: CGFloat = 8
     private(set) var entries: [GlassEntry] = []
     private var origin = CGPoint.zero
-    private weak var node: LayoutNode?
+    @WeakNode private var node: LayoutNode?
     /// Bumped whenever a shape moves, comes or goes; read while drawing.
     private let version = mutableStateOf(0)
     /// A shape came or went since the last drawing: the others glide to their new places instead of jumping.

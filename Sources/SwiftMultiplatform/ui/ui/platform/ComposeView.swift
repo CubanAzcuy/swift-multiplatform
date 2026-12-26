@@ -421,6 +421,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public required init?(coder: NSCoder) { fatalError("not supported") }
 
     deinit {
+        LayoutNode.ownerGone()
         link?.invalidate()
         purgeWork?.cancel()
         (observers + windowObservers).forEach(NotificationCenter.default.removeObserver)
@@ -1135,7 +1136,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             reportedOrigin = origin
             watchViewMoves()
         }
-        if laidOut || moved || viewMoved {
+        if laidOut || moved || viewMoved, positionWatch.hasRects {
             let inWindow = rootOffsetInWindow, screen = windowOffsetOnScreen
             positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
