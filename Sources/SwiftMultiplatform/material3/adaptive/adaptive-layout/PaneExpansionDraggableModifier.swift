@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Makes a drag handle move the split between two panes, with accessibility actions to the anchors.
     /// `semanticsProperties` replaces those semantics; an `onClick` in it is also what a tap does.
-    func paneExpansionDraggable(_ state: PaneExpansionState, minTouchTargetSize: Dp, interactionSource: MutableInteractionSource,
+    __consuming func paneExpansionDraggable(_ state: PaneExpansionState, minTouchTargetSize: Dp, interactionSource: MutableInteractionSource,
                                 semanticsProperties: ((SemanticsPropertyReceiver) -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         var m = draggable(state, orientation: .horizontal, interactionSource: interactionSource,

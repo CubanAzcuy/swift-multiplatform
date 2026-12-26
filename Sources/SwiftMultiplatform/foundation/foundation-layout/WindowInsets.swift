@@ -224,7 +224,7 @@ final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalMo
 public extension Modifier {
     /// Compose's `onConsumedWindowInsetsChanged`: which insets something further out has already taken, told while measuring,
     /// before the content is.
-    func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { then(ConsumedInsetsElement(block: block)) }
+    __consuming func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { then(ConsumedInsetsElement(block: block)) }
 }
 struct ConsumedInsetsElement: ModifierNodeElement {
     let block: (WindowInsets) -> Void
@@ -321,36 +321,36 @@ struct RecalculateWindowInsetsElement: ModifierNodeElement {
 public extension Modifier {
     /// Compose's `recalculateWindowInsets()`: for a part of the window that isn't padded where its parents say it is, such as content
     /// moved by an offset or a pane: insets inside only count as far as they reach it. Takes effect where its size is fixed.
-    func recalculateWindowInsets() -> Modifier { then(RecalculateWindowInsetsElement()) }
+    __consuming func recalculateWindowInsets() -> Modifier { then(RecalculateWindowInsetsElement()) }
     /// Compose's `windowInsetsPadding(insets)`: pads by the insets not already consumed by an ancestor,
     /// and consumes them for descendants.
-    func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: true)) }
-    func windowInsetsPadding(_ insets: MutableWindowInsets) -> Modifier { then(InsetsPaddingElement(insets: .zero, pad: true, source: insets)) }
+    __consuming func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: true)) }
+    __consuming func windowInsetsPadding(_ insets: MutableWindowInsets) -> Modifier { then(InsetsPaddingElement(insets: .zero, pad: true, source: insets)) }
     /// Compose's `consumeWindowInsets(insets)`: descendants treat these insets as already applied.
-    func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: false)) }
+    __consuming func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: false)) }
     /// Compose's `consumeWindowInsets(paddingValues)` (e.g. a Scaffold's content padding).
-    func consumeWindowInsets(_ paddingValues: EdgeInsets) -> Modifier {
+    __consuming func consumeWindowInsets(_ paddingValues: EdgeInsets) -> Modifier {
         then(InsetsPaddingElement(insets: WindowInsets(left: paddingValues.left, top: paddingValues.top,
                                                        right: paddingValues.right, bottom: paddingValues.bottom), pad: false, adds: true, mirrors: paddingValues.isRelative))
     }
-    func safeDrawingPadding() -> Modifier { windowInsetsPadding(.safeDrawing) }
-    func safeContentPadding() -> Modifier { windowInsetsPadding(.safeContent) }
-    func systemBarsPadding() -> Modifier { windowInsetsPadding(.systemBars) }
-    func statusBarsPadding() -> Modifier { windowInsetsPadding(.statusBars) }
-    func navigationBarsPadding() -> Modifier { windowInsetsPadding(.navigationBars) }
-    func displayCutoutPadding() -> Modifier { windowInsetsPadding(.displayCutout) }
-    func safeGesturesPadding() -> Modifier { windowInsetsPadding(.safeGestures) }
-    func captionBarPadding() -> Modifier { windowInsetsPadding(.captionBar) }
-    func waterfallPadding() -> Modifier { windowInsetsPadding(.waterfall) }
-    func systemGesturesPadding() -> Modifier { windowInsetsPadding(.systemGestures) }
-    func mandatorySystemGesturesPadding() -> Modifier { windowInsetsPadding(.mandatorySystemGestures) }
+    __consuming func safeDrawingPadding() -> Modifier { windowInsetsPadding(.safeDrawing) }
+    __consuming func safeContentPadding() -> Modifier { windowInsetsPadding(.safeContent) }
+    __consuming func systemBarsPadding() -> Modifier { windowInsetsPadding(.systemBars) }
+    __consuming func statusBarsPadding() -> Modifier { windowInsetsPadding(.statusBars) }
+    __consuming func navigationBarsPadding() -> Modifier { windowInsetsPadding(.navigationBars) }
+    __consuming func displayCutoutPadding() -> Modifier { windowInsetsPadding(.displayCutout) }
+    __consuming func safeGesturesPadding() -> Modifier { windowInsetsPadding(.safeGestures) }
+    __consuming func captionBarPadding() -> Modifier { windowInsetsPadding(.captionBar) }
+    __consuming func waterfallPadding() -> Modifier { windowInsetsPadding(.waterfall) }
+    __consuming func systemGesturesPadding() -> Modifier { windowInsetsPadding(.systemGestures) }
+    __consuming func mandatorySystemGesturesPadding() -> Modifier { windowInsetsPadding(.mandatorySystemGestures) }
     /// Keyboard padding: content moves up with the keyboard, on its animation curve.
-    func imePadding() -> Modifier { windowInsetsPadding(.ime) }
+    __consuming func imePadding() -> Modifier { windowInsetsPadding(.ime) }
     /// As high or wide as the insets are, less what is consumed around it.
-    func windowInsetsTopHeight(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .top)) }
-    func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .bottom)) }
-    func windowInsetsStartWidth(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .start)) }
-    func windowInsetsEndWidth(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .end)) }
+    __consuming func windowInsetsTopHeight(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .top)) }
+    __consuming func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .bottom)) }
+    __consuming func windowInsetsStartWidth(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .start)) }
+    __consuming func windowInsetsEndWidth(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .end)) }
 }
 
 #if canImport(UIKit)

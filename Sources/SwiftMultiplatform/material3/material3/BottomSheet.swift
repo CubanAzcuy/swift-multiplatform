@@ -125,7 +125,7 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
 private let PredictiveBackMaxScaleXDistance: CGFloat = 48, PredictiveBackMaxScaleYDistance: CGFloat = 24
 
 private extension Modifier {
-    func sheetPredictiveBackScaling(_ anchored: AnchoredDraggableState<SheetValue>, _ back: Animatable<Float>, _ size: LayerSize) -> Modifier {
+    __consuming func sheetPredictiveBackScaling(_ anchored: AnchoredDraggableState<SheetValue>, _ back: Animatable<Float>, _ size: LayerSize) -> Modifier {
         graphicsLayer { g in
             let offset = anchored.offset, p = CGFloat(back.value), s = size.value
             guard !offset.isNaN, s.height != 0 else { return }
@@ -135,7 +135,7 @@ private extension Modifier {
         }
     }
     /// The content keeps its proportions while the sheet around it shrinks.
-    func contentPredictiveBackScaling(_ back: Animatable<Float>, _ size: LayerSize) -> Modifier {
+    __consuming func contentPredictiveBackScaling(_ back: Animatable<Float>, _ size: LayerSize) -> Modifier {
         graphicsLayer { g in
             let p = CGFloat(back.value), s = size.value
             let x = PredictiveBack.shrink(s.width, PredictiveBackMaxScaleXDistance, p), y = PredictiveBack.shrink(s.height, PredictiveBackMaxScaleYDistance, p)
@@ -144,7 +144,7 @@ private extension Modifier {
         }
     }
     /// SheetWindowInsets: the room for the status bar appears only as the sheet gets up to it.
-    func sheetInsetsPadding(_ state: SheetState, _ insets: WindowInsets) -> Modifier {
+    __consuming func sheetInsetsPadding(_ state: SheetState, _ insets: WindowInsets) -> Modifier {
         let top = remember(ObjectIdentifier(state), insets.top) { derivedStateOf { () -> CGFloat in
             let o = state.anchoredDraggableState.offset
             return max(0, insets.top - max(0, o.isNaN ? 0 : o.rounded(.down)))

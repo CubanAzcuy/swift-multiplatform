@@ -17,12 +17,12 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.ComposeUIViewController
 import kotlin.math.roundToLong
 import kotlin.time.TimeSource
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
+import kotlinx.cinterop.*
 import platform.UIKit.UIViewController
 import platform.posix.RUSAGE_SELF
+import platform.posix.dlsym
 import platform.posix.fflush
+import platform.posix.getpid
 import platform.posix.getrusage
 import platform.posix.rusage
 import platform.posix.stdout
@@ -66,13 +66,20 @@ private fun cpuSeconds(): Double = memScoped {
     (u.ru_utime.tv_sec + u.ru_stime.tv_sec).toDouble() + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
 }
 
+/** Cycles and instructions of the whole process, in millions: its milliseconds grow when the system slows the processor down, these don't. */
+private fun work(): Pair<Double, Double> = memScoped {
+    val f = dlsym((-2L).toCPointer<ByteVar>(), "proc_pid_rusage")?.reinterpret<CFunction<(Int, Int, COpaquePointer?) -> Int>>() ?: return@memScoped 0.0 to 0.0
+    val v = allocArray<LongVar>(64)       // rusage_info_v4: 16 bytes, then numbers
+    if (f(getpid(), 4, v) != 0) 0.0 to 0.0 else v[32] / 1e6 to v[31] / 1e6
+}
+
 /** 15 seconds to warm up, then 10 measured: every thread of the process, as SpeedPage.swift counts it. */
 private suspend fun measure() {
     for ((name, seconds) in listOf("warmup" to 15, "measured" to 10)) {
-        var frames = 0; val c0 = cpuSeconds(); val t0 = TimeSource.Monotonic.markNow()
+        var frames = 0; val w0 = work(); val c0 = cpuSeconds(); val t0 = TimeSource.Monotonic.markNow()
         while (t0.elapsedNow().inWholeMilliseconds < seconds * 1000L) withFrameNanos { frames++ }
-        val used = cpuSeconds() - c0
-        println("$name frames=$frames cpums=${(used * 100_000 / frames).roundToLong() / 100.0} percent=${(used * 100_000 / t0.elapsedNow().inWholeMilliseconds).toInt()}")
+        val used = cpuSeconds() - c0; val w1 = work()
+        println("$name frames=$frames cpums=${(used * 100_000 / frames).roundToLong() / 100.0} percent=${(used * 100_000 / t0.elapsedNow().inWholeMilliseconds).toInt()} mcycles=${((w1.first - w0.first) * 100 / frames).roundToLong() / 100.0} minstructions=${((w1.second - w0.second) * 100 / frames).roundToLong() / 100.0}")
         fflush(stdout)
     }
 }

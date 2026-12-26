@@ -30,8 +30,8 @@ public func FlexBox(_ modifier: Modifier = .empty, config: FlexBoxConfig = .empt
 
 public extension Modifier {
     /// Compose's `FlexBoxScope.flex`: grow, shrink, basis, order and alignSelf of this child.
-    func flex(_ flexConfig: FlexConfig) -> Modifier { then(FlexBoxChildElement(config: flexConfig)) }
-    func flex(_ flexConfig: @escaping (FlexConfigScope) -> Void) -> Modifier { flex(FlexConfig(flexConfig)) }
+    __consuming func flex(_ flexConfig: FlexConfig) -> Modifier { then(FlexBoxChildElement(config: flexConfig)) }
+    __consuming func flex(_ flexConfig: @escaping (FlexConfigScope) -> Void) -> Modifier { flex(FlexConfig(flexConfig)) }
 }
 
 // MARK: - Values

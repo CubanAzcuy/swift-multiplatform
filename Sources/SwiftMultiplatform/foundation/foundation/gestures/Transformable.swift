@@ -40,7 +40,7 @@ private func wheelZoomPixels(_ delta: CGFloat, height: CGFloat) -> CGFloat {
 public extension Modifier {
     /// Compose's `transformable(state, lockRotationOnZoomPan, enabled)`: pinch zoom, pan and rotate, and Ctrl+wheel zoom.
     /// `canPan`: whether a pan by this much is taken; otherwise what is around it gets it.
-    func transformable(_ state: TransformableState, canPan: @escaping (CGPoint) -> Bool = { _ in true }, lockRotationOnZoomPan: Bool = false,
+    __consuming func transformable(_ state: TransformableState, canPan: @escaping (CGPoint) -> Bool = { _ in true }, lockRotationOnZoomPan: Bool = false,
                        enabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled else { return self }
         let can = memoLambda(file, line, column, canPan)

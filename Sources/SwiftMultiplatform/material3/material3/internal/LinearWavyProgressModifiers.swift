@@ -66,7 +66,7 @@ class WavyProgressNode: ModifierNode {
 }
 
 extension Modifier {
-    func linearWavyProgressIndicator(_ style: WavyProgressStyle, fractions: @escaping () -> [Float], amplitude: @escaping () -> Float, stopSize: CGFloat?) -> Modifier {
+    __consuming func linearWavyProgressIndicator(_ style: WavyProgressStyle, fractions: @escaping () -> [Float], amplitude: @escaping () -> Float, stopSize: CGFloat?) -> Modifier {
         then(LinearWavyProgressElement(style: style, fractions: fractions, amplitude: amplitude, stopSize: stopSize))
     }
 }

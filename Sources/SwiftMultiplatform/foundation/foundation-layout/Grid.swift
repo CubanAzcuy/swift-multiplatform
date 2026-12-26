@@ -36,16 +36,16 @@ public enum GridScope {
 
 public extension Modifier {
     /// Rows and columns count from 1, negative ones from the end; 0 leaves it to the grid.
-    func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int = 1, columnSpan: Int = 1, alignment: Alignment = .topStart) -> Modifier {
+    __consuming func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int = 1, columnSpan: Int = 1, alignment: Alignment = .topStart) -> Modifier {
         let limit = -GridScope.MaxGridIndex...GridScope.MaxGridIndex
         precondition(limit.contains(row) && limit.contains(column), "row and column must be between -1000 and 1000")
         precondition(rowSpan > 0 && columnSpan > 0, "rowSpan and columnSpan must be > 0")
         return then(GridItemElement(areaId: nil, row: row, column: column, rowSpan: rowSpan, columnSpan: columnSpan, alignment: alignment))
     }
-    func gridItem(rows: ClosedRange<Int>, columns: ClosedRange<Int>, alignment: Alignment = .topStart) -> Modifier {
+    __consuming func gridItem(rows: ClosedRange<Int>, columns: ClosedRange<Int>, alignment: Alignment = .topStart) -> Modifier {
         gridItem(row: rows.lowerBound, column: columns.lowerBound, rowSpan: rows.count, columnSpan: columns.count, alignment: alignment)
     }
-    func gridItem(areaId: AnyHashable, alignment: Alignment = .topStart) -> Modifier {
+    __consuming func gridItem(areaId: AnyHashable, alignment: Alignment = .topStart) -> Modifier {
         then(GridItemElement(areaId: areaId, row: 0, column: 0, rowSpan: 1, columnSpan: 1, alignment: alignment))
     }
 }

@@ -25,9 +25,9 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Compose's `preferKeepClear`: windows that float above the app, a video for one, should stay off this. Android 13 and later.
-    func preferKeepClear() -> Modifier { then(RectListElement(list: .preferKeepClear, rect: nil)) }
+    __consuming func preferKeepClear() -> Modifier { then(RectListElement(list: .preferKeepClear, rect: nil)) }
     /// The same for a part of it, in its own coordinates.
-    func preferKeepClear(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ rectProvider: @escaping (LayoutCoordinates) -> CGRect) -> Modifier {
+    __consuming func preferKeepClear(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ rectProvider: @escaping (LayoutCoordinates) -> CGRect) -> Modifier {
         then(RectListElement(list: .preferKeepClear, rect: memoLambda(file, line, column, rectProvider)))
     }
 }

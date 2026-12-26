@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Called on every focus event, also without a change.
-    func onFocusEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onFocusEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                       _ onFocusEvent: @escaping (FocusState) -> Void) -> Modifier {
         then(FocusEventElement(onFocusEvent: memoLambda(file, line, column, onFocusEvent)))
     }

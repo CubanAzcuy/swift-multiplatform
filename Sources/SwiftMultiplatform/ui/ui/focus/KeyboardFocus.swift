@@ -6,19 +6,19 @@ import UIKit
 
 #if os(tvOS)
 extension Modifier {
-    func keyTarget(_ callback: Callback, enabled: Bool) -> Modifier { self }
-    func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
+    __consuming func keyTarget(_ callback: Callback, enabled: Bool) -> Modifier { self }
+    __consuming func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { self }
 }
 #else
 extension Modifier {
-    func keyTarget(_ callback: Callback, enabled: Bool) -> Modifier {
+    __consuming func keyTarget(_ callback: Callback, enabled: Bool) -> Modifier {
         guard enabled, Composer.current != nil else { return self }
         return then(KeyTargetElement(callback: callback, shape: nil, adjust: nil, ring: LocalColorScheme.current.tint, mac: Mac.isOn))
     }
 
     /// For controls with a gesture of their own (switch, slider, stepper, segments): what Return and Space do, and what the arrows do.
-    func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
+    __consuming func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled, let c = Composer.current else { return self }
         return then(KeyTargetElement(callback: press.map { c.rememberCallback(siteKey(file, line, column), $0) }, shape: shape,
@@ -167,7 +167,7 @@ final class FocusShapeNode: ModifierNode, DrawModifierNode {
     }
 }
 extension Modifier {
-    func focusShape(_ shape: Shape, inset: CGFloat = 0) -> Modifier { TV.isOn ? self : then(FocusShapeElement(shape: shape, inset: inset)) }
+    __consuming func focusShape(_ shape: Shape, inset: CGFloat = 0) -> Modifier { TV.isOn ? self : then(FocusShapeElement(shape: shape, inset: inset)) }
 }
 
 enum FocusRing {

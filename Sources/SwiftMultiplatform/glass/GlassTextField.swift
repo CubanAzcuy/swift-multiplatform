@@ -43,7 +43,7 @@ func glassKeyboardActions(_ action: (() -> Void)?) -> KeyboardActions {
 }
 extension Modifier {
     /// Tells `source` when the field gains or loses the focus.
-    func focusSource(_ source: MutableInteractionSource) -> Modifier {
+    __consuming func focusSource(_ source: MutableInteractionSource) -> Modifier {
         onFocusChanged { s in
             if s.isFocused {
                 guard source.fieldFocus == nil else { return }

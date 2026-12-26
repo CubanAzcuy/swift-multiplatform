@@ -26,9 +26,9 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Compose's `systemGestureExclusion`: drags that begin here are the app's, not the system's Back swipe. For a slider or a drawing
     /// at the edge of the screen. Android 10 and later; other systems have no such areas.
-    func systemGestureExclusion() -> Modifier { then(RectListElement(list: .systemGestureExclusion, rect: nil)) }
+    __consuming func systemGestureExclusion() -> Modifier { then(RectListElement(list: .systemGestureExclusion, rect: nil)) }
     /// The same for a part of it, in its own coordinates.
-    func systemGestureExclusion(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ exclusion: @escaping (LayoutCoordinates) -> CGRect) -> Modifier {
+    __consuming func systemGestureExclusion(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ exclusion: @escaping (LayoutCoordinates) -> CGRect) -> Modifier {
         then(RectListElement(list: .systemGestureExclusion, rect: memoLambda(file, line, column, exclusion)))
     }
 }

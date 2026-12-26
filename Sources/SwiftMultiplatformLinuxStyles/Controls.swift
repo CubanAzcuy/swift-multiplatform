@@ -45,7 +45,7 @@ extension LinuxLook {
 }
 extension Modifier {
     /// Each notch of the wheel over this element is one step: 1 for a notch away from the user, -1 toward.
-    func wheelSteps(_ key: AnyHashable, _ step: @escaping (Int) -> Void) -> Modifier {
+    __consuming func wheelSteps(_ key: AnyHashable, _ step: @escaping (Int) -> Void) -> Modifier {
         pointerInput(key) { scope in
             var sum: CGFloat = 0
             try await scope.awaitPointerEventScope { events in
@@ -59,7 +59,7 @@ extension Modifier {
             }
         }
     }
-    func ring(_ l: LinuxLook, _ on: Bool, _ shape: Shape) -> Modifier { on ? border(2, l.focusColor, shape: shape) : self }
+    __consuming func ring(_ l: LinuxLook, _ on: Bool, _ shape: Shape) -> Modifier { on ? border(2, l.focusColor, shape: shape) : self }
 }
 
 @Composable

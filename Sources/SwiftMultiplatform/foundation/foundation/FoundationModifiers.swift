@@ -12,22 +12,22 @@ import SwiftMultiplatformFoundation
 
 // androidx.compose.foundation: background, border, scroll, clickable
 public extension Modifier {
-    func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { adding(.background(.solid(color), shape)) }
-    func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { background(color, shape: .rounded(cornerRadius)) }
-    func background(_ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.background(brush, shape)) }
+    __consuming func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { adding(.background(.solid(color), shape)) }
+    __consuming func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { background(color, shape: .rounded(cornerRadius)) }
+    __consuming func background(_ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.background(brush, shape)) }
     /// `alpha`: of the brush alone, not of the content.
-    func background(_ brush: Brush, shape: Shape = .rectangle, alpha: CGFloat) -> Modifier {
+    __consuming func background(_ brush: Brush, shape: Shape = .rectangle, alpha: CGFloat) -> Modifier {
         if alpha == 1 { return background(brush, shape: shape) }
         return drawBehind { s in
             let size = s.size, r = s.resolved(shape)
             s.drawOutline(r.createOutline(size: size), brush: brush, alpha: alpha)
         }
     }
-    func border(_ width: CGFloat, _ color: Color, shape: Shape = .rectangle) -> Modifier {
+    __consuming func border(_ width: CGFloat, _ color: Color, shape: Shape = .rectangle) -> Modifier {
         adding(.border(width: width, .solid(color), shape))
     }
-    func border(_ width: CGFloat, _ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.border(width: width, brush, shape)) }
-    func border(_ border: BorderStroke, shape: Shape = .rectangle) -> Modifier { self.border(border.width, border.brush, shape: shape) }
+    __consuming func border(_ width: CGFloat, _ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.border(width: width, brush, shape)) }
+    __consuming func border(_ border: BorderStroke, shape: Shape = .rectangle) -> Modifier { self.border(border.width, border.brush, shape: shape) }
 }
 
 
@@ -53,7 +53,7 @@ func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) 
 public extension Modifier {
     /// Inside composition the lambda is remembered at this call site, so the Modifier stays equal
     /// across recompositions and the latest closure is still the one invoked.
-    func clickable(enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil,
+    __consuming func clickable(enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    _ action: @escaping () -> Void) -> Modifier {
         // As in Compose: the default indication is LocalIndication.current (iOS highlight here).
@@ -77,11 +77,11 @@ public extension Modifier {
         return m.remoteTarget(cb, enabled: enabled).keyTarget(cb, enabled: enabled).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         #endif
     }
-    func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {
+    __consuming func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {
         clickable(callback, enabled: enabled, onClickLabel: onClickLabel, role: role, pressIsBridged: false)
     }
     /// `pressIsBridged`: the presses go to a source of the caller's already, and the highlight here is only for hover and focus.
-    internal func clickable(_ callback: Callback, enabled: Bool, onClickLabel: String?, role: Role?, pressIsBridged: Bool) -> Modifier {
+    internal __consuming func clickable(_ callback: Callback, enabled: Bool, onClickLabel: String?, role: Role?, pressIsBridged: Bool) -> Modifier {
         guard Composer.current != nil else {
             return adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
         }
@@ -108,7 +108,7 @@ public extension Modifier {
         #endif
     }
     /// Tap position in the node's coordinates (pointerInput { detectTapGestures }).
-    func onTap(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onTap(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                _ action: @escaping (CGPoint) -> Void) -> Modifier {
         adding(.onTap(memoLambda(file, line, column, action)))
     }

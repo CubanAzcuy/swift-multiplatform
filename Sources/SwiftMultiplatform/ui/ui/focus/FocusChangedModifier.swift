@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Called when the focus state of the next focus target, or of one of those inside, changes.
-    func onFocusChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onFocusChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                         _ onFocusChanged: @escaping (FocusState) -> Void) -> Modifier {
         then(FocusChangedElement(onFocusChanged: memoLambda(file, line, column, onFocusChanged)))
     }

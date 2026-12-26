@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Gives `value` to the modifiers after this one and to everything inside. State read in `value` keeps it up to date.
-    func modifierLocalProvider<T>(_ key: ProvidableModifierLocal<T>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func modifierLocalProvider<T>(_ key: ProvidableModifierLocal<T>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                   value: @escaping () -> T) -> Modifier {
         then(ModifierLocalProviderElement(key: key, value: memoLambda(file, line, column, value)))
     }

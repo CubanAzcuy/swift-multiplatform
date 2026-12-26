@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Tells autofill what the text field holds: `.contentType(.Username)`; several with `+`.
-    func contentType(_ contentType: ContentType) -> Modifier {
+    __consuming func contentType(_ contentType: ContentType) -> Modifier {
         #if os(Android)
         semantics { $0.contentType = contentType }.then(ContentTypeAutofillElement())
         #else

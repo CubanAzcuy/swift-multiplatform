@@ -7,7 +7,7 @@ import UIKit
 
 public extension Modifier {
     /// Shows this element in the Large Content Viewer (title defaults to its text / content description).
-    func showsLargeContentViewer(title: String? = nil, image: UIImage? = nil, scalesLargeContentImage: Bool = true) -> Modifier {
+    __consuming func showsLargeContentViewer(title: String? = nil, image: UIImage? = nil, scalesLargeContentImage: Bool = true) -> Modifier {
         semantics { $0.largeContent = LargeContent(title: title, image: image, scalesLargeContentImage: scalesLargeContentImage) }
     }
 }

@@ -476,7 +476,7 @@ public enum HierarchicalShapeStyle: Equatable { case primary, secondary, tertiar
 public extension Modifier {
     /// SwiftUI's `.foregroundStyle(.secondary)` on a `Material`: text and symbols take their color from what is behind the
     /// material (vibrancy). On an opaque background use the label colors.
-    func foregroundStyle(_ style: HierarchicalShapeStyle) -> Modifier {
+    __consuming func foregroundStyle(_ style: HierarchicalShapeStyle) -> Modifier {
         guard !UIAccessibility.isReduceTransparencyEnabled else { return self }
         let level = style == .primary ? 0 : style == .secondary ? 1 : 2       // SwiftUI draws quaternary as tertiary here
         let code = (LocalColorScheme.current.isDark ? 29 : 32) + level
@@ -492,7 +492,7 @@ public extension Modifier {
 public extension Modifier {
     /// SwiftUI's `.background(.regularMaterial, in: shape)`: the backdrop blurred (σ by thickness), saturated and
     /// veiled; Reduce Transparency: the opaque fill.
-    func background(_ material: Material, shape: Shape = .rectangle) -> Modifier {
+    __consuming func background(_ material: Material, shape: Shape = .rectangle) -> Modifier {
         let dark = LocalColorScheme.current.isDark
         if UIAccessibility.isReduceTransparencyEnabled {
             return background(dark ? Color(0.11, 0.11, 0.12) : Color(0.97, 0.97, 0.98), shape: shape)
@@ -513,7 +513,7 @@ public extension Modifier {
     /// adds press scale, finger-follow rubber band and a touch-point light (draw-phase only); `prominent`
     /// uses a rich translucent tint and a bright rim instead of an opaque background.
     /// `glassEffect(_:in:)` (GlassEffect.swift) has SwiftUI's signature.
-    func glassEffect(_ shape: Shape, tint: Color? = nil,
+    __consuming func glassEffect(_ shape: Shape, tint: Color? = nil,
                      prominent: Bool = false, interactive: Bool = false) -> Modifier {
         glassEffect(shape, tint: tint, prominent: prominent, interactive: interactive, tone: nil)
     }
@@ -521,7 +521,7 @@ public extension Modifier {
 
 extension Modifier {
     /// `tone`: the glass adapts to its backdrop; color the label with it.
-    func glassEffect(_ shape: Shape, tint: Color? = nil,
+    __consuming func glassEffect(_ shape: Shape, tint: Color? = nil,
                      prominent: Bool = false, interactive: Bool, tone: GlassTone?, bar: Bool = false) -> Modifier {
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0

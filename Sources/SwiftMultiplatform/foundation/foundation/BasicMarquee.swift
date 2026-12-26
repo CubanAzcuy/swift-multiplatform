@@ -43,7 +43,7 @@ public extension Modifier {
     /// Compose's `Modifier.basicMarquee`: when the content is wider than the space it has, it scrolls
     /// horizontally (RTL scrolls the other way), followed by a copy after `spacing`. A negative `velocity` goes backwards;
     /// `Int.max` iterations never end.
-    func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately,
+    __consuming func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately,
                       repeatDelayMillis: Int = MarqueeDefaults.repeatDelayMillis,
                       initialDelayMillis: Int? = nil, spacing: MarqueeSpacing = MarqueeDefaults.spacing,
                       velocity: CGFloat = MarqueeDefaults.velocity) -> Modifier {

@@ -620,7 +620,7 @@ private struct GlassInkElement: ModifierNodeElement {
 
 extension Modifier {
     /// Not `active` (tinted, clear or no glass right now): the content keeps its place in the composition, and its colours.
-    func glassInk(_ tone: GlassTone?, active: Bool) -> Modifier { tone.map { adding(GlassInkElement(tone: $0, active: active), kind: .glassInk) } ?? self }
+    __consuming func glassInk(_ tone: GlassTone?, active: Bool) -> Modifier { tone.map { adding(GlassInkElement(tone: $0, active: active), kind: .glassInk) } ?? self }
     private var inkElement: GlassInkElement? {
         guard kinds.contains(.glassInk) else { return nil }
         for case .node(let n) in elements.reversed() { if let e = n.element(GlassInkElement.self) { return e } }
@@ -766,7 +766,7 @@ extension Modifier {
             return e.keys == ["glass-interactive"]
         }
     }
-    func glassTouch(_ state: InteractiveGlassState) -> Modifier { pointerInput("glass-interactive") { p in
+    __consuming func glassTouch(_ state: InteractiveGlassState) -> Modifier { pointerInput("glass-interactive") { p in
         // Track the active touch continuously until ACTUAL finger lift (`!ch.pressed`), even if the finger
         // drags outside the button's bounds! Dragging past the edge keeps the button raised and stretches
         // it in the finger's direction instead of cancelling!

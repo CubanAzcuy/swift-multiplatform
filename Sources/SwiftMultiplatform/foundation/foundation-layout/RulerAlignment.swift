@@ -26,10 +26,10 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Compose's `fitInside(rulers)`: the content fills what is inside the rulers, or without a size to fill is centred there.
     /// `Modifier.fillMaxSize().fitInside(WindowInsetsRulers.SafeDrawing.current)`
-    func fitInside(_ rulers: RectRulers) -> Modifier { then(RulerFitElement(rulers: rulers, inside: true)) }
+    __consuming func fitInside(_ rulers: RectRulers) -> Modifier { then(RulerFitElement(rulers: rulers, inside: true)) }
     /// Compose's `fitOutside(rulers)`: the content fills what is between the edge and the rulers, on the first side where there is
     /// something (left, top, right, bottom): the background of a status bar, for one.
-    func fitOutside(_ rulers: RectRulers) -> Modifier { then(RulerFitElement(rulers: rulers, inside: false)) }
+    __consuming func fitOutside(_ rulers: RectRulers) -> Modifier { then(RulerFitElement(rulers: rulers, inside: false)) }
 }
 
 private struct RulerFitElement: ModifierNodeElement {

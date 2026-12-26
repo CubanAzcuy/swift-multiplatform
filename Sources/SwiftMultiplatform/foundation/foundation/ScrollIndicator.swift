@@ -245,7 +245,7 @@ extension Modifier {
     }
 
     /// The iOS indicator for a ScrollState (attached by verticalScroll / horizontalScroll).
-    func scrollIndicator(_ state: ScrollState, vertical: Bool) -> Modifier {
+    __consuming func scrollIndicator(_ state: ScrollState, vertical: Bool) -> Modifier {
         guard Composer.current != nil, LocalScrollIndicatorsEnabled.current else { return self }
         let dark = LocalConfiguration.current.isNightMode
         var e = ScrollIndicatorElement(vertical: vertical, dark: dark, source: state, insets: LocalScrollIndicatorInsets.current) { [weak state] in
@@ -273,7 +273,7 @@ extension Modifier {
 
     /// The iOS indicator for a lazy layout: the measured sizes of the rows it has shown, their mean for
     /// the others (as UITableView).
-    func lazyScrollIndicator(_ state: LazyListState, vertical: Bool) -> Modifier {
+    __consuming func lazyScrollIndicator(_ state: LazyListState, vertical: Bool) -> Modifier {
         guard Composer.current != nil, LocalScrollIndicatorsEnabled.current else { return self }
         let dark = LocalConfiguration.current.isNightMode
         var e = ScrollIndicatorElement(vertical: vertical, dark: dark, source: state, insets: LocalScrollIndicatorInsets.current) { [weak state] in

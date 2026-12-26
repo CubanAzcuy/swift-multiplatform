@@ -19,7 +19,7 @@ import SwiftMultiplatformFoundation
 
 extension Modifier {
     /// Sets the state's anchors from this layout's size and the room it has, and moves it to where the state is.
-    func draggableAnchors<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, anchors: @escaping (CGSize, Constraints) -> (DraggableAnchors<T>, T),
+    __consuming func draggableAnchors<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, anchors: @escaping (CGSize, Constraints) -> (DraggableAnchors<T>, T),
                                        file: StaticString, line: UInt, column: UInt) -> Modifier {
         let rtl = LocalLayoutDirection.current == .rtl
         return layout(file: file, line: line, column: column) { m, k in

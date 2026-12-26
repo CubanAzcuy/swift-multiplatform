@@ -29,13 +29,13 @@ typealias DragAndDropStartDetector = @PointerInputActor (PointerInputScope, _ re
 public extension Modifier {
     /// Compose's `dragAndDropSource { offset in DragAndDropTransferData? }`: a long press (or dragging with the mouse) lifts what is
     /// here and drags it. `offset` is where it was pressed; nil starts nothing. The picture under the finger is the content itself.
-    func dragAndDropSource(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func dragAndDropSource(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            transferData: @escaping (CGPoint) -> DragAndDropTransferData?) -> Modifier {
         then(DragAndDropSourceElement(drawDragDecoration: nil, transferData: memoLambda(file, line, column, transferData)))
     }
 
     /// The same with a picture of your own under the finger, as large as what is here.
-    func dragAndDropSource(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func dragAndDropSource(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            drawDragDecoration: @escaping (DrawScope) -> Void,
                            transferData: @escaping (CGPoint) -> DragAndDropTransferData?) -> Modifier {
         then(DragAndDropSourceElement(drawDragDecoration: memoLambda(file, line, column, drawDragDecoration),

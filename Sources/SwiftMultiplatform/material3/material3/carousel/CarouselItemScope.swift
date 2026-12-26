@@ -42,12 +42,12 @@ public extension CarouselItemScope {
 
 public extension Modifier {
     /// Clips to `shape`, following the item's mask (`scope` is the carousel item's scope).
-    func maskClip(_ scope: CarouselItemScope, _ shape: Shape, file: StaticString = #fileID, line: UInt = #line,
+    __consuming func maskClip(_ scope: CarouselItemScope, _ shape: Shape, file: StaticString = #fileID, line: UInt = #line,
                   column: UInt = #column) -> Modifier {
         clip(scope.rememberMaskShape(shape, file: file, line: line, column: column))
     }
     /// Draws `border` in `shape`, following the item's mask.
-    func maskBorder(_ scope: CarouselItemScope, _ border: BorderStroke, _ shape: Shape, file: StaticString = #fileID,
+    __consuming func maskBorder(_ scope: CarouselItemScope, _ border: BorderStroke, _ shape: Shape, file: StaticString = #fileID,
                     line: UInt = #line, column: UInt = #column) -> Modifier {
         self.border(border.width, border.brush, shape: scope.rememberMaskShape(shape, file: file, line: line, column: column))
     }

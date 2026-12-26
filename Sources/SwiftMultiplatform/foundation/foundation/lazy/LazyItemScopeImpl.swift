@@ -20,9 +20,9 @@ import Foundation
 
 public extension Modifier {
     /// Compose's `fillParentMaxSize`: as large as the lazy list around this item, without its content padding.
-    func fillParentMaxSize(_ fraction: CGFloat = 1) -> Modifier { then(ParentSizeElement(fraction: fraction, width: true, height: true)) }
-    func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { then(ParentSizeElement(fraction: fraction, width: true, height: false)) }
-    func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { then(ParentSizeElement(fraction: fraction, width: false, height: true)) }
+    __consuming func fillParentMaxSize(_ fraction: CGFloat = 1) -> Modifier { then(ParentSizeElement(fraction: fraction, width: true, height: true)) }
+    __consuming func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { then(ParentSizeElement(fraction: fraction, width: true, height: false)) }
+    __consuming func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { then(ParentSizeElement(fraction: fraction, width: false, height: true)) }
 }
 
 private struct ParentSizeElement: ModifierNodeElement {

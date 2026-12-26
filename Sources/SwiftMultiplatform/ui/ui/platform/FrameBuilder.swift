@@ -331,7 +331,7 @@ final class FrameBuilder {
         var u = LayerUniforms(matrix: world, clipRect: .zero, clipRadii: .zero, params: SIMD4(alpha, 0, 0, 0),
                               viewport: SIMD4(Float(target.width), Float(target.height), 0, 0))
         u.apply(currentAA)
-        var clipScissor = scissor
+        var clipScissor = scissor, cut = CGRect.null
         if p.clip {
             var shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
             #if os(tvOS)
@@ -346,6 +346,7 @@ final class FrameBuilder {
                 u.params.y = 0
                 u.clipRect = .zero; u.params.z = 0
                 clipScissor = scissor.intersection(whole)
+                cut = whole
             } else {
                 clipScissor = scissor.intersection(edges)
             }
@@ -353,6 +354,7 @@ final class FrameBuilder {
         signature.combine(ObjectIdentifier(layer))
         signature.combine(layer.contentVersion)
         signature.combine(u.clipRect); signature.combine(u.clipRadii); signature.combine(u.params.y); signature.combine(u.params.z)
+        signature.combine(cut.minX); signature.combine(cut.minY); signature.combine(cut.width); signature.combine(cut.height)
         combine(world, alpha, into: &signature)
         if layer.contentWideColor { wideInScope = true }
         guard !clipScissor.isEmpty else { return }
@@ -740,7 +742,6 @@ final class FrameBuilder {
         for v in params { signature.combine(v.x); signature.combine(v.y); signature.combine(v.z); signature.combine(v.w) }
     }
 
-    /// Scale + translate only: a scissor rect clips it exactly.
     /// `r` with its edges on the pixels they lie on: the scissor cuts there exactly, and the shaders have no clip to work out. nil if an
     /// edge inside the target lies between two pixels, which only they can smooth.
     static func onWholePixels(_ r: CGRect, _ target: CGRect) -> CGRect? {
@@ -752,11 +753,12 @@ final class FrameBuilder {
         if v <= low { return low }
         if v >= high { return high }
         let w = v.rounded()
-        return abs(v - w) < 0.01 ? w : nil
+        return abs(v - w) < 0.002 ? w : nil
     }
     /// `MC_SHADER_CLIPS` in the environment: every clip in the shaders, to measure one against the other.
     nonisolated(unsafe) static var cutsStraightClips = ProcessInfo.processInfo.environment["MC_SHADER_CLIPS"] == nil
 
+    /// Scale + translate only: a scissor rect clips it exactly.
     private func isAxisAligned(_ m: simd_float4x4) -> Bool {
         m.columns.0.y == 0 && m.columns.1.x == 0 && m.columns.0.w == 0 && m.columns.1.w == 0 && m.columns.2.w == 0
     }

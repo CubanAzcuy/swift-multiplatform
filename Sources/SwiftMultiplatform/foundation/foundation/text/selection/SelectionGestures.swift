@@ -40,7 +40,7 @@ protocol TextDragObserver: AnyObject {
 /// The meta state of Android's latest touch (ComposeView.touch sets it): bit 0 is shift.
 
 extension Modifier {
-    func updateSelectionTouchMode(_ key: ObjectIdentifier, _ updateTouchMode: @escaping (Bool) -> Void) -> Modifier {
+    __consuming func updateSelectionTouchMode(_ key: ObjectIdentifier, _ updateTouchMode: @escaping (Bool) -> Void) -> Modifier {
         pointerInput(key, "selectionTouchMode") { scope in
             try await scope.awaitPointerEventScope { s in
                 while true {

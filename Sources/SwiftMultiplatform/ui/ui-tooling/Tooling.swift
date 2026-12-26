@@ -133,7 +133,7 @@ public final class RecompositionOverlay: UILabel {
 /// Compose's recomposeHighlighter (from the Compose samples): a border that flashes each time this
 /// element recomposes; it turns from blue to red and thickens as the count grows.
 public extension Modifier {
-    func recomposeHighlighter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    __consuming func recomposeHighlighter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard let c = Composer.current else { return self }
         let box = c.rememberImpl(siteKey(file, line, column), keys: []) { RecomposeCount() }
         box.count += 1

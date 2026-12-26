@@ -25,9 +25,9 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Background, foreground, border and shadows of one shape, read from `block` while drawing.
-    func appearance(_ block: @escaping (AppearanceScope) -> Void) -> Modifier { then(AppearanceElement(block: block)) }
+    __consuming func appearance(_ block: @escaping (AppearanceScope) -> Void) -> Modifier { then(AppearanceElement(block: block)) }
 
-    func styleAppearance(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func styleAppearance(_ styleResolver: StyleResolver) -> Modifier {
         appearance { scope in
             styleResolver.resolve { values in
                 values.ifSet(shapeProperty) { scope.shape = $0 }

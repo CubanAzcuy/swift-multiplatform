@@ -42,7 +42,7 @@ public func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @e
 }
 
 private extension Modifier {
-    func handleGestures(_ state: BasicTooltipState) -> Modifier {
+    __consuming func handleGestures(_ state: BasicTooltipState) -> Modifier {
         pointerInput(ObjectIdentifier(state), "press") { scope in
             try await scope.awaitEachGesture { scope in
                 let down = try await scope.awaitFirstDown(pass: .initial)
@@ -63,7 +63,7 @@ private extension Modifier {
             }
         }
     }
-    func anchorSemantics(_ label: String, _ state: BasicTooltipState, _ scope: TaskScope) -> Modifier {
+    __consuming func anchorSemantics(_ label: String, _ state: BasicTooltipState, _ scope: TaskScope) -> Modifier {
         semantics(mergeDescendants: true) { $0.onLongClick(label: label) { scope.launch { await state.show(.default) }; return true } }
     }
 }

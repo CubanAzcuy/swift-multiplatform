@@ -25,9 +25,9 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Offsets and size from one block, read while measuring.
-    func placement(_ block: @escaping (PlacementModifierScope) -> Void) -> Modifier { then(PlacementElement(block: block)) }
+    __consuming func placement(_ block: @escaping (PlacementModifierScope) -> Void) -> Modifier { then(PlacementElement(block: block)) }
 
-    func stylePlacement(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func stylePlacement(_ styleResolver: StyleResolver) -> Modifier {
         placement { scope in
             styleResolver.resolve { values in
                 values.ifSet(topProperty) { scope.top = $0 }

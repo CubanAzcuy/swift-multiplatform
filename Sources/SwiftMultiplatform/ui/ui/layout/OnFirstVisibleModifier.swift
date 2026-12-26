@@ -26,7 +26,7 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Calls `callback` once, when the element first comes into view. In a lazy list that is again each time the item comes back.
     @available(*, deprecated, message: "Use onVisibilityChanged and remember yourself whether it was visible before.")
-    func onFirstVisible(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil,
+    __consuming func onFirstVisible(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping () -> Void) -> Modifier {
         then(OnFirstVisibleElement(duration: minDurationMs, fraction: minFractionVisible, viewport: viewportBounds, callback: memoLambda(file, line, column, callback)))
     }

@@ -21,7 +21,7 @@ public extension Modifier {
     /// moves exactly like UITextView's loupe. Return `MagnifierDefaults.unspecified` from `sourceCenter` to hide it.
     /// Zoom, size, corner radius, elevation, clip and magnifierCenter are the system's (Apple doesn't expose them) and are
     /// ignored; `onSizeChanged` is never called. The parameters are accepted for source compatibility. `caretRect` (local) makes the loupe track a caret, as UIKit's text views do.
-    func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    sourceCenter: @escaping () -> CGPoint,
                    magnifierCenter: (() -> CGPoint)? = nil, onSizeChanged: ((CGSize) -> Void)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero,
                    cornerRadius: CGFloat = .nan, elevation: CGFloat = .nan, clip: Bool = true, caretRect: (() -> CGRect?)? = nil) -> Modifier {

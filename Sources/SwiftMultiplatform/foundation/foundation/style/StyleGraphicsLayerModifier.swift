@@ -25,11 +25,11 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// A graphics layer that exists only while `layerRequired` answers true (asked when placing).
-    func graphicsLayer(layerRequired: (() -> Bool)?, block: @escaping (inout GraphicsLayerScope) -> Void) -> Modifier {
+    __consuming func graphicsLayer(layerRequired: (() -> Bool)?, block: @escaping (inout GraphicsLayerScope) -> Void) -> Modifier {
         then(StyleGraphicsLayerElement(layerRequired: layerRequired, block: block))
     }
 
-    func styleGraphicsLayer(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func styleGraphicsLayer(_ styleResolver: StyleResolver) -> Modifier {
         graphicsLayer(layerRequired: {
             styleResolver.resolve { $0.anySet(graphicsLayerPropertySet) || $0.value(clipProperty) }
         }) { scope in

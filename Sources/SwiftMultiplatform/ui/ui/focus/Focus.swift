@@ -14,10 +14,10 @@ import SwiftMultiplatformFoundation
 
 public extension Modifier {
     /// Compose's `focusable(enabled)`: a focus target that keyboards can reach.
-    func focusable(_ enabled: Bool = true) -> Modifier { enabled ? focusTarget() : self }
+    __consuming func focusable(_ enabled: Bool = true) -> Modifier { enabled ? focusTarget() : self }
 
     /// Compose's `focusGroup()`: children are traversed together (the group itself isn't focusable).
-    func focusGroup() -> Modifier { then(FocusGroupElement()) }
+    __consuming func focusGroup() -> Modifier { then(FocusGroupElement()) }
 }
 
 private struct FocusGroupElement: ModifierNodeElement {
@@ -37,7 +37,7 @@ struct FocusBlockElement: ModifierNodeElement {
     func update(_ node: FocusBlockNode) { node.blocked = { [blocked] in blocked.fn() } }
 }
 extension Modifier {
-    func focusBlocked(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ blocked: @escaping () -> Bool) -> Modifier {
+    __consuming func focusBlocked(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ blocked: @escaping () -> Bool) -> Modifier {
         then(FocusBlockElement(blocked: memoLambda(file, line, column, blocked)))
     }
 }
@@ -80,7 +80,7 @@ struct KeyboardShortcutElement: ModifierNodeElement {
 
 public extension Modifier {
     /// A keyboard shortcut while this element is on screen (`UIKeyCommand`: ⌘ overlay on iPad, menus on Mac).
-    func keyboardShortcut(_ input: String, modifiers: UIKeyModifierFlags = .command, title: String? = nil,
+    __consuming func keyboardShortcut(_ input: String, modifiers: UIKeyModifierFlags = .command, title: String? = nil,
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                           action: @escaping () -> Void) -> Modifier {
         then(KeyboardShortcutElement(input: input, modifiers: modifiers, title: title,

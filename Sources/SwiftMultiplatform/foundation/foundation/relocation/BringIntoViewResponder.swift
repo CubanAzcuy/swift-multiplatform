@@ -32,7 +32,7 @@ public protocol BringIntoViewResponder: AnyObject {
 
 public extension Modifier {
     @available(*, deprecated, message: "Use BringIntoViewModifierNode instead")
-    func bringIntoViewResponder(_ responder: BringIntoViewResponder) -> Modifier {
+    __consuming func bringIntoViewResponder(_ responder: BringIntoViewResponder) -> Modifier {
         then(BringIntoViewResponderElement(responder: responder, rect: { [weak responder] in responder?.calculateRectForParent($0) ?? $0 },
                                            bring: { [weak responder] in await responder?.bringChildIntoView($0) }))
     }

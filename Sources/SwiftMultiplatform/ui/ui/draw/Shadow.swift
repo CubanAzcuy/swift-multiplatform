@@ -44,14 +44,14 @@ public typealias InnerShadowScope = ShadowScope
 
 public extension Modifier {
     /// A shadow of `shape` behind the element, as design tools have it. Nothing is clipped, and the shape is not cut out of it.
-    func dropShadow(_ shape: Shape, _ shadow: GraphicsShadow) -> Modifier { then(ShadowElement(shape: shape, shadow: shadow, block: nil, inner: false)) }
+    __consuming func dropShadow(_ shape: Shape, _ shadow: GraphicsShadow) -> Modifier { then(ShadowElement(shape: shape, shadow: shadow, block: nil, inner: false)) }
     /// The block runs while drawing: a state it reads changes only the shadow.
-    func dropShadow(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (DropShadowScope) -> Void) -> Modifier {
+    __consuming func dropShadow(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (DropShadowScope) -> Void) -> Modifier {
         then(ShadowElement(shape: shape, shadow: nil, block: memoLambda(file, line, column, block), inner: false))
     }
     /// A shadow along the inside of `shape`'s edge, under the content: put it after the background.
-    func innerShadow(_ shape: Shape, _ shadow: GraphicsShadow) -> Modifier { then(ShadowElement(shape: shape, shadow: shadow, block: nil, inner: true)) }
-    func innerShadow(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (InnerShadowScope) -> Void) -> Modifier {
+    __consuming func innerShadow(_ shape: Shape, _ shadow: GraphicsShadow) -> Modifier { then(ShadowElement(shape: shape, shadow: shadow, block: nil, inner: true)) }
+    __consuming func innerShadow(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (InnerShadowScope) -> Void) -> Modifier {
         then(ShadowElement(shape: shape, shadow: nil, block: memoLambda(file, line, column, block), inner: true))
     }
 }

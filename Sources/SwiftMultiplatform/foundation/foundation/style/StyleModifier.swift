@@ -25,23 +25,23 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Lays out, draws and layers this element by what `style` sets, and resolves it again when what it read changes.
-    func styleable(_ styleState: StyleState? = nil, _ style: Style) -> Modifier {
+    __consuming func styleable(_ styleState: StyleState? = nil, _ style: Style) -> Modifier {
         style.isEmpty ? self : then(StyleElement(styleState: styleState, style: style)).then(StyleInnerElement())
     }
     /// Kotlin's vararg styles, for two and three (the generator of `Modifier.` starters can't forward a list of any length).
-    func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style) -> Modifier {
+    __consuming func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style) -> Modifier {
         styleable(styleState, style1.then(style2))
     }
-    func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ style3: Style) -> Modifier {
+    __consuming func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ style3: Style) -> Modifier {
         styleable(styleState, style1.then(style2).then(style3))
     }
     /// Any number of them, each over the ones before.
-    func styleable(_ styleState: StyleState?, _ styles: [Style]) -> Modifier {
+    __consuming func styleable(_ styleState: StyleState?, _ styles: [Style]) -> Modifier {
         guard let first = styles.first else { return self }
         return styleable(styleState, styles.dropFirst().reduce(first) { $0.then($1) })
     }
     /// The same, for a component that reads its own properties from a StyleResolver.
-    func styleable(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func styleable(_ styleResolver: StyleResolver) -> Modifier {
         self.styleResolver(styleResolver)
             .styleExternalPadding(styleResolver)
             .styleGraphicsLayer(styleResolver)

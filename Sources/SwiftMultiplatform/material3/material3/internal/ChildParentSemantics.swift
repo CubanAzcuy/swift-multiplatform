@@ -25,10 +25,10 @@ struct ParentSemantics { var properties: ((SemanticsPropertyReceiver) -> Void)?;
 
 extension Modifier {
     /// Compose's parentSemantics: a node of its own that merges what is inside, for when no child takes the properties.
-    func parentSemantics(_ consumed: Ref<Int>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
+    __consuming func parentSemantics(_ consumed: Ref<Int>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
         semantics(mergeDescendants: true, file: file, line: line, column: column) { if consumed.value == 0 { properties($0) } }
     }
-    func childSemantics(file: StaticString, line: UInt, column: UInt) -> Modifier {
+    __consuming func childSemantics(file: StaticString, line: UInt, column: UInt) -> Modifier {
         let parent = LocalParentSemantics.current
         guard let p = parent.properties else { return self }
         if let consumed = parent.consumed {

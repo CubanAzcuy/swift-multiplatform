@@ -67,17 +67,17 @@ struct SemanticsElement: ModifierNodeElement, SemanticsModifier {
 
 public extension Modifier {
     /// Compose's `Modifier.semantics(mergeDescendants) { … }`.
-    func semantics(mergeDescendants: Bool = false,
+    __consuming func semantics(mergeDescendants: Bool = false,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
         then(SemanticsElement(merge: mergeDescendants, clear: false, block: memoLambda(file, line, column, properties)))
     }
     /// Compose's `clearAndSetSemantics { }`: descendants' semantics are replaced by these.
-    func clearAndSetSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func clearAndSetSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
         then(SemanticsElement(merge: false, clear: true, block: memoLambda(file, line, column, properties)))
     }
     /// `testTag` (UI tests find elements by it; also the accessibilityIdentifier).
-    func testTag(_ tag: String) -> Modifier { semantics { $0.testTag = tag } }
+    __consuming func testTag(_ tag: String) -> Modifier { semantics { $0.testTag = tag } }
 }
 #endif

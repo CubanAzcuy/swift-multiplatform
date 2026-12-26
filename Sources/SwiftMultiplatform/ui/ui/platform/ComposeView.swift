@@ -1049,9 +1049,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         // it blocked the main thread for 14 ms in nextDrawable (measured on an A14 iPad after hard throws).
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let leavesOut = renderer.waitingFrame.leavesOutFrame(now: link.timestamp, interval: link.targetTimestamp - link.timestamp,
-                                                             startsMoving: wokeFromIdle)
-        let r = layoutAndDraw(transactional: true, mayHandOver: true, leavesOut: leavesOut)
+        if wokeFromIdle { renderer.waitingFrame.startsMoving() }
+        let r = layoutAndDraw(transactional: true, mayHandOver: true, tick: link)
         let c0 = CACurrentMediaTime()
         CATransaction.commit()
         let c1 = CACurrentMediaTime()
@@ -1204,11 +1203,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
     private var isLayingOut = false
 
+    private func leavesOut(_ tick: CADisplayLink?) -> Bool {
+        guard let tick else { return false }
+        return renderer.waitingFrame.leavesOutFrame(now: tick.timestamp, interval: tick.targetTimestamp - tick.timestamp)
+    }
+
     /// Layout (if requested) and draw (if needed). `transactional`: present inside the current
     /// CATransaction (resize) instead of on the next vsync.
     /// `mayHandOver`: the render thread may have it (builds with `MC_RENDER_THREAD`).
-    /// `leavesOut`: what changed is drawn at the next vsync (`WaitingFrame`).
-    private func layoutAndDraw(transactional: Bool, mayHandOver: Bool = false, leavesOut: Bool = false) -> DrawResult {
+    /// `tick`: may be left out, and what changed drawn at the next one (`WaitingFrame`).
+    private func layoutAndDraw(transactional: Bool, mayHandOver: Bool = false, tick: CADisplayLink? = nil) -> DrawResult {
         var r = DrawResult()
         offscreenTexturesAllocated = 0
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
@@ -1240,15 +1244,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
             // Nothing is drawn into an empty drawable, which would be tried again at every vsync.
             if needsDraw, !skipDraw, metalLayer.drawableSize.width < 1 || metalLayer.drawableSize.height < 1 { needsDraw = false }
+            var draws = needsDraw && !skipDraw
             #if MC_RENDER_THREAD
-            var draws = needsDraw && !skipDraw && !leavesOut
             var handOver = mayHandOver && mayRenderOnThread
             // The last frame is still on its way: draw at a later vsync, with what is newest then.
             if draws, handOver, !renderThreadIsFree { draws = false; r.blocked = true }
+            #endif
+            if draws, leavesOut(tick) { draws = false }
+            #if MC_RENDER_THREAD
             // Everything below may change layers, textures or host views.
             if draws, !handOver { drainRenderThread() }
-            #else
-            let draws = needsDraw && !skipDraw && !leavesOut
             #endif
             if draws {
                 needsDraw = false

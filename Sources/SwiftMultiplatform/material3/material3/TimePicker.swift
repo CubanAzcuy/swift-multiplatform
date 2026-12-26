@@ -903,7 +903,7 @@ private func ClockNumbers(screen: [Int], state: AnalogTimePickerState, contentCo
 
 private extension Modifier {
     /// The hand, its circle and the dot in the middle.
-    func drawSelector(_ state: AnalogTimePickerState, _ colors: TimePickerColors) -> Modifier {
+    __consuming func drawSelector(_ state: AnalogTimePickerState, _ colors: TimePickerColors) -> Modifier {
         drawWithContent { s in
             s.drawContent()
             let at = state.selectorPos, radius = state.selectorRadius, angle = CGFloat(state.currentAngle), color = colors.selectorColor
@@ -914,7 +914,7 @@ private extension Modifier {
         }
     }
 
-    func clipToSelector(_ state: AnalogTimePickerState) -> Modifier {
+    __consuming func clipToSelector(_ state: AnalogTimePickerState) -> Modifier {
         drawWithContent { s in
             let at = state.selectorPos, radius = state.selectorRadius
             let circle = Path()

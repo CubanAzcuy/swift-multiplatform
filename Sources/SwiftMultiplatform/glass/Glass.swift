@@ -41,7 +41,7 @@ enum GlassText {
 
 extension Modifier {
     /// Glass as the controls here use it: tinted and with a thin white edge. Large ones are computed at half the resolution: under the blur it doesn't show, and the edge is drawn apart.
-    func controlGlass(_ state: HazeState, _ shape: Shape, _ colors: GlassColors, tint: Color, blur: CGFloat, border: Float, mode: HazePerformanceMode? = nil) -> Modifier {
+    __consuming func controlGlass(_ state: HazeState, _ shape: Shape, _ colors: GlassColors, tint: Color, blur: CGFloat, border: Float, mode: HazePerformanceMode? = nil) -> Modifier {
         var style = (colors.isDark ? GlassStyle.regularDark : .regularLight).then { $0.shape(shape); $0.tint(tint); $0.blurRadius(blur) }
         style.inputs = .init(dark: colors.isDark, shape: shape, tint: tint, blur: blur)
         return hazeGlass(state, style: style, performanceMode: mode).border(1, Color(1, 1, 1, border), shape: shape)

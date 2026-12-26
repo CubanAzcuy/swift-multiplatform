@@ -30,10 +30,10 @@ public extension Shape {
 public extension Modifier {
     /// SwiftUI's `.containerShape(_:)`: what `.containerConcentric` corners inside this element follow. Draws and
     /// clips nothing.
-    func containerShape(_ shape: Shape) -> Modifier { then(ContainerShapeElement(shape: shape)) }
+    __consuming func containerShape(_ shape: Shape) -> Modifier { then(ContainerShapeElement(shape: shape)) }
 
     /// SwiftUI's `.background(_:in:)`.
-    func background(_ color: Color, in shape: Shape) -> Modifier { background(color, shape: shape) }
+    __consuming func background(_ color: Color, in shape: Shape) -> Modifier { background(color, shape: shape) }
 }
 
 private struct ContainerShapeElement: ModifierNodeElement {

@@ -33,6 +33,6 @@ func rememberMacListKeys(file: StaticString = #fileID, line: UInt = #line, colum
     return keys
 }
 extension Modifier {
-    func macListKeys(_ keys: MacListKeys?) -> Modifier { keys.map { then(NodeAnchor.Element(anchor: $0.anchor)) } ?? self }
+    __consuming func macListKeys(_ keys: MacListKeys?) -> Modifier { keys.map { then(NodeAnchor.Element(anchor: $0.anchor)) } ?? self }
 }
 #endif

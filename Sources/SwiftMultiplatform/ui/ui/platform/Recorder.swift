@@ -218,6 +218,7 @@ final class Recorder {
 
     /// Exchanges recorded content with `other` (clipPath records its block into a child layer).
     func swapContents(with other: Recorder) {
+        assert(other !== self)
         swap(&rects, &other.rects); swap(&glyphs, &other.glyphs)
         swap(&images, &other.images); swap(&segments, &other.segments)
         swap(&segmentBlend, &other.segmentBlend)
@@ -309,14 +310,6 @@ final class Recorder {
         let (m, t) = affine, clip = clip
         var span: Int32?, skipped = false, tint = SIMD4<Float>.zero
         var page: Int?, first = glyphs.count
-        func close() {
-            guard let page, first < glyphs.count else { return }
-            if case let .glyphs(last, range)? = segments.last, last == page, range.upperBound == first {
-                segments[segments.count - 1] = .glyphs(page: page, range.lowerBound..<glyphs.count)
-            } else {
-                segments.append(.glyphs(page: page, first..<glyphs.count))
-            }
-        }
         for g in list {
             if g.span != span {
                 span = g.span; skipped = skips(g.span)
@@ -324,11 +317,20 @@ final class Recorder {
             }
             if skipped { continue }
             let e = g.entry
-            if e.pageIndex != page { close(); page = e.pageIndex; first = glyphs.count }
+            if e.pageIndex != page { closeRun(page, first); page = e.pageIndex; first = glyphs.count }
             let (x, y) = place(g)
             glyphs.append(GlyphInstance(rect: SIMD4(x, y, e.width, e.height), uv: SIMD4(e.u0, e.v0, e.u1, e.v1), color: tint, m: m, t: t, clip: clip))
         }
-        close()
+        closeRun(page, first)
+    }
+    /// The glyphs from `first` on are one segment, or the end of the one before.
+    private func closeRun(_ page: Int?, _ first: Int) {
+        guard let page, first < glyphs.count else { return }
+        if case let .glyphs(last, range)? = segments.last, last == page, range.upperBound == first {
+            segments[segments.count - 1] = .glyphs(page: page, range.lowerBound..<glyphs.count)
+        } else {
+            segments.append(.glyphs(page: page, first..<glyphs.count))
+        }
     }
 
     func addLine(_ line: ShapedLine, origin: CGPoint, color: Color) {

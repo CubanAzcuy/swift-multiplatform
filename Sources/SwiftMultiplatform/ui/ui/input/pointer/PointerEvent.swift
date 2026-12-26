@@ -763,12 +763,12 @@ final class PointerHoverIconModifierNodeImpl: ModifierNode, PointerHoverIconNode
 
 public extension Modifier {
     /// Compose's `pointerHoverIcon`: iPad pointer shape / Mac cursor while hovering this element.
-    func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier {
+    __consuming func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier {
         then(PointerHoverIconElement(icon: icon, overrideDescendants: overrideDescendants))
     }
 
     /// Compose's `stylusHoverIcon`: the icon while a pen hovers. Only Android draws one; elsewhere it does nothing.
-    func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier {
+    __consuming func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier {
         #if os(Android) || os(Linux)
         then(StylusHoverIconElement(icon: icon, overrideDescendants: overrideDescendants, touchBoundsExpansion: touchBoundsExpansion ?? .None))
         #else
@@ -778,7 +778,7 @@ public extension Modifier {
 
     #if !(os(Android) || os(Linux))
     /// Compose's `pointerInteropFilter` (Android MotionEvent → the UIKit touches): return true to consume.
-    func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier {
         adding(.pointerInteropFilter(memoLambda(file, line, column, onTouchEvent)))
     }

@@ -419,7 +419,7 @@ final class OverscrollNode: ModifierNode, LayoutModifierNode {
 }
 
 public extension Modifier {
-    func overscroll(_ effect: OverscrollEffect?, orientation: Orientation = .vertical) -> Modifier {
+    __consuming func overscroll(_ effect: OverscrollEffect?, orientation: Orientation = .vertical) -> Modifier {
         // One made without its visual effect shows nothing.
         guard let effect = effect?.shown else { return self }
         if effect.node != nil { return then(OverscrollNodeElement(effect: effect)) }
@@ -572,7 +572,7 @@ final class NodeScrollable: TakesTurns {
 public extension Modifier {
     /// Compose's `Modifier.scrollable(state, orientation, enabled, reverseDirection, flingBehavior,
     /// interactionSource, overscrollEffect)`. Deltas arrive through the nested-scroll chain.
-    func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false,
+    __consuming func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false,
                     flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil,
                     overscrollEffect: OverscrollEffect? = nil, bringIntoViewSpec: BringIntoViewSpec? = nil) -> Modifier {
         then(ScrollableElement(state: state, vertical: orientation == .vertical, enabled: enabled,

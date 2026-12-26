@@ -147,7 +147,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
 /// The darker (dark mode: lighter) veil of a pressed control; read while drawing, so a press never recomposes.
 private struct MacPressed { let callback: Callback; var color: Color, adds = false }
 private extension Modifier {
-    func background(_ p: MacPressed, shape: Shape) -> Modifier {
+    __consuming func background(_ p: MacPressed, shape: Shape) -> Modifier {
         drawBehind { s in
             guard p.callback.isPressed else { return }
             let shape = s.resolved(shape)
@@ -369,14 +369,14 @@ extension GlassSpec {
 
 extension Modifier {
     /// The body of a gray Mac control, or its glass (`LocalControlMaterial`). An inactive window has no glass, as AppKit's glass buttons.
-    func macFace(_ shape: Shape, dark: Bool, enabled: Bool) -> Modifier {
+    __consuming func macFace(_ shape: Shape, dark: Bool, enabled: Bool) -> Modifier {
         guard Mac.isGlass else { return background(Mac.fill(dark, enabled: enabled), shape: shape) }
         guard Mac.isActive else { return background(Mac.ink(dark, 0.024), shape: shape) }
         return LocalGlassContainer.current != nil ? glassEffect(.regular, in: shape) : macGlass(.regular, in: shape, dark: dark)
     }
 
     /// The frame of a Mac text field: in dark mode a pale fill (39 on a window of 30, as NSTextField on screen), in light mode the window's white with a line.
-    func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
+    __consuming func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
         if Mac.isGlass { return heightIn(min: minHeight).macFace(shape, dark: dark, enabled: true) }
         let is27 = Mac.is27
         // The frame reaches 1 pt past the field's 24 pt, as Apple's.
@@ -395,7 +395,7 @@ extension Modifier {
 
     /// AppKit's focus ring around the field that takes the keys: 3.5 pt, from 0.5 pt inside the field's bounds to 3 pt outside. It fades in
     /// over 0.25 s while it closes in from about 19 pt out, and leaves at once. Not in an inactive window.
-    func macFocusRing(_ shape: Shape, focused: Bool, dark: Bool,
+    __consuming func macFocusRing(_ shape: Shape, focused: Bool, dark: Bool,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let shown = focused && Mac.isActive
         let p = remember(file: file, line: line, column: column) { Animatable(Float(0), converter: .float) }
@@ -419,7 +419,7 @@ extension Modifier {
     /// A Mac glass button: an accent at full strength or a body a little darker than a dark window, with half the iPhone's shadow. A press
     /// only darkens it; it doesn't stretch after the pointer. Since macOS 27 the body is lighter than a dark window and light falls on its upper and lower
     /// edge (`GlassSpec.macOS27`; Tools/MacNative/LivePress.swift).
-    func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
+    __consuming func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0     // Increase Contrast, as `glassEffect`
         if Mac.is27, glass.variant == .regular {
             return focusShape(shape).drawBehind { s in

@@ -83,7 +83,7 @@ let LinearIndicatorWidth: CGFloat = 240
 
 extension Modifier {
     /// The value for screen readers, read when they ask for it.
-    func progressValue(_ progress: @escaping () -> Float) -> Modifier {
+    __consuming func progressValue(_ progress: @escaping () -> Float) -> Modifier {
         semantics(mergeDescendants: true) { $0.progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0...1) }
     }
 }

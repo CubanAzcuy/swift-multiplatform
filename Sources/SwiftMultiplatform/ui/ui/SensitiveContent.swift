@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Hides the window's content from screen sharing and recording while this element shows something private: Android 15 and later.
-    func sensitiveContent(_ isContentSensitive: Bool = true) -> Modifier { then(SensitiveNodeElement(isContentSensitive: isContentSensitive)) }
+    __consuming func sensitiveContent(_ isContentSensitive: Bool = true) -> Modifier { then(SensitiveNodeElement(isContentSensitive: isContentSensitive)) }
 }
 
 private struct SensitiveNodeElement: ModifierNodeElement {

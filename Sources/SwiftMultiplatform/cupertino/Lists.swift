@@ -129,15 +129,15 @@ func listRowMinHeight() -> CGFloat {
 public extension Modifier {
     /// SwiftUI's `.listRowSeparator(.hidden)` / separator leading inset for this row.
     /// `hidesBackground` is `.listRowBackground(Color.clear)`: no card behind it.
-    func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier {
+    __consuming func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier {
         then(ListRowTrait(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground))
     }
     /// SwiftUI's `.listRowInsets(_:)`: `EdgeInsets()` takes the content to the row's edges (the row keeps its lowest height).
-    func listRowInsets(_ insets: EdgeInsets) -> Modifier { then(ListRowTrait(insets: insets)) }
+    __consuming func listRowInsets(_ insets: EdgeInsets) -> Modifier { then(ListRowTrait(insets: insets)) }
     /// SwiftUI's `.listRowSeparator(_:)`.
-    func listRowSeparator(_ visibility: Visibility) -> Modifier { then(ListRowTrait(hidesSeparator: visibility == .hidden)) }
+    __consuming func listRowSeparator(_ visibility: Visibility) -> Modifier { then(ListRowTrait(hidesSeparator: visibility == .hidden)) }
     /// SwiftUI's `.listRowBackground(_:)`: a colour behind the whole row.
-    func listRowBackground(_ color: Color) -> Modifier { then(ListRowTrait(background: color)) }
+    __consuming func listRowBackground(_ color: Color) -> Modifier { then(ListRowTrait(background: color)) }
 }
 
 /// One `listRow…` modifier: it adds to what the others on the row said, whatever their order.

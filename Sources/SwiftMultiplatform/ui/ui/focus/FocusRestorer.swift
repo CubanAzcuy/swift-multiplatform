@@ -57,7 +57,7 @@ extension FocusTargetNode {
 
 public extension Modifier {
     /// Focus that comes back into the group goes to the child that had it last. Put it before the group's `focusGroup()`.
-    func focusRestorer(_ fallback: FocusRequester = .Default) -> Modifier { then(FocusRestorerElement(fallback: fallback)) }
+    __consuming func focusRestorer(_ fallback: FocusRequester = .Default) -> Modifier { then(FocusRestorerElement(fallback: fallback)) }
 }
 
 final class FocusRestorerNode: ModifierNode, FocusPropertiesModifierNode, FocusRequesterModifierNode {

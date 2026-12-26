@@ -125,16 +125,16 @@ public final class ButtonGroupScope {
 
 public extension Modifier {
     /// ButtonGroupScope.weight: a share of the room that is left, for an item of a ButtonGroup.
-    func buttonGroupWeight(_ weight: Float) -> Modifier {
+    __consuming func buttonGroupWeight(_ weight: Float) -> Modifier {
         precondition(weight > 0, "invalid weight \(weight); must be greater than zero")
         return then(ButtonGroupElement(weight: min(weight, .greatestFiniteMagnitude)))
     }
     /// ButtonGroupScope.animateWidth: grows while `source` is pressed. `compressionLimit` is how much its neighbours may take from it.
-    func animateButtonGroupWidth(_ source: InteractionSource, compressionLimit: CGFloat = ButtonDefaults.ContentPadding.right) -> Modifier {
+    __consuming func animateButtonGroupWidth(_ source: InteractionSource, compressionLimit: CGFloat = ButtonDefaults.ContentPadding.right) -> Modifier {
         then(EnlargeOnPressElement(source: source, spec: MotionSchemeKeyTokens.fastSpatial, limit: compressionLimit))
     }
     /// ButtonGroupScope.align
-    func buttonGroupAlign(_ alignment: VAlign) -> Modifier { then(ButtonGroupAlignElement(alignment: alignment)) }
+    __consuming func buttonGroupAlign(_ alignment: VAlign) -> Modifier { then(ButtonGroupAlignElement(alignment: alignment)) }
 }
 
 struct ButtonGroupParentData {

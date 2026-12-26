@@ -157,7 +157,10 @@ public final class LayoutNode: Linked {
     /// The owner says when it goes (`ownerGone`).
     private unowned(unsafe) var knownOwner: LayoutOwner?
     static func ownerGone() { treeVersion &+= 1 }
-    deinit { link.own = nil; LayoutNode.treeVersion &+= 1 }
+    deinit {
+        assert(Thread.isMainThread, "an element went off the main thread")
+        link.own = nil; LayoutNode.treeVersion &+= 1
+    }
 
     private(set) var modifier = Modifier.empty
     var slots: [ChainSlot?] = []
@@ -914,8 +917,8 @@ public final class LayoutNode: Linked {
 
     /// TextAnnotatedStringNode.applySemantics: what a text answers besides being read.
     func textNodeSemantics(_ c: SemanticsPropertyReceiver) {
-        c.getTextLayoutResult { [weak self] results in
-            guard let self, let layout = self.textLayout, let t = self.shownText else { return false }
+        c.getTextLayoutResult { [link] results in
+            guard let node = link.node, let layout = node.textLayout, let t = node.shownText else { return false }
             // With the colour it is drawn with now.
             var input = layout.layoutInput
             input.style.foreground = TextForegroundStyle(color: input.style.color, brush: input.style.brush, alpha: input.style.alpha)
@@ -924,12 +927,12 @@ public final class LayoutNode: Linked {
             return true
         }
         if let s = textSubstitution { c.textSubstitution = s.text; c.isShowingTextSubstitution = s.showing }
-        c.setTextSubstitution { [weak self] new in self.map { $0.substituteText((new, $0.textSubstitution?.showing ?? false)) }; return true }
-        c.showTextSubstitution { [weak self] show in
-            guard let self, let s = self.textSubstitution else { return false }
-            self.substituteText((s.text, show)); return true
+        c.setTextSubstitution { [link] new in link.node.map { $0.substituteText((new, $0.textSubstitution?.showing ?? false)) }; return true }
+        c.showTextSubstitution { [link] show in
+            guard let node = link.node, let s = node.textSubstitution else { return false }
+            node.substituteText((s.text, show)); return true
         }
-        c.clearTextSubstitution { [weak self] in self?.substituteText(nil); return true }
+        c.clearTextSubstitution { [link] in link.node?.substituteText(nil); return true }
     }
 
     private func substituteText(_ s: (text: AnnotatedString, showing: Bool)?) {

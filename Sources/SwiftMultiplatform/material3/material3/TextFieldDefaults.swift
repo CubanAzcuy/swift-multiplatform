@@ -172,7 +172,7 @@ public enum TextFieldDefaults {
 
 public extension Modifier {
     /// The line below a filled text field, cut to its shape. `TextFieldDefaults.Container` has it already.
-    func indicatorLine(enabled: Bool, isError: Bool, interactionSource: InteractionSource, colors: TextFieldColors? = nil, textFieldShape: Shape? = nil,
+    __consuming func indicatorLine(enabled: Bool, isError: Bool, interactionSource: InteractionSource, colors: TextFieldColors? = nil, textFieldShape: Shape? = nil,
                        focusedIndicatorLineThickness: CGFloat = TextFieldDefaults.FocusedIndicatorThickness, unfocusedIndicatorLineThickness: CGFloat = TextFieldDefaults.UnfocusedIndicatorThickness,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         composed { _ in

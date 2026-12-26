@@ -129,7 +129,7 @@ final class DragSession {
 public extension Modifier {
     /// Compose's `draggable(state, orientation, enabled, interactionSource, startDragImmediately,
     /// onDragStarted, onDragStopped(velocity), reverseDirection)`.
-    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+    __consuming func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
                    interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
                    onDragStarted: @escaping (CGPoint) -> Void = { _ in },
                    onDragStopped: @escaping (CGFloat) -> Void = { _ in },
@@ -141,7 +141,7 @@ public extension Modifier {
     }
 
     /// The same with Compose's suspending `onDragStarted` and `onDragStopped`: each runs in a task of the element's, cancelled when it leaves.
-    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+    __consuming func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
                    interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
                    onDragStarted: @escaping @MainActor (CGPoint) async -> Void,
                    onDragStopped: @escaping @MainActor (CGFloat) async -> Void = { _ in },
@@ -154,7 +154,7 @@ public extension Modifier {
     }
 
     /// Only `onDragStopped` suspends.
-    func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
+    __consuming func draggable(_ state: DraggableState, orientation: Orientation, enabled: Bool = true,
                    interactionSource: MutableInteractionSource? = nil, startDragImmediately: Bool = false,
                    onDragStarted: @escaping (CGPoint) -> Void = { _ in },
                    onDragStopped: @escaping @MainActor (CGFloat) async -> Void,
@@ -165,7 +165,7 @@ public extension Modifier {
                       reverseDirection: reverseDirection, file: file, line: line, column: column)
     }
 
-    private func draggableNode(_ state: DraggableState, orientation: Orientation, enabled: Bool,
+    private __consuming func draggableNode(_ state: DraggableState, orientation: Orientation, enabled: Bool,
                                interactionSource: MutableInteractionSource?, startDragImmediately: Bool,
                                onDragStarted: @escaping (CGPoint, TaskScope) -> Void,
                                onDragStopped: @escaping (CGFloat, TaskScope) -> Void,
@@ -239,7 +239,7 @@ public extension Modifier {
     }
 
     /// Compose's `draggable2D(state, enabled, interactionSource, …, onDragStopped(velocity))`.
-    func draggable2D(_ state: Draggable2DState, enabled: Bool = true, interactionSource: MutableInteractionSource? = nil,
+    __consuming func draggable2D(_ state: Draggable2DState, enabled: Bool = true, interactionSource: MutableInteractionSource? = nil,
                      onDragStarted: @escaping (CGPoint) -> Void = { _ in },
                      onDragStopped: @escaping (Velocity) -> Void = { _ in },
                      reverseDirection: Bool = false, startDragImmediately: Bool = false,
@@ -669,7 +669,7 @@ public extension Modifier {
     /// Compose's `anchoredDraggable(state, orientation, enabled, reverseDirection, interactionSource,
     /// startDragImmediately)`: drags between anchors and settles with `state.settle(velocity)`.
     /// `reverseDirection` nil: a horizontal one is reversed in right-to-left.
-    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
+    __consuming func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
                                         reverseDirection: Bool? = nil, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
@@ -682,7 +682,7 @@ public extension Modifier {
 public extension Modifier {
     /// Compose's `anchoredDraggable` with a `flingBehavior` (see `AnchoredDraggableDefaults.flingBehavior`) that takes the throw.
     /// `overscrollEffect` hears the drag and the fling; `Modifier.overscroll` shows it.
-    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
+    __consuming func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
                                         reverseDirection: Bool? = nil, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect? = nil, flingBehavior: FlingBehavior,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
@@ -697,7 +697,7 @@ public extension Modifier {
     }
 
     /// The same settled by the state.
-    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
+    __consuming func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool = true,
                                         reverseDirection: Bool? = nil, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
@@ -710,7 +710,7 @@ public extension Modifier {
 
 extension Modifier {
     /// The same with the caller's own way to settle (Compose's flingBehavior).
-    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
+    __consuming func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect? = nil,
                                         settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         // A state made outside of the composition settles by this window's frames too.

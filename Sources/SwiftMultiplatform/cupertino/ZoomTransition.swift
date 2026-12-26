@@ -14,7 +14,7 @@ public enum NavigationTransition: Hashable {
 public extension Modifier {
     /// SwiftUI's `.matchedTransitionSource(id:in:)`: what a page with `transition: .zoom(sourceID:in:)` grows out of. `cornerRadius` is that
     /// of the element (SwiftUI's `configuration`'s `clipShape`).
-    func matchedTransitionSource(id: AnyHashable, in namespace: AnyHashable, cornerRadius: CGFloat = 16,
+    __consuming func matchedTransitionSource(id: AnyHashable, in namespace: AnyHashable, cornerRadius: CGFloat = 16,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard let nav = LocalNavigationController.current else { return self }
         let source = remember(file: file, line: line, column: column) { ZoomSource() }, key = GlassKey(id: id, namespace: namespace)

@@ -76,7 +76,7 @@ final class TabEditor {
 
 extension Modifier {
     /// The finger may take a tab from the bar or a row from the sidebar. On the view that holds both, which stands still.
-    func editTabs(_ editor: TabEditor) -> Modifier {
+    __consuming func editTabs(_ editor: TabEditor) -> Modifier {
         pointerInput("edit-tabs", ObjectIdentifier(editor)) { s in
             try await s.awaitEachGesture { g in
                 let down = try await g.awaitFirstDown(requireUnconsumed: false)

@@ -14,12 +14,12 @@ public extension Modifier {
     /// Draws `input` blurred behind this element's content, or with `.content` the content itself.
     ///
     /// - Parameter expandLayerBounds: takes in what lies just outside too, so that the blur is right at the edges.
-    func hazeBlur(_ input: HazeInput, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier {
+    __consuming func hazeBlur(_ input: HazeInput, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier {
         let m = then(HazeBlurElement(input: input, style: style, mode: performanceMode, expand: expandLayerBounds))
         if case .content = input { return m.graphicsLayer(GraphicsLayerScope()) }
         return m
     }
-    func hazeBlur(_ state: HazeState, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier {
+    __consuming func hazeBlur(_ state: HazeState, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier {
         hazeBlur(.sources(state), style: style, performanceMode: performanceMode)
     }
 }

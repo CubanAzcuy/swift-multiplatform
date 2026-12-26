@@ -86,7 +86,14 @@ final class RenderNode: Linked {
         var p = GraphicsLayerScope(); p.size = bounds.size; block.fn(&p); return p
     }
     func dropOffscreen() {}
-    deinit { link.own = nil; Freed.lock.lock(); Freed.layers.append(id); Freed.lock.unlock() }
+    deinit {
+        if isRecorded, !Thread.isMainThread {
+            // The app may let go of its GraphicsLayer on any thread; the elements' layers it recorded go on the main thread.
+            let inside = children
+            DispatchQueue.main.async { withExtendedLifetime(inside) {} }
+        }
+        link.own = nil; Freed.lock.lock(); Freed.layers.append(id); Freed.lock.unlock()
+    }
 }
 
 /// Kotlin objects to drop with the next frame. A `deinit` runs on any thread: append and take under `lock`.

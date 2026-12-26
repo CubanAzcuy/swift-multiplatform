@@ -35,7 +35,7 @@ public struct BlurScope {
 }
 
 public extension Modifier {
-    func blur(_ blurRadiusSpec: BlurRadiusSpec, edgeTreatment: BlurredEdgeTreatment = .Rectangle, alpha: CGFloat = 1,
+    __consuming func blur(_ blurRadiusSpec: BlurRadiusSpec, edgeTreatment: BlurredEdgeTreatment = .Rectangle, alpha: CGFloat = 1,
               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         blur(file: file, line: line, column: column) {
             $0.blurRadiusSpec = blurRadiusSpec
@@ -45,7 +45,7 @@ public extension Modifier {
     }
 
     /// The block is read in the draw phase: state it reads only redraws the layer.
-    func blur(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (inout BlurScope) -> Void) -> Modifier {
+    __consuming func blur(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping (inout BlurScope) -> Void) -> Modifier {
         graphicsLayer(file: file, line: line, column: column) { layer in
             let density = Density(density: layer.density)
             var scope = BlurScope(size: layer.size, density: density.density, fontScale: density.fontScale)

@@ -1,4 +1,9 @@
 #if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import Foundation
+#else
+import SwiftMultiplatformFoundation
+#endif
 
 /// What others point at without keeping it. The object empties its link when it goes.
 ///
@@ -13,14 +18,22 @@ final class NodeLink {
     /// Of an object that the app holds and may let go on another thread (a `GraphicsLayer`'s): truly weak.
     weak var shared: AnyObject?
     var object: AnyObject? { @inline(__always) get { own ?? shared } }
+    var node: LayoutNode? { object as? LayoutNode }
 }
+
+/// An element in a list, not kept by it.
+final class LinkedNode { @WeakNode var value: LayoutNode?; init(_ v: LayoutNode) { value = v } }
 
 /// `weak` for elements and layers.
 @propertyWrapper struct WeakNode<T: Linked> {
     private var link: NodeLink?
     init(wrappedValue: T?) { link = wrappedValue?.link }
     var wrappedValue: T? {
-        @inline(__always) get { link?.object.map { unsafeDowncast($0, to: T.self) } }
+        @inline(__always) get {
+            guard let link else { return nil }
+            assert(link.own == nil || Thread.isMainThread, "elements belong to the main thread")
+            return link.object.map { unsafeDowncast($0, to: T.self) }
+        }
         @inline(__always) set { link = newValue?.link }
     }
 }

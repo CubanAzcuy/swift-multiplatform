@@ -165,13 +165,13 @@ public final class DragToResizeState: DraggableState {
 }
 
 extension Modifier {
-    func dragToResize(_ state: DragToResizeState, showIndication: Bool = true,
+    __consuming func dragToResize(_ state: DragToResizeState, showIndication: Bool = true,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         draggable(state, orientation: state.orientation, file: file, line: line, column: column)
             .clickToResize(state, showIndication: showIndication)
     }
 
-    func clickToResize(_ state: DragToResizeState, showIndication: Bool = true) -> Modifier {
+    __consuming func clickToResize(_ state: DragToResizeState, showIndication: Bool = true) -> Modifier {
         let click = { state.animateTo(state.nextState) }
         let clickable = showIndication ? self.clickable { click() }
             : self.clickable(interactionSource: nil, indication: nil, onClick: click)

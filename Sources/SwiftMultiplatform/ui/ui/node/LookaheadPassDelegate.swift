@@ -82,6 +82,6 @@ private struct LookaheadAwareElement: ModifierNodeElement {
 }
 extension Modifier {
     /// For a `layout { }` that asks which pass it is in.
-    func lookaheadAware() -> Modifier { then(LookaheadAwareElement()) }
+    __consuming func lookaheadAware() -> Modifier { then(LookaheadAwareElement()) }
 }
 #endif

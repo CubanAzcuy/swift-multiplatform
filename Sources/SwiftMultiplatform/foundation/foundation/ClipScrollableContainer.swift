@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Clips a scroll container to its bounds, but leaves 30 dp beside it for the shadows of what is inside.
-    func clipScrollableContainer(_ orientation: Orientation) -> Modifier {
+    __consuming func clipScrollableContainer(_ orientation: Orientation) -> Modifier {
         clip(orientation == .vertical ? verticalScrollableClipShape : horizontalScrollableClipShape)
     }
 }

@@ -28,7 +28,7 @@ enum PredictiveBack {
 /// A layer's size, for the scales above: a graphicsLayer block is not told it.
 final class LayerSize { var value = CGSize.zero }
 extension Modifier {
-    func measured(_ size: LayerSize, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    __consuming func measured(_ size: LayerSize, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         onSizeChanged(file: file, line: line, column: column) { size.value = $0 }
     }
 }

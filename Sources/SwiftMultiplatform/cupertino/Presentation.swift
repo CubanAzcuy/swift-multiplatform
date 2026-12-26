@@ -236,7 +236,7 @@ enum SheetGlass {
 
 extension Modifier {
     /// The card behind a list's rows: on a sheet it is see-through until the sheet is solid.
-    func sheetCard(_ color: Color, shape: Shape, dark: Bool, _ sheet: SheetState?) -> Modifier {
+    __consuming func sheetCard(_ color: Color, shape: Shape, dark: Bool, _ sheet: SheetState?) -> Modifier {
         guard let sheet else { return background(color, shape: shape) }
         return drawBehind { s in
             s.drawContinuousRect(lerp(SheetGlass.cell(dark), color, Float(sheet.solidity)), topLeft: .zero, size: s.size, radii: shape.radii(for: s.size))
@@ -244,7 +244,7 @@ extension Modifier {
     }
 
     /// The background of a page or list: on a sheet it fades in as the sheet's glass becomes solid.
-    func sheetBackground(_ color: Color, _ sheet: SheetState?) -> Modifier {
+    __consuming func sheetBackground(_ color: Color, _ sheet: SheetState?) -> Modifier {
         guard let sheet else { return background(color) }
         return drawBehind { s in
             let a = Float(sheet.solidity)

@@ -7,9 +7,10 @@ import XCTest
 final class StraightClipTests: XCTestCase {
     func testOnWholePixels() {
         let target = CGRect(x: 0, y: 0, width: 300, height: 600)
-        XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.996, width: 100, height: 50.003), target), CGRect(x: 10, y: 20, width: 100, height: 50))
+        XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.999, width: 100, height: 50.0005), target), CGRect(x: 10, y: 20, width: 100, height: 50))
         XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: -20.4, y: -1e6, width: 1e4, height: 2e6), target), target, "edges outside don't matter")
         XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10.5, y: 20, width: 100, height: 50), target))
+        XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.996, width: 100, height: 50), target), "nearly is not enough: it would show")
         XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10, y: 20, width: 100, height: 50.4), target))
     }
 
@@ -41,10 +42,40 @@ final class StraightClipTests: XCTestCase {
             let shaded = try pixels(view)
             XCTAssertEqual(cut.count, shaded.count)
             let row = cut.count / (640 * Int(view.contentScaleFactor)) / 4
-            let off = stride(from: 0, to: cut.count, by: 4).filter { i in (0..<4).contains { abs(Int(cut[i + $0]) - Int(shaded[i + $0])) > 1 } }
+            // The shaders soften the pixels at the corners of a box that isn't scaled the same both ways, though the clip covers them whole.
+            let k = view.contentScaleFactor, scaled = CGRect(x: 213.5 * k, y: 144.5 * k, width: 113 * k, height: 81 * k)
+            func isAtItsCorner(_ x: Int, _ y: Int) -> Bool {
+                min(abs(CGFloat(x) - scaled.minX), abs(CGFloat(x) - scaled.maxX)) < 3 && min(abs(CGFloat(y) - scaled.minY), abs(CGFloat(y) - scaled.maxY)) < 3
+            }
+            let off = stride(from: 0, to: cut.count, by: 4).filter { i in
+                let d = (0..<4).map { abs(Int(cut[i + $0]) - Int(shaded[i + $0])) }.max()!
+                return d > (isAtItsCorner(i / 4 % row, i / 4 / row) ? 10 : 1)
+            }
             XCTAssertEqual(off.count, 0, off.prefix(8).map { i in
                 "(\(i / 4 % row), \(i / 4 / row)): \(cut[i..<i + 4].map(Int.init)) for \(shaded[i..<i + 4].map(Int.init))"
             }.joined(separator: ", "))
+        }
+    }
+
+    /// In a faded layer, which keeps its picture as long as nothing inside has changed.
+    func testAClipSwitchedOnInAFadedLayerShows() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            let clips = mutableStateOf(false)
+            try t.setContent {
+                Box(Modifier.size(200, 200).background(Color(1, 1, 1)).testTag("root")) {
+                    Box(Modifier.size(200, 200).graphicsLayer { $0.alpha = 0.5; $0.compositingStrategy = .offscreen }) {
+                        Box(Modifier.offset(x: 20, y: 20).size(60, 60).graphicsLayer { $0.clip = clips.value }) {
+                            Box(Modifier.requiredSize(120, 120).background(Color(1, 0, 0)))
+                        }
+                    }
+                }
+            }
+            let view = try XCTUnwrap(t.view)
+            let open = [UInt8](try XCTUnwrap(try XCTUnwrap(view.captureImage(redrawAll: false)).dataProvider?.data) as Data)
+            clips.value = true
+            try t.waitForIdle()
+            let cut = [UInt8](try XCTUnwrap(try XCTUnwrap(view.captureImage(redrawAll: false)).dataProvider?.data) as Data)
+            XCTAssertNotEqual(open, cut)
         }
     }
 

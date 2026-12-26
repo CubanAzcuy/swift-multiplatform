@@ -327,9 +327,9 @@ final class PositionWatch: Linked {
     deinit { link.own = nil }
     private let observer: OwnerObserver
     private let requestFrame: () -> Void
-    private var nodes: [ObjectIdentifier: Weak<LayoutNode>] = [:]
+    private var nodes: [ObjectIdentifier: LinkedNode] = [:]
     /// Popups and the place of what each hangs from, as last laid out.
-    private var popups: [ObjectIdentifier: (node: Weak<LayoutNode>, anchor: CGRect)] = [:]
+    private var popups: [ObjectIdentifier: (node: LinkedNode, anchor: CGRect)] = [:]
     /// The elements with `onLayoutRectChanged` and `onVisibilityChanged`.
     let rects = RectWatch()
     var hasRects: Bool { !rects.isEmpty }
@@ -346,7 +346,7 @@ final class PositionWatch: Linked {
         link.own = self
     }
 
-    func add(_ node: LayoutNode) { nodes[ObjectIdentifier(node)] = Weak(node) }
+    func add(_ node: LayoutNode) { nodes[ObjectIdentifier(node)] = LinkedNode(node) }
 
     /// Someone asked where an element is: a moved host view matters.
     var hasListeners: Bool { !nodes.isEmpty || !rects.isEmpty }
@@ -377,7 +377,7 @@ final class PositionWatch: Linked {
     func anchor(of node: LayoutNode) -> CGRect? {
         guard let p = node.parent else { return nil }
         let r = shown(p.contentRect, of: p, upTo: nil)
-        popups[ObjectIdentifier(node)] = (Weak(node), r)
+        popups[ObjectIdentifier(node)] = (LinkedNode(node), r)
         return r
     }
 

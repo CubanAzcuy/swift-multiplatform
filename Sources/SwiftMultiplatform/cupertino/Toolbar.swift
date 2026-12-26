@@ -342,7 +342,7 @@ enum ToolbarGroupMetrics {
 
 extension Modifier {
     /// Trims `cut` off both ends of a group, whose items bring their own padding; one symbol alone makes a circle.
-    func toolbarGroupEnds(_ cut: CGFloat, min least: CGFloat) -> Modifier {
+    __consuming func toolbarGroupEnds(_ cut: CGFloat, min least: CGFloat) -> Modifier {
         layout { measurable, constraints in
             let p = measurable.measure(Constraints(maxW: constraints.maxW, minH: constraints.minH, maxH: constraints.maxH))
             let trimmed = p.width - 2 * cut

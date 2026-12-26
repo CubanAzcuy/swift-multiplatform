@@ -24,8 +24,8 @@ public enum FrameRateCategory: Equatable {
 /// Compose's `Modifier.preferredFrameRate`: while this element is in the composition, the view asks Android for this rate
 /// (`View.requestedFrameRate`, Android 15 on). The highest vote among attached elements wins; a view casts one.
 public extension Modifier {
-    func preferredFrameRate(_ frameRate: Float) -> Modifier { then(FrameRateElement(fps: frameRate)) }
-    func preferredFrameRate(_ category: FrameRateCategory) -> Modifier {
+    __consuming func preferredFrameRate(_ frameRate: Float) -> Modifier { then(FrameRateElement(fps: frameRate)) }
+    __consuming func preferredFrameRate(_ category: FrameRateCategory) -> Modifier {
         guard let fps = category.fps else { return self }
         return then(FrameRateElement(fps: fps))
     }

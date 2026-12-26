@@ -31,7 +31,7 @@ public protocol ModifierLocalReadScope {
 
 public extension Modifier {
     /// Calls `consumer` with the modifier locals provided further out, and again when one it read changes.
-    func modifierLocalConsumer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func modifierLocalConsumer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                _ consumer: @escaping (ModifierLocalReadScope) -> Void) -> Modifier {
         then(ModifierLocalConsumerElement(consumer: memoLambda(file, line, column, consumer)))
     }

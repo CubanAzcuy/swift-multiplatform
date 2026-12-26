@@ -22,7 +22,7 @@ extension Modifier {
     /// A pen that moves past the handwriting slop calls `onHandwritingSlopExceeded` and keeps the rest of the gesture.
     /// Writing started near the element counts too (HandwritingBoundsExpansion). The slop is 0 where Android has no
     /// handwriting (before 14).
-    func stylusHandwriting(_ key: AnyHashable, showHoverIcon: Bool = true, focused: @escaping @MainActor () -> Bool = { false },
+    __consuming func stylusHandwriting(_ key: AnyHashable, showHoverIcon: Bool = true, focused: @escaping @MainActor () -> Bool = { false },
                            slop: @escaping @MainActor () -> CGFloat,
                            _ onHandwritingSlopExceeded: @escaping @MainActor () -> Void) -> Modifier {
         // TextPointerIcon.android.kt's handwritingPointerIcon (PointerIcon.TYPE_HANDWRITING), where there is handwriting.

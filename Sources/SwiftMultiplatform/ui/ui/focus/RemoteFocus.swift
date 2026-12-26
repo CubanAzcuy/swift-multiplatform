@@ -5,7 +5,7 @@ import UIKit
 // The system's focus engine picks the next stop (FocusSystemBridge).
 
 extension Modifier {
-    func remoteTarget(_ callback: Callback, enabled: Bool) -> Modifier {
+    __consuming func remoteTarget(_ callback: Callback, enabled: Bool) -> Modifier {
         #if os(tvOS)
         return enabled ? then(RemoteTargetElement(callback: callback)) : self
         #else

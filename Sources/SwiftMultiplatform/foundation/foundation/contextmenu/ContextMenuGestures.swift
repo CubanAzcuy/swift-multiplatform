@@ -19,10 +19,10 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 extension Modifier {
-    func contextMenuGestures(_ state: ContextMenuState) -> Modifier {
+    __consuming func contextMenuGestures(_ state: ContextMenuState) -> Modifier {
         contextMenuGestures { state.status = .open(offset: $0) }
     }
-    func contextMenuGestures(_ onOpenGesture: @escaping (CGPoint) -> Void) -> Modifier {
+    __consuming func contextMenuGestures(_ onOpenGesture: @escaping (CGPoint) -> Void) -> Modifier {
         pointerInput("ContextMenuKey") { scope in try await scope.onRightClickDown(onOpenGesture) }
     }
 }

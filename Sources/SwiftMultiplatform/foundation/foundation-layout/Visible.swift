@@ -23,7 +23,7 @@ import SwiftMultiplatformFoundation
 
 public extension Modifier {
     /// Hides the content while it keeps its size and its state.
-    func visible(_ visible: Bool) -> Modifier { then(VisibilityElement(visible: visible)) }
+    __consuming func visible(_ visible: Bool) -> Modifier { then(VisibilityElement(visible: visible)) }
 }
 
 private struct VisibilityElement: ModifierNodeElement {

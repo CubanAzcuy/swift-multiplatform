@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// The screen stays on while this element is in the composition.
-    func keepScreenOn() -> Modifier { then(KeepScreenOnElement()) }
+    __consuming func keepScreenOn() -> Modifier { then(KeepScreenOnElement()) }
 }
 
 private struct KeepScreenOnElement: ModifierNodeElement {

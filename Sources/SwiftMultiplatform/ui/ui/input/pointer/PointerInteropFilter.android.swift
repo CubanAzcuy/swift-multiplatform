@@ -21,13 +21,13 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Compose's `pointerInteropFilter`: `onTouchEvent` gets Android's touch events, and says on the first whether it wants the rest.
-    func pointerInteropFilter(requestDisallowInterceptTouchEvent: RequestDisallowInterceptTouchEvent? = nil,
+    __consuming func pointerInteropFilter(requestDisallowInterceptTouchEvent: RequestDisallowInterceptTouchEvent? = nil,
                               _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier {
         then(PointerInteropFilterElement(request: requestDisallowInterceptTouchEvent, onTouchEvent: onTouchEvent))
     }
 
     /// Sees every touch, hover and wheel event of the element and what is inside, before they do, and takes none of them.
-    func motionEventSpy(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func motionEventSpy(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                         _ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier {
         let spy = SpyBox(memoLambda(file, line, column, watcher))      // the running handler sees the newest one
         return then(SuspendingPointerInputElement(keys: [spy.id], shareWithSiblings: false) { [spy] scope in
