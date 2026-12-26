@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's FontScaleConverterFactoryTest.kt.
+import Dispatch
 import XCTest
+#if canImport(UIKit)
+import Foundation
+#else
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 private let conversionTolerance: Float = 0.05
@@ -173,14 +179,27 @@ final class FontScaleConverterFactoryTest: XCTestCase {
         }
     }
 
+    /// 130 million conversions, over the cores there are: on one it takes 34 s on a Mac and 49 s on a Pixel 3.
     func testAllFeasibleScalesAndConversionsDoNotCrash() {
         let sps = fuzzFractions(generateSequenceOfFractions(-2000...2000, step: 0.1))
-        for scale in fuzzFractions(generateSequenceOfFractions(-10...10, step: 0.1)) {
-            guard let table = FontScaleConverterFactory.forScale(scale) else { continue }
+        let scales = fuzzFractions(generateSequenceOfFractions(-10...10, step: 0.1))
+        let sums = Sums(scales.count)
+        DispatchQueue.concurrentPerform(iterations: scales.count) { k in
+            guard let table = FontScaleConverterFactory.forScale(scales[k]) else { return }
             var sum: Float = 0 // finite only if every value is
             for sp in sps { sum += abs(table.convertSpToDp(sp)) * 1e-9 }
-            XCTAssertTrue(sum.isFinite, "convertSpToDp on the table of scale \(scale)")
+            sums.set(k, sum)
         }
+        for (k, sum) in sums.all.enumerated() where FontScaleConverterFactory.isNonLinearFontScalingActive(scales[k]) {
+            XCTAssertTrue(sum?.isFinite == true, "convertSpToDp on the table of scale \(scales[k])")
+        }
+    }
+
+    private final class Sums: @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var all: [Float?]
+        init(_ count: Int) { all = Array(repeating: nil, count: count) }
+        func set(_ k: Int, _ v: Float) { lock.lock(); all[k] = v; lock.unlock() }
     }
 
     func testGenerateSequenceOfFractions() {
