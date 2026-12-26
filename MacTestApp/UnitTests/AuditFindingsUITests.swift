@@ -658,7 +658,7 @@ final class AuditFindingsUITests: XCTestCase {
 
     /// 031-30, 031-31
     func testReadersOfAStateAreCountedOnceAndForgotten() {
-        final class Reader {}
+        final class Reader: Linked { let link = NodeLink(); init() { link.own = self }; deinit { link.own = nil } }
         let observer = OwnerObserver(), state = mutableStateOf(0)
         let kept = (0..<40).map { _ in Reader() }
         for _ in 0..<3 { for r in kept { observer.observe(r, action: { _ in }) { _ = state.value } } }

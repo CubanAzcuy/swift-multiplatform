@@ -27,17 +27,18 @@ final class WaitingFrameTests: XCTestCase {
         XCTAssertFalse(tick(line, 3), "never shown")
     }
 
-    func testGivesUpWhenItDoesNotHelp() {
+    func testTriesLessOftenWhenItDoesNotHelp() {
         let line = WaitingFrame()
         _ = tick(line, 0, starts: true)
+        var tries: [Int] = []
+        for second in 1...100 {
+            show(line, 7, frames: 3)
+            if tick(line, Double(second)) { tries.append(second) }
+        }
+        XCTAssertEqual(tries, [1, 12, 33, 74])
+        show(line, 1, frames: 1.7)
         show(line, 4, frames: 3)
-        XCTAssertTrue(tick(line, 1))
-        show(line, 40, frames: 3)
-        XCTAssertFalse(tick(line, 10))
-        XCTAssertFalse(tick(line, 100))
-        XCTAssertFalse(tick(line, 200, starts: true))
-        show(line, 4, frames: 3)
-        XCTAssertTrue(tick(line, 201), "a new movement is a new chance")
+        XCTAssertTrue(tick(line, 101), "it was short again")
     }
 
     func testNotMoreThanOnceInFiveSeconds() {
