@@ -43,7 +43,8 @@ public final class MovableContent<Args>: Hashable {
     /// from the block made there, with that place's arguments.
     private func movableBody(_ parameter: MovableParameter<Args>) {
         let c = composer()
-        let scope = c.startRestartGroup(Composer.movableBodyKey)
+        // Not part of it where it is called from: after a move it runs again from another place, and has to find the same group.
+        let scope = withCallSiteValue(0) { c.startRestartGroup(Composer.movableBodyKey) }
         scope.used = true           // moved content is run again from its block
         if !scope.isMovableBody {
             // New here. If the content is composed elsewhere, its state may be on the way: wait for apply.
