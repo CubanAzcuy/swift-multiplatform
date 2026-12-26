@@ -41,17 +41,43 @@ final class WaitingFrameTests: XCTestCase {
         XCTAssertTrue(tick(line, 101), "it was short again")
     }
 
+    /// Scrolls of 0.8 and of 2 s, one every three seconds.
     func testASlowPageIsLeftAloneWhenItMovesAgain() {
-        let line = WaitingFrame()
-        var tries = 0
-        for start in stride(from: 0.0, to: 300, by: 3) {        // a scroll of two seconds, every three
-            _ = tick(line, start, starts: true)
-            for k in 1...4 {
-                show(line, 4, frames: 3)
-                if tick(line, start + Double(k) / 2) { tries += 1 }
+        for samples in [1.6, 4] {
+            let line = WaitingFrame()
+            var tries = 0
+            for start in stride(from: 0.0, to: 300, by: 3) {
+                _ = tick(line, start, starts: true)
+                for k in 1...4 where Double(k) <= samples {
+                    show(line, 4, frames: 3)
+                    if tick(line, start + Double(k) / 2) { tries += 1 }
+                }
             }
+            XCTAssertLessThan(tries, 10, "\(samples / 2) s")
         }
-        XCTAssertLessThan(tries, 10)
+    }
+
+    /// The change that comes with a frame left out is drawn at the next vsync, also when nothing else moves.
+    @MainActor
+    func testTheLastFrameIsDrawnWhenItWasLeftOut() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), red = mutableStateOf(false)
+        window.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let view = try XCTUnwrap(ComposeView(frame: window.bounds) {
+            Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(red.value ? Color(1, 0, 0) : Color(0, 0, 1)) })
+        })
+        window.addSubview(view)
+        window.isHidden = false
+        defer { window.isHidden = true; view.removeFromSuperview() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertTrue(view.isIdle)
+        let before = view.renderedFrameCount, tries = view.renderer.waitingFrame.count
+        view.renderer.waitingFrame.leavesOutNext = true
+        red.value = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(view.renderer.waitingFrame.count, tries + 1)
+        XCTAssertGreaterThan(view.renderedFrameCount, before)
+        XCTAssertTrue(view.isIdle)
     }
 
     func testNotMoreThanOnceInFiveSeconds() {

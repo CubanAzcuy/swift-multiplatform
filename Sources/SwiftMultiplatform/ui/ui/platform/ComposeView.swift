@@ -1273,7 +1273,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                     r.blocked = true
                 }
                 r.encodeEnd = CACurrentMediaTime()
-            } else if needsDraw {
+            } else if needsDraw, skipDraw {
                 // A test's frame: the drawing code runs, as on screen, and nothing goes to the GPU.
                 needsDraw = false
                 testDrewUnshown = true

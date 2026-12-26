@@ -20,6 +20,8 @@ final class WaitingFrame: @unchecked Sendable {
     private var useless = 0
     /// For tests and measuring.
     private(set) var count = 0
+    /// Tests: the next frame is left out.
+    var leavesOutNext = false
 
     /// Looks at every eighth frame.
     func willPresent(_ drawable: CAMetalDrawable) {
@@ -42,6 +44,8 @@ final class WaitingFrame: @unchecked Sendable {
 
     func startsMoving() {
         lock.lock(); defer { lock.unlock() }
+        // Not judged before the page stood still: short movements would each lose a frame for ever.
+        if isTrying { useless += 1; pause = min(pause * 2, 320) }
         late = 0; isTrying = false
         if useless == 0 { pause = 1 }
     }
@@ -50,6 +54,7 @@ final class WaitingFrame: @unchecked Sendable {
     func leavesOutFrame(now: CFTimeInterval, interval: CFTimeInterval) -> Bool {
         lock.lock(); defer { lock.unlock() }
         self.interval = interval
+        if leavesOutNext { leavesOutNext = false; count += 1; return true }
         guard late >= 4, now - leftOut > pause, interval > 1 / 70, interval < 1 / 50 else { return false }
         late = 0; leftOut = now; isTrying = true; count += 1
         return true
