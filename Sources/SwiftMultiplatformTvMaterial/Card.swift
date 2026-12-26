@@ -76,7 +76,7 @@ public func WideClassicCard(onClick: @escaping () -> Void, image: @escaping () -
     }
 }
 
-func CardContent(_ title: () -> Void, _ subtitle: () -> Void, _ description: () -> Void) {
+func CardContent(_ title: @escaping () -> Void, _ subtitle: @escaping () -> Void, _ description: @escaping () -> Void) {
     ProvideTextStyle(MaterialThemeValues.typography.titleMedium) { title() }
     ProvideTextStyle(MaterialThemeValues.typography.bodySmall) { Box(.graphicsLayer(alpha: SubtitleAlpha)) { subtitle() } }
     ProvideTextStyle(MaterialThemeValues.typography.bodySmall) { Box(.graphicsLayer(alpha: DescriptionAlpha)) { description() } }
