@@ -410,6 +410,15 @@ enum Shaders {
     // advanced blend modes; the pipeline using them has fixed-function blending off.
     fragment float4 rectFragment(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                  texture2d<float> ramp [[texture(1)]]) { float k; return rectShade(in, u, ramp, false, k); }
+    // A filled box in one colour with one circular corner radius that nothing clips (MetalRenderer.isPlain): what most shapes are.
+    // rectShade's picture without its questions.
+    fragment float4 plainFragment(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]]) {
+        float2 h = in.size * 0.5;
+        float2 q = abs(in.local - h) - h + in.radii.x;
+        float d = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - in.radii.x;
+        float a = in.color.a * u.params.x * (in.solid > 0.5 ? 1.0 : coverage(d));
+        return float4(in.color.rgb * a, a);
+    }
     // The inside of a large opaque shape, drawn without blending: the GPU skips what lies under it (MetalRenderer.drawOpaque).
     fragment float4 solidFragment(VOut in [[stage_in]]) { return float4(in.color.rgb, 1.0); }
     fragment float4 glyphFragment(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],

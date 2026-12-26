@@ -110,12 +110,13 @@ final class MetalContext {
         func set(_ f: MTLPixelFormat) -> MetalRenderer.Pipelines? {
             guard let rp = pipeline("rectVertex", "rectFragment", f),
                   let sp = pipeline("rectVertex", "solidFragment", f),
+                  let pp = pipeline("rectVertex", "plainFragment", f),
                   let gp = pipeline("glyphVertex", "glyphFragment", f),
                   let cp = pipeline("compositeVertex", "compositeFragment", f),
                   let ip = pipeline("imageVertex", "imageFragment", f),
                   let clp = pipeline("compositeVertex", "clipFragment", f),
                   let shp = pipeline("compositeVertex", "shadowFragment", f) else { return nil }
-            return MetalRenderer.Pipelines(rect: rp, solid: sp, glyph: gp, composite: cp, image: ip, clip: clp, shadow: shp,
+            return MetalRenderer.Pipelines(rect: rp, solid: sp, plain: pp, glyph: gp, composite: cp, image: ip, clip: clp, shadow: shp,
                                            blends: BlendPipelines(device: device, library: lib, pixelFormat: f),
                                            glass: pipeline("glassVertex", "glassFragment", f))
         }
@@ -338,8 +339,8 @@ public final class MetalRenderer {
     /// Device, queue and compiled pipelines shared by every ComposeView (windows, scenes, embedded views).
     let context: MetalContext
     struct Pipelines {
-        /// `solid`: the inside of a large opaque shape, not blended.
-        let rect, solid, glyph, composite, image: MTLRenderPipelineState
+        /// `solid`: the inside of a large opaque shape, not blended. `plain`: `rect` for shapes that are `isPlain`.
+        let rect, solid, plain, glyph, composite, image: MTLRenderPipelineState
         /// Stencil clip push/pop (no color writes).
         let clip: MTLRenderPipelineState
         /// Layer shadows (analytic Gaussian rounded rect).
@@ -513,7 +514,7 @@ public final class MetalRenderer {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    private enum Bound { case none, rect, glyph, image, composite }
+    private enum Bound { case none, rect, plain, glyph, image, composite }
 
     /// Draw calls issued by the last encoded frame, after merging (diagnostics).
     public private(set) var lastDrawCalls = 0
@@ -545,6 +546,13 @@ public final class MetalRenderer {
     static func mayHideWhatIsUnder(_ u: LayerUniforms) -> Bool {
         u.params.x == 1 && (u.params.y < 0.5 || u.clipRadii == .zero) && u.viewport.z == 0 && u.aa0.w < 0.5
             && u.matrix[0].y == 0 && u.matrix[1].x == 0 && u.matrix[0].w == 0 && u.matrix[1].w == 0 && u.matrix[3].w > 0
+    }
+
+    /// A fill in one colour with the same circular corner everywhere, no larger than fits, and no clip of its own (`plainFragment`).
+    static func isPlain(_ r: RectInstance) -> Bool {
+        let c = r.radii.x
+        return r.params.x <= 0 && r.params.y < 0.5 && r.params.z == 0 && r.params.w < 0.5 && r.clip.z < r.clip.x
+            && c >= 0 && r.radii.y == c && r.radii.z == c && r.radii.w == c && c <= min(r.rect.z, r.rect.w) * 0.5
     }
 
     /// Opaque, one colour, and an inside of at least 160 x 100 pixels or as much: worth two draws of its own.
@@ -651,6 +659,7 @@ public final class MetalRenderer {
                 } else {
                     switch kind {
                     case .rect: enc.setRenderPipelineState(pipes.rect)
+                    case .plain: enc.setRenderPipelineState(pipes.plain)
                     case .glyph: enc.setRenderPipelineState(pipes.glyph)
                     case .image: enc.setRenderPipelineState(pipes.image)
                     case .composite: enc.setRenderPipelineState(pipes.composite)
@@ -674,7 +683,7 @@ public final class MetalRenderer {
             setState(pendingKind, u, pendingScissor, pendingTexture)
             let stride: Int
             switch pendingKind {
-            case .rect: stride = MemoryLayout<RectInstance>.stride
+            case .rect, .plain: stride = MemoryLayout<RectInstance>.stride
             case .image: stride = MemoryLayout<ImageInstance>.stride
             default: stride = MemoryLayout<GlyphInstance>.stride
             }
@@ -686,7 +695,7 @@ public final class MetalRenderer {
                 enc.setVertexBufferOffset(offset, index: 0)
             }
             bufferOffset = offset
-            if pendingKind == .rect, Self.splitsRects {
+            if pendingKind == .rect || pendingKind == .plain, Self.splitsRects {
                 enc.drawPrimitives(type: .triangle, vertexStart: 4, vertexCount: 66, instanceCount: pendingCount)
             } else {
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: pendingCount)
@@ -695,14 +704,14 @@ public final class MetalRenderer {
             pendingCount = 0
         }
         /// The inside without blending, then the edges as every shape's: in the order the shapes are drawn in.
-        func drawOpaque(_ u: LayerUniforms, _ buf: MTLBuffer, _ i: Int, _ sc: MTLScissorRect) {
-            setState(.rect, u, sc, nil)
+        func drawOpaque(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ i: Int, _ sc: MTLScissorRect) {
+            setState(kind, u, sc, nil)
             let offset = i * MemoryLayout<RectInstance>.stride
             if buf !== buffer { enc.setVertexBuffer(buf, offset: offset, index: 0); buffer = buf } else { enc.setVertexBufferOffset(offset, index: 0) }
             bufferOffset = offset
             enc.setRenderPipelineState(pipes.solid)
             enc.drawPrimitives(type: .triangle, vertexStart: 4, vertexCount: 18)
-            enc.setRenderPipelineState(pipes.rect)
+            enc.setRenderPipelineState(kind == .plain ? pipes.plain : pipes.rect)
             enc.drawPrimitives(type: .triangle, vertexStart: 22, vertexCount: 48)
             calls += 2
         }
@@ -723,16 +732,19 @@ public final class MetalRenderer {
             switch cmd {
             case let .rects(u, buf, range, sc):
                 guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
-                guard Self.splitsRects, Self.mayHideWhatIsUnder(u) else { queue(.rect, u, buf, range, nil, sc); continue }
+                guard Self.splitsRects else { queue(.rect, u, buf, range, nil, sc); continue }
                 let shapes = buf.contents().assumingMemoryBound(to: RectInstance.self)
+                let unclipped = u.params.y < 0.5 && u.aa0.w < 0.5 && u.viewport.z == 0
+                let kind: Bound = unclipped && range.allSatisfy { Self.isPlain(shapes[$0]) } ? .plain : .rect
+                guard Self.mayHideWhatIsUnder(u) else { queue(kind, u, buf, range, nil, sc); continue }
                 var from = range.lowerBound
                 for i in range where Self.isLargeAndOpaque(shapes[i], u) {
-                    if from < i { queue(.rect, u, buf, from..<i, nil, sc) }
+                    if from < i { queue(kind, u, buf, from..<i, nil, sc) }
                     flush()
-                    drawOpaque(u, buf, i, sc)
+                    drawOpaque(kind, u, buf, i, sc)
                     from = i + 1
                 }
-                if from < range.upperBound { queue(.rect, u, buf, from..<range.upperBound, nil, sc) }
+                if from < range.upperBound { queue(kind, u, buf, from..<range.upperBound, nil, sc) }
             case let .glyphs(u, buf, range, page, sc):
                 guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
                 queue(.glyph, u, buf, range, page, sc)
