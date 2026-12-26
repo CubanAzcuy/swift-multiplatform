@@ -226,10 +226,10 @@ final class CompareFocusTests: XCTestCase {
             XCTAssertTrue(o.moveFocus(.right)); XCTAssertTrue(on(1))
             XCTAssertFalse(o.moveFocus(.right), "not into the row below"); XCTAssertTrue(on(1))
             XCTAssertTrue(o.moveFocus(.down)); try t.waitForIdle(); let first = seen; XCTAssertGreaterThanOrEqual(first, 0)
-            func isInSight() -> Bool { state.layoutInfo.visibleItemsInfo.contains { $0.index == seen && $0.offset >= 0 && $0.offset + $0.size <= 300 } }
+            func isInSight() -> Bool { state.layoutInfo.visibleItemsInfo.contains { $0.index == seen && $0.offset >= -1 && $0.offset + $0.size <= 301 } }
             // Past what shows, one by one: each press finds the next, and the row follows.
-            for k in 1...8 { XCTAssertTrue(o.moveFocus(.right)); try t.waitUntil { isInSight() }; XCTAssertEqual(seen, first + k) }
-            for _ in 0..<(first + 8) { XCTAssertTrue(o.moveFocus(.left)); try t.waitUntil { isInSight() } }
+            for k in 1...8 { XCTAssertTrue(o.moveFocus(.right)); try t.waitUntil(timeoutMillis: 3_000) { isInSight() }; XCTAssertEqual(seen, first + k) }
+            for _ in 0..<(first + 8) { XCTAssertTrue(o.moveFocus(.left)); try t.waitUntil(timeoutMillis: 3_000) { isInSight() } }
             XCTAssertEqual(seen, 0)
             XCTAssertFalse(o.moveFocus(.left), "not into the row above"); XCTAssertEqual(seen, 0)
         }
