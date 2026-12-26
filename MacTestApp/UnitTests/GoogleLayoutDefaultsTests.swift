@@ -14,6 +14,8 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { try body($0) }
     }
 
+    private func rect(_ t: ComposeUiTest, _ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+
     func testSharedTransitionLayoutHandsNoLeastSizeOn() throws {
         var given: Constraints?
         try run { t in
@@ -84,6 +86,35 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
             }
         }
         XCTAssertEqual(width, 40)
+    }
+
+    /// What the parent reads from a child is looked at again when only that changes, also beside a new color or size.
+    func testAChangeOfParentDataIsSeenByTheParent() throws {
+        let step = mutableStateOf(0)
+        try run { t in
+            try t.setContent {
+                let n = step.value
+                Column {
+                    Row(Modifier.size(200, 20)) {
+                        Box(Modifier.background(n > 1 ? .red : .blue).weight(n > 0 ? 3 : 1).testTag("weighted")) {}
+                        Box(Modifier.weight(1).testTag("other")) {}
+                    }
+                    Box(Modifier.size(200, 100)) {
+                        Box(Modifier.align(n > 2 ? .bottomEnd : .topStart).size(n > 3 ? 20 : 10, 10).testTag("aligned")) {}
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "weighted").width, 100); XCTAssertEqual(try rect(t, "aligned").minX, 0)
+            step.value = 1; try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "weighted").width, 150); XCTAssertEqual(try rect(t, "other").minX, 150)
+            step.value = 2; try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "weighted").width, 150, "a new color leaves the sizes")
+            step.value = 3; try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "aligned").minX, 190); XCTAssertEqual(try rect(t, "aligned").maxY, 120)
+            step.value = 4; try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "aligned").minX, 180)
+        }
     }
 
     func testSpacingIsOnWholePixels() {

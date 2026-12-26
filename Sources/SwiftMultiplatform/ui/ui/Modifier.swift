@@ -719,6 +719,12 @@ public struct Modifier: Equatable {
             }
         }
 
+        /// `other` in this one's place gives the parent nothing new (`parentDataSignature`): neither gives any, or they are nodes of one type.
+        func keepsParentData(_ other: Element) -> Bool {
+            if case .node = self, case .node = other { return sameKind(other) }
+            return Kinds(of: self).union(Kinds(of: other)).isDisjoint(with: .parentData)
+        }
+
         func sameKind(_ other: Element) -> Bool {
             switch (self, other) {
             case (.graphicsLayer, .graphicsLayer), (.graphicsLayerBlock, .graphicsLayerBlock),

@@ -704,7 +704,8 @@ public final class MetalRenderer {
         if commands.contains(where: { if case .glass = $0 { return true } else { return false } }) {
             return encodeWithBackdrops(commands, cb, pass, pipes, under: under, &counts)
         }
-        let cpus = ProcessInfo.processInfo.activeProcessorCount
+        // Asking for the cores is a call to the system: only where the answer is used.
+        let cpus = commands.count >= parallelEncodeThreshold ? ProcessInfo.processInfo.activeProcessorCount : 1
         let k = min(8, max(2, cpus - 1), commands.count / max(1, parallelEncodeThreshold / 4))
         guard commands.count >= parallelEncodeThreshold, cpus > 1, k >= 2,
               let par = cb.makeParallelRenderCommandEncoder(descriptor: pass) else {

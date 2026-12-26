@@ -702,7 +702,7 @@ public final class LayoutNode: Linked {
     func setModifier(_ m: Modifier) {
         // A new onSizeChanged (one that captured other values) is told the size, also the one the last was told (OnSizeChangedNode).
         var sizes = 0
-        for e in m.elements { if case .onSizeChanged(let l) = e { sizes &+= l.generation } }
+        if m.hasPlacementCallbacks { for e in m.elements { if case .onSizeChanged(let l) = e { sizes &+= l.generation } } }
         if sizes != sizeLambdas {
             sizeLambdas = sizes
             var told = false
@@ -751,6 +751,8 @@ public final class LayoutNode: Linked {
         var layoutChanged = countChanged || layersChanged, recordingChanged = newDraw || countChanged || layersChanged
         // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
         var dataNodeChanged = false
+        // What the parent reads can only differ where an element that gives it changed: the rest needn't be hashed.
+        var dataChanged = countChanged
         if !countChanged {
             for k in m.elements.indices {
                 let e = (old.elements[k], m.elements[k])
@@ -762,6 +764,7 @@ public final class LayoutNode: Linked {
                 }
                 if !layoutChanged, e.0.affectsLayout || e.1.affectsLayout { layoutChanged = isKept ? custom!.updateMeasures : true }
                 if !recordingChanged, !e.0.keepsRecording || !e.1.keepsRecording { recordingChanged = isKept ? !custom!.drawNodes.isEmpty : true }
+                if !dataChanged, !e.0.keepsParentData(e.1) { dataChanged = true }
                 if !dataNodeChanged, parent != nil, let custom, custom.shouldAutoInvalidate {
                     dataNodeChanged = custom.anyFlattened { $0 is ParentDataModifierNode }
                 }
@@ -778,7 +781,7 @@ public final class LayoutNode: Linked {
         if layoutChanged { chainLines = nil }
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
-        if dataNodeChanged || layoutChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
+        if dataNodeChanged || layoutChanged && dataChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
         invalidateSemantics()
     }
 
