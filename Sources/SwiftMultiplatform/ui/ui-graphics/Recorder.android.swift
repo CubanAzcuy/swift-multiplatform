@@ -412,7 +412,7 @@ final class Recorder {
     /// `stroke`: its width as it is, as AndroidPaint gives it on: 0 is Skia's hairline.
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
         if brush.needsLayer {       // the brush's places count from `origin`
-            let out = (stroke ?? 0) * 2, was = alphaMultiplier, saved = transform, bounds = p.boundingBox
+            let out = max(stroke ?? 0, 1 / scale) * 2, was = alphaMultiplier, saved = transform, bounds = p.boundingBox
             alphaMultiplier *= alpha
             transform = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(saved)
             drawLayered(brush.placed(in: bounds), bounds: bounds.insetBy(dx: -out, dy: -out)) {
@@ -537,16 +537,16 @@ final class Recorder {
     /// What is drawn until the returned closure runs goes into `to`, whose top left is `at`.
     func beginRecording(into to: RenderNode, at o: CGPoint, size: CGSize) -> (() -> Void)? {
         guard let owner = layer else { return nil }
-        let was = (transform, base, clip, alphaMultiplier, colorFilter, blendMode, vibrancy), outer = (words, children)
+        let was = (transform, base, clip, alphaMultiplier, colorFilter, blendMode, isAntiAlias, vibrancy), outer = (words, children)
         to.record(in: owner, at: CGPoint(x: o.x + base.tx, y: o.y + base.ty), size: size, node: node)
         words = []; children = []
         base = CGAffineTransform(translationX: -o.x, y: -o.y); transform = base
-        clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver; vibrancy = 0
+        clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver; isAntiAlias = true; vibrancy = 0
         layer = to
         return { [self] in
             to.recorded(words, children)
             (words, children) = outer; layer = owner
-            (transform, base, clip, alphaMultiplier, colorFilter, blendMode, vibrancy) = was
+            (transform, base, clip, alphaMultiplier, colorFilter, blendMode, isAntiAlias, vibrancy) = was
         }
     }
     func addRecorded(_ l: RenderNode, at o: CGPoint) {
@@ -620,12 +620,12 @@ final class Recorder {
         with { dx, dy in
             put(Op.picture); put(p.id); put(size.x); put(size.y); put(p.alphaOnly ? 1 : Int32(0)); put(((o.x + dx) * scale)); put((o.y + dy) * scale)
             put(alpha * CGFloat(alphaMultiplier)); put(tint == nil ? Int32(0) : 1); put(Int32(bitPattern: tint?.toArgb() ?? 0))
-            let outer = (words, transform, clip, alphaMultiplier, colorFilter, blendMode)
+            let outer = (words, transform, clip, alphaMultiplier, colorFilter, blendMode, isAntiAlias)
             open += 1; defer { open -= 1 }
-            words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver
+            words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver; isAntiAlias = true
             content()
             let inner = words
-            (words, transform, clip, alphaMultiplier, colorFilter, blendMode) = outer
+            (words, transform, clip, alphaMultiplier, colorFilter, blendMode, isAntiAlias) = outer
             put(Int32(inner.count)); words += inner
         }
     }
