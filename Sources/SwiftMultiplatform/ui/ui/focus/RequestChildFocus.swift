@@ -31,7 +31,7 @@ public extension ModifierNode {
         var best: (target: FocusTargetNode, depth: Int)?, blocked = false
         func visit(_ n: LayoutNode, _ depth: Int) {
             guard !blocked, n.isPlaced else { return }
-            if depth > 0, let t = n.allModifierNodes.first(where: { $0 is FocusTargetNode }) as? FocusTargetNode,
+            if depth > 0, let t = n.focusTargetsInChain.first(where: { $0.focusability != .never }),
                n.elementRect(n.chainIndex(of: t)).intersects(rect) {
                 if t.focusOwner?.focused === t { blocked = true; return }
                 if best == nil || depth < best!.depth { best = (t, depth) }

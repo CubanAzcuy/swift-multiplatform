@@ -447,7 +447,7 @@ public extension Modifier {
         // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
         let own = overscrollEffect === FactoryOverscrollEffect.shared ? state.ends.nodeEffectOfFactory() : overscrollEffect
         let drawn = own?.node != nil ? scrolls.overscroll(own) : scrolls
-        return drawn.adding(.scroll(state, vertical: true))
+        return drawn.focusGroup().adding(.scroll(state, vertical: true))      // ScrollableNode has a focus target of its own
     }
     /// Compose's `horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
     __consuming func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
@@ -464,7 +464,7 @@ public extension Modifier {
         // An effect with a node of its own draws on this element (Compose's scrollableArea adds Modifier.overscroll).
         let own = overscrollEffect === FactoryOverscrollEffect.shared ? state.ends.nodeEffectOfFactory() : overscrollEffect
         let drawn = own?.node != nil ? scrolls.overscroll(own) : scrolls
-        return drawn.adding(.scroll(state, vertical: false))
+        return drawn.focusGroup().adding(.scroll(state, vertical: false))
     }
 }
 

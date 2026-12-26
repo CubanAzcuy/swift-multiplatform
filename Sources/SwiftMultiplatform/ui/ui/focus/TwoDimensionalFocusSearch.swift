@@ -35,10 +35,10 @@ extension FocusTargetNode {
         if state.isFocused { return findChildCorrespondingToFocusEnter(direction, onFound) }
         guard let child = activeChild else { return false }
         let s = child.searchState
-        if s.isFocused { return generateAndSearchChildren(previousRect ?? child.focusRect, child, direction, onFound) }
+        if s.isFocused { return generateAndSearchChildren(previousRect ?? child.focusRect, direction, onFound) }
         let found = child.twoDimensionalFocusSearch(direction, previousRect, onFound)
         if found != false { return found }
-        return generateAndSearchChildren(previousRect ?? child.activeNode?.focusRect ?? child.focusRect, child, direction, onFound)
+        return generateAndSearchChildren(previousRect ?? child.activeNode?.focusRect ?? child.focusRect, direction, onFound)
     }
 
     func findChildCorrespondingToFocusEnter(_ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
@@ -51,19 +51,16 @@ extension FocusTargetNode {
         return Self.findBestCandidate(children, from, requested).map(onFound) ?? false
     }
 
-    private func generateAndSearchChildren(_ focused: CGRect, _ child: FocusTargetNode, _ direction: FocusDirection,
-                                           _ onFound: (FocusTargetNode) -> Bool) -> Bool {
-        if searchBeyondBounds(of: child, direction, { list in searchChildren(focused, direction, within: list, onFound) }) { return true }
-        return searchChildren(focused, direction, onFound)
+    private func generateAndSearchChildren(_ focused: CGRect, _ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
+        searchChildren(focused, direction, onFound) || searchBeyondBounds(direction) { searchChildren(focused, direction, onFound) }
     }
 
-    private func searchChildren(_ focused: CGRect, _ direction: FocusDirection, within list: LayoutNode? = nil,
-                                _ onFound: (FocusTargetNode) -> Bool) -> Bool {
-        var children = focusChildren(within: list)
+    private func searchChildren(_ focused: CGRect, _ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
+        var children = focusChildren
         while !children.isEmpty {
             guard let next = Self.findBestCandidate(children, focused, direction) else { return false }
             if next.canFocus { return onFound(next) }
-            if next.searchChildren(focused, direction, onFound) { return true }
+            if next.generateAndSearchChildren(focused, direction, onFound) { return true }
             children.removeAll { $0 === next }
         }
         return false

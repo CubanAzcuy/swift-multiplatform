@@ -575,7 +575,7 @@ public extension Modifier {
     __consuming func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false,
                     flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil,
                     overscrollEffect: OverscrollEffect? = nil, bringIntoViewSpec: BringIntoViewSpec? = nil) -> Modifier {
-        then(ScrollableElement(state: state, vertical: orientation == .vertical, enabled: enabled,
+        focusGroup().then(ScrollableElement(state: state, vertical: orientation == .vertical, enabled: enabled,
                                reverseDirection: reverseDirection, flingBehavior: flingBehavior,
                                overscrollEffect: overscrollEffect, interactionSource: interactionSource, bringIntoViewSpec: bringIntoViewSpec))
     }

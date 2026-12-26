@@ -51,12 +51,11 @@ extension FocusTargetNode {
     }
 
     private func generateAndSearchChildren(_ focused: FocusTargetNode, _ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
-        if searchBeyondBounds(of: focused, direction, { list in searchChildren(focused, direction, within: list, onFound) }) { return true }
-        return searchChildren(focused, direction, within: nil, onFound)
+        searchChildren(focused, direction, onFound) || searchBeyondBounds(direction) { searchChildren(focused, direction, onFound) }
     }
 
-    private func searchChildren(_ focused: FocusTargetNode, _ direction: FocusDirection, within list: LayoutNode?, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
-        let children = focusChildren(within: list)
+    private func searchChildren(_ focused: FocusTargetNode, _ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
+        let children = focusChildren
         if let i = children.firstIndex(where: { $0 === focused }) {
             if direction == .next {
                 for child in children[(i + 1)...] where child.forwardFocusSearch(onFound) { return true }
@@ -64,17 +63,25 @@ extension FocusTargetNode {
                 for child in children[..<i].reversed() where child.backwardFocusSearch(onFound) { return true }
             }
         }
-        if list != nil || direction == .next || !canFocus || virtualRoots != nil { return false }
+        if direction == .next || !canFocus || virtualRoots != nil { return false }
         return onFound(self)
     }
 
-    func focusChildren(within list: LayoutNode?) -> [FocusTargetNode] {
-        guard let list else { return focusChildren }
-        return focusChildren.filter { $0.owner?.isDescendant(of: list) == true }
+    /// The nearest list this target lies in; a list's own focus group, last in its chain, lies in it too.
+    private var beyondBoundsLayoutParent: BeyondBoundsLayout? {
+        guard virtualRoots == nil, let node = owner else { return nil }
+        if let l = node.beyondBoundsLayout, node.focusTargetsInChain.last === self { return l }
+        var n = node.isOverlay ? nil : node.parent
+        while let x = n {
+            if let l = x.beyondBoundsLayout { return l }
+            n = x.isOverlay ? nil : x.parent
+        }
+        return nil
     }
 
-    /// Goes through the lazy lists around `focused`, inside this node, from the inside out: what each shows, then item by item past it.
-    func searchBeyondBounds(of focused: FocusTargetNode, _ direction: FocusDirection, _ search: (LayoutNode) -> Bool) -> Bool {
+    /// BeyondBoundsLayout.kt: more items, one by one, while `search` finds nothing. Only by the outermost target in a list.
+    func searchBeyondBounds(_ direction: FocusDirection, _ search: () -> Bool) -> Bool {
+        guard let list = beyondBoundsLayoutParent, focusParent?.beyondBoundsLayoutParent !== list else { return false }
         let way: BeyondBoundsLayoutDirection
         switch direction {
         case .up: way = .above
@@ -85,22 +92,12 @@ extension FocusTargetNode {
         case .previous: way = .before
         default: return false
         }
-        let top = owner
-        var n = focused.owner?.isOverlay == true ? nil : focused.owner?.parent
-        while let x = n {
-            if let l = x.beyondBoundsLayout {
-                if search(x) { return true }
-                let before = focused.focusOwner?.focused
-                if l.layout(way, { (scope) -> Bool? in
-                    if focused.focusOwner?.focused !== before { return true }      // an item took the focus itself
-                    let found = search(x)
-                    return found || !scope.hasMoreContent ? found : nil
-                }) == true { return true }
-            }
-            if x === top || x.isOverlay { break }
-            n = x.parent
-        }
-        return false
+        let before = focusOwner?.focused
+        return list.layout(way) { (scope) -> Bool? in
+            if focusOwner?.focused !== before { return true }      // an item took the focus itself
+            let found = search()
+            return found || !scope.hasMoreContent ? found : nil
+        } ?? false
     }
 
     private func pickChildForForwardSearch(_ onFound: (FocusTargetNode) -> Bool) -> Bool {

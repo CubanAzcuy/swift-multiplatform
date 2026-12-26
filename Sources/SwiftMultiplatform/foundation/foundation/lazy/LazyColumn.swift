@@ -2573,7 +2573,7 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     // An effect with a node of its own draws on the list's element (Compose's scrollableArea adds Modifier.overscroll).
     let own = overscrollEffect === FactoryOverscrollEffect.shared ? listState.ends.nodeEffectOfFactory() : overscrollEffect
     let drawn = own?.node != nil ? modifier.overscroll(own, orientation: config.vertical ? .vertical : .horizontal) : modifier
-    let fullModifier = drawn.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
+    let fullModifier = drawn.lazyScrollIndicator(listState, vertical: config.vertical).focusGroup().materialized(key)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
         host.configure(vertical: config.vertical, reverse: config.reverse, cells: config.cells,
