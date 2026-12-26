@@ -5,19 +5,40 @@ import UIKit
 /// Counted by the page, as in the phone's app.
 nonisolated(unsafe) var rowBodies = 0
 
-/// `MC_SPEED=dashboard`, `dashboardFull` or `dashboardStill`: only that page, in a window as large as that of Platforms/Android/MiniApp/desktop-app
+/// The document page's colours and header, as the phone's app has them (Feed.swift and App.swift there).
+let ink = Color(0xFF1D1B20), soft = Color(0xFF49454F)
+
+@Composable
+func Header() {
+    let t = rememberInfiniteTransition()
+    let angle = t.animateFloat(initialValue: 0, targetValue: 360, animationSpec: infiniteRepeatable(.tween(durationMillis: 3000, easing: .linear)))
+    Row(Modifier.empty.fillMaxWidth().height(64).background(Color(0xFFF3EDF7)).padding(horizontal: 16), spacing: 12, verticalAlignment: .center) {
+        Box(Modifier.empty.graphicsLayer { $0.rotationZ = CGFloat(angle.value) }.size(32).background(Color(0xFF6650A4), shape: .rounded(8)))
+        BasicText("Swift Compose on Android", style: TextStyle(size: 20, role: .semibold).copy(color: .black))
+    }
+}
+
+/// `MC_SPEED=dashboard`, `dashboardFull`, `dashboardStill` or `document`: only that page, in a window as large as that of Platforms/Android/MiniApp/desktop-app
 /// (Compose Multiplatform), and the same line as it prints. Only a release build says something about speed.
 enum SpeedPage {
     static func controller() -> UIViewController? {
         guard let page = ProcessInfo.processInfo.environment["MC_SPEED"] else { return nil }
+        if page == "document" { loadDocument() }
         return ComposeUIViewController {
             LaunchedEffect(true) { clock in await measure(clock) }
             switch page {
+            case "document": Markdown(autoScroll: true)
             case "dashboardFull": DashboardScreen(cards: 60, live: true, full: true)
             case "dashboardStill": DashboardScreen(cards: 300, live: false, full: false)
             default: DashboardScreen(cards: 60, live: true, full: false)
             }
         }
+    }
+
+    private static func loadDocument() {
+        blocks = parseMarkdown(try! String(contentsOf: Bundle.main.url(forResource: "doc", withExtension: "md")!, encoding: .utf8))
+        print("document blocks=\(blocks.count) characters=\(shownCharacters(blocks))")
+        fflush(stdout)
     }
 
     static func size(_ scene: UIWindowScene) {

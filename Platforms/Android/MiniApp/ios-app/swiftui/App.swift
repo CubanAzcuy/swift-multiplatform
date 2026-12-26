@@ -12,18 +12,24 @@ final class SpeedTick: NSObject {
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private let live: Bool
 
+    /// Gets the seconds since the frame before.
+    @ObservationIgnored var onFrame: ((CFTimeInterval) -> Void)?
+    @ObservationIgnored private var last: CFTimeInterval = 0
+
     init(live: Bool) {
         self.live = live
         super.init()
-        let link = CADisplayLink(target: self, selector: #selector(frame))
+        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
         let most = Float(UIScreen.main.maximumFramesPerSecond)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: most, maximum: most, preferred: most)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
-    @objc private func frame() {
+    @objc private func frame(_ link: CADisplayLink) {
         frames += 1
         if live { value += 1 }
+        if last > 0 { onFrame?(link.timestamp - last) }
+        last = link.timestamp
     }
 }
 
@@ -153,16 +159,198 @@ private struct Bar: View {
     }
 }
 
-/// `MC_SPEED=dashboard`, `dashboardFull` or `dashboardStill`, as the other two apps.
+// The document page of Platforms/Android/MiniApp/swift/Sources/Mini/MarkdownPage.swift: the same parsing rules, blocks, sizes and colours.
+
+enum BlockKind { case h1, h2, h3, text, bullet, quote, code, table }
+struct Block: Identifiable { let id: Int; let kind: BlockKind; let text: String; var rows: [[String]] = [] }
+
+private func add(_ out: inout [Block], _ kind: BlockKind, _ text: String, _ rows: [[String]] = []) {
+    out.append(Block(id: out.count, kind: kind, text: text, rows: rows))
+}
+
+func parseMarkdown(_ s: String) -> [Block] {
+    var out: [Block] = [], code: [String]? = nil, table: [[String]] = []
+    for sub in s.split(separator: "\n", omittingEmptySubsequences: false) {
+        let l = String(sub)
+        if l.hasPrefix("```") { if let c = code { add(&out, .code, c.joined(separator: "\n")); code = nil } else { code = [] }; continue }
+        if code != nil { code!.append(l); continue }
+        if l.hasPrefix("|") {
+            if !l.hasPrefix("|-") { table.append(l.split(separator: "|").map { String($0.dropFirst().dropLast()) }) }
+            continue
+        }
+        if !table.isEmpty { add(&out, .table, "", table); table = [] }
+        if l.isEmpty { continue }
+        if l.hasPrefix("### ") { add(&out, .h3, String(l.dropFirst(4))) } else if l.hasPrefix("## ") { add(&out, .h2, String(l.dropFirst(3))) }
+        else if l.hasPrefix("# ") { add(&out, .h1, String(l.dropFirst(2))) } else if l.hasPrefix("- ") { add(&out, .bullet, String(l.dropFirst(2))) }
+        else if l.hasPrefix("> ") { add(&out, .quote, String(l.dropFirst(2))) } else { add(&out, .text, l) }
+    }
+    return out
+}
+
+private enum SpanKind { case plain, bold, italic, code, link }
+
+private func find(_ u: [UInt16], _ c: UInt16, _ from: Int, double: Bool = false) -> Int? {
+    var j = from
+    while j < u.count { if u[j] == c && (!double || (j + 1 < u.count && u[j + 1] == c)) { return j }; j += 1 }
+    return nil
+}
+
+private func run(_ u: ArraySlice<UInt16>, _ kind: SpanKind, _ size: CGFloat) -> AttributedString {
+    var a = AttributedString(String(decoding: u, as: UTF16.self))
+    switch kind {
+    case .plain: break
+    case .bold: a.font = .system(size: size, weight: .bold)
+    case .italic: a.font = .system(size: size).italic()
+    case .code:
+        a.font = .system(size: 14, design: .monospaced)
+        a.backgroundColor = rgb(0xECE6F0)
+    case .link:
+        a.foregroundColor = rgb(0x0B57D0)
+        a.underlineStyle = .single
+    }
+    return a
+}
+
+/// The text of one paragraph with its bold, italic, code and link runs.
+private func inline(_ s: String) -> AttributedString {
+    let u = Array(s.utf16); var out = AttributedString(), i = 0, plain = 0
+    let star = UInt16(42), tick = UInt16(96), open = UInt16(91), close = UInt16(93), paren = UInt16(41)
+    while i < u.count {
+        var kind = SpanKind.plain, a = 0, b = 0, next = 0
+        if u[i] == star, i + 1 < u.count, u[i + 1] == star, let e = find(u, star, i + 2, double: true) { (kind, a, b, next) = (.bold, i + 2, e, e + 2) }
+        else if u[i] == star, let e = find(u, star, i + 1) { (kind, a, b, next) = (.italic, i + 1, e, e + 1) }
+        else if u[i] == tick, let e = find(u, tick, i + 1) { (kind, a, b, next) = (.code, i + 1, e, e + 1) }
+        else if u[i] == open, let e = find(u, close, i + 1), let p = find(u, paren, e) { (kind, a, b, next) = (.link, i + 1, e, p + 1) }
+        else { i += 1; continue }
+        if plain < i { out += run(u[plain..<i], .plain, 16) }
+        out += run(u[a..<b], kind, 16)
+        i = next; plain = next
+    }
+    if plain < u.count { out += run(u[plain...], .plain, 16) }
+    return out
+}
+
+/// The characters the page shows, without the bullets. The four speed test apps must count the same.
+func shownCharacters(_ all: [Block]) -> Int {
+    var n = 0
+    for b in all {
+        switch b.kind {
+        case .h1, .h2, .h3, .code: n += b.text.utf16.count
+        case .text, .bullet, .quote: n += String(inline(b.text).characters).utf16.count
+        case .table:
+            for cells in b.rows { for c in cells { n += c.utf16.count } }
+        }
+    }
+    return n
+}
+
+private struct BlockView: View {
+    let block: Block
+    var body: some View {
+        switch block.kind {
+        case .h1: Words(block.text, 28, dark, .bold)
+        case .h2: Words(block.text, 22, dark, .bold).padding(.top, 12)
+        case .h3: Words(block.text, 18, dark, .semibold).padding(.top, 4)
+        case .text: Text(inline(block.text)).font(.system(size: 16)).foregroundStyle(dark)
+        case .bullet:
+            HStack(alignment: .top, spacing: 8) {
+                Words("•", 16, dark)
+                Text(inline(block.text)).font(.system(size: 16)).foregroundStyle(dark).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .quote:
+            Text(inline(block.text)).font(.system(size: 16)).foregroundStyle(rgb(0x49454F))
+                .padding(.leading, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(alignment: .leading) { Rectangle().fill(rgb(0xCAC4D0)).frame(width: 4) }
+        case .code:
+            ScrollView(.horizontal) {
+                Text(block.text).font(.system(size: 13, design: .monospaced)).foregroundStyle(dark).fixedSize().padding(12)
+            }
+            .scrollIndicators(.hidden)
+            .background(rgb(0xECE6F0))
+            .clipShape(.rect(cornerRadius: 8))
+        case .table:
+            VStack(spacing: 0) {
+                ForEach(block.rows.indices, id: \.self) { r in
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(block.rows[r].indices, id: \.self) { c in
+                            Words(block.rows[r][c], 14, dark, r == 0 ? .bold : .regular)
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .background(r % 2 == 0 ? rgb(0xF3EDF7) : Color.white)
+                }
+            }
+            .border(rgb(0xCAC4D0), width: 1)
+        }
+    }
+}
+
+/// The speed test's scroll, one step a frame: 360 points a second (6 a frame at 60), down to the end and back.
+@MainActor
+final class AutoScroll {
+    var offset: CGFloat = 0, end: CGFloat = 0
+    private var down = true
+
+    /// Where to go next, once the list has told its size.
+    func next(_ seconds: CFTimeInterval) -> CGFloat? {
+        guard end > 0 else { return nil }
+        if down ? offset >= end - 0.5 : offset <= 0.5 { down.toggle() }
+        return min(end, max(0, offset + CGFloat(down ? 360 * seconds : -360 * seconds)))
+    }
+}
+
+struct SwiftUIDocument: View {
+    let blocks: [Block], tick: SpeedTick
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var scroll = AutoScroll()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(blocks) { block in
+                        BlockView(block: block).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
+                    }
+                }
+            }
+            .scrollPosition($position)
+            // x: where the list is, y: as far as it goes.
+            .onScrollGeometryChange(for: CGPoint.self) { g in
+                CGPoint(x: g.contentOffset.y + g.contentInsets.top, y: max(0, g.contentSize.height - g.containerSize.height))
+            } action: { _, new in
+                scroll.offset = new.x
+                scroll.end = new.y
+            }
+        }
+        .background(Color.white)
+        .ignoresSafeArea()
+        .onAppear {
+            tick.onFrame = { seconds in
+                if let y = scroll.next(seconds) { position.scrollTo(y: y) }
+            }
+        }
+    }
+}
+
+/// `MC_SPEED=dashboard`, `dashboardFull`, `dashboardStill` or `document`, as the other apps.
 @main
 final class App: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         application.isIdleTimerDisabled = true
         let page = ProcessInfo.processInfo.environment["MC_SPEED"] ?? "dashboard", still = page == "dashboardStill"
-        let tick = SpeedTick(live: !still)
+        let tick = SpeedTick(live: !still && page != "document")
         let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = UIHostingController(rootView: SwiftUIDashboard(cards: still ? 300 : 60, full: page == "dashboardFull", tick: tick))
+        if page == "document" {
+            let blocks = parseMarkdown(try! String(contentsOf: Bundle.main.url(forResource: "doc", withExtension: "md")!, encoding: .utf8))
+            print("document blocks=\(blocks.count) characters=\(shownCharacters(blocks))")
+            fflush(stdout)
+            window.rootViewController = UIHostingController(rootView: SwiftUIDocument(blocks: blocks, tick: tick))
+        } else {
+            window.rootViewController = UIHostingController(rootView: SwiftUIDashboard(cards: still ? 300 : 60, full: page == "dashboardFull", tick: tick))
+        }
         window.makeKeyAndVisible()
         self.window = window
         Task { await measure(tick) }

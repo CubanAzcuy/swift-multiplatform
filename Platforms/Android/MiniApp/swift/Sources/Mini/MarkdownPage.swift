@@ -1,9 +1,14 @@
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#else
+import Foundation
+#endif
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
-import SwiftMultiplatformFoundation
 
 /// A long markdown file with mixed styles in one paragraph, code blocks that scroll sideways, quotes and tables.
-/// Markdown.kt parses and shows it the same way.
+/// Markdown.kt parses and shows it the same way. The Lab app compiles this file too, and has a `MarkdownBlock` of its own, as well
+/// as a file named Markdown.swift.
 enum BlockKind: Int { case h1, h2, h3, text, bullet, quote, code, table }
 struct Block { let id: Int; let kind: BlockKind; let text: String; var rows: [[String]] = [] }
 nonisolated(unsafe) var blocks: [Block] = []
@@ -51,8 +56,34 @@ func inline(_ s: String) -> AnnotatedString {
     return AnnotatedString(String(decoding: o, as: UTF16.self), spanStyles: spans)
 }
 
+/// The characters the page shows, without the bullets. The four speed test apps must count the same.
+func shownCharacters(_ all: [Block]) -> Int {
+    var n = 0
+    for b in all {
+        switch b.kind {
+        case .h1, .h2, .h3, .code: n += b.text.utf16.count
+        case .text, .bullet, .quote: n += inline(b.text).text.utf16.count
+        case .table:
+            for cells in b.rows { for c in cells { n += c.utf16.count } }
+        }
+    }
+    return n
+}
+
+/// The speed test's scroll, one step a frame: 360 points a second (6 a frame at 60), down to the end and back.
+final class AutoScroll {
+    private var last: Int64 = 0, down = true
+
+    func frame(_ nanos: Int64, _ list: LazyListState) {
+        let step = last == 0 ? 0 : CGFloat(nanos - last) * 360 / 1e9
+        last = nanos
+        if down ? !list.canScrollForward : !list.canScrollBackward { down.toggle() }
+        list.scrollBy(down ? step : -step)
+    }
+}
+
 @Composable
-func MarkdownBlock(_ b: Block) {
+func DocumentBlock(_ b: Block) {
     let pad = Modifier.empty.fillMaxWidth().padding(horizontal: 16)
     let body = TextStyle(size: 16).copy(color: ink)
     switch b.kind {
@@ -85,11 +116,16 @@ func MarkdownBlock(_ b: Block) {
 }
 
 @Composable
-func Markdown() {
+func Markdown(autoScroll: Bool = false) {
+    let list = rememberLazyListState()
+    let scroll = remember { AutoScroll() }
+    LaunchedEffect(autoScroll) { _ in
+        while autoScroll, !Task.isCancelled { _ = try? await withFrameNanos { scroll.frame($0, list) } }
+    }
     Column(Modifier.empty.fillMaxSize().background(.white)) {
-        Header()
-        LazyColumn(Modifier.empty.fillMaxWidth().weight(1), spacing: 10) { scope in
-            scope.items(blocks, key: { $0.id }, contentType: { $0.kind }) { b in rowBodies += 1; MarkdownBlock(b) }
+        if !autoScroll { Header() }
+        LazyColumn(Modifier.empty.fillMaxWidth().weight(1), state: list, spacing: 10) { scope in
+            scope.items(blocks, key: { $0.id }, contentType: { $0.kind }) { b in rowBodies += 1; DocumentBlock(b) }
         }
     }
 }

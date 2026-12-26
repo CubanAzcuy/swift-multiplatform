@@ -1,7 +1,19 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 package dev.swiftcompose.kt
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.ComposeUIViewController
 import kotlin.math.roundToLong
 import kotlin.time.TimeSource
@@ -16,11 +28,33 @@ import platform.posix.rusage
 import platform.posix.stdout
 
 var rowBodies = 0
+// As Feed.kt and App.kt have them: those files need Android.
+val ink = Color(0xFF1D1B20); val soft = Color(0xFF49454F)
 
-/** dashboard, dashboardFull or dashboardStill, as desktop-app's Main.kt. */
-fun MiniViewController(screen: String): UIViewController = ComposeUIViewController {
+@Composable
+fun Header() {
+    val t = rememberInfiniteTransition()
+    val angle = t.animateFloat(0f, 360f, infiniteRepeatable(tween(3000, easing = LinearEasing)))
+    Row(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFFF3EDF7)).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.graphicsLayer { rotationZ = angle.value }.size(32.dp).background(Color(0xFF6650A4), RoundedCornerShape(8.dp)))
+        BasicText("Swift Compose on Android", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.Black))
+    }
+}
+
+/** dashboard, dashboardFull or dashboardStill, as desktop-app's Main.kt, or document: then `document` is the file's text. */
+fun MiniViewController(screen: String, document: String): UIViewController {
+    if (screen == "document") {
+        blocks = parseMarkdown(document)
+        println("document blocks=${blocks.size} characters=${shownCharacters(blocks)}")
+        fflush(stdout)
+    }
+    return miniViewController(screen)
+}
+
+private fun miniViewController(screen: String): UIViewController = ComposeUIViewController {
     LaunchedEffect(Unit) { measure() }
     when (screen) {
+        "document" -> Markdown(autoScroll = true)
         "dashboardFull" -> DashboardScreen(60, true, true)
         "dashboardStill" -> DashboardScreen(300, false, false)
         else -> DashboardScreen(60, true, false)
