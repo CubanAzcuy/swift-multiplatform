@@ -517,7 +517,7 @@ public final class MetalRenderer {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    private enum Bound { case none, rect, plain, small, glyph, plainGlyph, image, composite }
+    private enum Bound { case none, rect, plain, small, solid, glyph, plainGlyph, image, composite }
 
     /// Draw calls issued by the last encoded frame, after merging (diagnostics).
     public private(set) var lastDrawCalls = 0
@@ -599,6 +599,22 @@ public final class MetalRenderer {
         return min(x0, x1) <= 0.002 && min(y0, y1) <= 0.002
             && max(x0, x1) >= Float(target.width) - 0.002 && max(y0, y1) >= Float(target.height) - 0.002
     }
+
+    /// A large opaque box (`isLargeAndOpaque`) with square corners whose edges lie on whole pixels: nothing of it is smoothed, so one draw
+    /// without blending is all of it. Changed so that the vertex shader makes it no larger than it is (params.z, which only shadows have).
+    static func hasNoSoftEdge(_ r: RectInstance, _ u: LayerUniforms) -> RectInstance? {
+        guard cutsSquareBoxes, r.radii == .zero else { return nil }
+        let w = u.matrix[3].w
+        let x0 = (u.matrix[0].x * (r.m.x * r.rect.x + r.t.x) + u.matrix[3].x) / w, x1 = x0 + u.matrix[0].x * r.m.x * r.rect.z / w
+        let y0 = (u.matrix[1].y * (r.m.w * r.rect.y + r.t.y) + u.matrix[3].y) / w, y1 = y0 + u.matrix[1].y * r.m.w * r.rect.w / w
+        let edges = SIMD4(x0, x1, y0, y1), off = edges - edges.rounded(.toNearestOrAwayFromZero)
+        guard off.max() < 0.002, off.min() > -0.002 else { return nil }
+        var box = r
+        box.params.z = -1
+        return box
+    }
+    /// `MC_SOFT_BOXES` in the environment: with the frame of an edge as before, to measure one against the other.
+    nonisolated(unsafe) static var cutsSquareBoxes = ProcessInfo.processInfo.environment["MC_SOFT_BOXES"] == nil
 
     /// Opaque, one colour, and an inside of at least 160 x 100 pixels or as much: worth two draws of its own.
     static func isLargeAndOpaque(_ r: RectInstance, _ u: LayerUniforms) -> Bool {
@@ -705,6 +721,7 @@ public final class MetalRenderer {
                     switch kind {
                     case .rect: enc.setRenderPipelineState(pipes.rect)
                     case .plain, .small: enc.setRenderPipelineState(pipes.plain)
+                    case .solid: enc.setRenderPipelineState(pipes.solid)
                     case .plainGlyph: enc.setRenderPipelineState(pipes.plainGlyph)
                     case .glyph: enc.setRenderPipelineState(pipes.glyph)
                     case .image: enc.setRenderPipelineState(pipes.image)
@@ -769,6 +786,14 @@ public final class MetalRenderer {
         }
         /// The inside without blending, then the edges as every shape's: in the order the shapes are drawn in.
         func drawOpaque(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ i: Int, _ sc: MTLScissorRect) {
+            if var box = Self.hasNoSoftEdge(buf.contents().assumingMemoryBound(to: RectInstance.self)[i], u) {
+                setState(.solid, u, sc, nil)
+                enc.setVertexBytes(&box, length: MemoryLayout<RectInstance>.stride, index: 0)
+                buffer = nil; bufferOffset = -1
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                calls += 1
+                return
+            }
             setState(kind, u, sc, nil)
             let offset = i * MemoryLayout<RectInstance>.stride
             if buf !== buffer { enc.setVertexBuffer(buf, offset: offset, index: 0); buffer = buf } else { enc.setVertexBufferOffset(offset, index: 0) }
