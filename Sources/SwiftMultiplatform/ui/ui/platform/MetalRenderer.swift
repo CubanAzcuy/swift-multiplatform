@@ -104,16 +104,18 @@ final class MetalContext {
             c.destinationRGBBlendFactor = .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             d.stencilAttachmentPixelFormat = StencilSupport.format
             if f == "clipFragment" { c.isBlendingEnabled = false; c.writeMask = [] }
+            if f == "solidFragment" { c.isBlendingEnabled = false }
             return try? device.makeRenderPipelineState(descriptor: d)
         }
         func set(_ f: MTLPixelFormat) -> MetalRenderer.Pipelines? {
             guard let rp = pipeline("rectVertex", "rectFragment", f),
+                  let sp = pipeline("rectVertex", "solidFragment", f),
                   let gp = pipeline("glyphVertex", "glyphFragment", f),
                   let cp = pipeline("compositeVertex", "compositeFragment", f),
                   let ip = pipeline("imageVertex", "imageFragment", f),
                   let clp = pipeline("compositeVertex", "clipFragment", f),
                   let shp = pipeline("compositeVertex", "shadowFragment", f) else { return nil }
-            return MetalRenderer.Pipelines(rect: rp, glyph: gp, composite: cp, image: ip, clip: clp, shadow: shp,
+            return MetalRenderer.Pipelines(rect: rp, solid: sp, glyph: gp, composite: cp, image: ip, clip: clp, shadow: shp,
                                            blends: BlendPipelines(device: device, library: lib, pixelFormat: f),
                                            glass: pipeline("glassVertex", "glassFragment", f))
         }
@@ -336,7 +338,8 @@ public final class MetalRenderer {
     /// Device, queue and compiled pipelines shared by every ComposeView (windows, scenes, embedded views).
     let context: MetalContext
     struct Pipelines {
-        let rect, glyph, composite, image: MTLRenderPipelineState
+        /// `solid`: the inside of a large opaque shape, not blended.
+        let rect, solid, glyph, composite, image: MTLRenderPipelineState
         /// Stencil clip push/pop (no color writes).
         let clip: MTLRenderPipelineState
         /// Layer shadows (analytic Gaussian rounded rect).
@@ -537,6 +540,24 @@ public final class MetalRenderer {
     /// as one quad, to measure one against the other.
     nonisolated(unsafe) static var splitsRects = ProcessInfo.processInfo.environment["MC_WHOLE_RECTS"] == nil
 
+    /// A layer whose shapes may be drawn without blending: full strength, no blend mode, no clip but the scissor, not turned.
+    /// With `isLargeAndOpaque` never more than what `rectSplit` (Shaders.swift) draws in parts.
+    static func mayHideWhatIsUnder(_ u: LayerUniforms) -> Bool {
+        u.params.x == 1 && u.params.y < 0.5 && u.viewport.z == 0 && u.aa0.w < 0.5
+            && u.matrix[0].y == 0 && u.matrix[1].x == 0 && u.matrix[0].w == 0 && u.matrix[1].w == 0 && u.matrix[3].w > 0
+    }
+
+    /// Opaque, one colour, and an inside of at least 160 x 100 pixels or as much: worth two draws of its own.
+    static func isLargeAndOpaque(_ r: RectInstance, _ u: LayerUniforms) -> Bool {
+        guard r.color.w == 1, r.params.x <= 0, r.params.y < 0.5, r.params.z == 0, r.clip.z < r.clip.x, r.m.y == 0, r.m.z == 0 else { return false }
+        let x = abs(r.m.x * u.matrix[0].x) / u.matrix[3].w, y = abs(r.m.w * u.matrix[1].y) / u.matrix[3].w
+        guard min(x, y) > 1e-3 else { return false }
+        let edge = 1.5 / min(x, y), a = max(abs(r.radii.x), abs(r.radii.y), abs(r.radii.z), abs(r.radii.w))
+        let inset = max(a * (r.params.w > 0.5 ? 1.53 : 1), edge) + edge
+        let w = (r.rect.z - 2 * inset) * x, h = (r.rect.w - 2 * inset) * y
+        return min(w, h) >= 16 && w * h >= 16_000
+    }
+
     private func encodeMain(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
                             _ pipes: Pipelines, transparent: Bool = false) -> Bool {
         if commands.contains(where: { if case .glass = $0 { return true } else { return false } }) {
@@ -666,6 +687,18 @@ public final class MetalRenderer {
             calls += 1
             pendingCount = 0
         }
+        /// The inside without blending, then the edges as every shape's: in the order the shapes are drawn in.
+        func drawOpaque(_ u: LayerUniforms, _ buf: MTLBuffer, _ i: Int, _ sc: MTLScissorRect) {
+            setState(.rect, u, sc, nil)
+            let offset = i * MemoryLayout<RectInstance>.stride
+            if buf !== buffer { enc.setVertexBuffer(buf, offset: offset, index: 0); buffer = buf } else { enc.setVertexBufferOffset(offset, index: 0) }
+            bufferOffset = offset
+            enc.setRenderPipelineState(pipes.solid)
+            enc.drawPrimitives(type: .triangle, vertexStart: 4, vertexCount: 18)
+            enc.setRenderPipelineState(pipes.rect)
+            enc.drawPrimitives(type: .triangle, vertexStart: 22, vertexCount: 48)
+            calls += 2
+        }
         func queue(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ range: Range<Int>, _ tex: MTLTexture?,
                    _ sc: MTLScissorRect) {
             if pendingCount > 0, pendingKind == kind, pendingBuffer === buf, pendingTexture === tex,
@@ -683,7 +716,16 @@ public final class MetalRenderer {
             switch cmd {
             case let .rects(u, buf, range, sc):
                 guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
-                queue(.rect, u, buf, range, nil, sc)
+                guard Self.splitsRects, Self.mayHideWhatIsUnder(u) else { queue(.rect, u, buf, range, nil, sc); continue }
+                let shapes = buf.contents().assumingMemoryBound(to: RectInstance.self)
+                var from = range.lowerBound
+                for i in range where Self.isLargeAndOpaque(shapes[i], u) {
+                    if from < i { queue(.rect, u, buf, from..<i, nil, sc) }
+                    flush()
+                    drawOpaque(u, buf, i, sc)
+                    from = i + 1
+                }
+                if from < range.upperBound { queue(.rect, u, buf, from..<range.upperBound, nil, sc) }
             case let .glyphs(u, buf, range, page, sc):
                 guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
                 queue(.glyph, u, buf, range, page, sc)

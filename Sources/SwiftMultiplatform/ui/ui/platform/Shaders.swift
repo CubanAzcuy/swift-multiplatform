@@ -265,6 +265,12 @@ enum Shaders {
 
     // `apart` (the Porter-Duff modes that need it): the colour without the pixel's coverage, which `cover` gets.
     static float4 rectShade(VOut in, constant LayerUniforms& u, texture2d<float> ramp, bool apart, thread float& cover) {
+        // Well inside a shape that nothing clips, in one colour: no more to work out.
+        if (in.solid > 0.5 && in.params.y < 0.5 && u.params.y < 0.5 && u.aa0.w < 0.5 && in.iclip.z < in.iclip.x) {
+            cover = 1.0;
+            float a = in.color.a * u.params.x;
+            return float4(in.color.rgb * a, a);
+        }
         float2 h = in.size * 0.5;
         float stroke = in.params.x, soft = in.params.z;
         float d = soft < 0.0 || in.solid > 0.5 ? 0.0 : sdRoundRect(in.local - h, h, in.radii, in.params.w);
@@ -404,6 +410,8 @@ enum Shaders {
     // advanced blend modes; the pipeline using them has fixed-function blending off.
     fragment float4 rectFragment(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                  texture2d<float> ramp [[texture(1)]]) { float k; return rectShade(in, u, ramp, false, k); }
+    // The inside of a large opaque shape, drawn without blending: the GPU skips what lies under it (MetalRenderer.drawOpaque).
+    fragment float4 solidFragment(VOut in [[stage_in]]) { return float4(in.color.rgb, 1.0); }
     fragment float4 glyphFragment(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                   constant LayerUniforms& u [[buffer(0)]]) { float k; return glyphShade(in, atlas, u, false, k); }
     fragment float4 imageFragment(VImg in [[stage_in]], texture2d<float> tex [[texture(0)]],

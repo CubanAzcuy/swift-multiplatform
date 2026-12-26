@@ -27,9 +27,12 @@ final class SplitRectTests: XCTestCase {
                 }
             }
             MetalRenderer.splitsRects = false
+            let view = try XCTUnwrap(t.view)
             let whole = try pixels(try t.onNodeWithTag("root").captureToImage())
+            let calls = view.renderer.lastDrawCalls
             MetalRenderer.splitsRects = true
             let parts = try pixels(try t.onNodeWithTag("root").captureToImage())
+            XCTAssertGreaterThan(view.renderer.lastDrawCalls, calls, "the large opaque ones got draws of their own")
             XCTAssertEqual(whole.count, parts.count)
             var most = 0, differ = 0
             for i in 0..<whole.count {
