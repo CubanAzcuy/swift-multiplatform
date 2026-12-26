@@ -163,7 +163,9 @@ final class RenderThreadTests: XCTestCase {
     }
 
     private func page(native: Bool = false, _ body: (ComposeView) throws -> Void) throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         let red = red
         let view = try XCTUnwrap(ComposeView(frame: window.bounds) {
             Box(Modifier.fillMaxSize().graphicsLayer { $0.compositingStrategy = .offscreen }
