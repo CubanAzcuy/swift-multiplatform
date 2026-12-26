@@ -107,6 +107,30 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         }
     }
 
+    /// A row taken from the pool for one that is composed ahead, and then not wanted: it holds nothing there again.
+    func testAPrefetchGivenUpHoldsNothing() throws {
+        let state = LazyListState()
+        try run { t in
+            try t.setContent {
+                LazyColumn(Modifier.size(300, 200).testTag("list"), state: state) { scope in
+                    scope.items(count: 40, key: { $0 }) { i in Box(i < 4 ? Modifier.size(300, 100).keepScreenOn() : Modifier.size(300, 100)) }
+                }
+            }
+            try t.waitForIdle()
+            let view = try XCTUnwrap(t.view)
+            XCTAssertGreaterThan(view.keepScreenOnCount, 0)
+            state.requestScrollToItem(20); try t.waitForIdle()
+            XCTAssertEqual(view.keepScreenOnCount, 0)
+            let host = try XCTUnwrap(state.node?.lazyHost)
+            for index in [30, 31, 32, 33] {
+                let ahead = try XCTUnwrap(host.startPrecomposition(index, AnyHashable(index)))
+                ahead.compose { false }
+                ahead.dispose()
+                XCTAssertEqual(view.keepScreenOnCount, 0, "\(index)")
+            }
+        }
+    }
+
     func testPlaceRelativeInAParentWithoutWidthIsNotMirrored() throws {
         var x: CGFloat = 0, anchor: CGFloat = 0
         try run { t in

@@ -642,6 +642,8 @@ public final class LayoutNode: Linked {
             if n.isAttached { n.reset(); n.detach() }       // not put aside before: its tasks and registrations belong to the item before
             n.attach(to: self)
         }
+        // Shared bounds are told of again when they are measured (Compose's onReuse asks for that of every node).
+        if modifier.elements.contains(where: { if case .sharedBounds = $0 { true } else { false } }) { requestLayout() }
         for c in children { c.resetModifierNodes() }
     }
 

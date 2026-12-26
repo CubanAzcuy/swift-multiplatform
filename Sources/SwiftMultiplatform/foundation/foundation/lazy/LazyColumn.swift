@@ -787,7 +787,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             paused?.cancel()                      // its composition ends with it
             #else
             pending?.abandon()
-            if fromPool { host.pool[slot.contentType, default: []].append(slot) } else { slot.composition.disposeReleasingMovableContent() }
+            if fromPool {
+                slot.root.deactivateModifiers(from: host.state?.node?.rootOwner)      // attached again when it was taken
+                host.pool[slot.contentType, default: []].append(slot)
+            } else { slot.composition.disposeReleasingMovableContent() }
             #endif
         }
     }
