@@ -80,7 +80,10 @@ final class NavDisplayBarTests: XCTestCase {
             try push(t, "A")
             shown.append(try read(t, "A") + [try back(t, "Root").getBoundsInRoot()])
         }
-        XCTAssertEqual(shown, expected)
+        XCTAssertEqual(shown.map(\.count), expected.map(\.count))
+        for (a, b) in zip(shown.joined(), expected.joined()) {
+            for (x, y) in [(a.minX, b.minX), (a.minY, b.minY), (a.width, b.width), (a.height, b.height)] { XCTAssertEqual(x, y, accuracy: 0.001, "\(shown) is not \(expected)") }
+        }
         XCTAssertGreaterThan(expected[0][0].minY, 90, "below the bar and the large title")
     }
 

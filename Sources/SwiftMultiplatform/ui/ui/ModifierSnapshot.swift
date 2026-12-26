@@ -35,8 +35,9 @@ extension Modifier: ParameterSnapshot {
 /// So a `Text` with inline content, and every `Text` with none (an empty dictionary), can skip.
 extension InlineTextContent: Equatable {
     public static func == (a: InlineTextContent, b: InlineTextContent) -> Bool {
-        a.placeholder == b.placeholder && SameFunction(a.children) == SameFunction(b.children)
+        a.placeholder == b.placeholder && closuresEqual(in: Held(children: a.children), Held(children: b.children))
     }
+    private struct Held { let children: (String) -> Void }
 }
 
 extension KeyboardActions: Equatable {

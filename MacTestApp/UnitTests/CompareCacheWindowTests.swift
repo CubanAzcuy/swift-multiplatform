@@ -222,7 +222,10 @@ final class CompareCacheWindowTests: XCTestCase {
             try settle(t)
             height.value = 300
             try settle(t)
-            XCTAssertEqual(log.alive, [0, 1, 2, 3, 4], "three shown, and 200 ahead")
+            XCTAssertEqual(log.alive, [0, 1, 2], "Google's window is filled once, at the first layout; after that a scroll fills it")
+            state.scrollBy(10)
+            try settle(t)
+            XCTAssertTrue(log.alive.isSuperset(of: [0, 1, 2, 3, 4]), "\(log.alive)")
         }
     }
 }

@@ -55,9 +55,10 @@ struct TextPayload: Equatable {
     }
 
     static func == (a: TextPayload, b: TextPayload) -> Bool {
-        a.text == b.text && a.style == b.style && a.color == b.color && SameFunction(a.colorProducer) == SameFunction(b.colorProducer) && a.maxLines == b.maxLines
+        a.text == b.text && a.style == b.style && a.color == b.color && closuresEqual(in: HeldColor(producer: a.colorProducer), HeldColor(producer: b.colorProducer)) && a.maxLines == b.maxLines
             && a.minLines == b.minLines && a.softWrap == b.softWrap && a.overflow == b.overflow && a.autoSize == b.autoSize && a.sameScale(b)
     }
+    private struct HeldColor { let producer: ColorProducer? }
     private func sameScale(_ o: TextPayload) -> Bool {
 #if os(Android) || os(Linux)
         fontScale == o.fontScale

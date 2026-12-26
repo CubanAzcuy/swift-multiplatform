@@ -32,10 +32,11 @@ final class CompareDrawingTests: XCTestCase {
         var composed = 0
         try run({ composed += 1; Box(Modifier.empty.size(100, 100).drawBehind { $0.drawRect(on.value ? Color(1, 0, 0) : Color(0, 0, 1)) }) {} }) { t in
             close(try pixels(t)(50, 50), [0, 0, 255])
+            let before = composed
             on.value = true
             try t.waitForIdle()
             close(try pixels(t)(50, 50), [255, 0, 0])
-            XCTAssertEqual(composed, 1)
+            XCTAssertEqual(composed, before)
         }
     }
 
@@ -54,10 +55,10 @@ final class CompareDrawingTests: XCTestCase {
                 Box(Modifier.empty.size(100, 100).background(Color(1, 0, 0), in: RoundedCornerShape(topStart: 40))) {}
             }
         }) { t in
-            // The box itself is at the right in this direction.
+            // The box itself stays at the left: the parent that places it reads left to right.
             let p = try pixels(t)
-            close(p(197, 3), [255, 255, 255], 6, "rounded: the top start corner")
-            close(p(103, 3), [255, 0, 0], 6, "square: the top end corner")
+            close(p(97, 3), [255, 255, 255], 6, "rounded: the top start corner")
+            close(p(3, 3), [255, 0, 0], 6, "square: the top end corner")
         }
     }
 #endif

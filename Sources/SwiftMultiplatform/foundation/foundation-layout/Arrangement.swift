@@ -26,7 +26,7 @@ public struct Arrangement: Equatable {
     }
     struct Own: Equatable {
         let arrange: Arrange
-        static func == (a: Own, b: Own) -> Bool { SameFunction(a.arrange) == SameFunction(b.arrange) }
+        static func == (a: Own, b: Own) -> Bool { closuresEqual(in: a, b) }
     }
     var isCustom: Bool { if case .custom = mode { true } else { false } }
     let mode: Mode

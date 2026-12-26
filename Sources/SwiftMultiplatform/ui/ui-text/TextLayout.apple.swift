@@ -118,6 +118,12 @@ extension TextLayoutResult {
             if o >= r.location && o <= r.location + r.length { found = TextRange(r.location, r.location + r.length); stop.pointee = true }
             else if r.location > o { stop.pointee = true }
         }
+        guard found.collapsed else { return found }
+        // Emoji and signs are no words to `.byWords`; Google's word iterator, as UITextView, takes the whole one there. Between spaces there is none.
+        for at in [o, o - 1] where at >= 0 && at < ns.length {
+            let r = ns.rangeOfComposedCharacterSequence(at: at)
+            if ns.substring(with: r).unicodeScalars.contains(where: { !$0.properties.isWhitespace }) { return TextRange(r.location, r.location + r.length) }
+        }
         return found
     }
 

@@ -112,9 +112,11 @@ struct TransitionID: Equatable {
         a.value == b.value && a.name.utf8CodeUnitCount == b.name.utf8CodeUnitCount && sameText(a.name, b.name) && a.origin == b.origin && a.spec == b.spec
             && a.alignment == b.alignment && a.color == b.color && a.flag == b.flag && (a.serial == b.serial || sameClosures(a, b))
     }
+    private struct HeldSize { let f: (CGSize) -> CGSize }
+    private struct HeldOffset { let f: (CGSize) -> CGPoint }
     private static func sameClosures(_ a: Self, _ b: Self) -> Bool {
-        if let x = a.size, let y = b.size { return closuresEqual(x, y) }
-        if let x = a.offset, let y = b.offset { return closuresEqual(x, y) }
+        if let x = a.size, let y = b.size { return closuresEqual(in: HeldSize(f: x), HeldSize(f: y)) }
+        if let x = a.offset, let y = b.offset { return closuresEqual(in: HeldOffset(f: x), HeldOffset(f: y)) }
         return false
     }
     /// Those of `a` that `b` doesn't set again, with `b`'s, in the order of the effects: the order they were added in doesn't count.

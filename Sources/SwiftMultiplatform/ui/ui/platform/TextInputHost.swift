@@ -268,11 +268,12 @@ final class TextInputHostView: UIView, UITextInput {
         apply(r, s, selection: sel, marked: marked, typing: true)
     }
 
+    /// The caret goes to the start of what was selected in the marked text, as UITextView's.
     func unmarkText() {
         guard let client, client.inputMarked != nil else { return }
         let r = client.inputSelection
         isApplying = true
-        client.inputReplace(NSRange(location: r.location, length: 0), "", selection: r, marked: nil, typing: false)
+        client.inputReplace(NSRange(location: r.location, length: 0), "", selection: NSRange(location: r.location, length: 0), marked: nil, typing: false)
         isApplying = false
     }
 

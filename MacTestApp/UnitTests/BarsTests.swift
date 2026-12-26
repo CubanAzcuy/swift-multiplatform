@@ -140,7 +140,7 @@ final class BarsTests: XCTestCase {
         XCTAssertEqual(try top([.medium, .large]), medium, "the grabber takes no room")
         let large = try top([.large])
         XCTAssertEqual(large.width, 402, accuracy: 0.1)
-        XCTAssertEqual(try top([.large], bar: true).minY - large.minY, 16 + 54 + 35, accuracy: 4, "bar, space, row")
+        XCTAssertEqual(try top([.large], bar: true).minY - large.minY, 16 + 54 + 35 + (52 - 20.33) / 2, accuracy: 1, "bar, space, and the text in the middle of its row")
     }
 
     /// Menus as measured on SwiftUI: 250 pt wide over their button, 42 pt rows, turned around when they open upwards.
