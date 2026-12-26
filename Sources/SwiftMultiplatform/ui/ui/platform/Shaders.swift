@@ -161,10 +161,13 @@ enum Shaders {
         uchar4(0, 0, 2, 2), uchar4(3, 0, 5, 2), uchar4(0, 3, 2, 5), uchar4(3, 3, 5, 5) };
     constant uchar rectCorners[6] = { 0, 1, 2, 2, 1, 3 };
 
-    // Vertex `v` of the 66 (triangles) in points from the shape's corner. A shape that is small, turned, stroked or soft is
-    // one quad as before, and the other ten are empty.
+    // Vertex `v` in points from the shape's corner: 0 to 65 all eleven quads, 66 to 83 only the inside, 84 to 131 only the rest.
+    // A shape that is small, turned, stroked or soft is one quad as before and the others are empty; its "inside" is then
+    // nothing and its "rest" the whole, so a wrong guess of the renderer's never shows.
     static float2 rectSplit(uint v, RectInstance r, float2 grow, constant LayerUniforms& u, thread float& solid) {
-        uint quad = v / 6, c = rectCorners[v % 6];
+        uint c = rectCorners[v % 6];
+        uint quad = v < 66 ? v / 6 : v < 84 ? (v - 66) / 6 : (v - 84) / 6 + 3;
+        uint whole = v < 66 ? 0 : v < 84 ? 11 : 3;
         float2 corner = float2(c & 1, c >> 1), size = r.rect.zw;
         solid = 0.0;
         bool straight = r.m.y == 0.0 && r.m.z == 0.0 && u.matrix[0].y == 0.0 && u.matrix[1].x == 0.0
@@ -184,7 +187,7 @@ enum Shaders {
                 return float2(cut.x < 3 ? lowX[cut.x] : size.x - lowX[5 - cut.x], cut.y < 3 ? lowY[cut.y] : size.y - lowY[5 - cut.y]);
             }
         }
-        return quad == 0 ? corner * (size + 2.0 * grow) - grow : -grow;
+        return quad == whole ? corner * (size + 2.0 * grow) - grow : -grow;
     }
 
     // Vertices 0 to 3: the shape as one quad (a strip). From 4 on: in parts (triangles).

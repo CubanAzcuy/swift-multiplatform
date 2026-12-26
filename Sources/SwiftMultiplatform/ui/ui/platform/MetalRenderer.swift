@@ -710,9 +710,9 @@ public final class MetalRenderer {
             if buf !== buffer { enc.setVertexBuffer(buf, offset: offset, index: 0); buffer = buf } else { enc.setVertexBufferOffset(offset, index: 0) }
             bufferOffset = offset
             enc.setRenderPipelineState(pipes.solid)
-            enc.drawPrimitives(type: .triangle, vertexStart: 4, vertexCount: 18)
+            enc.drawPrimitives(type: .triangle, vertexStart: 70, vertexCount: 18)
             enc.setRenderPipelineState(kind == .plain ? pipes.plain : pipes.rect)
-            enc.drawPrimitives(type: .triangle, vertexStart: 22, vertexCount: 48)
+            enc.drawPrimitives(type: .triangle, vertexStart: 88, vertexCount: 48)
             calls += 2
         }
         func queue(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ range: Range<Int>, _ tex: MTLTexture?,
