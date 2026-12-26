@@ -589,8 +589,14 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         return slot.root.layoutChildren.map { NodeMeasurable(node: $0, shared: shared, run: run) }
     }
 
+    private func putAside(_ s: Slot) {
+        s.composition.deactivate()
+        s.root.deactivateModifiers(from: node?.rootOwner)
+    }
+
     private func compose(_ slot: Slot, _ content: @escaping () -> Void) {
         slot.content = SameClosure(f: content)
+        if slot.recycled { slot.root.resetModifierNodes() }
         if slot.recycled { slot.composition.setContentWithReuse(content) } else { slot.composition.setContent(content) }
         slot.recycled = false
     }
@@ -628,6 +634,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         followDirection(slot)
         #endif
         slot.content = SameClosure(f: content)
+        if slot.recycled { slot.root.resetModifierNodes() }
         slot.paused = slot.recycled ? slot.composition.setPausableContentWithReuse(content) : slot.composition.setPausableContent(content)
         slot.recycled = false
         return PausedPrecomposition(self, slot, slotId)
@@ -654,7 +661,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         var retain = [slotId] + pool.map(\.id)
         reusePolicy.getSlotsToRetain(&retain)
         let kept = Set(retain)
-        if kept.contains(slotId) { slot.precomposed = false; slot.composition.deactivate(); pool.insert((slotId, slot), at: 0) }
+        if kept.contains(slotId) { slot.precomposed = false; putAside(slot); pool.insert((slotId, slot), at: 0) }
         else { slot.composition.disposeReleasingMovableContent() }
         for old in pool where !kept.contains(old.id) { old.slot.composition.disposeReleasingMovableContent() }
         pool.removeAll { !kept.contains($0.id) }
@@ -699,7 +706,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             for (id, s) in unused {
                 slots[id] = nil
                 // Effects end, state goes, movable content may be wanted elsewhere; the nodes stay.
-                if kept.contains(id) { s.composition.deactivate() } else { s.composition.disposeReleasingMovableContent() }
+                if kept.contains(id) { putAside(s) } else { s.composition.disposeReleasingMovableContent() }
             }
             for old in pool where !kept.contains(old.id) { old.slot.composition.disposeReleasingMovableContent() }
             pool = (unused + pool).filter { kept.contains($0.id) }

@@ -1817,6 +1817,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         if !saved.isEmpty { savedStates[s.key] = saved }
         s.composition.deactivate()   // detached from the list node by setLazyChildren already
         focusOwner?.releaseIfInside(s.root)    // after it: focus in movable content that just left stays
+        s.root.deactivateModifiers(from: state?.node?.rootOwner)
         var bucket = pool[s.contentType] ?? []
         if bucket.count < maxPooledPerType {
             bucket.append(s)

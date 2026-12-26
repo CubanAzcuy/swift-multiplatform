@@ -409,7 +409,7 @@ public final class LayoutNode: Linked {
     var rootOwner: LayoutOwner? {
         lookUp()
         if let o = knownOwner { return o }
-        if let joining = LayoutNode.joining { return joining }
+        if let joining = LayoutNode.joining, joining.top == knownRoot { return joining.owner }
         guard let leaving = LayoutNode.leaving, isAttached(to: leaving.node), leaving.node.parent == nil else { return nil }
         return leaving.owner
     }
@@ -430,18 +430,18 @@ public final class LayoutNode: Linked {
     }
 
     /// Set while a modifier hears `onAttach` in a list's row or a slot, which is composed and only then taken in: in Compose it is in the tree already.
-    private static var joining: LayoutOwner?
+    private static var joining: (top: ObjectIdentifier, owner: LayoutOwner)?
     /// Runs `attach` with the owner the node will have.
     func reachingOwner(_ attach: () -> Void) {
-        guard rootOwner == nil, let owner = ownerToBe else { return attach() }
-        LayoutNode.joining = owner
+        guard rootOwner == nil, let owner = ownerToBe, let top = knownRoot else { return attach() }
+        LayoutNode.joining = (top, owner)
         defer { LayoutNode.joining = nil }
         attach()
     }
     private var ownerToBe: LayoutOwner? {
         var x = self
         while let p = x.parent { x = p }
-        return x.owner ?? x.madeFor?.ownerToBe
+        return x.owner ?? x.madeFor?.rootOwner ?? x.madeFor?.ownerToBe
     }
 
     /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.
@@ -461,6 +461,17 @@ public final class LayoutNode: Linked {
             for case .sharedBounds(let spec) in n.modifier.elements { spec.state.scope.left(n, spec.state.entry) }
         }
         visit(self)
+    }
+
+    /// The row or slot this is the root of was put aside to be used again: its modifiers are reset and let go of what they hold (LayoutNode.onDeactivate).
+    /// `resetModifierNodes` attaches them again.
+    func deactivateModifiers(from owner: LayoutOwner?) {
+        func reset(_ n: LayoutNode) {
+            for c in n.children where c.parent === n { reset(c) }
+            for s in n.slots.reversed() { if let m = s?.custom, m.isAttached { m.reset() } }
+        }
+        reset(self)
+        detachModifiers(from: owner)
     }
 
     /// Movable content that comes back later than it left.
@@ -625,9 +636,11 @@ public final class LayoutNode: Linked {
         askedForMore = false; measuredTwice = false
         reportedRects.removeAll(); reportedShown.removeAll()      // the new item hears where it is, also at the same place
         needsPlacement = true
+        modifiersDetached = false
         for s in slots {
-            guard let n = s?.custom, n.isAttached else { continue }
-            n.reset(); n.detach(); n.attach(to: self)      // its tasks and registrations belong to the item before
+            guard let n = s?.custom else { continue }
+            if n.isAttached { n.reset(); n.detach() }       // not put aside before: its tasks and registrations belong to the item before
+            n.attach(to: self)
         }
         for c in children { c.resetModifierNodes() }
     }

@@ -74,6 +74,39 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         XCTAssertTrue(seen.isEmpty, "gone with the page")
     }
 
+    /// LayoutNode.onDeactivate: a row or a slot kept for reuse lets go of what its modifiers held, and has it again when it is used.
+    func testWhatIsKeptForReuseHoldsNothing() throws {
+        let state = LazyListState(), wide = mutableStateOf(0)
+        let slots = SubcomposeLayoutState(slotReusePolicy: SubcomposeSlotReusePolicy(maxSlotsToRetainForReuse: 2))
+        try run { t in
+            try t.setContent {
+                Column {
+                    LazyColumn(Modifier.size(300, 200), state: state) { scope in
+                        scope.items(count: 40, key: { $0 }) { i in Box(i == 0 || i == 30 ? Modifier.size(300, 100).keepScreenOn() : Modifier.size(300, 100)) }
+                    }
+                    SubcomposeLayout(Modifier.size(300, 50), state: slots) { scope, _ in
+                        let id = wide.value
+                        let shown = scope.subcompose(id) { Box(id == 1 ? Modifier.size(10, 10) : Modifier.size(10, 10).keepScreenOn()) }.map { $0.measure(Constraints(maxW: 300, maxH: 50)) }
+                        return scope.layout(300, 50) { _ in for x in shown { x.place(x: 0, y: 0) } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let view = try XCTUnwrap(t.view)
+            XCTAssertEqual(view.keepScreenOnCount, 2)
+            state.requestScrollToItem(10); try t.waitForIdle()
+            XCTAssertEqual(view.keepScreenOnCount, 1, "the first row is gone")
+            state.requestScrollToItem(30); try t.waitForIdle()
+            XCTAssertEqual(view.keepScreenOnCount, 2, "another that holds it")
+            wide.value = 1; try t.waitForIdle()
+            XCTAssertEqual(view.keepScreenOnCount, 1, "the slot is another")
+            wide.value = 2; try t.waitForIdle()
+            XCTAssertEqual(view.keepScreenOnCount, 2)
+            state.requestScrollToItem(0); try t.waitForIdle()
+            XCTAssertEqual(view.keepScreenOnCount, 2)
+        }
+    }
+
     func testPlaceRelativeInAParentWithoutWidthIsNotMirrored() throws {
         var x: CGFloat = 0, anchor: CGFloat = 0
         try run { t in
