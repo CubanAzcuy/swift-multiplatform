@@ -772,6 +772,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var relayoutBoundaries: [LayoutNode] = []
     /// The width the last `intrinsicContentSize` was made with; nil until Auto Layout asks, and nothing is measured for it till then.
     var intrinsicAskedWidth: CGFloat?
+    /// Set when the content was last measured only to say how big it would be: what is where on the screen is then not known.
+    var measuredForSize = false
+    /// `intrinsicContentSize` had no answer to give because the view fills its screen.
+    var fillsScreen = false
     /// Set while this view asks for layouts of its own accord, which says nothing about the content's size.
     var ownLayoutRequest = false
     /// The content of a `ComposeViewRepresentable` takes what SwiftUI proposes.
@@ -949,6 +953,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         rootNode.requestLayout()
         ownLayoutRequest = false
         if let asked = intrinsicAskedWidth, asked != bounds.width { invalidateIntrinsicContentSize() }
+        if fillsScreen, !isPinnedToScreen { fillsScreen = false; invalidateIntrinsicContentSize() }
         if resized { presentResizedFrame() }
     }
 
@@ -1071,9 +1076,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         var layoutEnd: CFTimeInterval = 0, recordEnd: CFTimeInterval = 0, encodeEnd: CFTimeInterval = 0
     }
 
+    /// A finger is judged by the content as it lies on the screen (AndroidComposeView.handleMotionEvent lays out first too).
+    func layoutBeforeInput() {
+        if measuredForSize, bounds.width > 0, bounds.height > 0 { measureAndLayout() }
+    }
+
     /// The pending layout and what hears of it: callbacks, positions and rects.
     private func runLayout(_ ctx: MeasureContext) -> Bool {
         isLayingOut = true
+        measuredForSize = false
         defer { isLayingOut = false }
         // Movable content that layout moved, or that waited for it, is put in and laid out in the same frame.
         var laidOut = false, passes = 0
@@ -1443,6 +1454,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     private func dispatchTouches(_ touches: Set<UITouch>, _ event: UIEvent?, phase: UITouch.Phase) {
+        layoutBeforeInput()
         var inputs: [PointerInputDispatcher.Input] = []
         for t in touches {
             let key = ObjectIdentifier(t)
@@ -1566,6 +1578,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     #if !os(tvOS)
     @objc private func onHover(_ g: UIHoverGestureRecognizer) {
+        layoutBeforeInput()
         let now = Self.uptime(CACurrentMediaTime())
         #if targetEnvironment(macCatalyst)
         hoverScrollers(g.state == .began || g.state == .changed ? g.location(in: self) : nil)
@@ -1686,6 +1699,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
+        layoutBeforeInput()
         // Wheel / trackpad scrolling (no touches): offered to pointerInput handlers first, as Compose's
         // PointerEventType.Scroll; unconsumed deltas scroll the scrollable under the pointer.
         if g.numberOfTouches == 0, g.state == .changed || g.state == .began {
@@ -1786,6 +1800,7 @@ extension ComposeView: UIGestureRecognizerDelegate {
     public nonisolated static let gestureDebug = ProcessInfo.processInfo.environment["MC_GESTURE_DEBUG"] == "1"
 
     public func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        layoutBeforeInput()
         if g === scrollPan, g.numberOfTouches == 0 {
             // A native view keeps its touches: touchesBegan here doesn't see them.
             nativeTouch = touch.view.flatMap { $0 === self || interopContainer(of: $0) == nil ? nil : ($0, touch.timestamp) }
@@ -1799,6 +1814,7 @@ extension ComposeView: UIGestureRecognizerDelegate {
     }
 
     public override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        layoutBeforeInput()
         guard let pan = g as? UIPanGestureRecognizer else { return true }
         if Self.gestureDebug {
             NSLog("MCGESTURE shouldBegin start=%@ t=%@ claims=%d active=%d consumed=%d",

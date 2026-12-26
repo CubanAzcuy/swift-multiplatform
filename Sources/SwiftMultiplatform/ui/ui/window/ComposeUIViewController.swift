@@ -106,6 +106,7 @@ extension ComposeView {
             let s = ch.measure(c, ctx)
             size.width = max(size.width, s.width); size.height = max(size.height, s.height)
         }
+        measuredForSize = true
         rootNode.requestLayout()          // the real pass measures at the final size
         return size
     }
@@ -115,11 +116,14 @@ extension ComposeView {
     }
 
     /// The content's own size, for Auto Layout: the height it takes at the width the view has. Measured only when asked, and
-    /// asked again only after the content or the width changed. A view placed by its frame has none, and no dimension has one in
+    /// asked again only after the content or the width changed. A view placed by its frame has none, nor one whose edges are held
+    /// all the way out to the window or a view controller's view, and no dimension has one in
     /// which a lazy list would have to make all its items.
     public override var intrinsicContentSize: CGSize {
         var result = CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
         guard !translatesAutoresizingMaskIntoConstraints, !takesWhatIsProposed, composition != nil else { return result }
+        fillsScreen = isPinnedToScreen
+        if fillsScreen { intrinsicAskedWidth = nil; return result }
         intrinsicAskedWidth = bounds.width
         LazyListHost.unboundedWhileSizing = (false, false)
         let free = measureContent(width: nil, height: nil)
@@ -132,6 +136,36 @@ extension ComposeView {
         }
         if !unknownHeight { result.height = height }
         return result
+    }
+
+    /// Whether constraints hold every edge, view by view, out to the window or to a view controller's view that is placed by its
+    /// frame (not one in a sheet or popover, which may be as big as its content): no content changes the size then.
+    var isPinnedToScreen: Bool {
+        var view: UIView = self
+        while let outer = view.superview {
+            if view.translatesAutoresizingMaskIntoConstraints {
+                if outer is UIWindow { return true }
+                guard let controller = view.next as? UIViewController else { return false }
+                return view.window != nil && controller.presentingViewController == nil
+            }
+            var held: Set<Int> = []
+            for c in outer.constraints where c.isActive && c.relation == .equal && c.priority == .required && c.multiplier == 1 {
+                let inside: NSLayoutConstraint.Attribute, other: AnyObject?, side: NSLayoutConstraint.Attribute
+                if c.firstItem === view { (inside, other, side) = (c.firstAttribute, c.secondItem, c.secondAttribute) }
+                else if c.secondItem === view { (inside, other, side) = (c.secondAttribute, c.firstItem, c.firstAttribute) } else { continue }
+                guard inside == side, other === outer || (other as? UILayoutGuide)?.owningView === outer else { continue }
+                switch inside {
+                case .top: held.insert(0)
+                case .bottom: held.insert(1)
+                case .leading, .left: held.insert(2)
+                case .trailing, .right: held.insert(3)
+                default: break
+                }
+            }
+            guard held.count == 4 else { return false }
+            view = outer
+        }
+        return view is UIWindow
     }
 }
 #endif

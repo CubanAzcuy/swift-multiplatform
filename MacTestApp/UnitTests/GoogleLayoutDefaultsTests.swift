@@ -178,6 +178,38 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         #endif
     }
 
+    /// A view held at all its edges is as big as its screen: it isn't measured for a size nobody uses. One edge less, and it is.
+    func testAViewThatFillsItsScreenIsNotAskedForItsSize() throws {
+        #if canImport(UIKit)
+        let measured = Ref(0)
+        let view = try XCTUnwrap(ComposeView(frame: .zero) {
+            Layout { (scope: MeasureScope, _: [Measurable], c: Constraints) in
+                measured.value += 1
+                return scope.layout(min(50, c.maxW), min(40, c.maxH)) { _ in }
+            }
+        })
+        defer { view.disposeComposition() }
+        let controller = UIViewController(), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 300))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        controller.view.addSubview(view)
+        let bottom = view.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor)
+        NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.topAnchor), bottom,
+                                     view.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor),
+                                     view.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor)])
+        window.layoutIfNeeded()
+        measured.value = 0
+        XCTAssertEqual(view.intrinsicContentSize.height, UIView.noIntrinsicMetric)
+        XCTAssertEqual(measured.value, 0)
+        bottom.isActive = false
+        window.setNeedsLayout(); view.setNeedsLayout(); window.layoutIfNeeded()
+        XCTAssertEqual(view.intrinsicContentSize.height, 40)
+        XCTAssertEqual(view.bounds.height, 40, accuracy: 0.5)
+        #endif
+    }
+
     /// Auto Layout asks a view for its size between two moves of the finger: a list in it still scrolls on.
     func testAskingForTheSizeLeavesAScrolledListAlone() throws {
         #if canImport(UIKit)
@@ -205,6 +237,15 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         view.runTestFrame(nanos: 32_000_000)
         _ = view.intrinsicContentSize
         XCTAssertEqual(state.dispatchRawDelta(55), 55)
+        view.runTestFrame(nanos: 48_000_000)
+        // A finger that lands before the next frame finds what is on the screen, not what was measured to say a size.
+        let place = CGPoint(x: 20, y: 250)
+        XCTAssertFalse(view.rootNode.scrollChain(at: place, vertical: true).isEmpty)
+        _ = view.intrinsicContentSize
+        XCTAssertTrue(view.measuredForSize)
+        view.layoutBeforeInput()
+        XCTAssertFalse(view.measuredForSize)
+        XCTAssertFalse(view.rootNode.scrollChain(at: place, vertical: true).isEmpty)
         #endif
     }
 
