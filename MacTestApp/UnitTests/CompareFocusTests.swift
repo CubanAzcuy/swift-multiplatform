@@ -226,11 +226,24 @@ final class CompareFocusTests: XCTestCase {
             XCTAssertTrue(o.moveFocus(.right)); XCTAssertTrue(on(1))
             XCTAssertFalse(o.moveFocus(.right), "not into the row below"); XCTAssertTrue(on(1))
             XCTAssertTrue(o.moveFocus(.down)); try t.waitForIdle(); let first = seen; XCTAssertGreaterThanOrEqual(first, 0)
-            // Past what shows, one by one: each press finds the next.
-            for k in 1...20 { XCTAssertTrue(o.moveFocus(.right)); try t.waitForIdle(); XCTAssertEqual(seen, first + k) }
-            for _ in 0..<(first + 20) { XCTAssertTrue(o.moveFocus(.left)); try t.waitForIdle() }
+            func isInSight() -> Bool { state.layoutInfo.visibleItemsInfo.contains { $0.index == seen && $0.offset >= 0 && $0.offset + $0.size <= 300 } }
+            // Past what shows, one by one: each press finds the next, and the row follows.
+            for k in 1...8 { XCTAssertTrue(o.moveFocus(.right)); try t.waitUntil { isInSight() }; XCTAssertEqual(seen, first + k) }
+            for _ in 0..<(first + 8) { XCTAssertTrue(o.moveFocus(.left)); try t.waitUntil { isInSight() } }
             XCTAssertEqual(seen, 0)
             XCTAssertFalse(o.moveFocus(.left), "not into the row above"); XCTAssertEqual(seen, 0)
+        }
+    }
+    /// Pressed faster than the row follows: the item that has the focus waits past the edge, and moves on when others come between.
+    func testArrowsFasterThanTheRowScrolls() throws {
+        var seen = -1; let first = FocusRequester()
+        try ui({
+            LazyRow(Modifier.fillMaxWidth()) { l in
+                l.items(count: 60) { i in Box(Modifier.onFocusChanged { if $0.isFocused { seen = i } }.then(i == 0 ? Modifier.focusRequester(first) : Modifier.empty).focusable().size(60, 40)) {} }
+            }
+        }) { t, o in
+            first.requestFocus()
+            for k in 1...12 { XCTAssertTrue(o.moveFocus(.right)); XCTAssertEqual(seen, k) }
         }
     }
     func testAKeyKnowsHowOftenItRepeated() {
