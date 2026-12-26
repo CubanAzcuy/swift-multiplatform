@@ -165,6 +165,23 @@ final class CompareUiTests: XCTestCase {
             XCTAssertGreaterThan(try colour(t, "box")[2], 200, "blue has the higher zIndex now")
         }
     }
+    // LayoutNode.zIndex adds up its coordinators': what a layout modifier gives in its own placement counts.
+    func testAZIndexFromAModifiersOwnPlacement() throws {
+        let front = mutableStateOf(CGFloat(1))
+        try run({
+            Box(Modifier.empty.testTag("box")) {
+                Box(Modifier.empty.layout { m, c in
+                    let p = m.measure(c)
+                    return layout(p.width, p.height) { _ in p.place(x: 0, y: 0, zIndex: front.value) }
+                }.size(40, 40).background(Color(1, 0, 0))) {}
+                Box(Modifier.empty.size(40, 40).background(Color(0, 0, 1))) {}
+            }
+        }) { t in
+            XCTAssertGreaterThan(try colour(t, "box")[0], 200, "red is in front by its own modifier")
+            front.value = -1; try t.waitForIdle()
+            XCTAssertGreaterThan(try colour(t, "box")[2], 200, "and behind again")
+        }
+    }
 #endif
 
     private final class Paint: ModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {

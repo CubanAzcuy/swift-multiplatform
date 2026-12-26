@@ -206,4 +206,33 @@ final class CompareFocusTests: XCTestCase {
             XCTAssertFalse(o.moveFocus(.right)); XCTAssertTrue(on(3))
         }
     }
+
+    /// ScrollableNode's own focus target: at the end of a row the arrow does nothing, though another row has something further that way.
+    func testTheFocusStaysAtTheEndOfARowThatScrolls() throws {
+        let short = (0..<2).map { _ in FocusRequester() }; var seen = -1
+        let state = LazyListState()
+        try ui({
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), spacing: 10) { self.box(short[0]); self.box(short[1]) }
+                LazyRow(Modifier.fillMaxWidth(), state: state) { l in
+                    l.items(count: 60) { i in Box(Modifier.onFocusChanged { if $0.isFocused { seen = i } }.focusable().size(60, 40)) {} }
+                }
+            }
+        }) { t, o in
+            func on(_ i: Int) -> Bool { short[i].findFocusTarget { $0.focusState.isFocused } }
+            short[0].requestFocus()
+            XCTAssertTrue(o.moveFocus(.right)); XCTAssertTrue(on(1))
+            XCTAssertFalse(o.moveFocus(.right), "not into the row below"); XCTAssertTrue(on(1))
+            XCTAssertTrue(o.moveFocus(.down)); try t.waitForIdle(); let first = seen; XCTAssertGreaterThanOrEqual(first, 0)
+            // Past what shows, one by one: each press finds the next.
+            for k in 1...20 { XCTAssertTrue(o.moveFocus(.right)); try t.waitForIdle(); XCTAssertEqual(seen, first + k) }
+            for _ in 0..<(first + 20) { XCTAssertTrue(o.moveFocus(.left)); try t.waitForIdle() }
+            XCTAssertEqual(seen, 0)
+            XCTAssertFalse(o.moveFocus(.left), "not into the row above"); XCTAssertEqual(seen, 0)
+        }
+    }
+    func testAKeyKnowsHowOftenItRepeated() {
+        XCTAssertEqual(KeyEvent(key: .A, type: .keyDown).repeatCount, 0)
+        XCTAssertEqual(KeyEvent(key: .A, type: .keyDown, repeatCount: 2).repeatCount, 2)
+    }
 }
