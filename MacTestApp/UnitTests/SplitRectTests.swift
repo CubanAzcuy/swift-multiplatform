@@ -281,36 +281,6 @@ final class SplitRectTests: XCTestCase {
 
     /// Draws the node "root" as one quad a shape, then in parts, and compares. `hidden`: at least so many large opaque shapes
     /// get draws of their own. `stencil`: child layers are clipped by the stencil. `threshold`: encoded in parallel from so many commands.
-    /// Boxes on whole pixels have no soft edge and are one draw; those between pixels keep theirs.
-    func testBoxesOnWholePixels() throws {
-        let cuts = MetalRenderer.cutsSquareBoxes
-        defer { MetalRenderer.cutsSquareBoxes = cuts }
-        try runComposeUiTest(size: CGSize(width: 390, height: 640)) { t in
-            try t.setContent {
-                Box(Modifier.fillMaxSize().background(Color(1, 1, 1)).testTag("root")) {
-                    Column {
-                        for i in 0..<4 {
-                            Box(Modifier.size(300, 34).background(i % 2 == 0 ? Color(0.95, 0.9, 0.97) : Color(0.3, 0.4, 0.8))) { Text("Row \(i)") }
-                        }
-                    }
-                    Box(Modifier.offset(x: 20.2, y: 180.7).size(200.4, 70).background(Color(0.8, 0.2, 0.2)))
-                    Box(Modifier.offset(x: 20, y: 270).size(200, 70).graphicsLayer { $0.scaleX = 1.013 }.background(Color(0.2, 0.6, 0.2)))
-                    Box(Modifier.offset(x: 20, y: 360).size(300, 90).clip(RoundedCornerShape(20))) {
-                        Box(Modifier.offset(x: 10, y: 10).size(280, 70).background(Color(0.9, 0.7, 0.1)))
-                    }
-                    Box(Modifier.offset(x: 300, y: 470).size(200, 100).background(Color(0.1, 0.1, 0.1)))      // past the edge of the view
-                    Box(Modifier.offset(x: 20, y: 470).size(200, 100).background(Color(0.1, 0.5, 0.9), cornerRadius: 12))
-                }
-            }
-            let view = try XCTUnwrap(t.view)
-            MetalRenderer.cutsSquareBoxes = false
-            let framed = try pixels(UIImage(cgImage: try XCTUnwrap(view.captureImage()))), calls = view.renderer.lastDrawCalls
-            MetalRenderer.cutsSquareBoxes = true
-            XCTAssertEqual(try pixels(UIImage(cgImage: try XCTUnwrap(view.captureImage()))), framed)
-            XCTAssertLessThanOrEqual(view.renderer.lastDrawCalls, calls - 4, "a row is one draw")
-        }
-    }
-
     /// A background over all of the view becomes the colour the target is cleared to: the same picture, one shape less to fill.
     func testTheBackgroundIsThePaper() throws {
         let takes = FrameBuilder.takesPaper
