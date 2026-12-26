@@ -210,6 +210,8 @@ public final class LayoutNode: Linked {
     @exclusivity(unchecked) var chainSizes: [CGSize] = []
     /// The lazy layout this holds an item of.
     weak var lazyItemOf: LazyListHost?
+    /// The layout this node was made for: a list's row, or the root of a slot. It is composed before that layout takes it in.
+    @WeakNode var madeFor: LayoutNode?
     @exclusivity(unchecked) var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
     var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
@@ -427,19 +429,19 @@ public final class LayoutNode: Linked {
         knownDepth = steps; knownOwner = x.owner; knownRoot = ObjectIdentifier(x); knownIn = version
     }
 
-    /// Set while a modifier hears `onAttach` in a row that its list composes and only then takes in: in Compose the row is in the tree already.
+    /// Set while a modifier hears `onAttach` in a list's row or a slot, which is composed and only then taken in: in Compose it is in the tree already.
     private static var joining: LayoutOwner?
-    /// Runs `attach` with the owner the node will have, when that is the one of the list its row belongs to.
+    /// Runs `attach` with the owner the node will have.
     func reachingOwner(_ attach: () -> Void) {
-        guard rootOwner == nil, let owner = ownerThroughLists else { return attach() }
+        guard rootOwner == nil, let owner = ownerToBe else { return attach() }
         LayoutNode.joining = owner
         defer { LayoutNode.joining = nil }
         attach()
     }
-    private var ownerThroughLists: LayoutOwner? {
+    private var ownerToBe: LayoutOwner? {
         var x = self
         while let p = x.parent { x = p }
-        return x.owner ?? x.lazyItemOf?.node?.ownerThroughLists
+        return x.owner ?? x.madeFor?.ownerToBe
     }
 
     /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.

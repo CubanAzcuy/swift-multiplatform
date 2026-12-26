@@ -535,6 +535,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             return reused
         }
         let root = LayoutNode(kind: .layoutGroup)
+        root.madeFor = node
         let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root), recomposer: recomposer,
                                parentLocals: locals)
         comp.parentKeyHash = keyHash

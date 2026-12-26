@@ -921,7 +921,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             s.composition.setContentWithReuse(provider.content(index))
         } else {
             let root = LayoutNode(kind: .box(.topStart))
-            root.lazyItemOf = self
+            root.lazyItemOf = self; root.madeFor = state?.node
             root.isolate()                  // each item records into its own layer: scrolling moves it, no re-record
             let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root),
                                    recomposer: recomposer, parentLocals: locals)
@@ -2347,7 +2347,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             fromPool = true
         } else {
             let root = LayoutNode(kind: .box(.topStart))
-            root.lazyItemOf = self
+            root.lazyItemOf = self; root.madeFor = state?.node
             root.isolate()
             let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root),
                                    recomposer: recomposer, parentLocals: locals)
