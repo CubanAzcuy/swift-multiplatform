@@ -58,6 +58,7 @@ final class AuditFindingsDrawingTests: XCTestCase {
         }
     }
 
+    #if canImport(UIKit)
     /// onImeActionPerformed: the handler is not asked about None and Default.
     func testTheKeyboardHandlerIsAskedOnlyAboutAnAction() {
         for (action, asked) in [(ImeAction.none, 0), (.default, 0), (.search, 1), (.done, 1)] {
@@ -67,4 +68,5 @@ final class AuditFindingsDrawingTests: XCTestCase {
             XCTAssertEqual(calls, asked, "\(action)")
         }
     }
+    #endif
 }

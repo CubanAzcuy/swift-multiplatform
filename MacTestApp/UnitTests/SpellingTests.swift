@@ -12,7 +12,9 @@ final class SpellingTests: XCTestCase {
     private let sentence = "I will recieve teh letter"
 
     override func setUpWithError() throws {
+        #if canImport(UIKit)
         try XCTSkipUnless(Locale.preferredLanguages.first?.hasPrefix("en") == true, "needs an English spelling checker")
+        #endif
     }
 
     private final class Field {

@@ -65,13 +65,14 @@ final class TextLayoutStrategyTests: XCTestCase {
 
     /// No line starts inside an emoji of several code points, nor with a Japanese full stop.
     func testEmojiAndKinsokuBreaks() {
-        let text = "これは長い文章です。\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}これは長い文章です。" as NSString
-        let l = layout(text as String, width: 60, ParagraphStyle(lineBreak: .paragraph))
+        let text = "これは長い文章です。\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}これは長い文章です。", units = Array(text.utf16)
+        let starts = Set(text.indices.map { $0.utf16Offset(in: text) })
+        let l = layout(text, width: 60, ParagraphStyle(lineBreak: .paragraph))
         XCTAssertGreaterThan(l.lineCount, 2)
         for i in 1..<l.lineCount {
             let s = l.getLineStart(i)
-            XCTAssertNotEqual(text.substring(with: NSRange(location: s, length: 1)), "。")
-            XCTAssertEqual(text.rangeOfComposedCharacterSequence(at: s).location, s)
+            XCTAssertNotEqual(units[s], 0x3002, "a line starts with a full stop")
+            XCTAssertTrue(starts.contains(s), "a line starts inside a character, at \(s)")
         }
     }
 }

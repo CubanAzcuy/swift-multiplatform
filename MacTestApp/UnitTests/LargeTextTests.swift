@@ -1,4 +1,4 @@
-#if DEBUG && !targetEnvironment(macCatalyst)
+#if canImport(UIKit) && DEBUG && !targetEnvironment(macCatalyst)
 import XCTest
 @testable import SwiftMultiplatform
 
