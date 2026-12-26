@@ -424,6 +424,13 @@ enum Shaders {
     }
     // The inside of a large opaque shape, drawn without blending: the GPU skips what lies under it (MetalRenderer.drawOpaque).
     fragment float4 solidFragment(VOut in [[stage_in]]) { return float4(in.color.rgb, 1.0); }
+    // glyphFragment for text that nothing clips.
+    fragment float4 plainGlyphFragment(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
+                                       constant LayerUniforms& u [[buffer(0)]]) {
+        constexpr sampler s(address::clamp_to_edge, filter::linear);
+        float a = atlas.sample(s, in.uv).r * in.color.a * u.params.x;
+        return float4(in.color.rgb * a, a);
+    }
     fragment float4 glyphFragment(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                   constant LayerUniforms& u [[buffer(0)]]) { float k; return glyphShade(in, atlas, u, false, k); }
     fragment float4 imageFragment(VImg in [[stage_in]], texture2d<float> tex [[texture(0)]],
