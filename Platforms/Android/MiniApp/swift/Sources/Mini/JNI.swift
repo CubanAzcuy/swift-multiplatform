@@ -18,6 +18,7 @@ public func composeMain() {
         case 27: DashboardScreen(cards: 60, live: true, full: false)
         case 28: DashboardScreen(cards: 60, live: true, full: true)
         case 29: DashboardScreen(cards: 300, live: false, full: false)
+        case 30: TvPage()
         default: App()
         }
     }

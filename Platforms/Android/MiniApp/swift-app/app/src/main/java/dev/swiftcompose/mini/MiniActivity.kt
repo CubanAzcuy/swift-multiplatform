@@ -30,6 +30,7 @@ class MiniActivity : ComposeActivity() {
             "dashboard" -> MiniBridge.screen(27)
             "dashboardFull" -> MiniBridge.screen(28)
             "dashboardStill" -> MiniBridge.screen(29)
+            "tv" -> { MiniBridge.screen(30); dev.swiftcompose.bench.Remote(this).start() }
             else -> { MiniBridge.screen(0); list = true }
         }
         super.onCreate(b)
