@@ -56,6 +56,28 @@ final class StraightClipTests: XCTestCase {
         }
     }
 
+    /// In a faded layer, which keeps its picture as long as nothing inside has changed.
+    func testAClipSwitchedOnInAFadedLayerShows() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            let clips = mutableStateOf(false)
+            try t.setContent {
+                Box(Modifier.size(200, 200).background(Color(1, 1, 1)).testTag("root")) {
+                    Box(Modifier.size(200, 200).graphicsLayer { $0.alpha = 0.5; $0.compositingStrategy = .offscreen }) {
+                        Box(Modifier.offset(x: 20, y: 20).size(60, 60).graphicsLayer { $0.clip = clips.value }) {
+                            Box(Modifier.requiredSize(120, 120).background(Color(1, 0, 0)))
+                        }
+                    }
+                }
+            }
+            let view = try XCTUnwrap(t.view)
+            let open = [UInt8](try XCTUnwrap(try XCTUnwrap(view.captureImage(redrawAll: false)).dataProvider?.data) as Data)
+            clips.value = true
+            try t.waitForIdle()
+            let cut = [UInt8](try XCTUnwrap(try XCTUnwrap(view.captureImage(redrawAll: false)).dataProvider?.data) as Data)
+            XCTAssertNotEqual(open, cut)
+        }
+    }
+
     private func pixels(_ view: ComposeView) throws -> [UInt8] {
         [UInt8](try XCTUnwrap(try XCTUnwrap(view.captureImage()).dataProvider?.data) as Data)
     }

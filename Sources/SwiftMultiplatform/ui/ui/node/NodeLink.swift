@@ -1,4 +1,9 @@
 #if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import Foundation
+#else
+import SwiftMultiplatformFoundation
+#endif
 
 /// What others point at without keeping it. The object empties its link when it goes.
 ///
@@ -24,7 +29,11 @@ final class LinkedNode { @WeakNode var value: LayoutNode?; init(_ v: LayoutNode)
     private var link: NodeLink?
     init(wrappedValue: T?) { link = wrappedValue?.link }
     var wrappedValue: T? {
-        @inline(__always) get { link?.object.map { unsafeDowncast($0, to: T.self) } }
+        @inline(__always) get {
+            guard let link else { return nil }
+            assert(link.own == nil || Thread.isMainThread, "elements belong to the main thread")
+            return link.object.map { unsafeDowncast($0, to: T.self) }
+        }
         @inline(__always) set { link = newValue?.link }
     }
 }

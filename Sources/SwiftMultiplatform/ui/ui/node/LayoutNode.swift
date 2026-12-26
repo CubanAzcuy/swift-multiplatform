@@ -157,7 +157,10 @@ public final class LayoutNode: Linked {
     /// The owner says when it goes (`ownerGone`).
     private unowned(unsafe) var knownOwner: LayoutOwner?
     static func ownerGone() { treeVersion &+= 1 }
-    deinit { link.own = nil; LayoutNode.treeVersion &+= 1 }
+    deinit {
+        assert(Thread.isMainThread, "an element went off the main thread")
+        link.own = nil; LayoutNode.treeVersion &+= 1
+    }
 
     private(set) var modifier = Modifier.empty
     var slots: [ChainSlot?] = []

@@ -572,7 +572,7 @@ public final class MetalRenderer {
         else { return nil }
         for (scale, move, from, to) in [(u.matrix[0].x, u.matrix[3].x, c.x, c.x + c.z), (u.matrix[1].y, u.matrix[3].y, c.y, c.y + c.w)] {
             let a = scale * from + move, b = scale * to + move
-            guard abs(a - a.rounded()) < 0.01, abs(b - b.rounded()) < 0.01 else { return nil }
+            guard abs(a - a.rounded()) < 0.002, abs(b - b.rounded()) < 0.002 else { return nil }
         }
         var box = r, open = u
         box.rect = c; box.radii = u.clipRadii

@@ -41,6 +41,19 @@ final class WaitingFrameTests: XCTestCase {
         XCTAssertTrue(tick(line, 101), "it was short again")
     }
 
+    func testASlowPageIsLeftAloneWhenItMovesAgain() {
+        let line = WaitingFrame()
+        var tries = 0
+        for start in stride(from: 0.0, to: 300, by: 3) {        // a scroll of two seconds, every three
+            _ = tick(line, start, starts: true)
+            for k in 1...4 {
+                show(line, 4, frames: 3)
+                if tick(line, start + Double(k) / 2) { tries += 1 }
+            }
+        }
+        XCTAssertLessThan(tries, 10)
+    }
+
     func testNotMoreThanOnceInFiveSeconds() {
         let line = WaitingFrame()
         _ = tick(line, 0, starts: true)
@@ -55,14 +68,15 @@ final class WaitingFrameTests: XCTestCase {
     func testOnlyAtSixtyHertz() {
         for rate in [30.0, 80, 120] {
             let line = WaitingFrame()
-            _ = line.leavesOutFrame(now: 0, interval: 1 / rate, startsMoving: true)
+            _ = line.leavesOutFrame(now: 0, interval: 1 / rate)
             for _ in 0..<8 { line.wasShown(submitted: 1, at: 1 + 3 / rate) }
-            XCTAssertFalse(line.leavesOutFrame(now: 1, interval: 1 / rate, startsMoving: false), "\(rate)")
+            XCTAssertFalse(line.leavesOutFrame(now: 1, interval: 1 / rate), "\(rate)")
         }
     }
 
     private func tick(_ line: WaitingFrame, _ now: Double, starts: Bool = false) -> Bool {
-        line.leavesOutFrame(now: now, interval: frame, startsMoving: starts)
+        if starts { line.startsMoving() }
+        return line.leavesOutFrame(now: now, interval: frame)
     }
 
     private func show(_ line: WaitingFrame, _ count: Int, frames: Double, at: Double? = nil) {

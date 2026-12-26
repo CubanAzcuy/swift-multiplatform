@@ -177,6 +177,11 @@ final class RenderNode: Linked {
 
     deinit {
         link.own = nil
+        if preRecorded, !Thread.isMainThread {
+            // The app may let go of its GraphicsLayer on any thread; the elements' layers it recorded go on the main thread.
+            let inside = (segments, pathClipChildren)
+            DispatchQueue.main.async { withExtendedLifetime(inside) {} }
+        } else { assert(Thread.isMainThread, "a layer went off the main thread") }
         texturePool?.recycle(offscreen); effectTextures.forEach { texturePool?.recycle($0) }
     }
 }

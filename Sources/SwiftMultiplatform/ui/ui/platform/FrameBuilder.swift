@@ -327,7 +327,7 @@ final class FrameBuilder {
         var u = LayerUniforms(matrix: world, clipRect: .zero, clipRadii: .zero, params: SIMD4(alpha, 0, 0, 0),
                               viewport: SIMD4(Float(target.width), Float(target.height), 0, 0))
         u.apply(currentAA)
-        var clipScissor = scissor
+        var clipScissor = scissor, cut = CGRect.null
         if p.clip {
             var shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
             #if os(tvOS)
@@ -342,6 +342,7 @@ final class FrameBuilder {
                 u.params.y = 0
                 u.clipRect = .zero; u.params.z = 0
                 clipScissor = scissor.intersection(whole)
+                cut = whole
             } else {
                 clipScissor = scissor.intersection(edges)
             }
@@ -349,6 +350,7 @@ final class FrameBuilder {
         signature.combine(ObjectIdentifier(layer))
         signature.combine(layer.contentVersion)
         signature.combine(u.clipRect); signature.combine(u.clipRadii); signature.combine(u.params.y); signature.combine(u.params.z)
+        signature.combine(cut.minX); signature.combine(cut.minY); signature.combine(cut.width); signature.combine(cut.height)
         combine(world, alpha, into: &signature)
         if layer.contentWideColor { wideInScope = true }
         guard !clipScissor.isEmpty else { return }
@@ -748,7 +750,7 @@ final class FrameBuilder {
         if v <= low { return low }
         if v >= high { return high }
         let w = v.rounded()
-        return abs(v - w) < 0.01 ? w : nil
+        return abs(v - w) < 0.002 ? w : nil
     }
     /// `MC_SHADER_CLIPS` in the environment: every clip in the shaders, to measure one against the other.
     nonisolated(unsafe) static var cutsStraightClips = ProcessInfo.processInfo.environment["MC_SHADER_CLIPS"] == nil

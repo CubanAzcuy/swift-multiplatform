@@ -16,6 +16,8 @@ final class WaitingFrame: @unchecked Sendable {
     /// Until the next try. Longer each time it was of no use: while an app opens the line is long whatever we do. Once the line was short,
     /// five seconds: a frame left out now and then is not seen, one after the other would be.
     private var pause: CFTimeInterval = 1
+    /// Tries that were of no use since the line was last short: a page that is only slow is left alone, also when it starts to move again.
+    private var useless = 0
     /// For tests and measuring.
     private(set) var count = 0
 
@@ -33,16 +35,21 @@ final class WaitingFrame: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard at > 0, interval > 0 else { return }
         // 1.7 frames is as short as it gets, 2.7 with one waiting.
-        guard at - t > interval * 2.2 else { late = 0; isTrying = false; pause = 5; return }
+        guard at - t > interval * 2.2 else { late = 0; isTrying = false; pause = 5; useless = 0; return }
         late += 1
-        if isTrying, late >= 4 { isTrying = false; pause = min(pause * 2, 320) }
+        if isTrying, late >= 4 { isTrying = false; useless += 1; pause = min(pause * 2, 320) }
     }
 
-    /// Whether the frame of this tick is best left out.
-    func leavesOutFrame(now: CFTimeInterval, interval: CFTimeInterval, startsMoving: Bool) -> Bool {
+    func startsMoving() {
+        lock.lock(); defer { lock.unlock() }
+        late = 0; isTrying = false
+        if useless == 0 { pause = 1 }
+    }
+
+    /// Whether the frame that this tick would draw is best left out.
+    func leavesOutFrame(now: CFTimeInterval, interval: CFTimeInterval) -> Bool {
         lock.lock(); defer { lock.unlock() }
         self.interval = interval
-        if startsMoving { late = 0; isTrying = false; pause = 1 }
         guard late >= 4, now - leftOut > pause, interval > 1 / 70, interval < 1 / 50 else { return false }
         late = 0; leftOut = now; isTrying = true; count += 1
         return true
