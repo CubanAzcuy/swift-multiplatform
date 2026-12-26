@@ -131,6 +131,7 @@ public final class PlacementScope {
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     var chainGraphics: GraphicsLayer?
+    var chainZIndex: CGFloat = 0
     @WeakNode var parent: LayoutNode?
     /// The modifier whose block this is, by its place in the chain; the count for the layout itself.
     let level: Int
@@ -193,6 +194,7 @@ public final class PlacementScope {
             chainOffset = pos
             chainLayer = layer
             chainGraphics = graphics
+            chainZIndex = zIndex
         case nil:
             break
         }

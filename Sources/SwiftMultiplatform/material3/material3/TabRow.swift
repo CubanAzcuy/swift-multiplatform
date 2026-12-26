@@ -219,6 +219,7 @@ public extension Modifier {
 
 /// Replaced by PrimaryTabRow and SecondaryTabRow. The indicator gets the tabs' positions.
 @available(*, deprecated, message: "Replaced with PrimaryTabRow and SecondaryTabRow.")
+@_disfavoredOverload
 public func TabRow(selectedTabIndex: Int, modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil,
                    indicator: (([TabPosition]) -> Void)? = nil, divider: @escaping () -> Void = { HorizontalDivider() },
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, tabs: @escaping () -> Void) {

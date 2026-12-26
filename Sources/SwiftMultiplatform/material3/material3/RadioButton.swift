@@ -18,6 +18,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+@_disfavoredOverload
 public func RadioButton(selected: Bool, onClick: (() -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: RadioButtonColors? = nil,
                         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, colors as Any, interactionSource as Any]) {

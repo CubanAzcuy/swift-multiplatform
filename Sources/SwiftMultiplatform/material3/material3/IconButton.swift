@@ -69,6 +69,7 @@ public struct IconToggleButtonColors: Equatable {
 }
 
 /// An icon to tap, with nothing behind it.
+@_disfavoredOverload
 public func IconButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
@@ -78,6 +79,7 @@ public func IconButton(onClick: @escaping () -> Void, modifier: Modifier = .empt
 }
 
 /// An icon to tap, with nothing behind it, whose corners change with what it is doing.
+@_disfavoredOverload
 public func IconButton(onClick: @escaping () -> Void, shapes: IconButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
@@ -177,6 +179,7 @@ public func FilledTonalIconToggleButton(checked: Bool, onCheckedChange: @escapin
 }
 
 /// An icon with a line around it.
+@_disfavoredOverload
 public func OutlinedIconButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
         border: BorderStroke? = .unspecified, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
@@ -186,6 +189,7 @@ public func OutlinedIconButton(onClick: @escaping () -> Void, modifier: Modifier
 }
 
 /// An icon with a line around it, whose corners change with what it is doing.
+@_disfavoredOverload
 public func OutlinedIconButton(onClick: @escaping () -> Void, shapes: IconButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconButtonColors? = nil,
         border: BorderStroke? = .unspecified, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {

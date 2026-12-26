@@ -66,6 +66,7 @@ private func calculateFraction(_ a: CGFloat, _ b: CGFloat, _ pos: CGFloat) -> CG
 }
 
 /// A drawer that slides over `content` with a scrim behind it; opens with a swipe or `drawerState.open()`.
+@_disfavoredOverload
 public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty, drawerState: DrawerState? = nil,
                                   gesturesEnabled: Bool = true, scrimColor: Color? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
@@ -299,6 +300,7 @@ public enum DrawerDefaults {
 }
 
 /// One destination in a drawer.
+@_disfavoredOverload
 public func NavigationDrawerItem(label: @escaping () -> Void, selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty,
                                  icon: (() -> Void)? = nil, badge: (() -> Void)? = nil,
                                  shape: Shape = NavigationDrawerItemDefaults.shape, colors: NavigationDrawerItemColors? = nil,

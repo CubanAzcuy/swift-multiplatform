@@ -38,6 +38,7 @@ public struct ButtonShapes: Equatable {
 }
 
 /// A filled button, for the most important action.
+@_disfavoredOverload
 public func Button(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                    elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -65,6 +66,7 @@ public func FilledTonalButton(onClick: @escaping () -> Void, modifier: Modifier 
 }
 
 /// A button with a line around it.
+@_disfavoredOverload
 public func OutlinedButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                            elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -83,6 +85,7 @@ public func TextButton(onClick: @escaping () -> Void, modifier: Modifier = .empt
 }
 
 /// A filled button, for the most important action, whose corners change while it is pressed.
+@_disfavoredOverload
 public func Button(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                    elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -110,6 +113,7 @@ public func FilledTonalButton(onClick: @escaping () -> Void, shapes: ButtonShape
 }
 
 /// A button with a line around it, whose corners change while it is pressed.
+@_disfavoredOverload
 public func OutlinedButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                            elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {

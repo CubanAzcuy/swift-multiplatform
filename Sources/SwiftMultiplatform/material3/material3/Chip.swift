@@ -19,6 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// Something the app can do for the user next, usually with an icon.
+@_disfavoredOverload
 public func AssistChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
         elevation: ComponentElevation? = AssistChipDefaults.assistChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -38,6 +39,7 @@ public func ElevatedAssistChip(onClick: @escaping () -> Void, label: @escaping (
 }
 
 /// Narrows down what is shown; stays chosen until tapped again.
+@_disfavoredOverload
 public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
         elevation: ComponentElevation? = FilterChipDefaults.filterChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -47,6 +49,7 @@ public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @es
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
+@_disfavoredOverload
 public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
         elevation: ComponentElevation? = FilterChipDefaults.filterChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -75,6 +78,7 @@ public func ElevatedFilterChip(selected: Bool, onClick: @escaping () -> Void, la
 }
 
 /// Something the user typed or picked, such as a person in a message.
+@_disfavoredOverload
 public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, avatar: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
         elevation: ComponentElevation? = InputChipDefaults.inputChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -84,6 +88,7 @@ public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @esc
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
+@_disfavoredOverload
 public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, avatar: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
         elevation: ComponentElevation? = InputChipDefaults.inputChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -94,6 +99,7 @@ public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @esc
 }
 
 /// A suggested answer or search.
+@_disfavoredOverload
 public func SuggestionChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, icon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
         elevation: ComponentElevation? = SuggestionChipDefaults.suggestionChipElevation(), border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {

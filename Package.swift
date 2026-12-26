@@ -59,7 +59,10 @@ let package = Package(
 package.products.append(.library(name: "SwiftMultiplatform", targets: ["SwiftMultiplatform"]))
 // For packages of their own that keep Foundation out on Android and Linux, such as Tile.
 package.products.append(.library(name: "SwiftMultiplatformFoundation", targets: ["SwiftMultiplatformFoundation"]))
+// Android TV's Material. An app for a television imports it in place of SwiftMultiplatform, which comes with it.
+package.products.append(.library(name: "SwiftMultiplatformTvMaterial", targets: ["SwiftMultiplatformTvMaterial"]))
 package.targets += [
+    .target(name: "SwiftMultiplatformTvMaterial", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
     // and Linux compiles those that have nothing of Android in them, with .linux.swift files in place of the rest.

@@ -19,6 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// One tab of a tab row, with text, an icon or both.
+@_disfavoredOverload
 public func Tab(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, text: (() -> Void)? = nil, icon: (() -> Void)? = nil, selectedContentColor: Color? = nil,
                 unselectedContentColor: Color? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, SameClosure(f: text), SameClosure(f: icon), selectedContentColor as Any, unselectedContentColor as Any, interactionSource as Any]) {
@@ -45,6 +46,7 @@ public func LeadingIconTab(selected: Bool, onClick: @escaping () -> Void, text: 
 }
 
 /// A tab with anything in it.
+@_disfavoredOverload
 public func Tab(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, selectedContentColor: Color? = nil, unselectedContentColor: Color? = nil,
                 interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, selectedContentColor as Any, unselectedContentColor as Any, interactionSource as Any, SameClosure(f: content)]) {

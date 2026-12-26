@@ -127,6 +127,8 @@ final class ChainSlot {
     var element: Modifier.Element?
     /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
     var placed = false
+    /// The zIndex this element's placement block gave.
+    var zIndex: CGFloat = 0
 }
 
 /// UI node driven by the composer through `LayoutNodeApplier`.
@@ -239,6 +241,20 @@ public final class LayoutNode: Linked {
     var isOverlay: Bool { overlay != nil }
     /// zIndex given by the parent's `place(zIndex:)`.
     @exclusivity(unchecked) var placementZIndex: CGFloat = 0
+    /// What its own modifiers gave in their placement blocks, together. Compose's LayoutNode adds up its coordinators' zIndex the same way.
+    @exclusivity(unchecked) var chainZIndex: CGFloat = 0
+    private func setChainZIndex(_ z: CGFloat, at k: Int) {
+        guard z != 0 || chainZIndex != 0, k < slots.count, let slot = slots[k], slot.zIndex != z else { return }
+        slot.zIndex = z
+        sumChainZIndex()
+    }
+    private func sumChainZIndex() {
+        var sum: CGFloat = 0
+        for s in slots { if let s { sum += s.zIndex } }
+        guard sum != chainZIndex else { return }
+        chainZIndex = sum
+        parent?.invalidateDrawContent()
+    }
     /// Its place in the order its parent's block placed the children in; 0: placed by a container of our own, in order.
     @exclusivity(unchecked) var placeOrder = 0
     /// Where it was placed under `withMotionFrameOfReferencePlacement`.
@@ -603,13 +619,13 @@ public final class LayoutNode: Linked {
         if list.contains(where: { !$0.isPlaced }) { list = list.filter(\.isPlaced) }
         var plain = true, last = 0
         for n in list {
-            if n.modifier.zIndex != 0 || n.placementZIndex != 0 || n.placeOrder < last { plain = false; break }
+            if n.modifier.zIndex != 0 || n.placementZIndex != 0 || n.chainZIndex != 0 || n.placeOrder < last { plain = false; break }
             last = n.placeOrder
         }
         if plain { return list }
         return list.enumerated()
-            .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex, $0.element.placeOrder, $0.offset)
-                    < ($1.element.modifier.zIndex + $1.element.placementZIndex, $1.element.placeOrder, $1.offset) }
+            .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex + $0.element.chainZIndex, $0.element.placeOrder, $0.offset)
+                    < ($1.element.modifier.zIndex + $1.element.placementZIndex + $1.element.chainZIndex, $1.element.placeOrder, $1.offset) }
             .map(\.element)
     }
 
@@ -916,6 +932,7 @@ public final class LayoutNode: Linked {
             if s.layer != nil { layersMoved = true }
         }
         slots = newSlots
+        if chainZIndex != 0 { sumChainZIndex() }
         hasSlots = newSlots.contains { $0 != nil }
         if layersMoved { LayoutNode.treeVersion &+= 1 }
         for (k, s) in newSlots.enumerated() {
@@ -1344,6 +1361,7 @@ public final class LayoutNode: Linked {
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
         if look?.swapped != true {
             setPlacementLayer(scope.chainLayer, at: k)
+            setChainZIndex(scope.chainZIndex, at: k)
             if placementGraphics != nil || scope.chainGraphics != nil { setPlacementGraphics(scope.chainGraphics, at: k) }
         }
         return scope.chainOffset ?? r.contentOffset

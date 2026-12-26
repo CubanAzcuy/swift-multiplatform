@@ -18,6 +18,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+@_disfavoredOverload
 public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: CheckboxColors? = nil,
                      interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, colors as Any, interactionSource as Any]) {
@@ -27,6 +28,7 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier
 }
 
 /// With your own strokes for the mark and the box's outline.
+@_disfavoredOverload
 public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, checkmarkStroke: DrawStyle, outlineStroke: DrawStyle, modifier: Modifier = .empty,
                      enabled: Bool = true, colors: CheckboxColors? = nil, interactionSource: MutableInteractionSource? = nil,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -35,6 +37,7 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, checkmar
                      file: file, line: line, column: column)
 }
 
+@_disfavoredOverload
 public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, checkmarkStroke: DrawStyle, outlineStroke: DrawStyle, modifier: Modifier = .empty,
                              enabled: Bool = true, colors: CheckboxColors? = nil, interactionSource: MutableInteractionSource? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
@@ -42,6 +45,7 @@ public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, che
 }
 
 /// A checkbox for a group: on, off, or a dash when only some of the group are on.
+@_disfavoredOverload
 public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: CheckboxColors? = nil,
                              interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     CheckboxImpl(state, onClick, nil, nil, modifier, enabled, colors, interactionSource, file, line, column)

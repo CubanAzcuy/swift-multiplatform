@@ -19,6 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// Compose's MaterialTheme: colours, shapes and text styles for the Material components inside `content`.
+@_disfavoredOverload
 public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, motionScheme: MotionScheme? = nil, shapes: MaterialShapes? = nil, typography: MaterialTypography? = nil,
                           file: StaticString = #fileID, line: UInt = #line,
                           column: UInt = #column, content: @escaping () -> Void) {

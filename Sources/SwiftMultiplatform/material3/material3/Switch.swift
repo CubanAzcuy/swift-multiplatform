@@ -19,6 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// An on/off switch. `thumbContent` is an icon in the thumb.
+@_disfavoredOverload
 public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: Modifier = .empty, thumbContent: (() -> Void)? = nil, enabled: Bool = true, colors: SwitchColors? = nil,
                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, SameClosure(f: thumbContent), enabled, colors as Any, interactionSource as Any]) {

@@ -19,6 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// A row of a list: content, with something before, after, above and below it.
+@_disfavoredOverload
 public func ListItem(modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -29,6 +30,7 @@ public func ListItem(modifier: Modifier = .empty, enabled: Bool = true, leadingC
 }
 
 /// A row that does something when tapped.
+@_disfavoredOverload
 public func ListItem(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -39,6 +41,7 @@ public func ListItem(onClick: @escaping () -> Void, modifier: Modifier = .empty,
 }
 
 /// A row of which one is chosen.
+@_disfavoredOverload
 public func ListItem(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -49,6 +52,7 @@ public func ListItem(selected: Bool, onClick: @escaping () -> Void, modifier: Mo
 }
 
 /// A row that is turned on and off.
+@_disfavoredOverload
 public func ListItem(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -100,6 +104,7 @@ public func SegmentedListItem(checked: Bool, onCheckedChange: @escaping (Bool) -
 
 /// The row from before Material 3 Expressive, without states of its own.
 @_disfavoredOverload             // `ListItem { }` is the one above
+@_disfavoredOverload
 public func ListItem(headlineContent: @escaping () -> Void, modifier: Modifier = .empty, overlineContent: (() -> Void)? = nil, supportingContent: (() -> Void)? = nil, leadingContent: (() -> Void)? = nil,
         trailingContent: (() -> Void)? = nil, colors: ListItemColors? = nil, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: headlineContent), modifier, SameClosure(f: overlineContent), SameClosure(f: supportingContent), SameClosure(f: leadingContent), SameClosure(f: trailingContent), colors as Any, tonalElevation, shadowElevation]) {

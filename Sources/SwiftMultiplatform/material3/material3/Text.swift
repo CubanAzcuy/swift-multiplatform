@@ -26,6 +26,7 @@ func ProvideContentColorTextStyle(_ color: Color, _ style: TextStyle, file: Stat
 }
 
 /// Text in the theme's current style (`LocalTextStyle`) and content colour.
+@_disfavoredOverload
 public func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
                  role: FontRole? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
                  color: Color? = nil, fontSize: TextUnit = .unspecified, fontFamily: FontFamily? = nil,
@@ -42,6 +43,7 @@ public func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle
     }
 }
 
+@_disfavoredOverload
 public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
                  role: FontRole? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
                  color: Color? = nil, fontSize: TextUnit = .unspecified, fontFamily: FontFamily? = nil,
@@ -88,6 +90,7 @@ func withThemeLinkStyles(_ text: AnnotatedString) -> AnnotatedString {
 }
 
 /// Compose's `Text(color: ColorProducer)`: the colour is asked for while drawing.
+@_disfavoredOverload
 public func Text(_ text: AnnotatedString, color: @escaping ColorProducer, modifier: Modifier = .empty, style: TextStyle? = nil,
                  fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
                  fontFamily: FontFamily? = nil, letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
@@ -102,6 +105,7 @@ public func Text(_ text: AnnotatedString, color: @escaping ColorProducer, modifi
               file: file, line: line, column: column)
 }
 
+@_disfavoredOverload
 public func Text(_ string: String, color: @escaping ColorProducer, modifier: Modifier = .empty, style: TextStyle? = nil,
                  fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
                  fontFamily: FontFamily? = nil, letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,

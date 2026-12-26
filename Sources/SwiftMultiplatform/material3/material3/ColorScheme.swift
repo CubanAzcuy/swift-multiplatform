@@ -70,6 +70,7 @@ public struct MaterialColorScheme: Equatable {
     public var onTertiaryFixedVariant: Color
 }
 
+@_disfavoredOverload
 public func lightColorScheme(
     primary: Color? = nil,
     onPrimary: Color? = nil,
@@ -172,6 +173,7 @@ public func lightColorScheme(
     )
 }
 
+@_disfavoredOverload
 public func darkColorScheme(
     primary: Color? = nil,
     onPrimary: Color? = nil,
@@ -304,6 +306,7 @@ extension MaterialColorScheme {
     }
 }
 /// The theme's content colour for `background`, or the current one.
+@_disfavoredOverload
 public func contentColorFor(_ background: Color) -> Color { LocalMaterialColorScheme.current.contentColorFor(background) ?? LocalContentColor.current }
 
 /// The light colours of Material 3 Expressive.

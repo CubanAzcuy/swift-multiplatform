@@ -574,14 +574,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
 
     /// A key, in AndroidComposeView's order: previews, the text field, the modifiers from the focus up, then the focus moves.
-    /// `code`, `meta` and `unicode` are Android's.
+    /// `code`, `meta` and `unicode` are Android's. Bits 24 and 25 of `meta`, free there, hold how often the key has repeated, 3 for more.
     public func key(_ code: Int32, meta: Int32, unicode: UInt32, down: Bool) -> Bool {
         let key = Key.android(code)
         focusOwner.keepInFrontWindow()
         let e = KeyEvent(key: key, type: down ? .keyDown : .keyUp, characters: UnicodeScalar(unicode).map { unicode == 0 ? "" : String(Character($0)) } ?? "",
-                         shift: meta & 1 != 0, ctrl: meta & 0x1000 != 0, alt: meta & 2 != 0, meta: meta & 0x10000 != 0)
+                         shift: meta & 1 != 0, ctrl: meta & 0x1000 != 0, alt: meta & 2 != 0, meta: meta & 0x10000 != 0, repeatCount: Int(meta >> 24 & 3))
         defer { requestFrame() }
-        PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3fff_ffff))
+        PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3cff_ffff))
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
         if focusOwner.runShortcut(for: e) { return true }

@@ -31,6 +31,7 @@ public struct CardColors: Equatable {
 }
 
 /// A filled card.
+@_disfavoredOverload
 public func Card(_ modifier: Modifier = .empty, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [modifier, shape as Any, colors as Any, elevation as Any, border as Any, SameClosure(f: content)]) {
@@ -40,6 +41,7 @@ public func Card(_ modifier: Modifier = .empty, shape: Shape? = nil, colors: Car
     }
 }
 /// A filled card. It can be clicked.
+@_disfavoredOverload
 public func Card(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                  interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {

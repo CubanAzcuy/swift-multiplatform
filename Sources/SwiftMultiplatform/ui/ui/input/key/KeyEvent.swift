@@ -37,18 +37,20 @@ public struct KeyEvent {
     public let isCtrlPressed: Bool
     public let isAltPressed: Bool
     public let isMetaPressed: Bool
+    /// How often a key held down has come again: 0 the first time. As Android's `nativeKeyEvent.repeatCount`, up to 3; always 0 on Apple.
+    public let repeatCount: Int
     public let nativeKeyEvent: UIKey?
 
     init(_ k: UIKey, type: KeyEventType) {
         key = Key(k.keyCode); self.type = type; characters = k.characters
         isShiftPressed = k.modifierFlags.contains(.shift); isCtrlPressed = k.modifierFlags.contains(.control)
         isAltPressed = k.modifierFlags.contains(.alternate); isMetaPressed = k.modifierFlags.contains(.command)
-        nativeKeyEvent = k
+        nativeKeyEvent = k; repeatCount = 0
     }
     public init(key: Key, type: KeyEventType, characters: String = "", shift: Bool = false, ctrl: Bool = false,
-                alt: Bool = false, meta: Bool = false) {
+                alt: Bool = false, meta: Bool = false, repeatCount: Int = 0) {
         self.key = key; self.type = type; self.characters = characters; isShiftPressed = shift; isCtrlPressed = ctrl
-        isAltPressed = alt; isMetaPressed = meta; nativeKeyEvent = nil
+        isAltPressed = alt; isMetaPressed = meta; nativeKeyEvent = nil; self.repeatCount = repeatCount
     }
     /// The character typed (Compose's `utf16CodePoint`).
     public var utf16CodePoint: Int { Int(characters.unicodeScalars.first?.value ?? 0) }

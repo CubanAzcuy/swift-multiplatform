@@ -22,6 +22,7 @@ import SwiftMultiplatformRuntime
 public let LocalAbsoluteTonalElevation = compositionLocalOf { CGFloat(0) }
 
 /// A sheet of material: a shape with a colour, the content colour that goes with it, a shadow and a border. It keeps touches from what is behind it.
+@_disfavoredOverload
 public func Surface(_ modifier: Modifier = .empty, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0,
                     shadowElevation: CGFloat = 0, border: BorderStroke? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -46,6 +47,7 @@ func Surface(backgroundColor: @escaping () -> Color, modifier: Modifier, tonalEl
 }
 
 /// A sheet of material that can be clicked.
+@_disfavoredOverload
 public func Surface(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
                     tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -55,6 +57,7 @@ public func Surface(onClick: @escaping () -> Void, modifier: Modifier = .empty, 
 }
 
 /// A sheet of material that is one of several choices.
+@_disfavoredOverload
 public func Surface(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
                     tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -68,6 +71,7 @@ public func Surface(selected: Bool, onClick: @escaping () -> Void, modifier: Mod
 }
 
 /// A sheet of material that is on or off.
+@_disfavoredOverload
 public func Surface(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
                     tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {

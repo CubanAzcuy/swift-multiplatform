@@ -19,12 +19,14 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// A picture in one colour, the content colour unless `tint` says otherwise. `Color.unspecified` keeps the picture's own colours.
+@_disfavoredOverload
 public func Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifier = .empty, tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [imageVector, contentDescription as Any, modifier, tint as Any]) {
         Icon(painter: rememberVectorPainter(imageVector, file: file, line: line, column: column), contentDescription: contentDescription, modifier: modifier, tint: tint, file: file, line: line, column: column)
     }
 }
 
+@_disfavoredOverload
 public func Icon(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = .empty, tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [bitmap, contentDescription as Any, modifier, tint as Any]) {
         let painter = remember(ObjectIdentifier(bitmap), file: file, line: line, column: column) { BitmapPainter(bitmap) }
@@ -32,6 +34,7 @@ public func Icon(bitmap: ImageBitmap, contentDescription: String?, modifier: Mod
     }
 }
 
+@_disfavoredOverload
 public func Icon(painter: Painter, contentDescription: String?, modifier: Modifier = .empty, tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [painter, contentDescription as Any, modifier, tint as Any]) {
         let color = tint ?? LocalContentColor.current, size = painter.intrinsicSize
@@ -44,6 +47,7 @@ public func Icon(painter: Painter, contentDescription: String?, modifier: Modifi
 }
 
 /// Compose's `Icon(painter, tint: ColorProducer?)`: the tint is asked for while drawing, so a changing one recomposes nothing.
+@_disfavoredOverload
 public func Icon(painter: Painter, tint: ColorProducer?, contentDescription: String?, modifier: Modifier = .empty,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     // A new painter each time: another lambda must draw again, and lambdas can't be compared.
