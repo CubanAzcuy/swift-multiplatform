@@ -24,6 +24,8 @@ enum Op {
     static let composeShader: Int32 = 46
     /// One patch of a mesh gradient for android.graphics.Mesh; and in the frame, that a renderer's meshes are gone.
     static let mesh: Int32 = 45, freeMesh: Int32 = 13
+    /// Among the drawing commands: whether the edges of what is drawn next are smoothed (Paint.isAntiAlias). They are until this says 0.
+    static let antiAlias: Int32 = 47
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
     static let windows: Int32 = 60
 }
@@ -152,10 +154,15 @@ final class Recorder {
         guard c.isWideGamut else { return }
         put(Op.wideColor); for v in [c.r, c.g, c.b, c.a * alphaMultiplier * alpha] { put(Int32(bitPattern: v.bitPattern)) }
     }
+    /// Paint.isAntiAlias of what is drawn now.
+    var isAntiAlias = true
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
     func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
         defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)); drain() } }
+        let smooth = isAntiAlias
+        if !smooth { put(Op.antiAlias); put(Int32(0)) }
+        defer { if !smooth { put(Op.antiAlias); put(Int32(1)); drain() } }
         let t = transform, plain = t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1, clipped = clip.z >= clip.x
         if plain && !clipped && (foldsTranslation || (t.tx == 0 && t.ty == 0)) { body(t.tx, t.ty); drain(); return }
         put(Op.save); put(plain ? 1 : t.a); put(plain ? 0 : t.b); put(plain ? 0 : t.c); put(plain ? 1 : t.d)

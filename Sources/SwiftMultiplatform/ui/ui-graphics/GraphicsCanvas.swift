@@ -190,8 +190,21 @@ public final class GraphicsCanvas {
 
     // MARK: Drawing
 
+    /// What `paint` says of every drawing: its colour filter, and on Android and Linux whether edges are smoothed.
+    private func painted(_ paint: Paint, _ draw: () -> Void) { smoothed(paint) { scope.faded(1, paint.colorFilter, draw) } }
+    private func smoothed(_ paint: Paint, _ draw: () -> Void) {
+        #if os(Android) || os(Linux)
+        let was = r.isAntiAlias
+        r.isAntiAlias = paint.isAntiAlias
+        draw()
+        r.isAntiAlias = was
+        #else
+        draw()
+        #endif
+    }
+
     public func drawRect(_ rect: CGRect, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             if let brush = paint.shader {
                 scope.drawRect(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
@@ -209,17 +222,19 @@ public final class GraphicsCanvas {
             drawPath(Path(CGPath(roundedRect: rect, cornerWidth: min(radiusX, rect.width / 2), cornerHeight: min(radiusY, rect.height / 2),
                                  transform: nil)), paint)
         } else if let brush = paint.shader {
-            scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, alpha: paint.alpha, style: paint.drawStyle,
-                                colorFilter: paint.colorFilter, blendMode: paint.blendMode)
+            smoothed(paint) {
+                scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, alpha: paint.alpha, style: paint.drawStyle,
+                                    colorFilter: paint.colorFilter, blendMode: paint.blendMode)
+            }
         } else {
-            scope.faded(1, paint.colorFilter) {
+            painted(paint) {
                 scope.drawRoundRect(paint.color, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX,
                                     style: paint.drawStyle, blendMode: paint.blendMode)
             }
         }
     }
     public func drawOval(_ rect: CGRect, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             if let brush = paint.shader {
                 scope.drawOval(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
@@ -228,7 +243,7 @@ public final class GraphicsCanvas {
         }
     }
     public func drawCircle(_ center: CGPoint, _ radius: CGFloat, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             if let brush = paint.shader {
                 scope.drawCircle(brush, radius: radius, center: center, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
@@ -237,7 +252,7 @@ public final class GraphicsCanvas {
         }
     }
     public func drawArc(_ rect: CGRect, startAngle: CGFloat, sweepAngle: CGFloat, useCenter: Bool, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             if let brush = paint.shader {
                 scope.drawArc(brush, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
                               size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
@@ -254,7 +269,7 @@ public final class GraphicsCanvas {
         drawOval(CGRect(x: left, y: top, width: right - left, height: bottom - top), paint)
     }
     public func drawLine(_ p1: CGPoint, _ p2: CGPoint, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             if let brush = paint.shader {
                 scope.drawLine(brush, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
                                pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
@@ -265,7 +280,7 @@ public final class GraphicsCanvas {
         }
     }
     public func drawPath(_ path: Path, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             if let brush = paint.shader {
                 scope.drawPath(path, brush: brush, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
             } else {
@@ -279,7 +294,7 @@ public final class GraphicsCanvas {
             while i + 1 < points.count { drawLine(points[i], points[i + 1], paint); i += pointMode == .lines ? 2 : 1 }
             return
         }
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
                              pathEffect: paint.pathEffect, blendMode: paint.blendMode)
         }
@@ -287,7 +302,7 @@ public final class GraphicsCanvas {
     /// Compose's `drawVertices`. As on Android, `blendMode` changes nothing: the colours of the corners are multiplied by the
     /// paint's shader (sampled at the texture coordinates) where it has one, and the paint's alpha and blend mode apply.
     public func drawVertices(_ vertices: Vertices, _ blendMode: BlendMode, _ paint: Paint) {
-        scope.faded(1, paint.colorFilter) {
+        painted(paint) {
             r.blendMode = paint.blendMode
             let fade = Float(paint.alpha)
             #if os(Android) || os(Linux)
@@ -315,14 +330,18 @@ public final class GraphicsCanvas {
     public func disableZ() { r.setZ(false) }
     #endif
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
-        scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
-                        filterQuality: paint.filterQuality, blendMode: paint.blendMode)
+        smoothed(paint) {
+            scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
+                            filterQuality: paint.filterQuality, blendMode: paint.blendMode)
+        }
     }
     public func drawImageRect(_ image: ImageBitmap, srcOffset: CGPoint = .zero, srcSize: CGSize? = nil,
                               dstOffset: CGPoint = .zero, dstSize: CGSize? = nil, _ paint: Paint) {
-        scope.drawImage(image, srcOffset: srcOffset, srcSize: srcSize ?? CGSize(width: image.width, height: image.height),
-                        dstOffset: dstOffset, dstSize: dstSize, alpha: paint.alpha, colorFilter: paint.colorFilter,
-                        filterQuality: paint.filterQuality, blendMode: paint.blendMode)
+        smoothed(paint) {
+            scope.drawImage(image, srcOffset: srcOffset, srcSize: srcSize ?? CGSize(width: image.width, height: image.height),
+                            dstOffset: dstOffset, dstSize: dstSize, alpha: paint.alpha, colorFilter: paint.colorFilter,
+                            filterQuality: paint.filterQuality, blendMode: paint.blendMode)
+        }
     }
 }
 

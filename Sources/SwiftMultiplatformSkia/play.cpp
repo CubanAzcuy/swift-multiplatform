@@ -120,6 +120,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
     size_t i = 0;
     auto g = [&](size_t k) { return f(c[k]); };
     SkPaint paint; paint.setAntiAlias(true); paint.setDither(true);
+    bool smooth = true;
     SkMatrix shaderMatrix = SkMatrix::I();
     float shrink = 0;
     bool textStyled = false; float textStroke = -1; int32_t textCap = 0;
@@ -295,7 +296,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i += 11 + inner; break;
         }
         case 24: {
-            SkPaint p; p.setAntiAlias(true); p.setDither(true); p.setAlphaf(g(i + 10)); p.setBlendMode(blend);
+            SkPaint p; p.setAntiAlias(smooth); p.setDither(true); p.setAlphaf(g(i + 10)); p.setBlendMode(blend);
             if (c[i + 12] == 1) p.setColorFilter(SkColorFilters::Blend((SkColor)c[i + 14], (SkBlendMode)c[i + 15]));
             else if (c[i + 12] == 2) {
                 float m[20]; for (int k = 0; k < 20; k++) m[k] = g(i + 14 + k) / (k % 5 == 4 ? 255.0f : 1.0f);
@@ -306,6 +307,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
                                       SkSamplingOptions(c[i + 11] == 0 ? SkFilterMode::kLinear : SkFilterMode::kNearest), &p, SkCanvas::kStrict_SrcRectConstraint);
             i += 14 + c[i + 13]; break;
         }
+        case 47: smooth = c[i + 1] != 0; paint.setAntiAlias(smooth); i += 2; break;       // Paint.isAntiAlias
         case 25: blend = c[i + 1] < 0 ? SkBlendMode::kSrcOver : (SkBlendMode)c[i + 1]; paint.setBlendMode(blend); i += 2; break;
         case 29: {
             paint.setStrokeJoin(c[i + 1] == 0 ? SkPaint::kMiter_Join : c[i + 2] == 1 ? SkPaint::kRound_Join : c[i + 2] == 2 ? SkPaint::kBevel_Join : SkPaint::kMiter_Join);
