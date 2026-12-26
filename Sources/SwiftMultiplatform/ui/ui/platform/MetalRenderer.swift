@@ -533,6 +533,10 @@ public final class MetalRenderer {
 
     /// Encodes the main pass: serially, or for huge frames in chunks on concurrent threads, each with its own
     /// sub-encoder (executed in order; each chunk starts with the stencil clip depth it inherits).
+    /// Filled shapes in parts, their inside without the work an edge needs (`rectVertex`). `MC_WHOLE_RECTS` in the environment: each
+    /// as one quad, to measure one against the other.
+    nonisolated(unsafe) static var splitsRects = ProcessInfo.processInfo.environment["MC_WHOLE_RECTS"] == nil
+
     private func encodeMain(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
                             _ pipes: Pipelines, transparent: Bool = false) -> Bool {
         if commands.contains(where: { if case .glass = $0 { return true } else { return false } }) {
@@ -654,7 +658,11 @@ public final class MetalRenderer {
                 enc.setVertexBufferOffset(offset, index: 0)
             }
             bufferOffset = offset
-            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: pendingCount)
+            if pendingKind == .rect, Self.splitsRects {
+                enc.drawPrimitives(type: .triangle, vertexStart: 4, vertexCount: 66, instanceCount: pendingCount)
+            } else {
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: pendingCount)
+            }
             calls += 1
             pendingCount = 0
         }

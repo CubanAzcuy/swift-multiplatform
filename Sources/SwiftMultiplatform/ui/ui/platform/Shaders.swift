@@ -32,6 +32,7 @@ enum Shaders {
         float4 radii [[flat]];
         float4 params [[flat]];
         float4 iclip [[flat]];
+        float solid [[flat]];         // 1: wholly inside the shape, no edge to work out
     };
 
     // DrawScope.clipRect: antialiased box coverage in layer points (z < x = no clip).
@@ -151,6 +152,42 @@ enum Shaders {
         return ramp.sample(rs, float2(t * (255.0 / 256.0) + 0.5 / 256.0, (float(row) + 0.5) / float(ramp.get_height())));
     }
 
+    // A filled shape in eleven quads, so that the pixels well inside it need no distance to its edge: three solid bands
+    // (the middle over the whole width, above and below it between the corners), four sides and four corners.
+    // Column and row of each quad's first and last cut; cuts are 0 outer, 1 edge, 2 corner, 3 corner, 4 edge, 5 outer.
+    constant uchar4 rectQuads[11] = {
+        uchar4(1, 2, 4, 3), uchar4(2, 1, 3, 2), uchar4(2, 3, 3, 4),
+        uchar4(0, 2, 1, 3), uchar4(4, 2, 5, 3), uchar4(2, 0, 3, 1), uchar4(2, 4, 3, 5),
+        uchar4(0, 0, 2, 2), uchar4(3, 0, 5, 2), uchar4(0, 3, 2, 5), uchar4(3, 3, 5, 5) };
+    constant uchar rectCorners[6] = { 0, 1, 2, 2, 1, 3 };
+
+    // Vertex `v` of the 66 (triangles) in points from the shape's corner. A shape that is small, turned, stroked or soft is
+    // one quad as before, and the other ten are empty.
+    static float2 rectSplit(uint v, RectInstance r, float2 grow, constant LayerUniforms& u, thread float& solid) {
+        uint quad = v / 6, c = rectCorners[v % 6];
+        float2 corner = float2(c & 1, c >> 1), size = r.rect.zw;
+        solid = 0.0;
+        bool straight = r.m.y == 0.0 && r.m.z == 0.0 && u.matrix[0].y == 0.0 && u.matrix[1].x == 0.0
+            && u.matrix[0].w == 0.0 && u.matrix[1].w == 0.0 && r.params.x <= 0.0 && r.params.z == 0.0;
+        if (straight) {
+            float2 px = abs(float2(r.m.x * u.matrix[0].x, r.m.w * u.matrix[1].y) / u.matrix[3].w);     // pixels a point
+            float edge = 1.5 / max(min(px.x, px.y), 1e-4);
+            float4 a = abs(r.radii);
+            float bend = max(max(a.x, a.y), max(a.z, a.w)) * (r.params.w > 0.5 ? 1.53 : 1.0);
+            float inset = max(bend, edge) + edge;
+            float2 middle = size - 2.0 * inset;
+            if (min(middle.x * px.x, middle.y * px.y) >= 8.0) {
+                uchar4 q = rectQuads[quad];
+                uint2 cut = uint2(c & 1 ? q.z : q.x, c >> 1 ? q.w : q.y);
+                float3 lowX = float3(-grow.x, edge, inset), lowY = float3(-grow.y, edge, inset);
+                solid = quad < 3 ? 1.0 : 0.0;
+                return float2(cut.x < 3 ? lowX[cut.x] : size.x - lowX[5 - cut.x], cut.y < 3 ? lowY[cut.y] : size.y - lowY[5 - cut.y]);
+            }
+        }
+        return quad == 0 ? corner * (size + 2.0 * grow) - grow : -grow;
+    }
+
+    // Vertices 0 to 3: the shape as one quad (a strip). From 4 on: in parts (triangles).
     vertex VOut rectVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
                            const device RectInstance* inst [[buffer(0)]],
                            constant LayerUniforms& u [[buffer(1)]]) {
@@ -159,9 +196,11 @@ enum Shaders {
         float soft = r.params.z;
         // Room for a soft edge outside the shape, and for the outer half of a hard one's antialiasing. A shadow (soft < 0) is cut at its box.
         float2 grow = float2(soft > 0.0 ? soft : (soft < 0.0 ? 0.0 : 1.0));
-        float2 local = corner * (r.rect.zw + 2.0 * grow) - grow;
+        float solid = 0.0;
+        float2 local = vid < 4 ? corner * (r.rect.zw + 2.0 * grow) - grow : rectSplit(vid - 4, r, grow, u, solid);
         float2 lp = affine(r.m, r.t, r.rect.xy + local);
         VOut o;
+        o.solid = solid;
         o.position = project(u, lp);
         o.local = local;
         o.layerPos = lp;
@@ -228,9 +267,11 @@ enum Shaders {
     static float4 rectShade(VOut in, constant LayerUniforms& u, texture2d<float> ramp, bool apart, thread float& cover) {
         float2 h = in.size * 0.5;
         float stroke = in.params.x, soft = in.params.z;
-        float d = soft < 0.0 ? 0.0 : sdRoundRect(in.local - h, h, in.radii, in.params.w);
+        float d = soft < 0.0 || in.solid > 0.5 ? 0.0 : sdRoundRect(in.local - h, h, in.radii, in.params.w);
         float cov;
-        if (soft < 0.0) {
+        if (in.solid > 0.5) {
+            cov = 1.0;
+        } else if (soft < 0.0) {
             cov = shadowCover(in.local - h, h, in.radii, in.params);
         } else if (soft > 0.0) {
             cov = 1.0 - smoothstep(-soft * 0.5, soft, d);     // soft shadow falloff
@@ -266,7 +307,7 @@ enum Shaders {
         o.uv = mix(g.uv.xy, g.uv.zw, corner);
         o.size = g.rect.zw;
         o.color = g.color;
-        o.color2 = 0; o.gradient = 0; o.radii = 0; o.params = 0;
+        o.color2 = 0; o.gradient = 0; o.radii = 0; o.params = 0; o.solid = 0;
         o.iclip = g.clip;
         return o;
     }
@@ -551,7 +592,7 @@ enum Shaders {
         o.layerPos = lp;
         o.uv = corner;
         o.size = rect.zw;
-        o.color = 0; o.color2 = 0; o.gradient = 0; o.radii = 0; o.params = 0;
+        o.color = 0; o.color2 = 0; o.gradient = 0; o.radii = 0; o.params = 0; o.solid = 0;
         o.iclip = float4(0, 0, -1, -1);
         return o;
     }
