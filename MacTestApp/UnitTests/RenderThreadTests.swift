@@ -39,21 +39,45 @@ final class RenderThreadTests: XCTestCase {
         }
     }
 
+    /// The GPU shows them: one may be encoded and one wait. The main thread shows them: one at a time, as each holds a drawable.
     func testNothingIsBuiltWhileAFrameWaitsForTheThread() throws {
-        try page { view in
-            let gate = DispatchSemaphore(value: 0)
-            view.renderer.beforeSend = { _ = gate.wait(timeout: .now() + 2) }
-            defer { view.renderer.beforeSend = nil }
-            let before = view.framesHandedOver, fence = view.renderer.context.fence
-            for i in 0..<8 { self.red.value = i % 2 == 0; self.run(0.03) }
-            XCTAssertEqual(view.framesHandedOver - before, 2, "one being encoded, one waiting")
-            XCTAssertEqual(view.renderInbox.outstanding, 2)
-            XCTAssertEqual(fence.horizon - fence.submitted, 2, "releases wait for both commits")
-            XCTAssertFalse(view.isIdle)
-            gate.signal(); gate.signal(); gate.signal(); gate.signal()
-            self.run(0.3)
-            XCTAssertEqual(view.renderInbox.outstanding, 0)
-            XCTAssertEqual(fence.horizon, fence.submitted)
+        for (mode, most) in [(ComposeView.RenderThreadMode.main, 1), (.gpu, 2)] {
+            ComposeView.renderThreadMode = mode
+            defer { ComposeView.renderThreadMode = .main }
+            try page { view in
+                let gate = DispatchSemaphore(value: 0)
+                view.renderer.beforeSend = { _ = gate.wait(timeout: .now() + 2) }
+                defer { view.renderer.beforeSend = nil }
+                let before = view.framesHandedOver, fence = view.renderer.context.fence
+                for i in 0..<8 { self.red.value = i % 2 == 0; self.run(0.03) }
+                XCTAssertEqual(view.framesHandedOver - before, most)
+                XCTAssertEqual(view.renderInbox.outstanding, most)
+                XCTAssertEqual(fence.horizon - fence.submitted, UInt64(most), "releases wait for every commit")
+                XCTAssertFalse(view.isIdle)
+                gate.signal(); gate.signal(); gate.signal(); gate.signal()
+                self.run(0.3)
+                XCTAssertEqual(view.renderInbox.outstanding, 0)
+                XCTAssertEqual(fence.horizon, fence.submitted)
+            }
+        }
+    }
+
+    /// Two views hand over, and the main thread waits for both: a drawable not yet shown must not keep the thread waiting for one.
+    func testWaitingForTwoViewsIsShort() throws {
+        try page { a in
+            try self.page { b in
+                a.renderer.beforeSend = { Thread.sleep(forTimeInterval: 0.03) }
+                b.renderer.beforeSend = { Thread.sleep(forTimeInterval: 0.03) }
+                for i in 0..<6 {
+                    self.red.value = i % 2 == 0
+                    self.run(0.02)
+                    let start = CACurrentMediaTime()
+                    a.trimMemory()
+                    XCTAssertLessThan(CACurrentMediaTime() - start, 0.5)
+                }
+                b.drainRenderThread()
+                a.renderer.beforeSend = nil; b.renderer.beforeSend = nil
+            }
         }
     }
 

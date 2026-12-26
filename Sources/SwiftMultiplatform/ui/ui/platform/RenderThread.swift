@@ -129,6 +129,12 @@ extension ComposeView {
         Self.renderThreadMode != .off && interopContainers.isEmpty && contentHost == nil && overlayHost == nil && !resizing
     }
 
+    /// Whether another frame may be built for the thread. One that the main thread shows holds its drawable until then: were a second one
+    /// on its way, all three could be held, and the thread would wait for a fourth.
+    var renderThreadIsFree: Bool {
+        RenderThread.shared.mailbox.isFree && (Self.renderThreadMode == .gpu || renderInbox.outstanding == 0)
+    }
+
     func handToRenderThread(_ frame: Frame) {
         let present: MetalRenderer.Present = Self.renderThreadMode == .gpu ? .whenDone : .byCaller
         // Layer properties are the main thread's, changed while no frame is on its way.

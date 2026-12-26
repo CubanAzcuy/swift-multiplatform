@@ -1033,6 +1033,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 "and LaunchedEffect bodies with `await withContext(Dispatchers.Default) { … }`.")
         }
         lastTick = link.timestamp
+        #if MC_RENDER_THREAD
+        takeRenderResults()
+        #endif
         recomposer.frameClock.sendFrame(Int64(link.targetTimestamp * 1_000_000_000))
         let t1 = CACurrentMediaTime()
         let bodiesBefore = Composer.recomposedBodies
@@ -1235,9 +1238,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             if needsDraw, !skipDraw, metalLayer.drawableSize.width < 1 || metalLayer.drawableSize.height < 1 { needsDraw = false }
             #if MC_RENDER_THREAD
             var draws = needsDraw && !skipDraw
-            let handOver = mayHandOver && mayRenderOnThread
-            // The last frame still waits for the thread: draw at a later vsync, with what is newest then.
-            if draws, handOver, !RenderThread.shared.mailbox.isFree { draws = false; r.blocked = true }
+            var handOver = mayHandOver && mayRenderOnThread
+            // The last frame is still on its way: draw at a later vsync, with what is newest then.
+            if draws, handOver, !renderThreadIsFree { draws = false; r.blocked = true }
             // Everything below may change layers, textures or host views.
             if draws, !handOver { drainRenderThread() }
             #else
@@ -1249,6 +1252,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 let overlays = overlayNodes
                 let host = updateOverlayHost(!overlays.isEmpty && usesOverlayHost)
                 let content = updateContentHost(usesContentHost)
+                #if MC_RENDER_THREAD
+                if handOver, host != nil || content != nil { handOver = false; drainRenderThread() }
+                #endif
                 let containers = interopContainers
                 if !containers.isEmpty {
                     interopOrderDirty = true                                    // draw order may have changed

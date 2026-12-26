@@ -403,6 +403,7 @@ public final class MetalRenderer {
                 waits: Bool = false) -> Bool {
         #if MC_RENDER_THREAD
         assert(RenderThread.isIdle, "a frame handed over earlier would come after this one")
+        RenderThread.shared.mailbox.drain()
         #endif
         prepare(layer, for: frame, transactional: transactional, transparent: transparent)
         let sent = submit(layer: layer, frame: frame, present: transactional ? .inTransaction : .whenDone, transparent: transparent,
@@ -542,6 +543,7 @@ public final class MetalRenderer {
     func renderToImage(frame: Frame, width: Int, height: Int, transparent: Bool = false) -> CGImage? {
         #if MC_RENDER_THREAD
         assert(RenderThread.isIdle, "drain the render thread before the frame is built")
+        RenderThread.shared.mailbox.drain()
         #endif
         let pixelFormat = transparent ? MTLPixelFormat.bgra8Unorm : self.pixelFormat
         let maxSide = device.supportsFamily(.apple3) ? 16_384 : 8_192
