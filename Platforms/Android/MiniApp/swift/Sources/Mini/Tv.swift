@@ -12,7 +12,7 @@ func TvPage() {
         Surface(Modifier.empty.fillMaxSize(), shape: .rectangle) {
             Column {
                 Sections()
-                LazyColumn(Modifier.empty.fillMaxSize(), contentPadding: EdgeInsets(vertical: 16), spacing: 20) { scope in
+                LazyColumn(Modifier.empty.fillMaxSize(), spacing: 20, contentPadding: EdgeInsets(vertical: 16)) { scope in
                     scope.items(shelves, key: { $0 }) { Shelf($0) }
                 }
             }
