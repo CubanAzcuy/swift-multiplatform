@@ -1,0 +1,92 @@
+# Speed: what must survive a Compose update
+
+This library follows Google's files, so an update to a newer Compose replaces code file by file. The places below differ from Google's on purpose, because Swift is slow where Kotlin isn't, or because we draw with Metal ourselves. **A straight copy of Google's new file would undo them without failing to compile, and mostly without failing a test.**
+
+They aren't all in the drawing code. An update touches the first three groups; the Metal drawing has no counterpart in Compose.
+
+| Group | Does a Compose update touch it? |
+|---|---|
+| 1. Runtime | yes |
+| 2. Layout and modifiers | yes, the most at risk |
+| 3. Lists and text | yes |
+| 4. Drawing with Metal (Apple) | no |
+
+## When you update
+
+1. Before you replace a file, search this page for its name.
+2. Take over what Google changed in behaviour, and keep what is listed here.
+3. Run the tests named here, then measure before and after: a release build, a real device, beside the same page in official Compose. On Android `Platforms/Android/MiniApp/bench/counters.sh SERIAL 3 dashboard` does both apps in turn (also `document` and `feed`).
+4. Compare **instructions and cycles for each frame**, not only milliseconds: those follow the clock speed the device picks. Instructions repeat within about 1 %, cycles can differ by 10 % or more from run to run.
+5. If Google's new way is faster here too, take it and change this page.
+
+## 1. Runtime
+
+| Keep | Why | Where | Guarded by |
+|---|---|---|---|
+| `remember` and effects with one to three keys compare them as their own type | A list of `Any` puts each key in a box, in every pass | `Composer.swift`, `Effects.swift`, `SlotTable.swift` | `RememberTypedKeyTests`, `EffectTypedKeyTests` for what they answer |
+| A number as `key` has no box around it | Boxing and comparing them was 3 % of the live dashboard. A boxed key and a plain one must still find the same group and the same saved values | `Composer.swift`, `MovableContentStore.swift` | `RuntimeParityTests` for what it finds |
+| No `as AnyObject`, `as?` or `is` on paths that run for every slot | They ask the Swift runtime each time. Take care: a value behind an optional protocol type is boxed, and the short way once crashed on it | `Composer.swift`, `SlotTable.swift` | `FastPathTests`, `AuditFindingsTests` for what they answer |
+| A group's record is read field by field | A copy counts the references of all it holds | `Composer.swift` | speed only |
+| The slot table moves anchors and group ends once for a run of inserts, and finds groups faster | Dropping half of 4,000 rows: 3,755 to 120 ms on a Mac | `SlotTable.swift` | `SlotTableTests` for what it answers |
+| Closures are compared by what they captured | Without it, whatever takes a button's action is never skipped. A check that refused every pair went unnoticed for a while | `ClosureEquality.swift` | `ClosureEqualityTests`, `SkippingTests` |
+
+## 2. Layout and modifiers
+
+| Keep | Why | Where | Guarded by |
+|---|---|---|---|
+| `@WeakNode` and `NodeLink`, never `weak`, for elements and layers | After the first `weak` reference Swift counts all references of that object in a table beside it, for good. Together with the next row and texts recorded a run at a time: 5.6–5.8 to 4.5–4.7 million cycles a frame on an iPad's dashboard | `NodeLink.swift`, used wherever an element is pointed at | `NodeLinkTests` |
+| `@exclusivity(unchecked)` on plain numbers of an element | Swift checks every access to a class's variable. Only for numbers and arrays that no code of others can reach meanwhile | `LayoutNode.swift` | speed only |
+| Large kinds of modifier are `indirect` | One large kind makes every element as large as itself, and each copy too | `Modifier.swift` | speed only |
+| A modifier chain gets room for four elements at once | Otherwise it moves after the first, the second and the fourth | `Modifier.swift` | speed only |
+| `setModifier` compares each element once, and hashes parent data only where it changed | It runs for every element that is composed again | `LayoutNode.swift` | speed only |
+| An element keeps its arrays (`chainSizes`, `childOffsets`) when its size changes | New ones each time cost 4.5 % of the instructions on a Pixel 3, together with texts that are drawn without a copy | `LayoutNode.swift` | speed only |
+| No closures or local functions inside measuring and recording | One of them puts its variables on the heap for every element, also where it isn't used | `LayoutNode.swift` | `testAMeasurableNeedsNoPlaceOnTheHeap` |
+| One closure hears all state reads of layout and drawing | One for each element was a new object each time | `LayoutNode.swift`, `OwnerSnapshotObserver.swift` | `testReadersOfAStateAreCountedOnceAndForgotten` |
+| `rootOwner`, `depth` and the surrounding layer are remembered until the tree changes | Otherwise each question climbs to the top | `LayoutNode.swift` | speed only |
+
+## 3. Lists and text
+
+| Keep | Why | Where | Guarded by |
+|---|---|---|---|
+| Custom lazy layouts use rows again by content type, on Apple too | Building a row costs far more than filling one | `LazyLayout.swift` | `testACustomLazyLayoutReusesSlotsByContentType` |
+| A plain text keeps its last layout **over** our shared store | As Google's. Only the height changes: 5.5 to 2.8 µs for a label, 11.7 to 2.8 for a paragraph | `ParagraphLayoutCache.swift`, `TextLayout.apple.swift`, `TextLayout.android.swift` | speed only |
+| A text's drawing data is read where it is, not copied | A large struct in a class is copied at each read, unless it is a `let` | `LayoutNode.swift` (`TextBox`) | speed only |
+
+## 4. Drawing with Metal (iPhone, iPad, Mac, Apple TV)
+
+An iPad's graphics chip has to work out every see-through pixel and all that lies under it. These took the app's share on the live dashboard from about 8 to 2 ms a frame (iPad Air 4).
+
+| Keep | Pixel work on an iPad Air 4 | Where | Guarded by |
+|---|---|---|---|
+| The inside of a large opaque shape is drawn without blending, also when a clip leaves it whole | dashboard 8.2–8.5 to 4.2 ms | `MetalRenderer.swift`, `Shaders.swift` | `SplitRectTests` |
+| Plain rounded shapes and unclipped text have small shaders of their own | dashboard 4.2 to about 2 ms | `Shaders.swift`, `MetalRenderer.swift` | `SplitRectTests` |
+| Outlines draw only their frame; a box rounded by its clip is a rounded box | large file 5.0 to 2.2–2.8 ms | `MetalRenderer.swift`, `Shaders.swift` | `SplitRectTests` |
+| A plain background over the whole screen is the colour the screen is cleared to | large file 2.8 to 2.2 ms | `FrameBuilder.swift`, `MetalRenderer.swift` | `SplitRectTests` |
+| A straight clip on whole pixels is cut by the chip, not by a shader | no clear change measured | `FrameBuilder.swift` | `StraightClipTests` for the picture |
+| One frame is left out when a frame too many waits for the screen | not chip time: a change is seen 45 to 28.5 ms after it is sent. Measured at 60 Hz only | `WaitingFrame.swift` | `WaitingFrameTests` |
+
+## Google's design or ours
+
+Both were built and timed on a Mac. Don't swap one for the other without measuring again.
+
+| Part | We use | Result |
+|---|---|---|
+| Who reads which state (`ScopeMap`) | Google's | 0.43 against 0.7 µs |
+| Open snapshots (`SnapshotDoubleIndexHeap`) | Google's | 1,000 open: 1.2 against 14.9 µs |
+| Styles in a text (`IntIntervalTree`) | Google's | 100 styles: 0.09 against 1.33 µs an edit |
+| Places of all elements (Google's `RectList`) | ours | 1,000 elements scrolled: 0.6 against 5.7 µs |
+| Taps on a path (Google's `IntervalTree`) | ours | 1.6 to 3 times faster |
+| Spans of a grid | ours | 2.5 against 4.3 µs |
+| Lists, maps and sets in state | Swift's own | reading is several times faster. Google's wins for very large ones that change often |
+| Google's linked slot table | not used, Google keeps it off | about a quarter less work in a trial, but far slower when very long lists change order. Look again when Google turns it on |
+
+## Tried, and not worth it
+
+- Square boxes on whole pixels as one draw: 0.05 ms less, and edge pixels changed colour.
+- Two screen buffers instead of three: half the frame rate.
+- Skipping the stencil buffer: costs nothing as it is.
+- A thread of its own for drawing: works, and is off unless built with `MC_RENDER_THREAD`. It takes 1.3 to 2.3 ms off the main thread on an iPad, but the total work is the same or a little more.
+
+## Add to this page
+
+When a change makes something faster in a way Google's file doesn't, add a line here in the same commit: what to keep, why, the file, and what you measured. If a test can catch its loss, write that test. The tests named above mostly check that the picture or the answer is right, not that it is fast. So measure after every update: a green test run doesn't show that a speed change is still there. "Speed only" means that no test looks at it at all.

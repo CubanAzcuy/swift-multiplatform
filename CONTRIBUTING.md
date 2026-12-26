@@ -29,6 +29,7 @@ A fix needs a test that fails without it. If Compose has a test for the same thi
 - A file translated from Google keeps its licence header, with a line "Modified for SwiftMultiplatform:" that says what changed. Never copy code whose license you don't know.
 - Code for one platform goes in a file or folder for that platform, behind an interface all platforms share.
 - No work per frame that isn't needed. If a change could cost speed, say what you measured, in a release build.
+- Some places differ from Google's files only to be fast. [Speed](docs/multiplatform/PERFORMANCE.md) lists them: read it before you take over a file from a newer Compose.
 
 ## Pull requests
 
