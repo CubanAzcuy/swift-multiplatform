@@ -60,6 +60,8 @@ public struct FrameTimings {
     public var drawableWaitMs: Double = 0, scheduleWaitMs: Double = 0
     /// Instanced draw calls encoded for the frame (after merging adjacent draws).
     public var drawCalls = 0
+    /// Builds with the render thread: what the last frame it finished took there, the wait for a drawable included. 0 otherwise.
+    public var renderThreadMs: Double = 0
 
     public var cpuMs: Double { frameClockMs + recomposeMs + layoutMs + recordMs + encodeMs }
 }
@@ -74,7 +76,7 @@ nonisolated(unsafe) private var largeContentKey: UInt8 = 0
 /// The display link runs only while a phase has work: 0 Hz at idle.
 public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider {
     public override class var layerClass: AnyClass { CAMetalLayer.self }
-    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
     var metalLayerDrawableSize: CGSize { metalLayer.drawableSize }
     /// Popups / Dialogs above UIKit interop views (see OverlayHostView).
     var overlayHost: OverlayHostView?
@@ -250,7 +252,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private(set) var composition: Composition?
     private var link: CADisplayLink?
     private var needsLayout = true
-    private var needsDraw = true
+    var needsDraw = true
+    #if MC_RENDER_THREAD
+    let renderInbox = RenderInbox()
+    /// Frames given to the render thread (tests), and the last one's drawable wait, time there and draw calls.
+    var framesHandedOver = 0
+    var lastRenderJob = (drawableWaitMs: 0.0, encodeMs: 0.0, drawCalls: 0)
+    #endif
     private var idleFrames = 0
     private var purgeWork: DispatchWorkItem?
     /// For as long as the view lives.
@@ -689,6 +697,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     private func setSceneState(_ state: Lifecycle.State) {
+        drainRenderThread()      // no GPU work is committed from the background, and caches become purgeable
         if state == .created { clearedBackground = nil }      // the system may drop the layer's picture in the background
         let wasBackground = sceneState <= .created
         sceneState = state
@@ -704,6 +713,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     private func detach() {
+        drainRenderThread()
         link?.invalidate()
         link = nil
         lastTick = 0      // the time away is no stall
@@ -787,7 +797,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     private var wokeFromIdle = false
 
-    private func wake() {
+    func wake() {
         idleFrames = 0
         purgeWork?.cancel()
         guard sceneState > .created else { return }      // in the background the frame clock stands; setSceneState wakes it
@@ -904,6 +914,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         #if !os(tvOS)               // a TV switches its output to HDR as a whole, not per layer
         guard !isPresentingEDR, renderer.pixelFormat != .bgra8Unorm, renderer.context.offscreenWide != nil,
               displaySupportsEDR else { return }
+        drainRenderThread()
         isPresentingEDR = true
         metalLayer.pixelFormat = .rgba16Float
         clearedBackground = nil
@@ -919,6 +930,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         guard let start = edrWindDownStart else { edrWindDownStart = now; return }
         guard now - start >= 1_000_000_000 else { return }
         edrWindDownStart = nil
+        drainRenderThread()
         isPresentingEDR = false
         metalLayer.pixelFormat = renderer.pixelFormat
         clearedBackground = nil
@@ -948,7 +960,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         contentScaleFactor = scale
         let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
         let resized = metalLayer.drawableSize != size
-        if resized { metalLayer.drawableSize = size }
+        if resized {
+            drainRenderThread()
+            metalLayer.drawableSize = size
+        }
         ownLayoutRequest = true
         rootNode.requestLayout()
         ownLayoutRequest = false
@@ -973,7 +988,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// Number of frames presented synchronously inside a resize transaction (diagnostics).
     public private(set) var resizeFramesPresented = 0
     private var resizeGeneration = 0
-    private var resizing = false
+    var resizing = false
     /// Diagnostics: see `PresentTracker.takeReport`, and the last wait for a drawable (ms).
     public func takePresentReport() -> (shown: Int, gaps: Int, latency: Double, worst: Double) {
         renderer.presents.isOn = true
@@ -1030,7 +1045,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         // it blocked the main thread for 14 ms in nextDrawable (measured on an A14 iPad after hard throws).
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let r = layoutAndDraw(transactional: true)
+        let r = layoutAndDraw(transactional: true, mayHandOver: true)
         let c0 = CACurrentMediaTime()
         CATransaction.commit()
         let c1 = CACurrentMediaTime()
@@ -1043,6 +1058,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if needsLayout { reasons.append("layout pending") }
         if needsDraw { reasons.append("draw pending") }
         if isPresentingEDR, !lastFrameHadHDR { reasons.append("EDR wind-down") }
+        #if MC_RENDER_THREAD
+        if renderInbox.outstanding > 0 { reasons.append("render thread") }
+        #endif
         if let onFrame {
             var t = FrameTimings(frame: renderedFrameCount, frameClockMs: (t1 - t0) * 1000,
                                  recomposeMs: (t2 - t1) * 1000, layoutMs: (t3 - t2) * 1000,
@@ -1063,6 +1081,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             t.glyphRasterMs = atlas.rasterizeMsThisFrame
             t.offscreenTexturesAllocated = offscreenTexturesAllocated
             t.drawCalls = submitted ? renderer.lastDrawCalls : 0
+            #if MC_RENDER_THREAD
+            if r.onThread { (t.drawableWaitMs, t.renderThreadMs, t.drawCalls) = lastRenderJob; t.scheduleWaitMs = 0 }
+            #endif
             onFrame(t)
         }
         wokeFromIdle = false
@@ -1072,7 +1093,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     struct DrawResult {
-        var submitted = false, blocked = false, recorded = 0, offscreen = 0
+        var submitted = false, blocked = false, onThread = false, recorded = 0, offscreen = 0
         var layoutEnd: CFTimeInterval = 0, recordEnd: CFTimeInterval = 0, encodeEnd: CFTimeInterval = 0
     }
 
@@ -1179,7 +1200,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// Layout (if requested) and draw (if needed). `transactional`: present inside the current
     /// CATransaction (resize) instead of on the next vsync.
-    private func layoutAndDraw(transactional: Bool) -> DrawResult {
+    /// `mayHandOver`: the render thread may have it (builds with `MC_RENDER_THREAD`).
+    private func layoutAndDraw(transactional: Bool, mayHandOver: Bool = false) -> DrawResult {
         var r = DrawResult()
         offscreenTexturesAllocated = 0
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
@@ -1211,7 +1233,17 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
             // Nothing is drawn into an empty drawable, which would be tried again at every vsync.
             if needsDraw, !skipDraw, metalLayer.drawableSize.width < 1 || metalLayer.drawableSize.height < 1 { needsDraw = false }
-            if needsDraw, !skipDraw {
+            #if MC_RENDER_THREAD
+            var draws = needsDraw && !skipDraw
+            let handOver = mayHandOver && mayRenderOnThread
+            // The last frame still waits for the thread: draw at a later vsync, with what is newest then.
+            if draws, handOver, !RenderThread.shared.mailbox.isFree { draws = false; r.blocked = true }
+            // Everything below may change layers, textures or host views.
+            if draws, !handOver { drainRenderThread() }
+            #else
+            let draws = needsDraw && !skipDraw
+            #endif
+            if draws {
                 needsDraw = false
                 testDrewUnshown = false
                 let overlays = overlayNodes
@@ -1250,7 +1282,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 let background = content == nil ? nil : ClearedBackground(size: metalLayer.drawableSize, red: color.red, green: color.green,
                                                                           blue: color.blue, readable: !metalLayer.framebufferOnly)
                 let kept = background != nil && background == clearedBackground
-                if kept && !allSubmitted {
+                #if MC_RENDER_THREAD
+                if handOver, !frame.hasGlass { handToRenderThread(frame); r.onThread = true }
+                else if !kept { drainRenderThread() }
+                #endif
+                if r.onThread {
+                    ownLayerRenders += 1; clearedBackground = nil
+                    renderedFrameCount += 1
+                    r.submitted = true
+                    needsGlassRedraw = false
+                } else if kept && !allSubmitted {
                     needsDraw = true
                     r.blocked = true
                 } else if kept || renderer.render(layer: metalLayer, frame: content == nil ? frame : Frame(), transactional: transactional, waits: resizing) {
@@ -1265,7 +1306,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                     r.blocked = true
                 }
                 r.encodeEnd = CACurrentMediaTime()
-            } else if needsDraw {
+            } else if needsDraw, skipDraw {
                 // A test's frame: the drawing code runs, as on screen, and nothing goes to the GPU.
                 needsDraw = false
                 testDrewUnshown = true
@@ -1308,6 +1349,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let scale = contentScaleFactor
         let size = metalLayer.drawableSize
         guard size.width >= 1, size.height >= 1 else { return nil }
+        drainRenderThread()
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
         if redrawAll { markAllDirty(rootNode) } else { Snapshot.sendApplyNotifications() }     // as a frame does before drawing
         let native = interopContainers.filter { !$0.isHidden }
@@ -1363,6 +1405,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// What `block` draws, as a picture (the one under the finger of a drag).
     func picture(_ size: CGSize, _ block: (DrawScope) -> Void) -> CGImage? {
         guard size.width > 0, size.height > 0, let source = rootNode.isolationLayer else { return nil }
+        drainRenderThread()
         atlas.beginFrame()
         let l = RenderNode(recorded: ())
         l.record(in: source, at: .zero, size: size, node: rootNode)
@@ -1371,6 +1414,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
     func captureLayer(_ l: RenderNode) -> CGImage? {
         let scale = contentScaleFactor, w = Int((l.bounds.width * scale).rounded(.up)), h = Int((l.bounds.height * scale).rounded(.up))
+        drainRenderThread()
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
         let frame = frameBuilder.build(layer: l, scale: scale, sizePx: CGSize(width: w, height: h))
         return renderer.renderToImage(frame: frame, width: w, height: h, transparent: true)
@@ -1379,6 +1423,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// native views show through. Tests.
     func captureContentHostImage() -> CGImage? {
         let size = metalLayer.drawableSize
+        drainRenderThread()
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
         markAllDirty(rootNode)
         let frame = frameBuilder.build(root: rootNode, overlays: overlayHost == nil ? overlayNodes : [], scale: contentScaleFactor, viewportPx: size)
@@ -1395,7 +1440,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         guard idleFrames >= 2 else { return }
         link?.isPaused = true
         purgeWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.atlas.setIdlePurgeable(true) }
+        let work = DispatchWorkItem { [weak self] in
+            self?.drainRenderThread()
+            self?.atlas.setIdlePurgeable(true)
+        }
         purgeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
     }
@@ -1416,6 +1464,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     // MARK: Memory
 
     public func trimMemory() {
+        drainRenderThread()
         TextLayouter.shared.clear()
         atlas.trimMemory()
         renderer.trimMemory()

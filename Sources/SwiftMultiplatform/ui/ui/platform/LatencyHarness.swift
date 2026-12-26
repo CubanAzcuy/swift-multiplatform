@@ -16,7 +16,7 @@ import os
 /// recent `touchBegan`/`markInteraction` pair.
 @MainActor
 public final class LatencyHarness {
-    public static let shared = LatencyHarness()
+    nonisolated public static let shared = LatencyHarness()
 
     public struct Sample {
         public let label: String
@@ -39,7 +39,7 @@ public final class LatencyHarness {
     private var stateLabel = ""
     private var lastLoggedStateMs: Double = 0
 
-    private init() {}
+    nonisolated private init() {}
 
     /// Records when a touch began (finger down) — the start of the latency interval.
     public func touchBegan(timestamp: CFTimeInterval = CACurrentMediaTime()) {
@@ -56,9 +56,19 @@ public final class LatencyHarness {
     /// `MTLDrawable.addPresentedHandler` (`presentedTime`); on the simulator falls back to command-buffer
     /// completion (`gpuEndTime` / `CACurrentMediaTime()`).
     public func attachPresentedHandler(to drawable: CAMetalDrawable, commandBuffer: MTLCommandBuffer? = nil) {
-        guard touchTime != nil else { return }      // no touch waits for its frame
-        // Only a frame submitted after the touch answers it.
-        guard let touched = touchTime else { return }
+        guard let touched = touchTime else { return }      // no touch waits for its frame
+        guard commandBuffer != nil || !Self.needsCommandBuffer else { return recordPresented(CACurrentMediaTime()) }
+        attachPresentedHandler(to: drawable, commandBuffer: commandBuffer, touched: touched)
+    }
+
+    #if targetEnvironment(simulator)
+    private static let needsCommandBuffer = true
+    #else
+    private static let needsCommandBuffer = false
+    #endif
+
+    /// From whichever thread encodes the frame, which was built after the touch at `touched`: only such a frame answers it.
+    nonisolated func attachPresentedHandler(to drawable: CAMetalDrawable, commandBuffer: MTLCommandBuffer?, touched: CFTimeInterval) {
         #if !targetEnvironment(simulator)
         drawable.addPresentedHandler { [weak self] presentedDrawable in
             let presentedTime = presentedDrawable.presentedTime > 0
@@ -69,15 +79,11 @@ public final class LatencyHarness {
             }
         }
         #else
-        if let commandBuffer {
-            commandBuffer.addCompletedHandler { [weak self] buf in
-                let t = buf.gpuEndTime > 0 ? buf.gpuEndTime : CACurrentMediaTime()
-                DispatchQueue.main.async {
-                    if self?.touchTime == touched { self?.recordPresented(t) }
-                }
+        commandBuffer?.addCompletedHandler { [weak self] buf in
+            let t = buf.gpuEndTime > 0 ? buf.gpuEndTime : CACurrentMediaTime()
+            DispatchQueue.main.async {
+                if self?.touchTime == touched { self?.recordPresented(t) }
             }
-        } else {
-            recordPresented(CACurrentMediaTime())
         }
         #endif
     }

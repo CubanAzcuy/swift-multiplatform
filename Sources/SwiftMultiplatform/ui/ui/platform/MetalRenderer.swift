@@ -401,9 +401,13 @@ public final class MetalRenderer {
     @discardableResult
     func render(layer: CAMetalLayer, frame: Frame, transactional: Bool = false, transparent: Bool = false,
                 waits: Bool = false) -> Bool {
+        #if MC_RENDER_THREAD
+        assert(RenderThread.isIdle, "a frame handed over earlier would come after this one")
+        #endif
         prepare(layer, for: frame, transactional: transactional, transparent: transparent)
-        let sent = submit(layer: layer, frame: frame, transactional: transactional, transparent: transparent, waits: waits,
-                          under: transparent ? lastMainTarget : nil)
+        let sent = submit(layer: layer, frame: frame, present: transactional ? .inTransaction : .whenDone, transparent: transparent,
+                          deadline: waits ? .now() + .milliseconds(20) : .now(), under: transparent ? lastMainTarget : nil,
+                          touched: transparent ? nil : MainActor.assumeIsolated { LatencyHarness.shared.touchBeganTime })
         glassFellBack = sent.encoded.glassFellBack
         if let wait = sent.drawableWait {
             lastDrawableWait = wait
@@ -418,14 +422,19 @@ public final class MetalRenderer {
     }
 
     /// The gradients a frame is encoded with, and what that counted. Encoding writes nothing into the renderer.
-    private struct Encoded {
+    struct Encoded {
         let ramp: MTLTexture?
         var drawCalls = 0, glassPasses = 0, parallelChunks = 0
         var glassFellBack = false
     }
 
-    private struct Sent {
+    /// How a frame reaches the screen: with Core Animation's transaction, by the GPU as soon as it is done, or by whoever takes `Sent.drawable`.
+    enum Present { case inTransaction, whenDone, byCaller }
+
+    struct Sent {
         var submitted = false
+        /// `Present.byCaller`: scheduled, to be presented on the main thread.
+        var drawable: CAMetalDrawable?
         var encoded: Encoded
         /// nil: it never had a drawable.
         var drawableWait: CFTimeInterval?
@@ -435,7 +444,7 @@ public final class MetalRenderer {
     }
 
     /// The layer's own settings, before a drawable is asked for.
-    private func prepare(_ layer: CAMetalLayer, for frame: Frame, transactional: Bool, transparent: Bool) {
+    func prepare(_ layer: CAMetalLayer, for frame: Frame, transactional: Bool, transparent: Bool) {
         // Glass samples what is drawn so far: drawables must be readable (applies from the next drawable;
         // until then lenses use the frosted fallback). Kept once on: switching costs a drawable reallocation.
         if frame.hasGlass {
@@ -455,11 +464,25 @@ public final class MetalRenderer {
     /// Tests: refuses this many frames, as when no drawable is free.
     var refuseFrames = 0
 
+    #if MC_RENDER_THREAD
+    /// Tests: runs on the render thread before each of its frames. Set while the thread is idle.
+    var beforeSend: (() -> Void)?
+
+    /// The render thread's `render`. It can wait long for a slot, and writes nothing into the renderer.
+    func send(layer: CAMetalLayer, frame: Frame, present: Present, touched: CFTimeInterval?) -> Sent {
+        beforeSend?()
+        let sent = submit(layer: layer, frame: frame, present: present, transparent: false, deadline: .now() + 1, under: nil,
+                          touched: touched, queued: true)
+        if !sent.submitted { context.fence.unqueue() }
+        return sent
+    }
+    #endif
+
     /// `under`: what a transparent layer's glass sees where nothing of its own lies beneath it.
-    private func submit(layer: CAMetalLayer, frame: Frame, transactional: Bool, transparent: Bool, waits: Bool, under: MTLTexture?) -> Sent {
+    private func submit(layer: CAMetalLayer, frame: Frame, present: Present, transparent: Bool, deadline: DispatchTime, under: MTLTexture?,
+                        touched: CFTimeInterval?, queued: Bool = false) -> Sent {
         var sent = Sent(encoded: Encoded(ramp: frame.ramp))
         if refuseFrames > 0 { refuseFrames -= 1; return sent }
-        let deadline: DispatchTime = waits ? .now() + .milliseconds(20) : .now()
         guard inflight.wait(timeout: deadline) == .success else { return sent }
         autoreleasepool {
             let asked = CACurrentMediaTime()
@@ -485,21 +508,20 @@ public final class MetalRenderer {
             // Capture only the semaphore and the timing sink: no self, view, layer or frame.
             let sem = inflight
             let timing = gpuTiming
-            let done = context.fence.willCommit()
+            let done = context.fence.willCommit(queued: queued)
             cb.addCompletedHandler { buffer in
                 timing.record(buffer)
                 done()
                 sem.signal()
             }
-            if !transparent {
-                MainActor.assumeIsolated { LatencyHarness.shared.attachPresentedHandler(to: drawable, commandBuffer: cb) }
-            }
-            if transactional {
+            if let touched { LatencyHarness.shared.attachPresentedHandler(to: drawable, commandBuffer: cb, touched: touched) }
+            if present != .whenDone {
                 cb.commit()
                 let committed = CACurrentMediaTime()
                 cb.waitUntilScheduled()
                 sent.scheduleWait = CACurrentMediaTime() - committed
-                drawable.present()          // lands in the same CATransaction as the bounds change
+                if present == .inTransaction { drawable.present() }         // lands in the same CATransaction as the bounds change
+                else { sent.drawable = drawable }
             } else {
                 cb.present(drawable)
                 cb.commit()
@@ -518,6 +540,9 @@ public final class MetalRenderer {
     /// `transparent`: cleared to alpha 0 and read back with alpha (8-bit, offscreen pipelines) — split-mode and
     /// overlay-host content in tests.
     func renderToImage(frame: Frame, width: Int, height: Int, transparent: Bool = false) -> CGImage? {
+        #if MC_RENDER_THREAD
+        assert(RenderThread.isIdle, "drain the render thread before the frame is built")
+        #endif
         let pixelFormat = transparent ? MTLPixelFormat.bgra8Unorm : self.pixelFormat
         let maxSide = device.supportsFamily(.apple3) ? 16_384 : 8_192
         // A frame that is not submitted leaves no layer marked as rendered.

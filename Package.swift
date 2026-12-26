@@ -64,6 +64,8 @@ package.targets += [
     // .android.swift files are Android with its own RenderNode, text layout and input,
     // and Linux compiles those that have nothing of Android in them, with .linux.swift files in place of the rest.
     .target(name: "SwiftMultiplatform", dependencies: ["SwiftMultiplatformRuntime", .product(name: "SwiftMultiplatformAndroidShim", package: "swift-multiplatform-android", condition: .when(platforms: [.android])), .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))],
+            // Experimental: frames are encoded on a thread of their own (Apple only).
+            swiftSettings: Context.environment["MC_RENDER_THREAD"] != nil ? [.define("MC_RENDER_THREAD")] : [],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "SwiftMultiplatformTests", dependencies: ["SwiftMultiplatform"]),
