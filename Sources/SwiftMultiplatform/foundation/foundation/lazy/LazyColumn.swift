@@ -1216,7 +1216,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     /// their offsets change. False: measure normally.
     private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
         let delta = state.scrollToTake
-        guard delta != 0, measuredWith == c, state.node?.approachInSubtree != true, !staggered, !tracker.active, provider.stickyIndices.isEmpty,
+        guard delta != 0, !beyondBoundsInfo.hasIntervals(), measuredWith == c, state.node?.approachInSubtree != true, !staggered, !tracker.active, provider.stickyIndices.isEmpty,
               visibleProvider === provider else { return false }
         // What is placed past the ends (a pager's pages beyond the viewport) comes after what shows, and moves with it.
         let inView = visible.dropLast(beyondPlaced.count)

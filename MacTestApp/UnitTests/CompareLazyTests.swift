@@ -328,6 +328,19 @@ final class CompareLazyTests: XCTestCase {
             XCTAssertEqual(s.firstVisibleItemIndex, 0); XCTAssertEqual(s.layoutInfo.visibleItemsInfo.last?.index, 7)
         }
     }
+    /// A key pressed while the list still glides: the scroll that waits mustn't keep the next item out.
+    func testALayoutBeyondBoundsWhileTheListScrolls() throws {
+        let s = LazyListState(); var composed = Set<Int>()
+        try run({ LazyColumn(Modifier.fillMaxSize(), state: s) { l in l.items(count: 100) { i in composed.insert(i); self.box("i\(i)") } } }) { t in
+            let host = try XCTUnwrap(s.node?.lazyHost), last = try XCTUnwrap(s.layoutInfo.visibleItemsInfo.last?.index)
+            _ = s.dispatchRawDelta(3); try t.waitForIdle()
+            let edge = max(last, s.layoutInfo.visibleItemsInfo.last?.index ?? 0)
+            _ = s.dispatchRawDelta(3)
+            var steps = 0
+            let found: Bool? = host.layout(.after) { _ in steps += 1; return host.focusOrder.count > edge + 1 ? true : nil }
+            XCTAssertEqual(found, true); XCTAssertEqual(steps, 1)
+        }
+    }
 }
 extension CompareLazyTests {
     // lazyLayoutSemantics: indexForKey, which performScrollToKey asks.
