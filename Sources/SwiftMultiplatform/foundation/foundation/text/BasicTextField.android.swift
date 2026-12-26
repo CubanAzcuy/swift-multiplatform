@@ -764,8 +764,9 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 focused.value = f.isFocused; if !f.isFocused { c.hideTyped() }
                 c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
             }
-            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true, overscrollEffect: overscroll)
             .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
+            // After the field's own focus target, as Google has it: a scroll area is a focus group, which would come between.
+            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true, overscrollEffect: overscroll)
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
                 s.editableText = c.shownText; s.textSelectionRange = c.k(state.selection.min)..<c.k(state.selection.max)

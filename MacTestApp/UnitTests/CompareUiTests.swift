@@ -27,6 +27,17 @@ final class CompareUiTests: XCTestCase {
         }
     }
 
+    // The field scrolls, and a scroll area is a focus group: it must not come before the field's own target.
+    func testATextFieldHearsThatItHasTheFocus() throws {
+        let r = FocusRequester(), state = TextFieldState(""); var focused = false
+        try run({
+            BasicTextField(state: state, modifier: Modifier.testTag("field").focusRequester(r).onFocusChanged { focused = $0.isFocused }.fillMaxWidth())
+        }) { t in
+            r.requestFocus(); try t.waitForIdle()
+            XCTAssertTrue(focused, "the field itself, not something in it")
+        }
+    }
+
     // BoxWithConstraints: new constraints from the layout phase alone.
     func testContentFollowsConstraintsThatChangeInLayout() throws {
         let width = mutableStateOf(CGFloat(100)); var seen: [CGFloat] = []
@@ -145,6 +156,13 @@ final class CompareUiTests: XCTestCase {
         c.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return Array(px[0..<3])
     }
+#elseif os(Android)
+    private func colour(_ t: ComposeUiTest, _ tag: String) throws -> [UInt8] {
+        let image = try t.onNodeWithTag(tag).captureToImage()
+        var px = [UInt32](repeating: 0, count: 1)
+        image.readPixels(&px, startX: image.width / 2, startY: image.height / 2, width: 1, height: 1)
+        return [UInt8(truncatingIfNeeded: px[0] >> 16), UInt8(truncatingIfNeeded: px[0] >> 8), UInt8(truncatingIfNeeded: px[0])]
+    }
 #endif
 
     // ZComparator: the child placed last is in front; a new zIndex alone draws again.
@@ -165,6 +183,8 @@ final class CompareUiTests: XCTestCase {
             XCTAssertGreaterThan(try colour(t, "box")[2], 200, "blue has the higher zIndex now")
         }
     }
+#endif
+#if canImport(UIKit) || os(Android)
     // LayoutNode.zIndex adds up its coordinators': what a layout modifier gives in its own placement counts.
     func testAZIndexFromAModifiersOwnPlacement() throws {
         let front = mutableStateOf(CGFloat(1))
@@ -180,6 +200,23 @@ final class CompareUiTests: XCTestCase {
             XCTAssertGreaterThan(try colour(t, "box")[0], 200, "red is in front by its own modifier")
             front.value = -1; try t.waitForIdle()
             XCTAssertGreaterThan(try colour(t, "box")[2], 200, "and behind again")
+        }
+    }
+#endif
+#if os(Android)
+    // The same for what is inside the slots of a SubcomposeLayout, with nothing placed anew.
+    func testAZIndexInsideASlotThatChanges() throws {
+        let front = mutableStateOf(CGFloat(1))
+        try run({
+            SubcomposeLayout(Modifier.empty.testTag("box")) { s, c in
+                let a = s.subcompose("a") { Box(Modifier.empty.zIndex(front.value).size(40, 40).background(Color(1, 0, 0))) {} }.map { $0.measure(c) }
+                let b = s.subcompose("b") { Box(Modifier.empty.size(40, 40).background(Color(0, 0, 1))) {} }.map { $0.measure(c) }
+                return s.layout(40, 40) { _ in for p in a + b { p.place(x: 0, y: 0) } }
+            }
+        }) { t in
+            XCTAssertGreaterThan(try colour(t, "box")[0], 200, "red is in front")
+            front.value = -1; try t.waitForIdle()
+            XCTAssertGreaterThan(try colour(t, "box")[2], 200, "and behind")
         }
     }
 #endif

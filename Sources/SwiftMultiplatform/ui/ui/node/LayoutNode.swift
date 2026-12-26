@@ -253,7 +253,16 @@ public final class LayoutNode: Linked {
         for s in slots { if let s { sum += s.zIndex } }
         guard sum != chainZIndex else { return }
         chainZIndex = sum
-        parent?.invalidateDrawContent()
+        invalidateDrawOrder()
+    }
+    /// Its zIndex changed. A slot's contents are ordered among the other slots', by the layout around the slots.
+    private func invalidateDrawOrder() {
+        var next = parent
+        while let p = next {
+            p.invalidateDrawContent()
+            guard case .layoutGroup = p.kind else { return }
+            next = p.parent
+        }
     }
     /// Its place in the order its parent's block placed the children in; 0: placed by a container of our own, in order.
     @exclusivity(unchecked) var placeOrder = 0
@@ -839,6 +848,7 @@ public final class LayoutNode: Linked {
         if layoutChanged { chainSizes.removeAll(keepingCapacity: true); requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
         if dataNodeChanged || layoutChanged && dataChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
+        if (dataNodeChanged || layoutChanged && dataChanged), old.zIndex != m.zIndex { invalidateDrawOrder() }
         invalidateSemantics()
     }
 
