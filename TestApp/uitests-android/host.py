@@ -7,7 +7,8 @@ APP = 'dev.swiftmultiplatform.uitests.android'
 HERE = os.path.dirname(os.path.abspath(__file__))
 APK = os.path.join(HERE, 'platform/android/app/build/outputs/apk/debug/app-debug.apk')
 SECONDS, HANG = 75, 40
-BENCHMARKS, BENCHMARK_HANG = ('ObservationCostTests.',), 600       # they measure, and take as long as that takes
+# These take as long as they take: one measures, the other does 130 million conversions (49 s on a Pixel 3).
+LONG, LONG_HANG = ('ObservationCostTests.', 'FontScaleConverterFactoryTest.testAllFeasibleScales'), 600
 
 serial, dpi, wanted = sys.argv[1], sys.argv[2], sys.argv[3]
 sdk = os.environ.get('ANDROID_HOME') or os.path.expanduser('~/Library/Android/sdk')
@@ -54,7 +55,7 @@ def start(st):
                 line = q.get(timeout=1.5)
             except queue.Empty:
                 alive = adb('shell', 'pidof', APP, check=False).strip()
-                limit = BENCHMARK_HANG if running and running.startswith(BENCHMARKS) else HANG
+                limit = LONG_HANG if running and running.startswith(LONG) else HANG
                 hung = time.time() - last > limit
                 if alive and not hung:
                     continue
