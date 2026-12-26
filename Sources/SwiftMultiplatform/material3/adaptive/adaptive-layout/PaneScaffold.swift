@@ -36,28 +36,28 @@ struct PaneScaffoldParentData {
 
 public extension Modifier {
     /// The width a pane likes to have; the highest priority pane also gets what is left.
-    func preferredWidth(_ width: Dp) -> Modifier {
+    __consuming func preferredWidth(_ width: Dp) -> Modifier {
         precondition(width.isNaN || width > 0, "invalid width")
         return then(PreferredWidthElement(dp: width, proportion: .nan))
     }
     /// The same as a share of the scaffold's width, 0 to 1.
-    func preferredWidth(proportion: Float) -> Modifier {
+    __consuming func preferredWidth(proportion: Float) -> Modifier {
         precondition(proportion >= 0 && proportion <= 1, "invalid width proportion")
         return then(PreferredWidthElement(dp: .nan, proportion: proportion))
     }
-    func preferredHeight(_ height: Dp) -> Modifier {
+    __consuming func preferredHeight(_ height: Dp) -> Modifier {
         precondition(height.isNaN || height > 0, "invalid height")
         return then(PreferredHeightElement(dp: height, proportion: .nan))
     }
-    func preferredHeight(proportion: Float) -> Modifier {
+    __consuming func preferredHeight(proportion: Float) -> Modifier {
         precondition(proportion >= 0 && proportion <= 1, "invalid height proportion")
         return then(PreferredHeightElement(dp: .nan, proportion: proportion))
     }
     /// Keeps a pane at least this far from the scaffold's edges, and inside every one of `insets` (window insets' rulers).
-    func paneMargins(_ fixedMargins: EdgeInsets, _ insets: RectRulers...) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
-    func paneMargins(_ fixedMargins: EdgeInsets, _ insets: [RectRulers]) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
-    func paneMargins(_ insets: RectRulers...) -> Modifier { paneMargins(EdgeInsets(), insets) }
-    func paneMargins(_ insets: [RectRulers]) -> Modifier { paneMargins(EdgeInsets(), insets) }
+    __consuming func paneMargins(_ fixedMargins: EdgeInsets, _ insets: RectRulers...) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
+    __consuming func paneMargins(_ fixedMargins: EdgeInsets, _ insets: [RectRulers]) -> Modifier { then(PaneMarginsElement(margins: PaneMarginsImpl(fixed: fixedMargins, rulers: insets))) }
+    __consuming func paneMargins(_ insets: RectRulers...) -> Modifier { paneMargins(EdgeInsets(), insets) }
+    __consuming func paneMargins(_ insets: [RectRulers]) -> Modifier { paneMargins(EdgeInsets(), insets) }
 }
 
 /// Compose's PaneMarginsImpl: how far a pane's sides stay from the scaffold's.

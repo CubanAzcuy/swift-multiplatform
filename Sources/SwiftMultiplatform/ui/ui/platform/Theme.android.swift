@@ -12,8 +12,8 @@ public struct Typography: Equatable { public var body = TextStyle(size: 16); pub
 public let LocalColorScheme = staticCompositionLocalOf { ColorScheme.light }
 public let LocalTypography = staticCompositionLocalOf { Typography.default }
 extension Modifier {
-    func scrollIndicator(_ s: ScrollState, vertical: Bool) -> Modifier { self }
-    func lazyScrollIndicator(_ s: LazyListState, vertical: Bool) -> Modifier { self }
+    __consuming func scrollIndicator(_ s: ScrollState, vertical: Bool) -> Modifier { self }
+    __consuming func lazyScrollIndicator(_ s: LazyListState, vertical: Bool) -> Modifier { self }
 }
 public let LocalContentColor = compositionLocalOf { Color(0, 0, 0) }
 

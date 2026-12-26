@@ -30,7 +30,7 @@ enum ImeControl: Int32 { case supported, request, hasController, hidden, shown, 
 public extension Modifier {
     /// Scrolls the keyboard in and out with the content it is under, as Compose's `imeNestedScroll`. From Android 11; nothing
     /// elsewhere.
-    func imeNestedScroll() -> Modifier {
+    __consuming func imeNestedScroll() -> Modifier {
         #if os(Android) || os(Linux)
         return composed("imeNestedScroll") { modifier in
             guard let view = LocalView.current, askImeControl?(view.number, .supported, 0) == 1 else { return modifier }

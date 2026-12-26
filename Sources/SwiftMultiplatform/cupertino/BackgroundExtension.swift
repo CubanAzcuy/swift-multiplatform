@@ -26,7 +26,7 @@ enum BackgroundExtensionLook {
 
 public extension Modifier {
     /// SwiftUI's `.backgroundExtensionEffect(isEnabled:)`, for a picture or a color behind a page.
-    func backgroundExtensionEffect(isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    __consuming func backgroundExtensionEffect(isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let frame = remember(file: file, line: line, column: column) { mutableStateOf(CGRect.zero) }
         let container = LocalSafeContainer.current, page = LocalNavigationPage.current, bars = WindowInsets.systemBars
         let window = CGSize(width: CGFloat(LocalConfiguration.current.screenWidthDp), height: CGFloat(LocalConfiguration.current.screenHeightDp))

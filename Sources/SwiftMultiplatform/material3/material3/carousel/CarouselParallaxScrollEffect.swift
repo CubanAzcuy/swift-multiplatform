@@ -116,7 +116,7 @@ private final class MaskShapeHolder {
 
 public extension Modifier {
     /// Masks and shifts an item of a scrollable container as it enters and leaves, with an optional border.
-    func carouselParallaxScrollEffect(index: Int, state: CarouselParallaxScrollEffectState, shape: Shape, border: BorderStroke? = nil,
+    __consuming func carouselParallaxScrollEffect(index: Int, state: CarouselParallaxScrollEffectState, shape: Shape, border: BorderStroke? = nil,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         // The shape itself is compared: two generic shapes print the same.
         let holder = remember(index, ObjectIdentifier(state), file: file, line: line, column: column) { MaskShapeHolder(shape) }

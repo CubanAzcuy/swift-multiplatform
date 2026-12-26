@@ -81,7 +81,7 @@ final class DesktopWheelScroll2D {
 
 public extension Modifier {
     /// Scrolls both ways at once. A finger moving down and right gives positive points to `state`.
-    func scrollable2D(_ state: Scrollable2DState, enabled: Bool = true, overscrollEffect: OverscrollEffect? = nil, flingBehavior: FlingBehavior? = nil,
+    __consuming func scrollable2D(_ state: Scrollable2DState, enabled: Bool = true, overscrollEffect: OverscrollEffect? = nil, flingBehavior: FlingBehavior? = nil,
                       interactionSource: MutableInteractionSource? = nil) -> Modifier {
         composed { m in
             let logic = remember { ScrollingLogic2D() }

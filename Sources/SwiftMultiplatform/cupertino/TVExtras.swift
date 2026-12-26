@@ -50,7 +50,7 @@ final class TVTilt: NSObject, UIGestureRecognizerDelegate {
 
 extension Modifier {
     /// Grows by a tenth with the remote's focus, leans after the finger and gives way to a press.
-    func tvLift(_ f: TVFocus) -> Modifier {
+    __consuming func tvLift(_ f: TVFocus) -> Modifier {
         graphicsLayer {
             let g = CGFloat(f.grow.value), k = 1 + TV.cardGrown * g * (1 - 0.6 * CGFloat(f.press.value))
             $0.scaleX = k; $0.scaleY = k
@@ -60,7 +60,7 @@ extension Modifier {
         }
     }
     /// The light on it, brightest at the top, and its bright edge.
-    func tvShine(_ f: TVFocus, strength: Float) -> Modifier {
+    __consuming func tvShine(_ f: TVFocus, strength: Float) -> Modifier {
         drawWithContent { s in
             s.drawContent()
             let g = f.grow.value
@@ -71,7 +71,7 @@ extension Modifier {
             s.drawContinuousRing(Color(1, 1, 1, 0.22 * g), topLeft: .zero, size: s.size, radii: SIMD4(repeating: Float(TV.cardRadius)), width: 2)
         }
     }
-    func tvCardShadow(_ f: TVFocus) -> Modifier {
+    __consuming func tvCardShadow(_ f: TVFocus) -> Modifier {
         drawBehind { s in
             let g = f.grow.value
             if g > 0 { s.drawRoundShadow(Color(0, 0, 0, 0.5 * g), rect: CGRect(origin: .zero, size: s.size).offsetBy(dx: 0, dy: 16).insetBy(dx: 10, dy: 10), radius: 14, soft: 44) }

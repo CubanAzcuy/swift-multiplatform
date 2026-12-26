@@ -107,7 +107,7 @@ public enum GlassEffectTransition: Equatable {
 public extension Modifier {
     /// SwiftUI's `.glassEffect(_:in:)`: Liquid Glass behind the content, a capsule unless `shape` says otherwise.
     /// Inside a `GlassEffectContainer` the shape joins the container's.
-    func glassEffect(_ glass: Glass = .regular, in shape: Shape = .capsule, isEnabled: Bool = true,
+    __consuming func glassEffect(_ glass: Glass = .regular, in shape: Shape = .capsule, isEnabled: Bool = true,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let toned = TV.isOn || Mac.isOn ? nil : rememberGlassTone(isShape: true, file: file, line: line, column: column)
         guard isEnabled, glass.variant != .identity else { LocalGlassContainer.current?.forgetLast(); return glassInk(toned, active: false) }
@@ -129,19 +129,19 @@ public extension Modifier {
 
     /// SwiftUI's `.glassEffectID(_:in:)`, after `.glassEffect`: a shape that disappears while one with the same ID
     /// appears turns into it.
-    func glassEffectID(_ id: AnyHashable, in namespace: AnyHashable) -> Modifier {
+    __consuming func glassEffectID(_ id: AnyHashable, in namespace: AnyHashable) -> Modifier {
         LocalGlassContainer.current?.configureLast { $0.id = GlassKey(id: id, namespace: namespace) }
         return self
     }
 
     /// SwiftUI's `.glassEffectUnion(id:namespace:)`, after `.glassEffect`: all shapes with the same ID become one.
-    func glassEffectUnion(id: AnyHashable?, namespace: AnyHashable) -> Modifier {
+    __consuming func glassEffectUnion(id: AnyHashable?, namespace: AnyHashable) -> Modifier {
         LocalGlassContainer.current?.configureLast { $0.union = id.map { GlassKey(id: $0, namespace: namespace) } }
         return self
     }
 
     /// SwiftUI's `.glassEffectTransition(_:)`, after `.glassEffect`.
-    func glassEffectTransition(_ transition: GlassEffectTransition) -> Modifier {
+    __consuming func glassEffectTransition(_ transition: GlassEffectTransition) -> Modifier {
         LocalGlassContainer.current?.configureLast { $0.transition = transition }
         return self
     }

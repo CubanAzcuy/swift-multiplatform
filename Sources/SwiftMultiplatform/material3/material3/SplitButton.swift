@@ -222,7 +222,7 @@ extension Modifier {
     /// HorizontalCenterOptically.kt: moves the content a little away from the rounder side, where it would look off centre.
     /// The shape of a split button half is the animated one, Google's `ShapeWithHorizontalCenterOptically`: each corner counts
     /// for at most half the height, and for nothing when a spring takes it below 0.
-    func horizontalCenterOptically(_ shape: Shape, maxStart: CGFloat, maxEnd: CGFloat) -> Modifier {
+    __consuming func horizontalCenterOptically(_ shape: Shape, maxStart: CGFloat, maxEnd: CGFloat) -> Modifier {
         layout { measurable, c in
             let p = measurable.measure(c)
             return SwiftMultiplatform.layout(p.width, p.height) { _ in

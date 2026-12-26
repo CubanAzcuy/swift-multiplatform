@@ -15,7 +15,7 @@ final class HelpNode: ModifierNode { var text: String; init(_ t: String) { text 
 
 public extension Modifier {
     /// SwiftUI's `.help(_:)`: a tooltip after the pointer has rested here (Mac), and what VoiceOver says after a pause.
-    func help(_ text: String) -> Modifier { then(HelpElement(text: text)).semantics { $0.hint = text } }
+    __consuming func help(_ text: String) -> Modifier { then(HelpElement(text: text)).semantics { $0.hint = text } }
 }
 
 extension LayoutNode {

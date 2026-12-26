@@ -74,7 +74,7 @@ public func OutlinedTextField(value: TextFieldValue, onValueChange: @escaping (T
 
 extension Modifier {
     /// Leaves out the border where the label stands on it.
-    func outlineCutout(_ label: MutableState<CGSize>, _ alignment: HAlign, _ padding: EdgeInsets, rtl: Bool) -> Modifier {
+    __consuming func outlineCutout(_ label: MutableState<CGSize>, _ alignment: HAlign, _ padding: EdgeInsets, rtl: Bool) -> Modifier {
         drawWithContent { s in
             let l = label.value
             guard l.width > 0 else { s.drawContent(); return }

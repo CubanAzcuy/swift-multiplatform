@@ -476,7 +476,7 @@ extension Modifier {
     /// Pressing or dragging along tabs: a tap is left to their `.clickable`; once the finger moves, the lens follows it and the
     /// tab under it is chosen when the finger lifts, also off the bar. `inset`: where the first tab begins; `width`: of a tab, where they
     /// are all alike. With `rtl` the tabs are counted from the right.
-    func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, width: CGFloat = 0, rtl: Bool = false, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
+    __consuming func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, width: CGFloat = 0, rtl: Bool = false, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
                      move: @escaping @MainActor (_ to: Float, _ pastEnd: CGFloat, _ flight: Bool) -> Void) -> Modifier {
         pointerInput("tab-lens", inset, width, rtl) { p in
             // Ahead of the tabs (Initial pass).

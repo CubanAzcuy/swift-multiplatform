@@ -38,7 +38,7 @@ public enum SecureFlagPolicy: Equatable {
 
 extension Modifier {
     /// On Android the popup's or dialog's own window is made secure (AndroidPopup.android.kt), not the activity's.
-    func secureWindow(_ policy: SecureFlagPolicy) -> Modifier {
+    __consuming func secureWindow(_ policy: SecureFlagPolicy) -> Modifier {
         #if os(Android)
         return self
         #else

@@ -19,7 +19,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// The real field for a `handwritingDetector`: when it gets the focus it takes over the handwriting that began there.
-    func handwritingHandler() -> Modifier { then(HandwritingHandlerElement()) }
+    __consuming func handwritingHandler() -> Modifier { then(HandwritingHandlerElement()) }
 }
 
 private struct HandwritingHandlerElement: ModifierNodeElement {

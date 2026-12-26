@@ -40,7 +40,7 @@ public extension Modifier {
     /// - Parameters:
     ///   - zIndex: orders overlapping sources. An effect inside a source blurs only those with a lower one.
     ///   - key: for picking sources with `HazeSourceSelection.where`.
-    func hazeSource(_ state: HazeState, zIndex: CGFloat = 0, key: AnyHashable? = nil) -> Modifier {
+    __consuming func hazeSource(_ state: HazeState, zIndex: CGFloat = 0, key: AnyHashable? = nil) -> Modifier {
         let m = then(HazeSourceElement(state: state, zIndex: zIndex, key: key))
         #if os(Android) || os(Linux)
         return m.graphicsLayer(GraphicsLayerScope()).then(HazeSourceLayerElement())

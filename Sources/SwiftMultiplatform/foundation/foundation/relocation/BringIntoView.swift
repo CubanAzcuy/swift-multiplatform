@@ -378,7 +378,7 @@ private final class FollowingScroll: TakesTurns {
 
 public extension Modifier {
     /// Compose's `Modifier.bringIntoViewRequester(requester)`.
-    func bringIntoViewRequester(_ requester: BringIntoViewRequester) -> Modifier {
+    __consuming func bringIntoViewRequester(_ requester: BringIntoViewRequester) -> Modifier {
         then(BringIntoViewRequesterElement(requester: requester))
     }
 }

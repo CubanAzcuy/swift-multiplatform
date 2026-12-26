@@ -203,7 +203,7 @@ public enum ToggleFloatingActionButtonDefaults {
 }
 public extension Modifier {
     /// Changes an icon's size and colour along with a ToggleFloatingActionButton.
-    func animateIcon(_ checkedProgress: @escaping () -> Float, color: ((Float) -> Color)? = nil, size: ((Float) -> CGFloat)? = nil) -> Modifier {
+    __consuming func animateIcon(_ checkedProgress: @escaping () -> Float, color: ((Float) -> Color)? = nil, size: ((Float) -> CGFloat)? = nil) -> Modifier {
         let color = color ?? ToggleFloatingActionButtonDefaults.iconColor(), size = size ?? ToggleFloatingActionButtonDefaults.iconSize()
         return layout { measurable, _ in
             let side = PixelGrid.round(size(checkedProgress())), p = measurable.measure(Constraints(minW: side, maxW: side, minH: side, maxH: side))

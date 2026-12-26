@@ -82,7 +82,7 @@ final class SizeAnimationNode: ModifierNode, LayoutModifierNode, LookaheadAwareM
 public extension Modifier {
     /// Compose's `Modifier.animateContentSize(animationSpec, alignment, finishedListener)`: the size animates
     /// whenever the content's measured size changes (clipped to the animated bounds).
-    func animateContentSize(animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow, visibilityThreshold: 1),
+    __consuming func animateContentSize(animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow, visibilityThreshold: 1),
                             alignment: Alignment = .topStart,
                             finishedListener: ((_ initialValue: CGSize, _ targetValue: CGSize) -> Void)? = nil) -> Modifier {
         clipToBounds().then(SizeAnimationElement(animationSpec: animationSpec, alignment: alignment, finishedListener: finishedListener,

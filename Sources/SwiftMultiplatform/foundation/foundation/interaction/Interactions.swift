@@ -310,7 +310,7 @@ final class IndicationModifierNode: DelegatingNode {
 
 public extension Modifier {
     /// Compose's `Modifier.indication(interactionSource, indication)`.
-    func indication(_ interactionSource: InteractionSource, _ indication: (any Indication)?) -> Modifier {
+    __consuming func indication(_ interactionSource: InteractionSource, _ indication: (any Indication)?) -> Modifier {
         guard let indication else { return self }
         return then(IndicationElement(source: interactionSource, indication: indication))
     }
@@ -416,12 +416,12 @@ final class HoverableNode: ModifierNode, PointerInputModifierNode, UnplacedAware
 
 public extension Modifier {
     /// Compose's `hoverable(interactionSource, enabled)` (iPad pointer, Mac cursor).
-    func hoverable(_ interactionSource: MutableInteractionSource, enabled: Bool = true) -> Modifier {
+    __consuming func hoverable(_ interactionSource: MutableInteractionSource, enabled: Bool = true) -> Modifier {
         then(HoverableElement(source: interactionSource, enabled: enabled))
     }
 
     /// Compose's `focusable(enabled, interactionSource)`: emits FocusInteraction.Focus/Unfocus.
-    func focusable(_ enabled: Bool = true, interactionSource: MutableInteractionSource?,
+    __consuming func focusable(_ enabled: Bool = true, interactionSource: MutableInteractionSource?,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard let interactionSource else { return focusable(enabled) }
         let holder = Composer.current.map { _ in remember(file: file, line: line, column: column) { FocusEmitter() } } ?? FocusEmitter()
@@ -704,7 +704,7 @@ final class PressBridge {
 public extension Modifier {
     /// Compose's `clickable(interactionSource, indication, enabled, onClickLabel, role, onClick)`.
     /// `indication` defaults to `LocalIndication.current` (iOS highlight); pass nil for none.
-    func clickable(interactionSource: MutableInteractionSource?, indication: (any Indication)?,
+    __consuming func clickable(interactionSource: MutableInteractionSource?, indication: (any Indication)?,
                    enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    onClick: @escaping () -> Void) -> Modifier {
@@ -737,7 +737,7 @@ public extension Modifier {
 
     /// Compose's `combinedClickable(onLongClick, onDoubleClick, …)`: tap, double-tap and long-press
     /// (iOS long-press 0.5 s, double-tap 300 ms windows from ViewConfiguration) with press interactions.
-    func combinedClickable(interactionSource: MutableInteractionSource? = nil, indication: (any Indication)? = HighlightIndication(),
+    __consuming func combinedClickable(interactionSource: MutableInteractionSource? = nil, indication: (any Indication)? = HighlightIndication(),
                            enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil,
                            onLongClickLabel: String? = nil, onLongClick: (() -> Void)? = nil,
                            onDoubleClick: (() -> Void)? = nil, hapticFeedbackEnabled: Bool = true,
@@ -813,7 +813,7 @@ public extension Modifier {
     }
 
     /// Compose's `toggleable(value, interactionSource, indication, enabled, role, onValueChange)`.
-    func toggleable(value: Bool, interactionSource: MutableInteractionSource? = nil,
+    __consuming func toggleable(value: Bool, interactionSource: MutableInteractionSource? = nil,
                     indication: (any Indication)? = defaultToggleIndication, enabled: Bool = true, role: Role? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     onValueChange: @escaping (Bool) -> Void) -> Modifier {
@@ -840,7 +840,7 @@ public extension Modifier {
     }
 
     /// Compose's `triStateToggleable(state, …, onClick)`.
-    func triStateToggleable(state: ToggleableState, interactionSource: MutableInteractionSource? = nil,
+    __consuming func triStateToggleable(state: ToggleableState, interactionSource: MutableInteractionSource? = nil,
                             indication: (any Indication)? = defaultToggleIndication, enabled: Bool = true, role: Role? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             onClick: @escaping () -> Void) -> Modifier {
@@ -866,7 +866,7 @@ public extension Modifier {
     }
 
     /// Compose's `selectable(selected, …, onClick)`.
-    func selectable(selected: Bool, interactionSource: MutableInteractionSource? = nil,
+    __consuming func selectable(selected: Bool, interactionSource: MutableInteractionSource? = nil,
                     indication: (any Indication)? = HighlightIndication(), enabled: Bool = true, role: Role? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     onClick: @escaping () -> Void) -> Modifier {
@@ -876,19 +876,19 @@ public extension Modifier {
     }
 
     /// Compose's `selectableGroup()`: radio-group semantics (a traversal group for VoiceOver).
-    func selectableGroup(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    __consuming func selectableGroup(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         semantics(file: file, line: line, column: column) { s in s.isTraversalGroup = true; s.isSelectableGroup = true }
     }
 
     /// Compose's `progressSemantics(value, valueRange, steps)`.
-    func progressSemantics(_ value: Float, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0,
+    __consuming func progressSemantics(_ value: Float, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         semantics(mergeDescendants: true, file: file, line: line, column: column) { s in
             s.progressBarRangeInfo = ProgressBarRangeInfo(min(max(value, valueRange.lowerBound), valueRange.upperBound), valueRange, steps: steps)
         }
     }
     /// Indeterminate progress.
-    func progressSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    __consuming func progressSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         semantics(mergeDescendants: true, file: file, line: line, column: column) { s in s.progressBarRangeInfo = .Indeterminate }
     }
 }

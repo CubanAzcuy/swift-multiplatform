@@ -432,13 +432,13 @@ public func rememberScrollState(initial: CGFloat = 0, file: StaticString = #file
 
 public extension Modifier {
     /// Compose's `verticalScroll(state, enabled, flingBehavior, reverseScrolling)`. Bounces like UIScrollView.
-    func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+    __consuming func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                         reverseScrolling: Bool = false) -> Modifier {
         verticalScroll(state, overscrollEffect: FactoryOverscrollEffect.shared, enabled: enabled, flingBehavior: flingBehavior,
                        reverseScrolling: reverseScrolling)
     }
     /// The same with the effect its ends show; nil: they just stop.
-    func verticalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+    __consuming func verticalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                         reverseScrolling: Bool = false) -> Modifier {
         state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; if state.reverseScrolling != reverseScrolling { state.reverseScrolling = reverseScrolling; state.node?.requestLayout() }
         state.giveOverscroll(overscrollEffect)
@@ -450,12 +450,12 @@ public extension Modifier {
         return drawn.adding(.scroll(state, vertical: true))
     }
     /// Compose's `horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
-    func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+    __consuming func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                           reverseScrolling: Bool = false) -> Modifier {
         horizontalScroll(state, overscrollEffect: FactoryOverscrollEffect.shared, enabled: enabled, flingBehavior: flingBehavior,
                          reverseScrolling: reverseScrolling)
     }
-    func horizontalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+    __consuming func horizontalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                           reverseScrolling: Bool = false) -> Modifier {
         state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; if state.reverseScrolling != reverseScrolling { state.reverseScrolling = reverseScrolling; state.node?.requestLayout() }
         state.giveOverscroll(overscrollEffect)

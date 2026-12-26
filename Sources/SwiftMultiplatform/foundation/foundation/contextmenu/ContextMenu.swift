@@ -32,7 +32,7 @@ public indirect enum ContextMenuElement {
 public extension Modifier {
     /// Long-press (touch) or secondary click (Mac, iPad pointer) shows a native context menu built from `items`.
     /// `previewCornerRadius` rounds the lifted preview (UIKit's default for cells is 10–13 pt).
-    func contextMenu(enabled: Bool = true, title: String = "", previewCornerRadius: CGFloat = 12,
+    __consuming func contextMenu(enabled: Bool = true, title: String = "", previewCornerRadius: CGFloat = 12,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                      _ items: @escaping () -> [ContextMenuElement]) -> Modifier {
         let box = memoLambda(file, line, column, items)

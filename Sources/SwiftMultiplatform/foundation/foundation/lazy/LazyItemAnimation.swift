@@ -31,7 +31,7 @@ final class LazyItemAnimationNode: ModifierNode, ParentDataModifierNode {
 
 public extension Modifier {
     /// Compose's `Modifier.animateItem`: apply to the root of a lazy item's content.
-    func animateItem(fadeInSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow),
+    __consuming func animateItem(fadeInSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow),
                      placementSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow),
                      fadeOutSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow)) -> Modifier {
         then(AnimateItemElement(fadeIn: fadeInSpec, placement: placementSpec, fadeOut: fadeOutSpec))

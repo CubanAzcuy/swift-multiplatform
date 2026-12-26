@@ -277,9 +277,9 @@ struct FlowLayoutData { let fillCrossAxisFraction: CGFloat }
 
 public extension Modifier {
     /// Compose's `FlowRowScope.fillMaxRowHeight(fraction)`.
-    func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { then(FlowFillElement(fraction: fraction)) }
+    __consuming func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { then(FlowFillElement(fraction: fraction)) }
     /// Compose's `FlowColumnScope.fillMaxColumnWidth(fraction)`.
-    func fillMaxColumnWidth(_ fraction: CGFloat = 1) -> Modifier { then(FlowFillElement(fraction: fraction)) }
+    __consuming func fillMaxColumnWidth(_ fraction: CGFloat = 1) -> Modifier { then(FlowFillElement(fraction: fraction)) }
 }
 
 // MARK: - ContextualFlowRow / ContextualFlowColumn

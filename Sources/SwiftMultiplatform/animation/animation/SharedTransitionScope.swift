@@ -650,7 +650,7 @@ public extension Modifier {
     /// Compose's `Modifier.sharedElement(sharedContentState, animatedVisibilityScope, boundsTransform,
     /// placeHolderSize, renderInOverlayDuringTransition, zIndexInOverlay)`: the visible element animates from
     /// the other element's bounds; the other is hidden meanwhile.
-    func sharedElement(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope,
+    __consuming func sharedElement(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope,
                        boundsTransform: BoundsTransform = BoundsTransform(), placeHolderSize: PlaceHolderSize = .contentSize,
                        renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0,
                        clipInOverlayDuringTransition: OverlayClip = .ParentClip,
@@ -662,7 +662,7 @@ public extension Modifier {
     }
 
     /// Compose's `Modifier.sharedElementWithCallerManagedVisibility(sharedContentState, visible, ...)`.
-    func sharedElementWithCallerManagedVisibility(_ sharedContentState: SharedContentState, visible: Bool,
+    __consuming func sharedElementWithCallerManagedVisibility(_ sharedContentState: SharedContentState, visible: Bool,
                                                   boundsTransform: BoundsTransform = BoundsTransform(),
                                                   placeHolderSize: PlaceHolderSize = .contentSize,
                                                   renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0,
@@ -676,7 +676,7 @@ public extension Modifier {
     /// Compose's `Modifier.sharedBounds(sharedContentState, animatedVisibilityScope, enter, exit,
     /// boundsTransform, resizeMode, placeHolderSize, renderInOverlayDuringTransition, zIndexInOverlay)`:
     /// both contents draw in the animating bounds, crossfading with `enter` / `exit`.
-    func sharedBounds(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope,
+    __consuming func sharedBounds(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope,
                       enter: EnterTransition = fadeIn(), exit: ExitTransition = fadeOut(),
                       boundsTransform: BoundsTransform = BoundsTransform(),
                       resizeMode: ResizeMode = .ScaleToBounds(.fillWidth, .center),
@@ -696,7 +696,7 @@ public extension Modifier {
 
     /// Compose's `Modifier.renderInSharedTransitionScopeOverlay(renderInOverlay, zIndexInOverlay)`: draws this
     /// content above the shared elements while `renderInOverlay()` (default: while a transition is active).
-    func renderInSharedTransitionScopeOverlay(_ scope: SharedTransitionScope, zIndexInOverlay: CGFloat = 0,
+    __consuming func renderInSharedTransitionScopeOverlay(_ scope: SharedTransitionScope, zIndexInOverlay: CGFloat = 0,
                                               renderInOverlay: (() -> Bool)? = nil,
                                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let block = renderInOverlay ?? { [unowned scope] in scope.isTransitionActive }
@@ -712,7 +712,7 @@ public extension Modifier {
 
     /// Compose's `Modifier.skipToLookaheadSize(enabled)`: while `enabled()` (default: a transition is active), measure at the
     /// lookahead size.
-    func skipToLookaheadSize(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil,
+    __consuming func skipToLookaheadSize(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let block = enabled ?? { [unowned scope] in scope.isTransitionActive }
         let spec: SkipToLookaheadSizeSpec
@@ -726,7 +726,7 @@ public extension Modifier {
     }
 
     /// Compose's `Modifier.skipToLookaheadPosition(enabled)`: while `enabled()`, placed where it will be at the end.
-    func skipToLookaheadPosition(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil,
+    __consuming func skipToLookaheadPosition(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let block = enabled ?? { [unowned scope] in scope.isTransitionActive }
         return approachLayout(file: file, line: line, column: column, isMeasurementApproachInProgress: { _ in false },
@@ -747,7 +747,7 @@ public extension Modifier {
         }
     }
 
-    private func sharedImpl(_ state: SharedContentState, visible: @escaping () -> Bool, _ boundsTransform: BoundsTransform,
+    private __consuming func sharedImpl(_ state: SharedContentState, visible: @escaping () -> Bool, _ boundsTransform: BoundsTransform,
                             _ placeHolderSize: PlaceHolderSize, _ overlay: Bool, _ z: CGFloat, onlyVisible: Bool,
                             _ resize: ResizeMode, _ clip: OverlayClip, transition: Transition<EnterExitState>?,
                             gesture: SharedMutableTransformState? = nil, site: Int, callerVisible: Bool? = nil) -> Modifier {

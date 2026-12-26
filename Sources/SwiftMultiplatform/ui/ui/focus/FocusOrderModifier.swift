@@ -28,11 +28,11 @@ public typealias FocusOrder = FocusProperties
 
 public extension Modifier {
     @available(*, deprecated, message: "Use focusProperties() instead")
-    func focusOrder(_ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier { focusProperties(focusOrderReceiver) }
+    __consuming func focusOrder(_ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier { focusProperties(focusOrderReceiver) }
     @available(*, deprecated, message: "Use focusRequester() instead")
-    func focusOrder(_ focusRequester: FocusRequester) -> Modifier { self.focusRequester(focusRequester) }
+    __consuming func focusOrder(_ focusRequester: FocusRequester) -> Modifier { self.focusRequester(focusRequester) }
     @available(*, deprecated, message: "Use focusProperties() and focusRequester() instead")
-    func focusOrder(_ focusRequester: FocusRequester, _ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier {
+    __consuming func focusOrder(_ focusRequester: FocusRequester, _ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier {
         self.focusRequester(focusRequester).focusProperties(focusOrderReceiver)
     }
 }

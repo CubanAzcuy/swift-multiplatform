@@ -75,7 +75,7 @@ public final class FocusEnterExitScope {
 
 public extension Modifier {
     /// Compose's `focusProperties { canFocus = …; next = requester }`.
-    func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                          _ scope: @escaping (FocusProperties) -> Void) -> Modifier {
         let box = memoLambda(file, line, column, scope)
         return then(FocusPropertiesElement(scope: box, generation: box.generation))

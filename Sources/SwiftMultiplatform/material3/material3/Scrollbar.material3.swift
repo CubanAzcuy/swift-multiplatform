@@ -32,7 +32,7 @@ public enum NonInteractiveScrollbarDefaults {
 
 public extension Modifier {
     /// A scroll bar that only shows where the content is; it cannot be dragged.
-    func nonInteractiveScrollbar(_ state: ScrollIndicatorState, orientation: Orientation, thumbColor: Color? = nil,
+    __consuming func nonInteractiveScrollbar(_ state: ScrollIndicatorState, orientation: Orientation, thumbColor: Color? = nil,
                                  trackColor: Color = .clear, thickness: Dp = NonInteractiveScrollbarDefaults.Thickness,
                                  thumbMinLength: Dp = NonInteractiveScrollbarDefaults.ThumbMinLength,
                                  thumbMaxLengthFraction: Float = NonInteractiveScrollbarDefaults.ThumbMaxLengthFraction,

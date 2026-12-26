@@ -21,7 +21,7 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// For an element that looks like a text field and isn't one: a pen that starts writing on it calls `callback`, which
     /// shows and focuses the real field, one with `handwritingHandler`. Nothing before Android 14.
-    func handwritingDetector(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func handwritingDetector(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              _ callback: @escaping () -> Void) -> Modifier {
         let box = memoLambda(file, line, column, callback)
         return stylusHandwriting(ObjectIdentifier(box), slop: { ComposeView.current?.handwritingSlop ?? 0 }) {

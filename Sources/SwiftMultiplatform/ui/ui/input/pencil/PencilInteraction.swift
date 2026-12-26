@@ -76,7 +76,7 @@ struct PencilInteractionElement: ModifierNodeElement {
 public extension Modifier {
     /// Apple Pencil double-tap (`onTap`) and Pencil Pro squeeze (`onSqueeze`), as UIPencilInteraction reports
     /// them. Honour `preferredAction` (the user's Settings choice) where it applies.
-    func onPencilInteraction(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onPencilInteraction(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              onTap: ((PencilTap) -> Void)? = nil, onSqueeze: ((PencilSqueeze) -> Void)? = nil) -> Modifier {
         then(PencilInteractionElement(onTap: onTap.map { memoLambda(file, line, column, $0) },
                                       onSqueeze: onSqueeze.map { memoLambda(file, line, column &+ 1, $0) }))

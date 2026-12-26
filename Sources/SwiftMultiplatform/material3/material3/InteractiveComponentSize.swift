@@ -26,7 +26,7 @@ public let LocalMinimumInteractiveComponentEnforcement = staticCompositionLocalO
 
 public extension Modifier {
     /// At least 48 dp of room around something to touch, with it in the middle. The size is read where the node is.
-    func minimumInteractiveComponentSize(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { then(MinimumInteractiveElement()) }
+    __consuming func minimumInteractiveComponentSize(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { then(MinimumInteractiveElement()) }
 }
 
 private struct MinimumInteractiveElement: ModifierNodeElement {

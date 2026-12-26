@@ -146,9 +146,9 @@ func rememberSheetState(_ enabledValues: Set<SheetValue>, _ confirm: @escaping (
 
 extension Modifier {
     /// Stretches the sheet when its spring goes past the top, so no gap shows under it; the content is squeezed by as much.
-    func verticalScaleUp(_ state: SheetState) -> Modifier { sheetStretch(state) { $0 } }
-    func verticalScaleDown(_ state: SheetState) -> Modifier { sheetStretch(state) { 1 / $0 } }
-    private func sheetStretch(_ state: SheetState, _ scale: @escaping (CGFloat) -> CGFloat) -> Modifier {
+    __consuming func verticalScaleUp(_ state: SheetState) -> Modifier { sheetStretch(state) { $0 } }
+    __consuming func verticalScaleDown(_ state: SheetState) -> Modifier { sheetStretch(state) { 1 / $0 } }
+    private __consuming func sheetStretch(_ state: SheetState, _ scale: @escaping (CGFloat) -> CGFloat) -> Modifier {
         graphicsLayer { g in
             // Each layer by its own height.
             let offset = state.anchoredDraggableState.offset, top = state.anchoredDraggableState.anchors.minAnchor()

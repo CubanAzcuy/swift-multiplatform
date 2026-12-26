@@ -232,7 +232,7 @@ private func twoRowsTopAppBar(_ modifier: Modifier, _ title: @escaping () -> Voi
 
 private extension Modifier {
     /// The offset limit hides the whole bar.
-    func adjustHeightOffsetLimit(_ b: TopAppBarScrollBehavior?) -> Modifier {
+    __consuming func adjustHeightOffsetLimit(_ b: TopAppBarScrollBehavior?) -> Modifier {
         guard let state = b?.state else { return self }
         return onSizeChanged { state.heightOffsetLimit = -($0.height - state.heightOffset) }
     }

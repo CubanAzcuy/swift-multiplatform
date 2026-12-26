@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Binds `styleResolver` here: it resolves at this element's place and follows its state's interaction source.
-    func styleResolver(_ styleResolver: StyleResolver) -> Modifier { then(StyleResolverElement(styleResolver: styleResolver)) }
+    __consuming func styleResolver(_ styleResolver: StyleResolver) -> Modifier { then(StyleResolverElement(styleResolver: styleResolver)) }
 }
 
 struct StyleResolverElement: ModifierNodeElement {

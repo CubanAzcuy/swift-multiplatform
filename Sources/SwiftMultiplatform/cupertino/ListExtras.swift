@@ -12,9 +12,9 @@ public enum ListSectionSpacing: Hashable { case `default`, compact, custom(CGFlo
 
 public extension Modifier {
     /// SwiftUI's `.badge(_:)` on a row of a list: a number at its end, none for 0. (A `ListRow` has `value:`.)
-    func badge(_ count: Int, prominence: BadgeProminence = .standard) -> Modifier { badge(count == 0 ? nil : count.formatted(), prominence: prominence) }
+    __consuming func badge(_ count: Int, prominence: BadgeProminence = .standard) -> Modifier { badge(count == 0 ? nil : count.formatted(), prominence: prominence) }
     /// SwiftUI's `.badge(_:)` with a text.
-    func badge(_ text: String?, prominence: BadgeProminence = .standard) -> Modifier {
+    __consuming func badge(_ text: String?, prominence: BadgeProminence = .standard) -> Modifier {
         guard let text, !TV.isOn else { return self }
         let colors = LocalColorScheme.current, filled = prominence == .increased, typography = LocalTypography.current
         let style = Mac.isOn ? Mac.text() : filled ? typography.subheadline : typography.body

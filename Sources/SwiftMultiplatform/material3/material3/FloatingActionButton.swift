@@ -205,7 +205,7 @@ public enum FloatingActionButtonDefaults {
 
 public extension Modifier {
     /// Shows and hides a floating button: it shrinks towards `alignment` and fades. Hidden, it takes no room.
-    func animateFloatingActionButton(visible: Bool, alignment: Alignment, targetScale: Float = FloatingActionButtonDefaults.ShowHideTargetScale, scaleAnimationSpec: AnimationSpec? = nil, alphaAnimationSpec: AnimationSpec? = nil,
+    __consuming func animateFloatingActionButton(visible: Bool, alignment: Alignment, targetScale: Float = FloatingActionButtonDefaults.ShowHideTargetScale, scaleAnimationSpec: AnimationSpec? = nil, alphaAnimationSpec: AnimationSpec? = nil,
                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let size = animateFloatState(visible ? 1 : 0, animationSpec: scaleAnimationSpec ?? MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
         let alpha = animateFloatState(visible ? 1 : 0, animationSpec: alphaAnimationSpec ?? MotionSchemeKeyTokens.fastEffects, file: file, line: line, column: column &+ 1)

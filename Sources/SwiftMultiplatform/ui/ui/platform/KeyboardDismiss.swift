@@ -34,7 +34,7 @@ struct KeyboardFollowsElement: ModifierNodeElement {
 
 public extension Modifier {
     /// SwiftUI's `.scrollDismissesKeyboard(_:)`: how scrolling anything in here puts the keyboard away.
-    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Modifier { then(KeyboardDismissElement(mode: mode)) }
+    __consuming func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Modifier { then(KeyboardDismissElement(mode: mode)) }
 }
 
 #if !os(tvOS)

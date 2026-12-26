@@ -28,11 +28,11 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Adds items to the menu of the text fields and selection containers inside, after the system's own.
-    func appendTextContextMenuComponents(_ builder: @escaping (TextContextMenuBuilderScope) -> Void) -> Modifier {
+    __consuming func appendTextContextMenuComponents(_ builder: @escaping (TextContextMenuBuilderScope) -> Void) -> Modifier {
         then(TextContextMenuDataElement(builder: LambdaBox(builder), filter: nil))
     }
     /// Keeps only the items `filter` is true for, the system's own (`TextContextMenuKeys`) and others. Separators are not asked about.
-    func filterTextContextMenuComponents(_ filter: @escaping (TextContextMenuComponent) -> Bool) -> Modifier {
+    __consuming func filterTextContextMenuComponents(_ filter: @escaping (TextContextMenuComponent) -> Bool) -> Modifier {
         then(TextContextMenuDataElement(builder: nil, filter: LambdaBox(filter)))
     }
 }

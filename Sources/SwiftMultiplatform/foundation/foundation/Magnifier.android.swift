@@ -27,7 +27,7 @@ public extension Modifier {
     /// Compose's `Modifier.magnifier`: a magnifying glass over what is at `sourceCenter` (this element's coordinates). It shows from Android 9
     /// on; from Android 10 on the other values count too. Return `MagnifierDefaults.unspecified` from `sourceCenter` to hide it.
     /// `caretRect` is for the iPhone's. Linux has none.
-    func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    sourceCenter: @escaping () -> CGPoint,
                    magnifierCenter: (() -> CGPoint)? = nil, onSizeChanged: ((CGSize) -> Void)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero,
                    cornerRadius: CGFloat = .nan, elevation: CGFloat = .nan, clip: Bool = true, caretRect: (() -> CGRect?)? = nil) -> Modifier {

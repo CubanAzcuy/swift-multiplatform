@@ -16,7 +16,7 @@ public extension Modifier {
     /// Compose's `Modifier.paint(painter, sizeToIntrinsics, alignment, contentScale, alpha, colorFilter)`:
     /// draws the painter behind the content; with `sizeToIntrinsics` the node is sized from the
     /// painter's intrinsic size (scaled by `contentScale` within the constraints).
-    func paint(_ painter: Painter, sizeToIntrinsics: Bool = true, alignment: Alignment = .center,
+    __consuming func paint(_ painter: Painter, sizeToIntrinsics: Bool = true, alignment: Alignment = .center,
                contentScale: ContentScale = .inside, alpha: CGFloat = 1, colorFilter: ColorFilter? = nil) -> Modifier {
         then(PainterElement(painter: painter, sizeToIntrinsics: sizeToIntrinsics, alignment: alignment,
                             contentScale: contentScale, alpha: alpha, colorFilter: colorFilter))

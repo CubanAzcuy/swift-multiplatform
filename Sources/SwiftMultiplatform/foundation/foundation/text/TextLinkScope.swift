@@ -226,7 +226,7 @@ final class TextRangeLayoutNode: ModifierNode, ParentDataModifierNode {
 }
 
 extension Modifier {
-    func textRange(_ link: AnnotatedString.Range<LinkAnnotation>) -> Modifier { then(TextRangeLayoutModifier(link: link)) }
+    __consuming func textRange(_ link: AnnotatedString.Range<LinkAnnotation>) -> Modifier { then(TextRangeLayoutModifier(link: link)) }
 }
 
 extension LayoutNode {

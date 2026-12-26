@@ -202,7 +202,7 @@ public extension ModifierNode {
 public extension Modifier {
     /// Calls `callback` with where the element is after a layout or a layer moved it. For what isn't needed at every frame: at most once in
     /// `throttleMillis`, and `debounceMillis` after it came to rest. Both 0: at every change. Cheaper than `onGloballyPositioned`.
-    func onLayoutRectChanged(throttleMillis: Int = 0, debounceMillis: Int = 64, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onLayoutRectChanged(throttleMillis: Int = 0, debounceMillis: Int = 64, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              _ callback: @escaping (RelativeLayoutBounds) -> Void) -> Modifier {
         then(OnLayoutRectChangedElement(throttle: throttleMillis, debounce: debounceMillis, callback: memoLambda(file, line, column, callback)))
     }
@@ -213,13 +213,13 @@ public extension Modifier {
     ///   - minDurationMs: how long it has to be in view before that is told.
     ///   - minFractionVisible: how much of it has to be. 1: all of it (or it fills the viewport); 0: anything.
     ///   - viewportBounds: what counts as the view instead of the window. Give the same holder to `layoutBounds` there.
-    func onVisibilityChanged(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil,
+    __consuming func onVisibilityChanged(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping (Bool) -> Void) -> Modifier {
         then(OnVisibilityChangedElement(duration: minDurationMs, fraction: minFractionVisible, viewport: viewportBounds, callback: memoLambda(file, line, column, callback)))
     }
 
     /// Keeps where this element is in `holder`, as the viewport of `onVisibilityChanged`.
-    func layoutBounds(_ holder: LayoutBoundsHolder) -> Modifier { then(LayoutBoundsElement(holder: holder)) }
+    __consuming func layoutBounds(_ holder: LayoutBoundsHolder) -> Modifier { then(LayoutBoundsElement(holder: holder)) }
 }
 
 /// Where the element with `Modifier.layoutBounds` is. A state that changes often: don't read it while composing.

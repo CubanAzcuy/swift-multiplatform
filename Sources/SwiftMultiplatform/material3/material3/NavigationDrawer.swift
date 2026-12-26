@@ -266,7 +266,7 @@ private func drawerPredictiveBack(_ drawerState: DrawerState, _ file: StaticStri
 }
 
 private extension Modifier {
-    func predictiveBackDrawerContainer(_ back: DrawerPredictiveBackState?, _ isRtl: Bool) -> Modifier {
+    __consuming func predictiveBackDrawerContainer(_ back: DrawerPredictiveBackState?, _ isRtl: Bool) -> Modifier {
         guard let back else { return self }
         return graphicsLayer { g in
             g.scaleX = back.scaleX(back.outer.value.width); g.scaleY = back.scaleY(back.outer.value.height)
@@ -274,7 +274,7 @@ private extension Modifier {
         }
     }
     /// Keeps the content's proportions and its margin from the sheet's edge.
-    func predictiveBackDrawerChild(_ back: DrawerPredictiveBackState?, _ isRtl: Bool) -> Modifier {
+    __consuming func predictiveBackDrawerChild(_ back: DrawerPredictiveBackState?, _ isRtl: Bool) -> Modifier {
         guard let back else { return self }
         return graphicsLayer { g in
             let x = back.scaleX(back.inner.value.width), y = back.scaleY(back.inner.value.height)

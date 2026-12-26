@@ -315,32 +315,32 @@ public func Layout(_ modifier: Modifier = .empty, contents: [() -> Void], measur
 
 public extension Modifier {
     /// Tags the element for the parent layout (`measurable.layoutId`).
-    func layoutId(_ id: AnyHashable) -> Modifier { then(LayoutIdElement(layoutId: id)) }
+    __consuming func layoutId(_ id: AnyHashable) -> Modifier { then(LayoutIdElement(layoutId: id)) }
 
     /// Compose's `Modifier.width(IntrinsicSize.Min/Max)`.
-    func width(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: intrinsic, height: nil, required: false)) }
-    func height(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: nil, height: intrinsic, required: false)) }
-    func requiredWidth(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: intrinsic, height: nil, required: true)) }
-    func requiredHeight(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: nil, height: intrinsic, required: true)) }
+    __consuming func width(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: intrinsic, height: nil, required: false)) }
+    __consuming func height(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: nil, height: intrinsic, required: false)) }
+    __consuming func requiredWidth(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: intrinsic, height: nil, required: true)) }
+    __consuming func requiredHeight(_ intrinsic: IntrinsicSize) -> Modifier { adding(.intrinsicSize(width: nil, height: intrinsic, required: true)) }
 
     /// In a Row: align this child so its `line` lines up with the other `alignBy` children.
-    func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
+    __consuming func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
     /// In a Column: align this child so its `line` lines up with the other `alignBy` children.
-    func alignBy(_ line: VerticalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
+    __consuming func alignBy(_ line: VerticalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
     /// Compose's `alignBy { measured -> }` (RowScope, ColumnScope): the line's position is what the block says for this child, from
     /// its top in a Row and its start in a Column.
-    func alignBy(_ alignmentLineBlock: @escaping (Placeable) -> CGFloat) -> Modifier { adding(.alignBy(BlockAlignmentLine(alignmentLineBlock))) }
+    __consuming func alignBy(_ alignmentLineBlock: @escaping (Placeable) -> CGFloat) -> Modifier { adding(.alignBy(BlockAlignmentLine(alignmentLineBlock))) }
     /// Compose's `Modifier.alignByBaseline()` (RowScope).
-    func alignByBaseline() -> Modifier { alignBy(FirstBaseline) }
+    __consuming func alignByBaseline() -> Modifier { alignBy(FirstBaseline) }
 
     /// Padding measured from an alignment line: at least `before` from the top to the line and `after`
     /// from the line to the bottom (Compose's `paddingFrom`).
-    func paddingFrom(_ line: AlignmentLine, before: CGFloat = 0, after: CGFloat = 0) -> Modifier {
+    __consuming func paddingFrom(_ line: AlignmentLine, before: CGFloat = 0, after: CGFloat = 0) -> Modifier {
         adding(.paddingFrom(line, before: before, after: after))
     }
     /// Compose's `paddingFromBaseline(top, bottom)`: `top` from the top to the first baseline, `bottom`
     /// from the last baseline to the bottom.
-    func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier {
+    __consuming func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier {
         var m = self
         if top != 0 { m = m.paddingFrom(FirstBaseline, before: top) }
         if bottom != 0 { m = m.paddingFrom(LastBaseline, after: bottom) }
@@ -927,7 +927,7 @@ public extension Modifier {
     /// Compose's `Modifier.animateBounds(lookaheadScope, modifier, boundsTransform, animateMotionFrameOfReference)`: position and
     /// size changes animate with a spring (content is measured at the animated size). `modifier` sits between the animation of the
     /// space taken and of the content. Scrolling is followed at once unless `animateMotionFrameOfReference`.
-    func animateBounds(_ lookaheadScope: LookaheadScopeRef? = nil, modifier: Modifier = .empty,
+    __consuming func animateBounds(_ lookaheadScope: LookaheadScopeRef? = nil, modifier: Modifier = .empty,
                        boundsTransform: BoundsTransform = BoundsTransform(),
                        animateMotionFrameOfReference: Bool = false) -> Modifier {
         var transform = boundsTransform
@@ -940,7 +940,7 @@ public extension Modifier {
     }
 
     /// Compose's `Modifier.approachLayout`: measure toward the lookahead size over several frames.
-    func approachLayout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func approachLayout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                         isMeasurementApproachInProgress: @escaping (CGSize) -> Bool,
                         isPlacementApproachInProgress: @escaping (PlacementScope, _ lookaheadCoordinates: LayoutCoordinates) -> Bool = { _, _ in false },
                         approachMeasure: @escaping (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> Modifier {

@@ -43,12 +43,12 @@ struct KeyInputElement: ModifierNodeElement {
 public extension Modifier {
     /// Compose's `onKeyEvent`: called when the focused element (or a descendant) gets a key; return true
     /// if handled. Bubbles from the focused element up.
-    func onKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     _ onKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier {
         then(KeyInputElement(onEvent: memoLambda(file, line, column, onKeyEvent), onPreEvent: nil))
     }
     /// Compose's `onPreviewKeyEvent`: runs from the root down before `onKeyEvent`.
-    func onPreviewKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onPreviewKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            _ onPreviewKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier {
         then(KeyInputElement(onEvent: nil, onPreEvent: memoLambda(file, line, column, onPreviewKeyEvent)))
     }

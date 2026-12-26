@@ -56,7 +56,7 @@ extension DrawScope {
 extension Modifier {
     /// The body of a control the remote can focus: `rest` while it isn't, the platter while it is.
     /// `reach`: how much wider than the control the platter is on both sides.
-    func tvPlatter(_ f: TVFocus, dark: Bool, rest: Color?, focused: Color? = nil, radius: CGFloat? = nil, reach: CGFloat = 0) -> Modifier {
+    __consuming func tvPlatter(_ f: TVFocus, dark: Bool, rest: Color?, focused: Color? = nil, radius: CGFloat? = nil, reach: CGFloat = 0) -> Modifier {
         drawBehind { s in
             let o = f.outset, rect = CGRect(origin: .zero, size: s.size).insetBy(dx: -o - reach, dy: -o)
             if f.callback.isFocused { s.drawTVPlatter(rect, radius: radius, shown: f.grow.value, dark: dark, color: focused) }
@@ -64,7 +64,7 @@ extension Modifier {
         }
     }
     /// The glass of a card that opens over the page, darker than that of the controls.
-    func tvCard(_ radius: CGFloat, dark: Bool) -> Modifier {
+    __consuming func tvCard(_ radius: CGFloat, dark: Bool) -> Modifier {
         drawBehind { s in
             var g = Glass.regular.spec(rect: CGRect(origin: .zero, size: s.size), shape: .continuous(radius), dark: dark, contrast: UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0)
             if dark { g.tint = Color(0.075, 0.075, 0.075, 0.62) }
@@ -73,7 +73,7 @@ extension Modifier {
         }
     }
     /// The content grows with the platter's width.
-    func tvContent(_ f: TVFocus, width: Ref<CGFloat>) -> Modifier {
+    __consuming func tvContent(_ f: TVFocus, width: Ref<CGFloat>) -> Modifier {
         graphicsLayer { let k = 1 + 2 * f.outset / max(1, width.value); $0.scaleX = k; $0.scaleY = k }
     }
 }

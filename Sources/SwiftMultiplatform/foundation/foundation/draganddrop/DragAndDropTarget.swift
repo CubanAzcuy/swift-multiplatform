@@ -26,7 +26,7 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Compose's `dragAndDropTarget`: things dragged here can be dropped. `shouldStartDragAndDrop` is asked when a drag begins
     /// whether this target takes part; `target` then hears of it. Remember the target, so that it stays the same one.
-    func dragAndDropTarget(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func dragAndDropTarget(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            shouldStartDragAndDrop: @escaping (DragAndDropEvent) -> Bool,
                            target: DragAndDropTarget) -> Modifier {
         then(DropTargetElement(shouldStartDragAndDrop: memoLambda(file, line, column, shouldStartDragAndDrop), target: target))

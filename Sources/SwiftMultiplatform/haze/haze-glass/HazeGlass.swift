@@ -14,10 +14,10 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Lays glass behind this element's content: what `input` shows there, bent at the edge, blurred and tinted.
     /// `.content` is not supported for glass: the element then draws as if it had no effect.
-    func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier {
+    __consuming func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier {
         then(HazeGlassElement(input: input, style: style, mode: performanceMode, expand: expandLayerBounds))
     }
-    func hazeGlass(_ state: HazeState, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier {
+    __consuming func hazeGlass(_ state: HazeState, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier {
         hazeGlass(.sources(state), style: style, performanceMode: performanceMode)
     }
 }

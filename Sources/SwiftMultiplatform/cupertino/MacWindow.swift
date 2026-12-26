@@ -42,7 +42,7 @@ enum MacToolPress {
 }
 extension Modifier {
     /// The glass of a Mac's toolbar; `pressable`: it answers a press as `MacToolPress` says (macOS 27).
-    func macToolGlass(_ shape: Shape, pressable: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    __consuming func macToolGlass(_ shape: Shape, pressable: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         if LocalMacSheet.current { return self }        // straight on the window's sheet
         guard Mac.is27 else { return glassEffect(shape, interactive: false, tone: nil, bar: true) }
         let dark = LocalColorScheme.current.isDark
@@ -50,7 +50,7 @@ extension Modifier {
         return macPressable(shape, file: file, line: line, column: column) { $0.macGlass(.regular, in: shape, dark: dark) }
     }
     /// Glass that grows a little when pressed, with the light under the pointer. AppKit does this in a toolbar only; ours do everywhere, as on iPhone and iPad.
-    func macPressable(_ shape: Shape, spot: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, glass: (Modifier) -> Modifier) -> Modifier {
+    __consuming func macPressable(_ shape: Shape, spot: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, glass: (Modifier) -> Modifier) -> Modifier {
         let scope = rememberCoroutineScope(file: file, line: line, column: column)
         let state = remember(file: file, line: line, column: column) { InteractiveGlassState(config: MacToolPress.config) }
         state.scope = scope

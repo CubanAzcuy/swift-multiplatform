@@ -115,7 +115,7 @@ public func nestedScrollModifierNode(_ connection: NestedScrollConnection, dispa
 
 public extension Modifier {
     /// Compose's `Modifier.nestedScroll(connection, dispatcher)`.
-    func nestedScroll(_ connection: NestedScrollConnection, dispatcher: NestedScrollDispatcher? = nil) -> Modifier {
+    __consuming func nestedScroll(_ connection: NestedScrollConnection, dispatcher: NestedScrollDispatcher? = nil) -> Modifier {
         then(NestedScrollElement(connection: connection, dispatcher: dispatcher))
     }
 }

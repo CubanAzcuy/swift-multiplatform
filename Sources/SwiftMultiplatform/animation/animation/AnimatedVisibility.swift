@@ -30,7 +30,7 @@ public class AnimatedVisibilityScope {
 
 public extension Modifier {
     /// Compose's `Modifier.animateEnterExit` (pass the AnimatedVisibilityScope).
-    func animateEnterExit(_ scope: AnimatedVisibilityScope, enter: EnterTransition = fadeIn(), exit: ExitTransition = fadeOut(),
+    __consuming func animateEnterExit(_ scope: AnimatedVisibilityScope, enter: EnterTransition = fadeIn(), exit: ExitTransition = fadeOut(),
                           label: String = "animateEnterExit",
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         then(scope.animateEnterExit(enter: enter, exit: exit, label: label, file: file, line: line, column: column))

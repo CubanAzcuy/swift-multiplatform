@@ -19,7 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 extension Modifier {
-    func circularWavyProgressIndicator(_ style: WavyProgressStyle, progress: (() -> Float)?, amplitude: @escaping () -> Float) -> Modifier {
+    __consuming func circularWavyProgressIndicator(_ style: WavyProgressStyle, progress: (() -> Float)?, amplitude: @escaping () -> Float) -> Modifier {
         then(CircularWavyProgressElement(style: style, progress: progress, amplitude: amplitude))
     }
 }

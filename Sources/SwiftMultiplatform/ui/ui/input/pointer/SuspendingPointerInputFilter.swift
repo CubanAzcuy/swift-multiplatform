@@ -538,18 +538,18 @@ public extension Modifier {
     /// Compose's `Modifier.pointerInput(keys) { … }`. The block restarts when `keys` change and is
     /// cancelled when the element leaves. Use `awaitPointerEventScope`, or the gesture detectors
     /// (`detectTapGestures`, `detectDragGestures`, `detectTransformGestures`).
-    func pointerInput(_ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func pointerInput(_ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                       block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier {
         then(SuspendingPointerInputElement(site: siteKey(file, line, column), keys: keys.isEmpty ? [AnyHashable(0)] : keys, shareWithSiblings: false, handler: block))
     }
 
     /// `pointerInput` that a pen also reaches this far outside the bounds (the handwriting modifier node's expansion).
-    internal func pointerInput(stylusExpansion: TouchBoundsExpansion, _ key: AnyHashable,
+    internal __consuming func pointerInput(stylusExpansion: TouchBoundsExpansion, _ key: AnyHashable,
                              block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier {
         then(SuspendingPointerInputElement(keys: [key], shareWithSiblings: false, handler: block, expansion: stylusExpansion))
     }
 
-    internal func pointerInputSharingWithSiblings(_ keys: AnyHashable...,
+    internal __consuming func pointerInputSharingWithSiblings(_ keys: AnyHashable...,
                                                   block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier {
         then(SuspendingPointerInputElement(keys: keys.isEmpty ? [AnyHashable(0)] : keys, shareWithSiblings: true, handler: block))
     }

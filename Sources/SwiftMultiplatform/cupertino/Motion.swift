@@ -134,7 +134,7 @@ final class SensoryFeedbackNode: ModifierNode {
 }
 
 public extension Modifier {
-    func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier {
+    __consuming func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier {
         then(SensoryFeedbackElement(feedback: feedback, trigger: AnyHashable(trigger)))
     }
 }

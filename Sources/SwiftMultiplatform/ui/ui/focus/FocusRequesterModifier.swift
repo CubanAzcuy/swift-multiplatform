@@ -24,7 +24,7 @@ import SwiftMultiplatformRuntime
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 public extension Modifier {
-    func focusRequester(_ focusRequester: FocusRequester) -> Modifier { then(FocusRequesterElement(focusRequester: focusRequester)) }
+    __consuming func focusRequester(_ focusRequester: FocusRequester) -> Modifier { then(FocusRequesterElement(focusRequester: focusRequester)) }
 }
 
 private struct FocusRequesterElement: ModifierNodeElement {

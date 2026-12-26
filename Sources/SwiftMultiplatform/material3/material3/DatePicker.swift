@@ -606,7 +606,7 @@ private extension KeyEvent {
 
 private extension Modifier {
     /// The arrow keys walk through the days and on into the next or the previous month.
-    func dayOnKeyEvent(isRtl: Bool, isFirstDay: Bool, isLastDay: Bool, state: LazyListState, coroutineScope: TaskScope, focusManager: FocusManager?,
+    __consuming func dayOnKeyEvent(isRtl: Bool, isFirstDay: Bool, isLastDay: Bool, state: LazyListState, coroutineScope: TaskScope, focusManager: FocusManager?,
                        onReturnFocus: @escaping () -> Void) -> Modifier {
         guard let focusManager else { return self }
         func goToMonth(_ by: Int, _ direction: FocusDirection) {

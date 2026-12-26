@@ -29,11 +29,11 @@ final class HoverEffectNodeImpl: ModifierNode, HoverEffectNode {
 
 public extension Modifier {
     /// SwiftUI's `.hoverEffect(_:isEnabled:)`. `shape` is what `contentShape(.hoverEffect, …)` is there.
-    func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier {
+    __consuming func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier {
         then(HoverEffectElement(effect: isEnabled ? effect : nil, shape: shape, disabled: false))
     }
     /// SwiftUI's `.hoverEffectDisabled(_:)`: no pointer effect here or inside.
-    func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier {
+    __consuming func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier {
         then(HoverEffectElement(effect: nil, shape: nil, disabled: disabled))
     }
 }

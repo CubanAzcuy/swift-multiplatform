@@ -537,7 +537,7 @@ private extension DrawScope {
 }
 
 private extension Modifier {
-    func cornerLine(_ corner: CGFloat?, vertical: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
+    __consuming func cornerLine(_ corner: CGFloat?, vertical: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
         layout(file: file, line: line, column: column) { m, k in
             let p = m.measure(k)
             return SwiftMultiplatform.layout(p.width, p.height, alignmentLines: [CornerSizeAlignmentLine: corner.map { PixelGrid.round($0) } ?? PixelGrid.halved(vertical ? p.width : p.height)]) { _ in p.place(x: 0, y: 0) }
@@ -545,7 +545,7 @@ private extension Modifier {
     }
 
     /// Arrows move a step, or a hundredth; Page Up and Down ten times that; Home and End go to the ends.
-    func slideOnKeyEvents(_ enabled: Bool, _ steps: Int, _ range: ClosedRange<Float>, _ reversed: Bool, _ vertical: Bool, _ value: @escaping () -> Float, _ change: @escaping (Float) -> Void,
+    __consuming func slideOnKeyEvents(_ enabled: Bool, _ steps: Int, _ range: ClosedRange<Float>, _ reversed: Bool, _ vertical: Bool, _ value: @escaping () -> Float, _ change: @escaping (Float) -> Void,
                           _ finished: @escaping () -> Void, length: Float? = nil, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
         onKeyEvent(file: file, line: line, column: column) { e in
             guard enabled else { return false }
@@ -570,7 +570,7 @@ private extension Modifier {
         }
     }
 
-    func rangeSliderThumbSemantics(_ state: RangeSliderState, _ isStart: Bool, _ enabled: Bool, _ onValueChange: @escaping (ClosedRange<Float>) -> Void, _ finished: @escaping () -> Void) -> Modifier {
+    __consuming func rangeSliderThumbSemantics(_ state: RangeSliderState, _ isStart: Bool, _ enabled: Bool, _ onValueChange: @escaping (ClosedRange<Float>) -> Void, _ finished: @escaping () -> Void) -> Modifier {
         let a = state.startValue, b = state.endValue, value = isStart ? a : b, range = isStart ? state.trackRange.lowerBound...b : a...state.trackRange.upperBound, steps = isStart ? state.startSteps : state.endSteps
         return semantics { s in
             if !enabled { s.disabled() }
@@ -584,7 +584,7 @@ private extension Modifier {
         }.increaseSemanticsBounds(vertical: false).progressSemantics(value, valueRange: range, steps: steps)
     }
 
-    func sliderSemantics(_ state: SliderState, _ enabled: Bool, _ onValueChange: @escaping (Float) -> Void, _ finished: @escaping () -> Void) -> Modifier {
+    __consuming func sliderSemantics(_ state: SliderState, _ enabled: Bool, _ onValueChange: @escaping (Float) -> Void, _ finished: @escaping () -> Void) -> Modifier {
         let value = state.value, range = state.trackRange
         return semantics { s in
             if !enabled { s.disabled() }

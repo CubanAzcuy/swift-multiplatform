@@ -26,17 +26,17 @@ import SwiftMultiplatformRuntime
 /// A modifier with state of its own: `factory` runs in the composition of every element the modifier is used on, so what it remembers belongs to that
 /// element. A `ModifierNodeElement` is cheaper; this is for code that has to call composables.
 public extension Modifier {
-    func composed(_ factory: @escaping (Modifier) -> Modifier) -> Modifier {
+    __consuming func composed(_ factory: @escaping (Modifier) -> Modifier) -> Modifier {
         adding(ComposedElement(name: nil, keys: [], factory: factory), kind: .composed)
     }
     /// With a name and keys two of them are equal when those are, so an element that has one can be skipped.
-    func composed(_ fullyQualifiedName: String, _ keys: AnyHashable?..., factory: @escaping (Modifier) -> Modifier) -> Modifier {
+    __consuming func composed(_ fullyQualifiedName: String, _ keys: AnyHashable?..., factory: @escaping (Modifier) -> Modifier) -> Modifier {
         adding(ComposedElement(name: fullyQualifiedName, keys: keys, factory: factory), kind: .composed)
     }
 
     /// The modifier with its `composed` elements run for the element composed now.
     /// - Parameter site: the element's own key, so that neighbours keep apart.
-    internal func materialized(_ site: Int) -> Modifier {
+    internal __consuming func materialized(_ site: Int) -> Modifier {
         guard kinds.contains(.composed) else { return self }
         var out = Modifier.empty, n = 0
         for e in elements {

@@ -25,12 +25,12 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Called when a crown or knob turns and this element, or something in it, has the focus; from the focused element up. Return true when it was used.
-    func onRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              _ onRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier {
         then(RotaryInputElement(onRotaryScrollEvent: memoLambda(file, line, column, onRotaryScrollEvent), onPreRotaryScrollEvent: nil))
     }
     /// The same on the way down: the outermost element is asked first.
-    func onPreRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onPreRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                 _ onPreRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier {
         then(RotaryInputElement(onRotaryScrollEvent: nil, onPreRotaryScrollEvent: memoLambda(file, line, column, onPreRotaryScrollEvent)))
     }

@@ -940,7 +940,7 @@ func BottomToolbarParts(_ page: NavigationPage, file: StaticString = #fileID, li
 
 private extension Modifier {
     /// `gap` above the keyboard, or `rest` above the bottom edge if that is higher.
-    func aboveKeyboard(gap: CGFloat, rest: CGFloat) -> Modifier {
+    __consuming func aboveKeyboard(gap: CGFloat, rest: CGFloat) -> Modifier {
         let insets = LocalWindowInsetsHolder.current            // layout follows the keyboard without recomposing
         return self.layout { measurable, constraints in
             let keyboard = insets.ime.bottom, below = keyboard > 0 ? max(keyboard + gap, rest) : rest
@@ -1312,7 +1312,7 @@ struct NavBarTransition {
 extension Modifier {
     /// A bar item in a navigation transition: stays fixed on screen, slides `travel` × its title offset and
     /// fades with the page's presence.
-    func navBarItem(_ page: NavigationPage, _ nav: NavigationController?, slide: CGFloat = 0, fades: Bool = true,
+    __consuming func navBarItem(_ page: NavigationPage, _ nav: NavigationController?, slide: CGFloat = 0, fades: Bool = true,
                     alpha: (@MainActor (NavBarTransition) -> CGFloat)? = nil) -> Modifier {
         graphicsLayer { l in
             MainActor.assumeIsolated {

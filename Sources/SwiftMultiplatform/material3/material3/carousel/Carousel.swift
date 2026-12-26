@@ -256,7 +256,7 @@ func Carousel(state: CarouselState, inputs: [CGFloat],
 private extension Modifier {
     /// Gives the item the large size, then masks and moves it for its place among the keylines. (Kotlin also
     /// sets a zIndex; items never overlap once masked.)
-    func carouselItem(_ info: CarouselItemDrawInfoImpl, isRtl: Bool) -> Modifier {
+    __consuming func carouselItem(_ info: CarouselItemDrawInfoImpl, isRtl: Bool) -> Modifier {
         layout { measurable, constraints in
             let strategy = info.state.strategy
             if !strategy.isValid { return SwiftMultiplatform.layout(0, 0) { _ in } }

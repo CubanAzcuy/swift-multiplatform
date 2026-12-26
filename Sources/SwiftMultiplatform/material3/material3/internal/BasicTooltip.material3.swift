@@ -52,7 +52,7 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
 }
 
 private extension Modifier {
-    func tooltipGestures(_ state: TooltipState) -> Modifier {
+    __consuming func tooltipGestures(_ state: TooltipState) -> Modifier {
         pointerInput(ObjectIdentifier(state), "press") { scope in
             try await scope.awaitEachGesture { scope in
                 let down = try await scope.awaitFirstDown(pass: .initial)

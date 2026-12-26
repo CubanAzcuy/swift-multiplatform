@@ -622,7 +622,7 @@ private enum ZoomableGestures {
 public extension Modifier {
     /// The zoomable scroll container's gestures and transform for `state`'s viewport (the modified
     /// node clips its content and zooms/pans it like a `UIScrollView`).
-    func zoomable(_ state: ZoomableState, enabled: Bool = true,
+    __consuming func zoomable(_ state: ZoomableState, enabled: Bool = true,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled else { return self }
         return self

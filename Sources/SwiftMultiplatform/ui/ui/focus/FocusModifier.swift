@@ -25,8 +25,8 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Makes this element a focus target.
-    func focusTarget() -> Modifier { then(FocusTargetElement()) }
+    __consuming func focusTarget() -> Modifier { then(FocusTargetElement()) }
     @available(*, deprecated, renamed: "focusTarget()")
-    func focusModifier() -> Modifier { focusTarget() }
+    __consuming func focusModifier() -> Modifier { focusTarget() }
 }
 #endif

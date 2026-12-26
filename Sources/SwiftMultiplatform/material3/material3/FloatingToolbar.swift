@@ -127,7 +127,7 @@ public enum FloatingToolbarDefaults {
 
 public extension Modifier {
     /// Collapses and expands a toolbar as the content inside this scrolls. `reverseLayout` for lists that start at the bottom.
-    func floatingToolbarVerticalNestedScroll(expanded: Bool, onExpand: @escaping () -> Void, onCollapse: @escaping () -> Void,
+    __consuming func floatingToolbarVerticalNestedScroll(expanded: Bool, onExpand: @escaping () -> Void, onCollapse: @escaping () -> Void,
                                              expandScrollDistanceThreshold: CGFloat = 40, collapseScrollDistanceThreshold: CGFloat = 40, reverseLayout: Bool = false,
                                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let c = remember(file: file, line: line, column: column) { ScrollExpansion() }

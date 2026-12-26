@@ -25,12 +25,12 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Called with a hardware key before the software keyboard sees it, from the focused element up. Return true to keep the key.
-    func onInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                           _ onInterceptKeyBeforeSoftKeyboard: @escaping (KeyEvent) -> Bool) -> Modifier {
         then(SoftKeyboardInterceptionElement(onKeyEvent: memoLambda(file, line, column, onInterceptKeyBeforeSoftKeyboard), onPreKeyEvent: nil))
     }
     /// The same on the way down: the outermost element is asked first.
-    func onPreInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onPreInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                              _ onPreInterceptKeyBeforeSoftKeyboard: @escaping (KeyEvent) -> Bool) -> Modifier {
         then(SoftKeyboardInterceptionElement(onKeyEvent: nil, onPreKeyEvent: memoLambda(file, line, column, onPreInterceptKeyBeforeSoftKeyboard)))
     }

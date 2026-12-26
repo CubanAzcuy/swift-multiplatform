@@ -24,13 +24,13 @@ import SwiftMultiplatformRuntime
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 public extension Modifier {
-    func styleContentPadding(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func styleContentPadding(_ styleResolver: StyleResolver) -> Modifier {
         then(StylePaddingElement(resolver: styleResolver, kind: .content))
     }
-    func styleExternalPadding(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func styleExternalPadding(_ styleResolver: StyleResolver) -> Modifier {
         then(StylePaddingElement(resolver: styleResolver, kind: .external))
     }
-    func styleBorderPadding(_ styleResolver: StyleResolver) -> Modifier {
+    __consuming func styleBorderPadding(_ styleResolver: StyleResolver) -> Modifier {
         then(StylePaddingElement(resolver: styleResolver, kind: .border))
     }
 }

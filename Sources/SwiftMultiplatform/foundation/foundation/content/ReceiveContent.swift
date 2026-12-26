@@ -26,11 +26,11 @@ import SwiftMultiplatformRuntime
 public extension Modifier {
     /// Compose's `contentReceiver`: content that is dropped here, or pasted or typed into a text field inside, goes to the listener.
     /// Of several receivers around each other the inner one gets it first, and the next gets what that one leaves.
-    func contentReceiver(_ receiveContentListener: ReceiveContentListener) -> Modifier {
+    __consuming func contentReceiver(_ receiveContentListener: ReceiveContentListener) -> Modifier {
         then(ReceiveContentElement(listener: receiveContentListener, id: ObjectIdentifier(receiveContentListener)))
     }
     /// The same with only `onReceive`.
-    func contentReceiver(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func contentReceiver(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                          _ onReceive: @escaping (TransferableContent) -> TransferableContent?) -> Modifier {
         let l = memoLambda(file, line, column, onReceive)
         return then(ReceiveContentElement(listener: LambdaListener(l), id: ObjectIdentifier(l)))

@@ -771,23 +771,23 @@ public struct Modifier: Equatable {
 
     public static func == (a: Modifier, b: Modifier) -> Bool { a.kinds == b.kinds && a.elements == b.elements }
 
-    public func then(_ other: Modifier) -> Modifier {
+    public __consuming func then(_ other: Modifier) -> Modifier {
         var m = self
         m.elements += other.elements
         m.kinds.formUnion(other.kinds)
         return m
     }
 
-    public func then<E: ModifierNodeElement>(_ element: E) -> Modifier { adding(.node(AnyNodeElement(element))) }
+    public __consuming func then<E: ModifierNodeElement>(_ element: E) -> Modifier { adding(.node(AnyNodeElement(element))) }
 
-    func adding(_ e: Element) -> Modifier {
+    __consuming func adding(_ e: Element) -> Modifier {
         var m = self
         m.elements.append(e)
         m.kinds.formUnion(Kinds(of: e))
         return m
     }
 
-    func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
+    __consuming func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
         var n = AnyNodeElement(e)
         n.marks = kind
         return adding(.node(n))
@@ -863,24 +863,24 @@ public struct Modifier: Equatable {
 
 
 public extension Modifier {
-    func drawBehind(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func drawBehind(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     _ onDraw: @escaping (DrawScope) -> Void) -> Modifier {
         adding(.drawBehind(memoLambda(file, line, column, onDraw)))
     }
-    func drawWithContent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func drawWithContent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                          _ onDraw: @escaping (ContentDrawScope) -> Void) -> Modifier {
         adding(.drawWithContent(memoLambda(file, line, column, onDraw)))
     }
     /// The build block runs again only when the size changes or a state it read changes.
-    func drawWithCache(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func drawWithCache(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        _ build: @escaping (CacheDrawScope) -> DrawResult) -> Modifier {
         adding(.drawWithCache(memoLambda(file, line, column, build)))
     }
 
     /// Parameter form: changing values recomposes the caller.
-    func graphicsLayer(_ scope: GraphicsLayerScope) -> Modifier { adding(.graphicsLayer(scope)) }
+    __consuming func graphicsLayer(_ scope: GraphicsLayerScope) -> Modifier { adding(.graphicsLayer(scope)) }
     /// The same with a name for each value.
-    func graphicsLayer(scaleX: CGFloat = 1, scaleY: CGFloat = 1, alpha: CGFloat = 1, translationX: CGFloat = 0, translationY: CGFloat = 0, shadowElevation: CGFloat = 0,
+    __consuming func graphicsLayer(scaleX: CGFloat = 1, scaleY: CGFloat = 1, alpha: CGFloat = 1, translationX: CGFloat = 0, translationY: CGFloat = 0, shadowElevation: CGFloat = 0,
                        rotationX: CGFloat = 0, rotationY: CGFloat = 0, rotationZ: CGFloat = 0, cameraDistance: CGFloat = 8, transformOrigin: TransformOrigin = .center,
                        shape: Shape = .rectangle, clip: Bool = false, renderEffect: RenderEffect? = nil, ambientShadowColor: Color = Color(0, 0, 0),
                        spotShadowColor: Color = Color(0, 0, 0), compositingStrategy: CompositingStrategy = .auto, blendMode: BlendMode = .srcOver,
@@ -895,29 +895,29 @@ public extension Modifier {
     }
     /// Lambda form: evaluated in the draw phase; state read inside only redraws the frame
     /// (no recomposition, layout or re-recording). Use for animations.
-    func graphicsLayer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func graphicsLayer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        block: @escaping (inout GraphicsLayerScope) -> Void) -> Modifier {
         adding(.graphicsLayerBlock(memoLambda(file, line, column, block)))
     }
-    private func layer(_ configure: (inout GraphicsLayerScope) -> Void) -> Modifier {
+    private __consuming func layer(_ configure: (inout GraphicsLayerScope) -> Void) -> Modifier {
         var scope = GraphicsLayerScope()
         configure(&scope)
         return graphicsLayer(scope)
     }
     /// Fades the element and clips it to its bounds; at 1 it does nothing. Use `graphicsLayer { $0.alpha = … }` for something drawn outside them, a shadow say.
-    func alpha(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a; $0.clip = true } }
+    __consuming func alpha(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a; $0.clip = true } }
     /// SwiftUI's `opacity`: nothing is cut off.
-    internal func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
-    func clip(_ shape: Shape) -> Modifier { layer { $0.clip = true; $0.shape = shape } }
-    func clipToBounds() -> Modifier { clip(.rectangle) }
-    func rotate(_ degrees: CGFloat) -> Modifier { degrees != 0 ? layer { $0.rotationZ = degrees } : self }
-    func scale(_ s: CGFloat) -> Modifier { scale(s, s) }
-    func scale(_ x: CGFloat, _ y: CGFloat) -> Modifier { x != 1 || y != 1 ? layer { $0.scaleX = x; $0.scaleY = y } : self }
+    internal __consuming func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
+    __consuming func clip(_ shape: Shape) -> Modifier { layer { $0.clip = true; $0.shape = shape } }
+    __consuming func clipToBounds() -> Modifier { clip(.rectangle) }
+    __consuming func rotate(_ degrees: CGFloat) -> Modifier { degrees != 0 ? layer { $0.rotationZ = degrees } : self }
+    __consuming func scale(_ s: CGFloat) -> Modifier { scale(s, s) }
+    __consuming func scale(_ x: CGFloat, _ y: CGFloat) -> Modifier { x != 1 || y != 1 ? layer { $0.scaleX = x; $0.scaleY = y } : self }
     /// Compose's `Modifier.blur(radius, edgeTreatment = BlurredEdgeTreatment.Rectangle)`.
-    func blur(_ radius: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
+    __consuming func blur(_ radius: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
         blur(radiusX: radius, radiusY: radius, edgeTreatment: edgeTreatment)
     }
-    func blur(radiusX: CGFloat, radiusY: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
+    __consuming func blur(radiusX: CGFloat, radiusY: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
         guard radiusX > 0 && radiusY > 0 || edgeTreatment.shape != nil else { return self }
         return layer {
             if radiusX > 0, radiusY > 0 { $0.renderEffect = .blur(radiusX: radiusX, radiusY: radiusY, edgeTreatment: edgeTreatment.shape == nil ? .decal : .clamp) }
@@ -926,7 +926,7 @@ public extension Modifier {
     }
     /// Compose's `Modifier.shadow(elevation, shape, clip = elevation > 0, ambientColor, spotColor)`:
     /// a graphics layer with `shadowElevation` (ambient + spot Gaussian shadow behind the shape).
-    func shadow(_ elevation: CGFloat, shape: Shape = .rectangle, clip: Bool? = nil,
+    __consuming func shadow(_ elevation: CGFloat, shape: Shape = .rectangle, clip: Bool? = nil,
                 ambientColor: Color = Color(0, 0, 0), spotColor: Color = Color(0, 0, 0)) -> Modifier {
         guard elevation > 0 || clip == true else { return self }
         return layer {
@@ -938,33 +938,33 @@ public extension Modifier {
         }
     }
     /// Single-colour shorthand (both ambient and spot).
-    func shadow(_ elevation: CGFloat, shape: Shape = .rectangle, color: Color) -> Modifier {
+    __consuming func shadow(_ elevation: CGFloat, shape: Shape = .rectangle, color: Color) -> Modifier {
         shadow(elevation, shape: shape, ambientColor: color, spotColor: color)
     }
 
     /// Draw and hit-test order among siblings (higher on top); ties keep composition order.
-    func zIndex(_ z: CGFloat) -> Modifier { adding(.zIndex(z)) }
+    __consuming func zIndex(_ z: CGFloat) -> Modifier { adding(.zIndex(z)) }
 
     /// Called after layout when the size changes (and once initially).
-    func onSizeChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onSizeChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        _ onSizeChanged: @escaping (CGSize) -> Void) -> Modifier {
         adding(.onSizeChanged(memoLambda(file, line, column, onSizeChanged)))
     }
 
     /// Called after layout when this element's bounds in the root change.
-    func onGloballyPositioned(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onGloballyPositioned(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               _ onPositioned: @escaping (LayoutCoordinates) -> Void) -> Modifier {
         adding(.onGloballyPositioned(memoLambda(file, line, column, onPositioned)))
     }
 
     /// Called after every placement of this element (also when the position didn't change).
-    func onPlaced(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func onPlaced(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                   _ onPlaced: @escaping (LayoutCoordinates) -> Void) -> Modifier {
         adding(.onPlaced(memoLambda(file, line, column, onPlaced)))
     }
 
     /// Modifier.layout { measurable, constraints in ... }
-    func layout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+    __consuming func layout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 _ block: @escaping LayoutBlock) -> Modifier {
         adding(.layout(memoLambda(file, line, column, block)))
     }

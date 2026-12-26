@@ -18,9 +18,9 @@
 import SwiftMultiplatformFoundation
 
 extension Modifier {
-    func increaseVerticalSemanticsBounds() -> Modifier { increaseSemanticsBounds(vertical: true) }
+    __consuming func increaseVerticalSemanticsBounds() -> Modifier { increaseSemanticsBounds(vertical: true) }
     /// A frame 10 bigger at both ends for screen readers, without taking more room.
-    func increaseSemanticsBounds(vertical: Bool) -> Modifier {
+    __consuming func increaseSemanticsBounds(vertical: Bool) -> Modifier {
         layout { measurable, c in
             let pad = PixelGrid.dimension(10) * 2, w = vertical ? 0 : pad, h = vertical ? pad : 0
             let p = measurable.measure(Constraints(minW: c.minW + w, maxW: c.maxW + w, minH: c.minH + h, maxH: c.maxH + h))

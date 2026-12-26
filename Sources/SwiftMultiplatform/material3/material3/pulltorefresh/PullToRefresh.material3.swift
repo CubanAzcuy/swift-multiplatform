@@ -38,7 +38,7 @@ public func PullToRefreshBox(isRefreshing: Bool, onRefresh: @escaping () -> Void
 }
 
 public extension Modifier {
-    func pullToRefresh(isRefreshing: Bool, state: PullToRefreshState, enabled: Bool = true, threshold: CGFloat = PullToRefreshDefaults.PositionalThreshold,
+    __consuming func pullToRefresh(isRefreshing: Bool, state: PullToRefreshState, enabled: Bool = true, threshold: CGFloat = PullToRefreshDefaults.PositionalThreshold,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onRefresh: @escaping () -> Void) -> Modifier {
         let node = remember(file: file, line: line, column: column) { PullToRefreshModifierNode(state, isRefreshing: isRefreshing, threshold: threshold) }
         node.onRefresh = onRefresh; node.enabled = enabled; node.state = state; node.threshold = threshold
