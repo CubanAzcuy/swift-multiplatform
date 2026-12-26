@@ -736,45 +736,45 @@ public final class LayoutNode: Linked {
         concentricUses.removeAll()      // recorded again below
         let layersBefore = layers.map(ObjectIdentifier.init)
         diffSlots(old: old.elements, new: m.elements, newDraw: newDraw)
-        if old.elements.count != m.elements.count {   // what is kept by place in the chain moves with its element
+        let layersChanged = layers.map(ObjectIdentifier.init) != layersBefore
+        let countChanged = old.elements.count != m.elements.count
+        if countChanged {   // what is kept by place in the chain moves with its element
             boundsAnimations = remapped(boundsAnimations, old.elements, m.elements)
             reportedRects = remapped(reportedRects, old.elements, m.elements)
             reportedShown = remapped(reportedShown, old.elements, m.elements)
         }
         // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
-        let layoutChanged = old.elements.count != m.elements.count
-            || zip(old.elements, m.elements).enumerated().contains { k, e in
-                guard e.0.affectsLayout || e.1.affectsLayout, e.0 != e.1 else { return false }
-                if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return n.updateMeasures }
-                return true
-            }
-            || layers.map(ObjectIdentifier.init) != layersBefore
         // Compose invalidates by what the changed node does (autoInvalidateNodeSelf).
-        let recordingChanged = newDraw || old.elements.count != m.elements.count || layers.map(ObjectIdentifier.init) != layersBefore
-            || zip(old.elements, m.elements).enumerated().contains { k, e in
-                if e.0.keepsRecording, e.1.keepsRecording { return false }
-                if e.0 == e.1 { return false }
-                if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return !n.drawNodes.isEmpty }
-                return true
+        var layoutChanged = countChanged || layersChanged, recordingChanged = newDraw || countChanged || layersChanged
+        // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
+        var dataNodeChanged = false
+        if !countChanged {
+            for k in m.elements.indices {
+                let e = (old.elements[k], m.elements[k])
+                if e.0 == e.1 { continue }
+                var custom: ModifierNode?, isKept = false
+                if case .node = e.1 {
+                    custom = k < slots.count ? slots[k]?.custom : nil
+                    if case .node = e.0 { isKept = custom != nil && e.0.sameKind(e.1) }
+                }
+                if !layoutChanged, e.0.affectsLayout || e.1.affectsLayout { layoutChanged = isKept ? custom!.updateMeasures : true }
+                if !recordingChanged, !e.0.keepsRecording || !e.1.keepsRecording { recordingChanged = isKept ? !custom!.drawNodes.isEmpty : true }
+                if !dataNodeChanged, parent != nil, let custom, custom.shouldAutoInvalidate {
+                    dataNodeChanged = custom.anyFlattened { $0 is ParentDataModifierNode }
+                }
             }
+        }
         if recordingChanged {
             containingLayer?.markDirty()
             for l in layers { l.markDirty() }
         }
         // A layer that came or went moves what is inside, also what no layout places again.
-        if newLayer || layers.map(ObjectIdentifier.init) != layersBefore { rootOwner?.positionWatch.layerMoved() }
+        if newLayer || layersChanged { rootOwner?.positionWatch.layerMoved() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
         if layoutChanged { chainLines = nil }
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
-        // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
-        let dataNodeChanged = parent != nil && old.elements.count == m.elements.count && m.elements.indices.contains { k in
-            if case .node = m.elements[k], old.elements[k] != m.elements[k], k < slots.count, let c = slots[k]?.custom, c.shouldAutoInvalidate {
-                return c.anyFlattened { $0 is ParentDataModifierNode }
-            }
-            return false
-        }
         if dataNodeChanged || layoutChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
         invalidateSemantics()
     }
