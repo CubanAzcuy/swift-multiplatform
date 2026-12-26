@@ -1074,11 +1074,15 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     }
     func clearInitialAnimation() { initialValueRun = nil }
 
+    private var hasMoved = false
     private func segmentAnimation() -> TargetBasedAnimation<T> {
         guard let initialValueRun else {
             // Kept while the ends and the spec are the same (their `didSet`s), as Compose keeps `animation`: a seek asks several times a frame.
             if let segment { return segment }
-            let made = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget)
+            // Compose's first animation is a spring from the value to itself, which takes no time: a spec's own length (a keyframes' 300 ms)
+            // counts only once there was somewhere to go.
+            if !hasMoved { hasMoved = converter.toVector(seekInitial) != converter.toVector(seekTarget) }
+            let made = TargetBasedAnimation(animationSpec: hasMoved ? animationSpec : .spring(), typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget)
             segment = made
             return made
         }

@@ -83,9 +83,9 @@ public func CupertinoPage(_ pages: CupertinoPages, key contentKey: String, previ
             : NavBarTransition(pageShift: motion.width * (1 - presence) * nav.forward, presence: presence, titleTravel: 1, backAppears: first)
     }
     DisposableEffect(ObjectIdentifier(pages), contentKey) { { pages.left(contentKey) } }
-    // The content runs again when it is another one (as any composable's does), and not for each step of a transition or when only its bar changes.
-    let generation = remember { Ref(0) }, held = remember { Ref(SameClosure(f: content)) }, given = SameClosure(f: content)
-    if held.value != given { held.value = given; generation.value &+= 1 }
+    // The content runs again whenever this does, and not when only its bar changes.
+    let generation = remember { Ref(0) }
+    generation.value &+= 1
     let version = generation.value
     CompositionLocalProvider(LocalHostedPage.provides(page)) {
         restartable(siteKey(#fileID, #line, #column), [page.id, previous != nil, backTitle ?? "", version]) {

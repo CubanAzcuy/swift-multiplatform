@@ -200,8 +200,10 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             try t.setContent {
                 SelectionContainer(Modifier.testTag("sel")) {
                     manager = LocalSelectionRegistrar.current
-                    CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { Text("مرحبا بالعالم", modifier: Modifier.testTag("a").fillMaxWidth(), size: 20) }
-                    Text(family + " ok", modifier: Modifier.testTag("e"), size: 20)
+                    Column {
+                        CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { Text("مرحبا بالعالم", modifier: Modifier.testTag("a").fillMaxWidth(), size: 20) }
+                        Text(family + " ok", modifier: Modifier.testTag("e"), size: 20)
+                    }
                 }
             }
             let a = try t.onNodeWithTag("a").fetchSemanticsNode().boundsInRoot, e = try t.onNodeWithTag("e").fetchSemanticsNode().boundsInRoot
@@ -220,7 +222,7 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             m.clearSelection()
             t.mainClock.advanceTimeBy(600)
             try doubleTap(CGPoint(x: e.minX + 8, y: e.midY))
-            XCTAssertEqual(m.selectedText().utf16.count % family.utf16.count, 0, m.selectedText())
+            XCTAssertEqual(m.selectedText(), family)
         }
     }
 

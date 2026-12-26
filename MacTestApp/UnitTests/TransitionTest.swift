@@ -544,7 +544,6 @@ final class TransitionTest: XCTestCase {
             // Apple's own seeking waits up to three frames for a length before it takes a segment for empty; it must end then.
             var waited = 0
             while transitionState.currentState != 1, waited < 4 { t.mainClock.advanceTimeByFrame(); waited += 1 }
-            print("WAITED \(waited) state \(transitionState.currentState) target \(transitionState.targetState) fraction \(transitionState.fraction)")
             #endif
             t.mainClock.advanceTimeByFrame()
             try t.onNodeWithTag("animatedColor").assertTextEquals(shown(pureBlue))

@@ -103,7 +103,7 @@ enum Shaders {
     }
 
     static float coverage(float d) {
-        float w = max(fwidth(d), 1e-4);          // transform-aware antialiasing
+        float w = max(length(float2(dfdx(d), dfdy(d))), 1e-4);          // transform-aware antialiasing: one pixel in every direction
         return saturate(0.5 - d / w);
     }
 
