@@ -2,7 +2,8 @@
 import Foundation
 import PackageDescription
 
-// One app for every platform, made as swift-multiplatform new makes them. docs/multiplatform/APP_FOLDERS.md
+// Made as swift-multiplatform new makes apps (docs/multiplatform/APP_FOLDERS.md), but for Android and Linux only: its pages are Material's,
+// which Apple's platforms don't have. The test app for iPhone, iPad, Mac and Apple TV is MacTestApp.
 let platform = Context.environment["COMPOSE_PLATFORM"] ?? {
     #if os(Linux)
     "linux"
@@ -50,7 +51,7 @@ let package = Package(
     swiftLanguageModes: [.v5]
 )
 
-// The starts. On Apple platforms that is the Xcode project.
+// The starts.
 switch platform {
 case "android":
     package.products = [.library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"])]
