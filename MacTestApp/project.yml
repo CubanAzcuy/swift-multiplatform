@@ -18,6 +18,10 @@ targets:
       - path: ../TestApp/source/app/PhoneServicesScreen.swift
       # The speed test's page, line for line the one written in Kotlin beside it.
       - path: ../Platforms/Android/MiniApp/swift/Sources/Mini/Dashboard.swift
+      # The speed test's document page, and the file it shows (Platforms/Android/MiniApp/bench/doc.py writes it).
+      - path: ../Platforms/Android/MiniApp/swift/Sources/Mini/MarkdownPage.swift
+      - path: ../Platforms/Android/MiniApp/bench/assets/doc.md
+        buildPhase: resources
       # One clip for all test apps.
       - path: ../TestApp/assets/clip.mp4
         buildPhase: resources

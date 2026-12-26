@@ -6,12 +6,13 @@ targets:
   MiniCompose:
     type: application
     platform: iOS
-    sources: [compose]
+    sources: [compose, { path: ../bench/assets/doc.md, buildPhase: resources }]
     info: { path: build/compose-Info.plist, properties: { CADisableMinimumFrameDurationOnPhone: true, UILaunchScreen: {}, UIRequiresFullScreen: true, UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown] } }
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.swiftcompose.mini.kt, FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/build/bin/iosArm64/releaseFramework", OTHER_LDFLAGS: "-framework MiniKit -lsqlite3" } }
   MiniSwiftUI:
     type: application
     platform: iOS
-    sources: [swiftui]
+    deploymentTarget: "18.0"  # ScrollPosition
+    sources: [swiftui, { path: ../bench/assets/doc.md, buildPhase: resources }]
     info: { path: build/swiftui-Info.plist, properties: { CADisableMinimumFrameDurationOnPhone: true, UILaunchScreen: {}, UIRequiresFullScreen: true, UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown] } }
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.swiftcompose.mini.swiftui } }

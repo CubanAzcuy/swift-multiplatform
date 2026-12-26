@@ -10,12 +10,13 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 
-/** The long markdown file. Markdown.swift parses and shows it the same way. */
+/** The long markdown file. MarkdownPage.swift parses and shows it the same way. */
 enum class Kind { H1, H2, H3, Text, Bullet, Quote, Code, Table }
 class Block(val id: Int, val kind: Kind, val text: String, val rows: List<List<String>> = emptyList())
 var blocks: List<Block> = emptyList()
@@ -55,6 +56,15 @@ fun inline(s: String): AnnotatedString {
     return AnnotatedString(o.toString(), spans)
 }
 
+/** The characters the page shows, without the bullets. The four speed test apps must count the same. */
+fun shownCharacters(all: List<Block>): Int = all.sumOf { b ->
+    when (b.kind) {
+        Kind.H1, Kind.H2, Kind.H3, Kind.Code -> b.text.length
+        Kind.Text, Kind.Bullet, Kind.Quote -> inline(b.text).length
+        Kind.Table -> b.rows.sumOf { cells -> cells.sumOf { it.length } }
+    }
+}
+
 @Composable
 fun MarkdownBlock(b: Block) {
     val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -85,10 +95,22 @@ fun MarkdownBlock(b: Block) {
 }
 
 @Composable
-fun Markdown() {
+fun Markdown(autoScroll: Boolean = false) {
+    val list = rememberLazyListState()
+    val density = LocalDensity.current.density
+    // The speed test's scroll, one step a frame: 360 dp a second (6 a frame at 60), down to the end and back.
+    if (autoScroll) LaunchedEffect(Unit) {
+        var last = 0L; var down = true
+        while (true) withFrameNanos { now ->
+            val step = if (last == 0L) 0f else (now - last) * 360e-9f * density
+            last = now
+            if (if (down) !list.canScrollForward else !list.canScrollBackward) down = !down
+            list.dispatchRawDelta(if (down) step else -step)
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        Header()
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!autoScroll) Header()
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(blocks, key = { it.id }, contentType = { it.kind }) { b -> rowBodies += 1; MarkdownBlock(b) }
         }
     }

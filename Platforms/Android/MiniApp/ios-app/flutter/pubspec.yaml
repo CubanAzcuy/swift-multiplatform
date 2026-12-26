@@ -1,0 +1,14 @@
+name: mini_flutter
+publish_to: 'none'
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  assets:
+    # A link to ../../bench/assets/doc.md, which bench/doc.py writes: copy this folder with links followed (cp -RL).
+    - assets/doc.md
