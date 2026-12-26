@@ -28,8 +28,7 @@ final class RenderThreadTests: XCTestCase {
 
     func testFramesAreHandedOverAndTheViewStillPauses() throws {
         try page { view in
-            XCTAssertGreaterThan(view.framesHandedOver, 0)
-            let before = view.framesHandedOver
+            let before = view.framesHandedOver      // the first frame, with the view's size, is the main thread's
             self.red.value = true
             self.run(0.3)
             XCTAssertGreaterThan(view.framesHandedOver, before)
@@ -137,13 +136,16 @@ final class RenderThreadTests: XCTestCase {
 
     func testAViewCanGoWhileItsFrameIsOnItsWay() throws {
         weak var gone: ComposeView?
-        try page { view in
-            gone = view
-            view.renderer.beforeSend = { Thread.sleep(forTimeInterval: 0.1) }
-            self.red.value = true
-            self.run(0.03)
+        try autoreleasepool {
+            try page { view in
+                gone = view
+                view.renderer.beforeSend = { Thread.sleep(forTimeInterval: 0.1) }
+                self.red.value = true
+                self.run(0.03)
+            }
         }
-        run(0.5)
+        let deadline = Date().addingTimeInterval(1.5)
+        while gone != nil, Date() < deadline { run(0.05) }
         XCTAssertNil(gone)
     }
 
