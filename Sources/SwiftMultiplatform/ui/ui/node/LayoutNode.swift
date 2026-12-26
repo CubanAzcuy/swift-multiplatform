@@ -168,8 +168,8 @@ public final class LayoutNode: Linked {
         get { textBox?.payload }
         set { textBox = newValue.map(TextBox.init) }
     }
-    /// The payload is large: drawing reads it where it is, without a copy.
-    private final class TextBox { var payload: TextPayload; init(_ p: TextPayload) { payload = p } }
+    /// The payload is large: drawing reads it where it is, without a copy, which only a `let` allows.
+    private final class TextBox { let payload: TextPayload; init(_ p: TextPayload) { payload = p } }
     private var textBox: TextBox?
     /// TextSubstitutionValue: text shown in the place of the node's own while `showing`.
     private(set) var textSubstitution: (text: AnnotatedString, showing: Bool)?
@@ -779,7 +779,7 @@ public final class LayoutNode: Linked {
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
         if layoutChanged { chainLines = nil }
-        if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
+        if layoutChanged { chainSizes.removeAll(keepingCapacity: true); requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
         if dataNodeChanged || layoutChanged && dataChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
         invalidateSemantics()
@@ -899,7 +899,10 @@ public final class LayoutNode: Linked {
         var t = t
         t.fontScale = TextLayouter.shared.override(LocalDensity.value(in: compositionLocals))
 #endif
-        guard t != text else { textBox?.payload.onTextLayout = t.onTextLayout; return }
+        guard t != text else {
+            if t.onTextLayout != nil || textBox?.payload.onTextLayout != nil { text = t }     // equal but for who hears of the layout
+            return
+        }
         // Other text takes the substitution of the old one with it.
         if text?.text != t.text { textSubstitution = nil }
         let layoutChanged = !t.layoutEquals(text)
@@ -1126,6 +1129,18 @@ public final class LayoutNode: Linked {
     // MARK: Measure (modifier chain outer -> inner, then content)
 
     @discardableResult
+    /// `count` zeros in the memory the array has: a modifier that changes every frame (a bar's height) would make new arrays each time.
+    private static func clear(_ a: inout [CGSize], _ count: Int, _ zero: CGSize) {
+        for k in a.indices.prefix(count) { a[k] = zero }
+        while a.count > count { a.removeLast() }
+        while a.count < count { a.append(zero) }
+    }
+    private static func clear(_ a: inout [CGPoint], _ count: Int, _ zero: CGPoint) {
+        for k in a.indices.prefix(count) { a[k] = zero }
+        while a.count > count { a.removeLast() }
+        while a.count < count { a.append(zero) }
+    }
+
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         if var p = parent {
             // A group isn't measured itself: the runs that count are those of the layout around it.
@@ -1139,9 +1154,9 @@ public final class LayoutNode: Linked {
         if !needsMeasure, let last = lastConstraints, last == c { return measured }
         let n = modifier.elements.count
         if chainSizes.count != n + 1 {
-            chainSizes = Array(repeating: .zero, count: n + 1)
-            childOffsets = Array(repeating: .zero, count: n)
-            blockOffsets = Array(repeating: .zero, count: n)
+            LayoutNode.clear(&chainSizes, n + 1, .zero)
+            LayoutNode.clear(&childOffsets, n, .zero)
+            LayoutNode.clear(&blockOffsets, n, .zero)
         }
         lastMeasureContext = ctx
         measureRun &+= 1
