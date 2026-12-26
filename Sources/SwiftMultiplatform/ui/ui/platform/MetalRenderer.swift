@@ -499,7 +499,7 @@ public final class MetalRenderer {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = drawable.texture
             pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : clearColor
+            pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : Self.clear(frame.paper) ?? clearColor
             pass.colorAttachments[0].storeAction = .store
             context.stencil.attach(pass, drawable.texture.width, drawable.texture.height)
             // A transparent layer (overlay host) can't be bgr10_xr (no alpha): it is rgba16Float, drawn with the
@@ -562,7 +562,7 @@ public final class MetalRenderer {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = tex
         pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : clearColor
+        pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : Self.clear(frame.paper) ?? clearColor
         pass.colorAttachments[0].storeAction = .store
         context.stencil.attach(pass, width, height)
         let drawn = encodeMain(frame.commands, cb, pass, transparent ? offscreen : main, under: transparent ? lastMainTarget : nil, &encoded)
@@ -623,6 +623,10 @@ public final class MetalRenderer {
     /// as one quad, to measure one against the other.
     nonisolated(unsafe) static var splitsRects = ProcessInfo.processInfo.environment["MC_WHOLE_RECTS"] == nil
 
+    private static func clear(_ paper: SIMD4<Float>?) -> MTLClearColor? {
+        paper.map { MTLClearColor(red: Double($0.x), green: Double($0.y), blue: Double($0.z), alpha: 1) }
+    }
+
     /// A layer whose shapes may be drawn without blending: full strength, no blend mode, no clip but a square one, not turned.
     /// With `isLargeAndOpaque` never more than what `rectSplit` (Shaders.swift) draws in parts.
     static func mayHideWhatIsUnder(_ u: LayerUniforms) -> Bool {
@@ -663,6 +667,16 @@ public final class MetalRenderer {
     /// Less than 64 pixels one way: its inside is too little to be worth eleven quads.
     static func isSmall(_ r: RectInstance, _ u: LayerUniforms) -> Bool {
         min(abs(r.rect.z * r.m.x * u.matrix[0].x), abs(r.rect.w * r.m.w * u.matrix[1].y)) < 64 * abs(u.matrix[3].w)
+    }
+
+    /// A box in one opaque colour, with square corners, over all of the target.
+    static func covers(_ target: CGRect, _ r: RectInstance, _ u: LayerUniforms) -> Bool {
+        guard r.radii == .zero, mayHideWhatIsUnder(u), isLargeAndOpaque(r, u) else { return false }
+        let w = u.matrix[3].w
+        let x0 = (u.matrix[0].x * (r.m.x * r.rect.x + r.t.x) + u.matrix[3].x) / w, x1 = x0 + u.matrix[0].x * r.m.x * r.rect.z / w
+        let y0 = (u.matrix[1].y * (r.m.w * r.rect.y + r.t.y) + u.matrix[3].y) / w, y1 = y0 + u.matrix[1].y * r.m.w * r.rect.w / w
+        return min(x0, x1) <= 0.002 && min(y0, y1) <= 0.002
+            && max(x0, x1) >= Float(target.width) - 0.002 && max(y0, y1) >= Float(target.height) - 0.002
     }
 
     /// Opaque, one colour, and an inside of at least 160 x 100 pixels or as much: worth two draws of its own.

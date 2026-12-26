@@ -184,6 +184,9 @@ struct Frame {
     var hasGlass = false
     /// The gradient table its rows are in: a later frame may start a new one before this one is encoded.
     var ramp: MTLTexture?
+    /// The colour of the shapes that covered the whole target at the start of the frame. They are no longer among the commands: the target
+    /// is cleared to this colour, which costs the GPU nothing, where filling it costs as much as all the text of a page.
+    var paper: SIMD4<Float>?
 }
 
 /// Offscreen textures allocated since the last read (diagnostics: allocation spikes).
@@ -221,7 +224,7 @@ final class FrameBuilder {
     }
 
     /// `root` nil: overlays only (the overlay host above UIKit interop views).
-    func build(root: LayoutNode?, overlays: [LayoutNode] = [], scale: CGFloat, viewportPx: CGSize) -> Frame {
+    func build(root: LayoutNode?, overlays: [LayoutNode] = [], scale: CGFloat, viewportPx: CGSize, takesPaper: Bool = false) -> Frame {
         GradientRamps.shared.beginFrame()
         self.scale = scale
         frame = Frame()
@@ -238,9 +241,28 @@ final class FrameBuilder {
             emit(l, parentWorld: scale4(Float(scale), Float(scale)), parentOrigin: .zero, alpha: 1,
                  scissor: target, target: target, into: &commands, signature: &sig)
         }
+        if takesPaper, Self.takesPaper { frame.paper = Self.takePaper(&commands, target) }
         frame.commands = commands
         frame.ramp = GradientRamps.shared.texture(device)
         return frame
+    }
+
+    /// `MC_NO_PAPER` in the environment: the background is drawn as every shape, to measure one against the other.
+    nonisolated(unsafe) static var takesPaper = ProcessInfo.processInfo.environment["MC_NO_PAPER"] == nil
+
+    /// Takes the shapes that begin the frame, cover all of the target and hide what is under them; the colour of the last one.
+    static func takePaper(_ commands: inout [DrawCommand], _ target: CGRect) -> SIMD4<Float>? {
+        var paper: SIMD4<Float>?
+        for i in commands.indices {
+            guard case let .rects(u, buffer, range, scissor) = commands[i], scissor.x == 0, scissor.y == 0,
+                  CGFloat(scissor.width) >= target.width, CGFloat(scissor.height) >= target.height else { return paper }
+            let shapes = buffer.contents().assumingMemoryBound(to: RectInstance.self)
+            var from = range.lowerBound
+            while from < range.upperBound, MetalRenderer.covers(target, shapes[from], u) { paper = shapes[from].color; from += 1 }
+            if from > range.lowerBound { commands[i] = .rects(u, buffer, from..<range.upperBound, scissor) }
+            if from < range.upperBound { return paper }
+        }
+        return paper
     }
 
     /// A picture of one layer on its own (GraphicsLayer.toImageBitmap).

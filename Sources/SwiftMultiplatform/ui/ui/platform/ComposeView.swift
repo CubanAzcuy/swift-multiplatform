@@ -1272,7 +1272,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 restackInterop()
                 LayoutNode.showsBounds = showLayoutBounds
                 let frame = frameBuilder.build(root: rootNode, overlays: host == nil ? overlays : [], scale: scale,
-                                               viewportPx: metalLayer.drawableSize)
+                                               viewportPx: metalLayer.drawableSize, takesPaper: content == nil)
                 var allSubmitted = true
                 if let content {
                     // Split mode: Compose draws into the transparent content host above behind-placed native
@@ -1369,7 +1369,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if redrawAll { markAllDirty(rootNode) } else { Snapshot.sendApplyNotifications() }     // as a frame does before drawing
         let native = interopContainers.filter { !$0.isHidden }
         // With native views, popups are a picture of their own: on screen they lie above the views on top of Compose.
-        let frame = frameBuilder.build(root: rootNode, overlays: native.isEmpty ? overlayNodes : [], scale: scale, viewportPx: size)
+        let frame = frameBuilder.build(root: rootNode, overlays: native.isEmpty ? overlayNodes : [], scale: scale, viewportPx: size,
+                                       takesPaper: native.isEmpty)
         guard let drawn = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height),
                                                  transparent: !native.isEmpty) else { return nil }
         var popups: CGImage?

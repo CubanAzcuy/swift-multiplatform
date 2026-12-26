@@ -281,6 +281,41 @@ final class SplitRectTests: XCTestCase {
 
     /// Draws the node "root" as one quad a shape, then in parts, and compares. `hidden`: at least so many large opaque shapes
     /// get draws of their own. `stencil`: child layers are clipped by the stencil. `threshold`: encoded in parallel from so many commands.
+    /// A background over all of the view becomes the colour the target is cleared to: the same picture, one shape less to fill.
+    func testTheBackgroundIsThePaper() throws {
+        let takes = FrameBuilder.takesPaper
+        defer { FrameBuilder.takesPaper = takes }
+        let backgrounds: [(String, Modifier, Bool)] = [
+            ("plain", Modifier.background(Color(0.93, 0.31, 0.62)), true),
+            ("two, the last is seen", Modifier.background(Color(1, 0, 0)).background(Color(0.2, 0.71, 0.4)), true),
+            ("see-through", Modifier.background(Color(0.2, 0.7, 0.4, 0.5)), false),
+            ("a see-through one over it", Modifier.background(Color(0.2, 0.7, 0.4)).background(Color(0, 0, 0, 0.3)), true),
+            ("round corners", Modifier.background(Color(0.2, 0.7, 0.4), cornerRadius: 30), false),
+            ("not to the edge", Modifier.padding(1).background(Color(0.2, 0.7, 0.4)), false),
+            ("moved", Modifier.graphicsLayer { $0.translationX = 3 }.background(Color(0.2, 0.7, 0.4)), false),
+            ("faded", Modifier.graphicsLayer { $0.alpha = 0.6 }.background(Color(0.2, 0.7, 0.4)), false),
+            ("gradient", Modifier.background(Brush.verticalGradient([Color(1, 0, 0), Color(0, 0, 1)])), false),
+        ]
+        for (name, background, taken) in backgrounds {
+            try runComposeUiTest(size: CGSize(width: 200, height: 300)) { t in
+                try t.setContent {
+                    Box(Modifier.fillMaxSize().then(background).testTag("root")) {
+                        Text("Words", modifier: Modifier.offset(x: 20, y: 40))
+                        Box(Modifier.offset(x: 30, y: 90).size(100, 60).background(Color(0, 0, 0, 0.4), cornerRadius: 12))
+                    }
+                }
+                let view = try XCTUnwrap(t.view), scale = view.contentScaleFactor
+                let size = CGSize(width: view.bounds.width * scale, height: view.bounds.height * scale)
+                FrameBuilder.takesPaper = false
+                let drawn = try pixels(UIImage(cgImage: try XCTUnwrap(view.captureImage())))
+                FrameBuilder.takesPaper = true
+                XCTAssertEqual(try pixels(UIImage(cgImage: try XCTUnwrap(view.captureImage()))), drawn, name)
+                let frame = view.frameBuilder.build(root: view.rootNode, scale: scale, viewportPx: size, takesPaper: true)
+                XCTAssertEqual(frame.paper != nil, taken, name)
+            }
+        }
+    }
+
     private func assertPartsLookAsOneQuad(_ t: ComposeUiTest, hidden: Int, stencil: Bool = false, threshold: Int? = nil,
                                           file: StaticString = #filePath, line: UInt = #line) throws {
         let view = try XCTUnwrap(t.view)
