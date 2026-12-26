@@ -14,8 +14,23 @@ const regions = ['us-east', 'eu-west', 'ap-south'];
 final tick = ValueNotifier<int>(0);
 int frames = 0;
 
+/// Dart's Platform.environment is empty on iOS: the C library knows.
+String? setting(String name) {
+  final c = DynamicLibrary.process();
+  final malloc = c.lookupFunction<Pointer<Uint8> Function(IntPtr), Pointer<Uint8> Function(int)>('malloc');
+  final getenv = c.lookupFunction<Pointer<Uint8> Function(Pointer<Uint8>), Pointer<Uint8> Function(Pointer<Uint8>)>('getenv');
+  final key = malloc(name.length + 1);
+  for (var i = 0; i < name.length; i++) { key[i] = name.codeUnitAt(i); }
+  key[name.length] = 0;
+  final value = getenv(key);
+  if (value == nullptr) return Platform.environment[name];
+  final out = StringBuffer();
+  for (var i = 0; value[i] != 0; i++) { out.writeCharCode(value[i]); }
+  return out.toString();
+}
+
 Future<void> main() async {
-  final page = Platform.environment['MC_SPEED'] ?? 'dashboard', still = page == 'dashboardStill';
+  final page = setting('MC_SPEED') ?? 'dashboard', still = page == 'dashboardStill';
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   AutoScroll? scroll;
