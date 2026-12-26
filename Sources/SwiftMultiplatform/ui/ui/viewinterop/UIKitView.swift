@@ -23,7 +23,7 @@ final class InteropContainerView: UIView {
     /// Set while `LocalInteropVisible` is false (an unselected tab).
     var hiddenByComposition = false
     /// The element's layout node (draw order, touch routing, overlay membership).
-    weak var anchor: LayoutNode?
+    @WeakNode var anchor: LayoutNode?
     /// Layout-space frame of the container and of the native view inside it (from the last placement);
     /// `followLayers` applies the ancestors' graphicsLayer translation / alpha on top of it every frame.
     var layoutFrame: CGRect = .zero

@@ -136,21 +136,28 @@ final class ChainSlot {
 ///  - `invalidateDrawContent`: re-record the layer that holds this node's drawing;
 ///  - `requestDraw`: just produce a new frame (layer transforms/alpha changed).
 /// Ownership: parent -> children strong, child -> parent weak.
-public final class LayoutNode {
+public final class LayoutNode: Linked {
+    let link = NodeLink()
     public private(set) var kind: NodeKind
-    public internal(set) weak var parent: LayoutNode? { didSet { LayoutNode.treeVersion &+= 1 } }
+    @WeakNode private var above: LayoutNode?
+    public internal(set) var parent: LayoutNode? {
+        get { above }
+        set { above = newValue; LayoutNode.treeVersion &+= 1 }
+    }
     public private(set) var children: [LayoutNode] = []
     weak var owner: LayoutOwner? { didSet { LayoutNode.treeVersion &+= 1 } }
 
     /// Counts the changes of parents, owners and layers. `rootOwner`, `depth` and `containingLayer` hold as long as it is the same, so that they don't climb the
     /// tree each time (Compose's nodes are told theirs when they are attached).
-    nonisolated(unsafe) fileprivate static var treeVersion = 0
-    private var knownIn = -1, knownDepth = 0
+    @exclusivity(unchecked) nonisolated(unsafe) fileprivate static var treeVersion = 0
+    @exclusivity(unchecked) private var knownIn = -1, knownDepth = 0
     private var knownRoot: ObjectIdentifier?
     /// Not counted: a layer that goes changes `treeVersion`.
-    private var knownLayer: Unmanaged<RenderNode>?, knownLayerIn = -1
-    private weak var knownOwner: LayoutOwner?
-    deinit { LayoutNode.treeVersion &+= 1 }
+    @exclusivity(unchecked) private var knownLayer: Unmanaged<RenderNode>?, knownLayerIn = -1
+    /// The owner says when it goes (`ownerGone`).
+    private unowned(unsafe) var knownOwner: LayoutOwner?
+    static func ownerGone() { treeVersion &+= 1 }
+    deinit { link.own = nil; LayoutNode.treeVersion &+= 1 }
 
     private(set) var modifier = Modifier.empty
     var slots: [ChainSlot?] = []
@@ -177,16 +184,17 @@ public final class LayoutNode {
     /// The layer whose transform and clip a press on this node goes through.
     var transformLayer: RenderNode? { isolationLayer ?? placementGraphics?[-1]?.render }
 
-    private(set) var frame: CGRect = .zero
-    private(set) var measured: CGSize = .zero
+    // `@exclusivity(unchecked)` on what is plain numbers: read and written many times for every element in every pass.
+    @exclusivity(unchecked) private(set) var frame: CGRect = .zero
+    @exclusivity(unchecked) private(set) var measured: CGSize = .zero
     /// What the outermost part that measures came to, before it was held to its constraints (Compose's `measuredSize`).
-    private(set) var measuredRaw: CGSize = .zero
-    var lastConstraints: Constraints?
-    private(set) var needsMeasure = true
+    @exclusivity(unchecked) private(set) var measuredRaw: CGSize = .zero
+    @exclusivity(unchecked) var lastConstraints: Constraints?
+    @exclusivity(unchecked) private(set) var needsMeasure = true
     /// Counts this node's measures; a child that hears two different constraints in one of them can't be measured again on its own.
-    private var measureRun: UInt32 = 0, askedInRun: UInt32 = .max, measuredTwice = false
+    @exclusivity(unchecked) private var measureRun: UInt32 = 0, askedInRun: UInt32 = .max, measuredTwice = false
     nonisolated(unsafe) static var policyRuns: UInt = 0
-    private var measuredByPolicyRun: UInt = 0
+    @exclusivity(unchecked) private var measuredByPolicyRun: UInt = 0
     /// False when the measure policy that runs has measured this node before. Asked in an `assert` only.
     func firstMeasure(in run: UInt) -> Bool {
         guard run != 0 else { return true }
@@ -195,17 +203,17 @@ public final class LayoutNode {
         return true
     }
     /// A parent used its intrinsic sizes or alignment lines (Compose's intrinsicsUsageByParent and AlignmentLines.queried).
-    var askedForMore = false
-    var chainSizes: [CGSize] = []
+    @exclusivity(unchecked) var askedForMore = false
+    @exclusivity(unchecked) var chainSizes: [CGSize] = []
     /// The lazy layout this holds an item of.
     weak var lazyItemOf: LazyListHost?
-    var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
+    @exclusivity(unchecked) var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
     var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
-    var blockOffsets: [CGPoint] = []
-    var lastOuterKey = 0
-    private var lastMovedKey: UInt64 = 1
-    var lastInnerKey = 0
+    @exclusivity(unchecked) var blockOffsets: [CGPoint] = []
+    @exclusivity(unchecked) var lastOuterKey = 0
+    @exclusivity(unchecked) private var lastMovedKey: UInt64 = 1
+    @exclusivity(unchecked) var lastInnerKey = 0
     /// Last value reported to onSizeChanged / onGloballyPositioned, per chain index.
     var reportedRects: [Int: CGRect] = [:]
     /// Where the last global position report showed it, per chain index; only where layers make that differ from `reportedRects`.
@@ -218,18 +226,18 @@ public final class LayoutNode {
     var measuredSize: CGSize { measured }
 
     /// Layout direction from LocalLayoutDirection at the node's call site.
-    private(set) var layoutDirection: LayoutDirection = .ltr
+    @exclusivity(unchecked) private(set) var layoutDirection: LayoutDirection = .ltr
     /// Composition locals at the node's call site (CompositionLocalConsumerModifierNode).
     var compositionLocals: LocalMap = [:]
     /// Dialogs and popups: composed in place, laid out and drawn by the owner above everything else.
     var overlay: OverlaySpec?
     var isOverlay: Bool { overlay != nil }
     /// zIndex given by the parent's `place(zIndex:)`.
-    var placementZIndex: CGFloat = 0
+    @exclusivity(unchecked) var placementZIndex: CGFloat = 0
     /// Its place in the order its parent's block placed the children in; 0: placed by a container of our own, in order.
-    var placeOrder = 0
+    @exclusivity(unchecked) var placeOrder = 0
     /// Where it was placed under `withMotionFrameOfReferencePlacement`.
-    var motionOffset: CGPoint?
+    @exclusivity(unchecked) var motionOffset: CGPoint?
     /// Result of a `.layout` policy (placement block, alignment lines).
     var layoutResult: MeasureResult?
     /// Context of the last measure (precompose premeasure).
@@ -294,27 +302,27 @@ public final class LayoutNode {
     /// Set when a child becomes a Popup/Dialog (cleared lazily: filtering is still correct).
     var hasOverlayChild = false
     /// False while the parent's `Layout` doesn't place this node: it isn't drawn, touched or read out (as in Compose).
-    private(set) var isPlaced = true
+    @exclusivity(unchecked) private(set) var isPlaced = true
     /// The composition key of its group, the same after a restart.
     var compositeKeyHash = 0
     /// Set by `place`, so a parent sees which children its placement block placed.
-    private var placeMark = false
+    @exclusivity(unchecked) private var placeMark = false
     /// Modifier elements (one bit each) whose `layout { }` didn't place what they wrap.
-    private var unplacedMask: UInt64 = 0, drawnUnplacedMask: UInt64 = 0
+    @exclusivity(unchecked) private var unplacedMask: UInt64 = 0, drawnUnplacedMask: UInt64 = 0
     /// Elements after this one, and the content, are not on screen.
     var unplacedAt: Int? { unplacedMask == 0 ? nil : unplacedMask.trailingZeroBitCount }
     /// Set by a real (non-cached) measure; cleared by `place`.
-    var needsPlacement = true
+    @exclusivity(unchecked) var needsPlacement = true
     // Rulers (RulerSource.swift): what the layout and its modifiers provide; `windowRulers`: the root's.
     var rulerSources: [Int: RulerSource]?, windowRulers: RulerSource?
     /// A placement block here asks where it is: it runs whenever that changes.
-    var placesByPosition = false
+    @exclusivity(unchecked) var placesByPosition = false
     /// Placement blocks of modifiers. They run after measuring, for alignment lines, and again when this is placed, as Compose's do:
     /// what a sibling placed before wrote in `onPlaced` is known then.
     private var placeLater: [Int: MeasureResult]?
     /// Which of those haven't run since they were measured (bit k): their offsets are still the results' own.
-    private var offsetsToAsk: UInt64 = 0
-    private var canShift = true, hasSlots = false
+    @exclusivity(unchecked) private var offsetsToAsk: UInt64 = 0
+    @exclusivity(unchecked) private var canShift = true, hasSlots = false
     /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
     var hasAlignByChild: Bool { layoutChildren.contains { $0.modifier.alignByLine != nil } }
 
@@ -479,7 +487,7 @@ public final class LayoutNode {
         isolationLayer?.propsBlock = LambdaBox(block)
         requestDraw()
     }
-    private var placedWithLayer = false
+    @exclusivity(unchecked) private var placedWithLayer = false
     func setPlacementGraphics(_ layer: GraphicsLayer?, at k: Int = -1) {
         guard placementGraphics?[k] !== layer else { return }
         if let layer { placementGraphics = placementGraphics ?? [:]; placementGraphics![k] = layer }
@@ -499,7 +507,7 @@ public final class LayoutNode {
     /// A node moved since the last frame: Compose votes for the high frame rate then (NodeCoordinator.placeSelf).
     static var movedSinceFrame = false
     #endif
-    private var resizedInPass: UInt32 = 0, toldInPass: UInt32 = 0
+    @exclusivity(unchecked) private var resizedInPass: UInt32 = 0, toldInPass: UInt32 = 0
 
     /// Whether something above changed its size in this pass, and this one hasn't told of its position since.
     var sitsInResized: Bool {
@@ -603,7 +611,7 @@ public final class LayoutNode {
         for c in children { c.resetModifierNodes() }
     }
 
-    init(kind: NodeKind) { self.kind = kind; updateCanShift() }
+    init(kind: NodeKind) { self.kind = kind; link.own = self; updateCanShift() }
 
     // MARK: Layers
 
@@ -728,45 +736,45 @@ public final class LayoutNode {
         concentricUses.removeAll()      // recorded again below
         let layersBefore = layers.map(ObjectIdentifier.init)
         diffSlots(old: old.elements, new: m.elements, newDraw: newDraw)
-        if old.elements.count != m.elements.count {   // what is kept by place in the chain moves with its element
+        let layersChanged = layers.map(ObjectIdentifier.init) != layersBefore
+        let countChanged = old.elements.count != m.elements.count
+        if countChanged {   // what is kept by place in the chain moves with its element
             boundsAnimations = remapped(boundsAnimations, old.elements, m.elements)
             reportedRects = remapped(reportedRects, old.elements, m.elements)
             reportedShown = remapped(reportedShown, old.elements, m.elements)
         }
         // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
-        let layoutChanged = old.elements.count != m.elements.count
-            || zip(old.elements, m.elements).enumerated().contains { k, e in
-                guard e.0.affectsLayout || e.1.affectsLayout, e.0 != e.1 else { return false }
-                if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return n.updateMeasures }
-                return true
-            }
-            || layers.map(ObjectIdentifier.init) != layersBefore
         // Compose invalidates by what the changed node does (autoInvalidateNodeSelf).
-        let recordingChanged = newDraw || old.elements.count != m.elements.count || layers.map(ObjectIdentifier.init) != layersBefore
-            || zip(old.elements, m.elements).enumerated().contains { k, e in
-                if e.0.keepsRecording, e.1.keepsRecording { return false }
-                if e.0 == e.1 { return false }
-                if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return !n.drawNodes.isEmpty }
-                return true
+        var layoutChanged = countChanged || layersChanged, recordingChanged = newDraw || countChanged || layersChanged
+        // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
+        var dataNodeChanged = false
+        if !countChanged {
+            for k in m.elements.indices {
+                let e = (old.elements[k], m.elements[k])
+                if e.0 == e.1 { continue }
+                var custom: ModifierNode?, isKept = false
+                if case .node = e.1 {
+                    custom = k < slots.count ? slots[k]?.custom : nil
+                    if case .node = e.0 { isKept = custom != nil && e.0.sameKind(e.1) }
+                }
+                if !layoutChanged, e.0.affectsLayout || e.1.affectsLayout { layoutChanged = isKept ? custom!.updateMeasures : true }
+                if !recordingChanged, !e.0.keepsRecording || !e.1.keepsRecording { recordingChanged = isKept ? !custom!.drawNodes.isEmpty : true }
+                if !dataNodeChanged, parent != nil, let custom, custom.shouldAutoInvalidate {
+                    dataNodeChanged = custom.anyFlattened { $0 is ParentDataModifierNode }
+                }
             }
+        }
         if recordingChanged {
             containingLayer?.markDirty()
             for l in layers { l.markDirty() }
         }
         // A layer that came or went moves what is inside, also what no layout places again.
-        if newLayer || layers.map(ObjectIdentifier.init) != layersBefore { rootOwner?.positionWatch.layerMoved() }
+        if newLayer || layersChanged { rootOwner?.positionWatch.layerMoved() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
         if layoutChanged { chainLines = nil }
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
-        // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
-        let dataNodeChanged = parent != nil && old.elements.count == m.elements.count && m.elements.indices.contains { k in
-            if case .node = m.elements[k], old.elements[k] != m.elements[k], k < slots.count, let c = slots[k]?.custom, c.shouldAutoInvalidate {
-                return c.anyFlattened { $0 is ParentDataModifierNode }
-            }
-            return false
-        }
         if dataNodeChanged || layoutChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
         invalidateSemantics()
     }

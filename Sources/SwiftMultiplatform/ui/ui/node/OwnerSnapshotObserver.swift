@@ -15,7 +15,8 @@ import SwiftMultiplatformFoundation
 /// graphicsLayer lambda only redraw the frame. Targets are held weakly; entries die with their nodes.
 final class OwnerObserver {
     private struct Entry {
-        weak var target: AnyObject?
+        let link: NodeLink
+        var target: AnyObject? { link.object }
         /// A target reads states for more than one thing (a layer for its drawing and its properties, a node for its layout and its
         /// semantics); each has its own action.
         var kind = 0
@@ -30,15 +31,15 @@ final class OwnerObserver {
         private var places: [Key: Int] = [:]
         private var pruneAt = 32
 
-        mutating func add(_ target: AnyObject, _ kind: Int, _ action: @escaping (AnyObject) -> Void) {
+        mutating func add(_ target: any Linked, _ kind: Int, _ action: @escaping (AnyObject) -> Void) {
             let id = ObjectIdentifier(target), key = Key(target: id, kind: kind)
             let place = places.isEmpty ? list.indices.first { keys[$0] == id && list[$0].kind == kind } : places[key]
             if let place {
                 // Another object may live where one that is gone did.
-                if list[place].target !== target { list[place] = Entry(target: target, kind: kind, action: action) }
+                if list[place].target !== target { list[place] = Entry(link: target.link, kind: kind, action: action) }
                 return
             }
-            list.append(Entry(target: target, kind: kind, action: action)); keys.append(id)
+            list.append(Entry(link: target.link, kind: kind, action: action)); keys.append(id)
             if !places.isEmpty { places[key] = list.count - 1 }
             guard list.count > 8, places.isEmpty || list.count > pruneAt else { return }
             if list.count > pruneAt { dropDead() }
@@ -64,15 +65,14 @@ final class OwnerObserver {
     }
 
     /// Runs `block`, attributing every state read inside it to `target`.
-    func observe<R>(_ target: AnyObject, kind: Int = 0, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
-        // Held strongly, only while the block runs: an object that was ever referenced weakly counts its references slowly from then on.
-        // And one closure for all reads: this runs for every element that is measured or drawn.
+    func observe<R>(_ target: any Linked, kind: Int = 0, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
+        // One closure for all reads: this runs for every element that is measured or drawn.
         reading.append((target, kind, action))
         defer { reading.removeLast() }
         return Snapshot.holdingNotifications { Snapshot.observeReads(onRead, block) }
     }
     /// What the blocks that run now belong to, the innermost last.
-    private var reading: [(target: AnyObject, kind: Int, action: (AnyObject) -> Void)] = []
+    private var reading: [(target: any Linked, kind: Int, action: (AnyObject) -> Void)] = []
     private lazy var onRead: (StateObject) -> Void = { [unowned self] state in self.wasRead(state) }
 
     private func wasRead(_ state: StateObject) {
@@ -126,9 +126,9 @@ final class OwnerObserver {
     }
 
     func drawCache<R>(_ cache: DrawCacheState, layer: RenderNode, _ block: () -> R) -> R {
-        observe(cache, action: { [weak layer] c in
+        observe(cache, action: { [link = layer.link] c in
             (c as? DrawCacheState)?.valid = false
-            layer?.markDirty()
+            (link.object as? RenderNode)?.markDirty()
         }, block)
     }
 

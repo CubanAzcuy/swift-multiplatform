@@ -357,7 +357,7 @@ extension SharedMutableTransformState {
 final class SharedElementEntry {
     let key: AnyHashable
     private var elements: [Weak<LayoutNode>] = []
-    weak var target: LayoutNode?
+    @WeakNode var target: LayoutNode?
     /// Bounds the entry was last drawn at (scope coordinates).
     var lastBounds: CGRect?
     let anim = BoundsAnimation()

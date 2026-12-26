@@ -53,6 +53,52 @@ final class SplitRectTests: XCTestCase {
         }
     }
 
+    /// Only the frame is drawn; what it surrounds stays as it was.
+    func testOutlines() throws {
+        let split = MetalRenderer.splitsRects
+        defer { MetalRenderer.splitsRects = split }
+        try runComposeUiTest(size: CGSize(width: 390, height: 640)) { t in
+            try t.setContent {
+                Box(Modifier.size(390, 640).background(Color(1, 1, 1)).testTag("root")) {
+                    Column(verticalArrangement: Arrangement.spacedBy(5.3)) {
+                        for (width, shape) in [(1, RoundedCornerShape(0)), (3.4, RoundedCornerShape(12)), (14, RoundedCornerShape(6)),
+                                               (2, CircleShape), (30, RoundedCornerShape(24)), (1.5, .continuous(20))] as [(CGFloat, Shape)] {
+                            Row(horizontalArrangement: Arrangement.spacedBy(7.7)) {
+                                Box(Modifier.size(200.3, 90).border(width, Color(0.1, 0.4, 0.9), shape: shape))
+                                Box(Modifier.size(150, 90).background(Color(0.9, 0.9, 0.6)).border(width, Color(0.9, 0.2, 0.3, 0.5), shape: shape))
+                            }
+                        }
+                    }
+                }
+            }
+            try assertPartsLookAsOneQuad(t, hidden: 1)
+        }
+    }
+
+    /// `clip(shape).background(colour)`: on whole pixels, between them, half clear, faded, with something on top, and boxes that don't fill the clip.
+    func testBoxesRoundedByTheirClip() throws {
+        let split = MetalRenderer.splitsRects
+        defer { MetalRenderer.splitsRects = split }
+        try runComposeUiTest(size: CGSize(width: 390, height: 640)) { t in
+            try t.setContent {
+                Box(Modifier.size(390, 640).background(Color(1, 1, 1)).testTag("root")) {
+                    Column(verticalArrangement: Arrangement.spacedBy(6)) {
+                        Box(Modifier.size(360, 100).clip(RoundedCornerShape(8)).background(Color(0.1, 0.4, 0.9))) {
+                            Text("Rounded by its clip", modifier: Modifier.padding(12))
+                            Box(Modifier.offset(x: -10, y: 70).size(60, 60).background(Color(1, 0.8, 0)))
+                        }
+                        Box(Modifier.size(360.4, 80.3).clip(RoundedCornerShape(20)).background(Color(0.9, 0.2, 0.3)))
+                        Box(Modifier.size(360, 80).clip(CircleShape).background(Color(0.2, 0.6, 0.3, 0.5)))
+                        Box(Modifier.size(360, 80).graphicsLayer { $0.alpha = 0.6; $0.clip = true; $0.shape = RoundedCornerShape(16) }.background(Color(0.2, 0.2, 0.7)))
+                        Box(Modifier.size(360, 80).clip(RoundedCornerShape(16)).padding(horizontal: 10).background(Color(0.6, 0.2, 0.7)))
+                        Box(Modifier.size(100, 40).clip(RoundedCornerShape(10)).background(Color(0.3, 0.3, 0.3)))
+                    }
+                }
+            }
+            try assertPartsLookAsOneQuad(t, hidden: 2)
+        }
+    }
+
     func testUnequalCornerRadii() throws {
         let split = MetalRenderer.splitsRects
         defer { MetalRenderer.splitsRects = split }

@@ -162,7 +162,8 @@ enum Shaders {
     constant uchar rectCorners[6] = { 0, 1, 2, 2, 1, 3 };
 
     // Vertex `v` in points from the shape's corner: 0 to 65 all eleven quads, 66 to 83 only the inside, 84 to 131 only the rest.
-    // A shape that is small, turned, stroked or soft is one quad as before and the others are empty; its "inside" is then
+    // An outline has no inside: its sides and corners reach as far in as it does.
+    // A shape that is small, turned or soft is one quad as before and the others are empty; its "inside" is then
     // nothing and its "rest" the whole, so a wrong guess of the renderer's never shows.
     static float2 rectSplit(uint v, RectInstance r, float2 grow, constant LayerUniforms& u, thread float& solid) {
         uint c = rectCorners[v % 6];
@@ -171,18 +172,21 @@ enum Shaders {
         float2 corner = float2(c & 1, c >> 1), size = r.rect.zw;
         solid = 0.0;
         bool straight = r.m.y == 0.0 && r.m.z == 0.0 && u.matrix[0].y == 0.0 && u.matrix[1].x == 0.0
-            && u.matrix[0].w == 0.0 && u.matrix[1].w == 0.0 && r.params.x <= 0.0 && r.params.z == 0.0;
+            && u.matrix[0].w == 0.0 && u.matrix[1].w == 0.0 && r.params.z == 0.0;
         if (straight) {
             float2 px = abs(float2(r.m.x * u.matrix[0].x, r.m.w * u.matrix[1].y) / u.matrix[3].w);     // pixels a point
             float edge = 1.5 / max(min(px.x, px.y), 1e-4);
             float4 a = abs(r.radii);
             float bend = max(max(a.x, a.y), max(a.z, a.w)) * (r.params.w > 0.5 ? 1.53 : 1.0);
-            float inset = max(bend, edge) + edge;
+            bool outline = r.params.x > 0.0;
+            float inset = max(bend, outline ? r.params.x + edge : edge) + edge;
             float2 middle = size - 2.0 * inset;
             if (min(middle.x * px.x, middle.y * px.y) >= 8.0) {
+                if (outline && quad < 3) return -grow;
                 uchar4 q = rectQuads[quad];
                 uint2 cut = uint2(c & 1 ? q.z : q.x, c >> 1 ? q.w : q.y);
-                float3 lowX = float3(-grow.x, edge, inset), lowY = float3(-grow.y, edge, inset);
+                float side = outline ? inset : edge;
+                float3 lowX = float3(-grow.x, side, inset), lowY = float3(-grow.y, side, inset);
                 solid = quad < 3 ? 1.0 : 0.0;
                 return float2(cut.x < 3 ? lowX[cut.x] : size.x - lowX[5 - cut.x], cut.y < 3 ? lowY[cut.y] : size.y - lowY[5 - cut.y]);
             }

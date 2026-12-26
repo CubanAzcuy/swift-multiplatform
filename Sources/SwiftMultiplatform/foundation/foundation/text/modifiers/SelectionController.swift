@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 /// Coordinates and layout node of a modifier chain (Compose's LayoutCoordinates, which here is a copy from the last placement).
 final class SelectionNodeRef {
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     var coordinates: LayoutCoordinates?
     var onMoved: (() -> Void)?
 }

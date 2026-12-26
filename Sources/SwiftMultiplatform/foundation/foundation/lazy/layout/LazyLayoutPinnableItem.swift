@@ -26,7 +26,7 @@ import SwiftMultiplatformRuntime
 /// What an item of a lazy list gives to its content as `LocalPinnableContainer`. It pins the item of the list outside too.
 final class LazyListPinnableItem: PinnableContainer {
     private(set) weak var host: LazyListHost?
-    private weak var root: LayoutNode?
+    @WeakNode private var root: LayoutNode?
     var parent: PinnableContainer?
     init(_ host: LazyListHost, _ root: LayoutNode) { self.host = host; self.root = root }
 

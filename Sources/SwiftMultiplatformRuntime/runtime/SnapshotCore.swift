@@ -1062,6 +1062,8 @@ import Android
 private let mainThreadID: pid_t = getpid()
 /// On Android the process's first thread is the main thread.
 @inline(__always) func onMainThread() -> Bool { gettid() == mainThreadID }
+#elseif canImport(Darwin)
+@inline(__always) func onMainThread() -> Bool { pthread_main_np() != 0 }
 #else
 @inline(__always) func onMainThread() -> Bool { Thread.isMainThread }
 #endif

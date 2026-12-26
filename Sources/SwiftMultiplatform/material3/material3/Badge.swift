@@ -19,7 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// Compose's badgeBounds: the tab or item a badge must stay inside. Its placement block sets `node`.
-final class BadgeBounds { weak var node: LayoutNode? }
+final class BadgeBounds { @WeakNode var node: LayoutNode? }
 let LocalBadgeBounds = staticCompositionLocalOf { Optional<BadgeBounds>.none }
 
 /// `badge` at the top corner of `content`, which is usually an icon.

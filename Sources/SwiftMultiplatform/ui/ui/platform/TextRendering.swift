@@ -177,9 +177,9 @@ extension Recorder {
                 }
             }
         }
-        for g in rt.glyphs where outlined.isEmpty || outlined[g.span] == nil {
+        addGlyphs(rt.glyphs, skips: { !outlined.isEmpty && outlined[$0] != nil }, color: spanColor) { g in
             let baseline = animated ? Float(origin.y) + g.baseline : ((Float(origin.y) + g.baseline) * s).rounded() / s
-            glyph(g.entry, x: ox + g.x, y: baseline - g.yOff, color: spanColor(g.span))
+            return (ox + g.x, baseline - g.yOff)
         }
         for cg in rt.colorGlyphs {
             guard let tex = TextureCache.shared.texture(for: cg.bitmap, device: atlas.device) else { continue }

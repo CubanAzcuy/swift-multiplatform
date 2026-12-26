@@ -341,7 +341,14 @@ final class FrameBuilder {
             u.clipRadii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)
             u.params.y = 1
             u.params.z = p.shape.cornerStyle
-            clipScissor = scissor.intersection(aabb(world, shown))
+            let edges = aabb(world, shown)
+            if Self.cutsStraightClips, u.clipRadii == .zero, isAxisAligned(world), let whole = Self.onWholePixels(edges, target) {
+                u.params.y = 0
+                u.clipRect = .zero; u.params.z = 0
+                clipScissor = scissor.intersection(whole)
+            } else {
+                clipScissor = scissor.intersection(edges)
+            }
         }
         signature.combine(ObjectIdentifier(layer))
         signature.combine(layer.contentVersion)
@@ -734,6 +741,22 @@ final class FrameBuilder {
     }
 
     /// Scale + translate only: a scissor rect clips it exactly.
+    /// `r` with its edges on the pixels they lie on: the scissor cuts there exactly, and the shaders have no clip to work out. nil if an
+    /// edge inside the target lies between two pixels, which only they can smooth.
+    static func onWholePixels(_ r: CGRect, _ target: CGRect) -> CGRect? {
+        guard let x0 = wholePixel(r.minX, target.minX, target.maxX), let x1 = wholePixel(r.maxX, target.minX, target.maxX),
+              let y0 = wholePixel(r.minY, target.minY, target.maxY), let y1 = wholePixel(r.maxY, target.minY, target.maxY) else { return nil }
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+    private static func wholePixel(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat? {
+        if v <= low { return low }
+        if v >= high { return high }
+        let w = v.rounded()
+        return abs(v - w) < 0.01 ? w : nil
+    }
+    /// `MC_SHADER_CLIPS` in the environment: every clip in the shaders, to measure one against the other.
+    nonisolated(unsafe) static var cutsStraightClips = ProcessInfo.processInfo.environment["MC_SHADER_CLIPS"] == nil
+
     private func isAxisAligned(_ m: simd_float4x4) -> Bool {
         m.columns.0.y == 0 && m.columns.1.x == 0 && m.columns.0.w == 0 && m.columns.1.w == 0 && m.columns.2.w == 0
     }

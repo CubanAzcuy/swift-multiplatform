@@ -58,7 +58,7 @@ public final class AndroidTextField {
     private var inputTask: Task<Void, Never>?
     lazy var commands = ImeEditCommandScope(self)
     lazy var ui = AndroidTextFieldSelection(self)
-    weak var textNode: LayoutNode?
+    @WeakNode var textNode: LayoutNode?
     let dropTarget = TextFieldDropTarget()
     let dropHovering = mutableStateOf(false)
     var interactions: MutableInteractionSource?

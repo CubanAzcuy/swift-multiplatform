@@ -235,7 +235,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     /// Counts the changes of the two above: a scroll bar reads it to follow content that grows.
     let sizeChanges = mutableStateOf(0)
     private let progress = ScrollProgress()
-    weak var node: LayoutNode? {
+    @WeakNode var node: LayoutNode? {
         didSet {
             if clock == nil { clock = node.flatMap(ScrollState.findClock) }
             overscroll.layoutNode = node

@@ -37,10 +37,12 @@ struct PassResults {
     var lastMeasureContext: MeasureContext?
 }
 
-final class LookaheadPassDelegate {
-    weak var node: LayoutNode?
+final class LookaheadPassDelegate: Linked {
+    let link = NodeLink()
+    deinit { link.own = nil }
+    @WeakNode var node: LayoutNode?
     /// The outermost LookaheadScope root this node belongs to (set by each lookahead pass).
-    weak var scope: LayoutNode?
+    @WeakNode var scope: LayoutNode?
     /// The other pass's results; while `swapped`, those of the approach pass, and the node's fields are the lookahead's.
     var parked = PassResults()
     var swapped = false
@@ -66,7 +68,7 @@ final class LookaheadPassDelegate {
     /// The part of the chain to measure with the constraints of the lookahead pass.
     var forced: Int?
 
-    init(_ node: LayoutNode) { self.node = node }
+    init(_ node: LayoutNode) { self.node = node; link.own = self }
 }
 
 /// A modifier that answers the lookahead pass otherwise than the pass after it, as an animated size does: a LookaheadScope around one runs

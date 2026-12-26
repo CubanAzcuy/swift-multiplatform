@@ -1,0 +1,27 @@
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+/// What others point at without keeping it. The object empties its link when it goes.
+///
+/// A `weak` reference does the same, but from the first one on, Swift counts all of the object's references in a table beside it, which is
+/// several times slower. Every element has a parent that is pointed at, so that was nearly every element and layer.
+protocol Linked: AnyObject { var link: NodeLink { get } }
+
+/// Read and written on the thread that owns the tree, unlike `weak`: there its objects also go.
+final class NodeLink {
+    /// Emptied in the object's `deinit`.
+    unowned(unsafe) var own: AnyObject?
+    /// Of an object that the app holds and may let go on another thread (a `GraphicsLayer`'s): truly weak.
+    weak var shared: AnyObject?
+    var object: AnyObject? { @inline(__always) get { own ?? shared } }
+}
+
+/// `weak` for elements and layers.
+@propertyWrapper struct WeakNode<T: Linked> {
+    private var link: NodeLink?
+    init(wrappedValue: T?) { link = wrappedValue?.link }
+    var wrappedValue: T? {
+        @inline(__always) get { link?.object.map { unsafeDowncast($0, to: T.self) } }
+        @inline(__always) set { link = newValue?.link }
+    }
+}
+#endif

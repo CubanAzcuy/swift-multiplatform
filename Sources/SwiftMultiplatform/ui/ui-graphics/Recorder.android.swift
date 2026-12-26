@@ -30,12 +30,13 @@ enum Op {
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
 
-final class RenderNode {
+final class RenderNode: Linked {
+    let link = NodeLink()
     enum Role { case isolation, element(Int), scrollContent(Int) }
     private static var nextID: Int32 = 1
     let id: Int32
     var role: Role
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     var props = GraphicsLayerScope() { didSet { resolved = nil; if props.movesDifferently(from: oldValue) { moved() } } }
     /// `props` or the result of `propsBlock`, kept until a state it read changes.
     var resolved: GraphicsLayerScope?
@@ -53,15 +54,15 @@ final class RenderNode {
     var sentDepth: [Int32] = [0, 0, Int32(bitPattern: Float(8).bitPattern), 0, -1, 0, 0, 0, 0, 0, 0]
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
 
-    init(role: Role, node: LayoutNode) { self.role = role; self.node = node; isRecorded = false; id = RenderNode.nextID; RenderNode.nextID += 1 }
+    init(role: Role, node: LayoutNode) { self.role = role; self.node = node; isRecorded = false; id = RenderNode.nextID; RenderNode.nextID += 1; link.own = self }
 
     // A GraphicsLayer's: recorded in `source`, at `sourceOffset` in it. `pending`: a recording Kotlin hasn't got yet.
     let isRecorded: Bool
     var pending: [Int32]?
-    private weak var source: RenderNode?
+    @WeakNode private var source: RenderNode?
     private var sourceOffset: CGPoint = .zero
     static var waiting: [Weak<RenderNode>] = []
-    init(recorded: Void) { role = .isolation; isRecorded = true; isDirty = false; id = RenderNode.nextID; RenderNode.nextID += 1 }
+    init(recorded: Void) { role = .isolation; isRecorded = true; isDirty = false; id = RenderNode.nextID; RenderNode.nextID += 1; link.shared = self }
     func record(in source: RenderNode, at offset: CGPoint, size: CGSize, node: LayoutNode?) {
         self.source = source; sourceOffset = offset; self.node = node
         bounds = CGRect(origin: CGPoint(x: source.bounds.minX + offset.x, y: source.bounds.minY + offset.y), size: size)
@@ -85,7 +86,7 @@ final class RenderNode {
         var p = GraphicsLayerScope(); p.size = bounds.size; block.fn(&p); return p
     }
     func dropOffscreen() {}
-    deinit { Freed.lock.lock(); Freed.layers.append(id); Freed.lock.unlock() }
+    deinit { link.own = nil; Freed.lock.lock(); Freed.layers.append(id); Freed.lock.unlock() }
 }
 
 /// Kotlin objects to drop with the next frame. A `deinit` runs on any thread: append and take under `lock`.
@@ -101,9 +102,9 @@ final class Recorder {
     var children: [RenderNode] = []
     let atlas: GlyphAtlas
     let scale: CGFloat
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     /// The layer being recorded.
-    weak var layer: RenderNode?
+    @WeakNode var layer: RenderNode?
     var layerOrigin: CGPoint = .zero
     var alphaMultiplier: Float = 1
     var colorFilter: ColorFilter?

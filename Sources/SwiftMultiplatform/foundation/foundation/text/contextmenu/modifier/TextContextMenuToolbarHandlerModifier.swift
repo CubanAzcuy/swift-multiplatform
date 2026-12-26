@@ -52,7 +52,7 @@ func textContextMenuSystemItem(_ key: TextContextMenuKeys, _ action: @escaping (
 
 /// Shows and hides the app's toolbar for one field or selection container.
 final class ToolbarRequester: TextContextMenuDataProvider {
-    weak var node: LayoutNode?
+    @WeakNode var node: LayoutNode?
     /// The selection or cursor, in root coordinates.
     var rootContentBounds: () -> CGRect = { .zero }
     var systemItems: () -> [TextContextMenuItem] = { [] }

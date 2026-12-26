@@ -48,8 +48,8 @@ nonisolated(unsafe) var changeEdge: (_ id: Int32, _ what: EdgeCall, _ side: Int3
 final class AndroidEdgeEffectOverscrollEffect: LayerOverscrollEffect {
     private static var next: Int32 = 1
     let id: Int32
-    private weak var host: LayoutNode?
-    private weak var layer: RenderNode?
+    @WeakNode private var host: LayoutNode?
+    @WeakNode private var layer: RenderNode?
     private var vertical = true
     /// Whether a scroll cycle is in progress: a scroll that was not yet followed by a fling.
     private var scrollCycleInProgress = false

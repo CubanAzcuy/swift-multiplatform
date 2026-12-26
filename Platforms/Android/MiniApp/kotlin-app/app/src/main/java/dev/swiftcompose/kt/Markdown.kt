@@ -23,11 +23,11 @@ var blocks: List<Block> = emptyList()
 
 fun parseMarkdown(s: String): List<Block> {
     val out = ArrayList<Block>(); var code: ArrayList<String>? = null; var table = ArrayList<List<String>>()
-    fun add(k: Kind, t: String, rows: List<List<String>> = emptyList()) { out += Block(out.size, k, t, rows) }
+    fun add(k: Kind, t: String, rows: List<List<String>> = emptyList()) { out.add(Block(out.size, k, t, rows)) }
     for (l in s.split("\n")) {
         if (l.startsWith("```")) { val c = code; if (c != null) { add(Kind.Code, c.joinToString("\n")); code = null } else code = ArrayList(); continue }
-        val c = code; if (c != null) { c += l; continue }
-        if (l.startsWith("|")) { if (!l.startsWith("|-")) table += l.split("|").filter { it.isNotEmpty() }.map { it.drop(1).dropLast(1) }; continue }
+        val c = code; if (c != null) { c.add(l); continue }
+        if (l.startsWith("|")) { if (!l.startsWith("|-")) table.add(l.split("|").filter { it.isNotEmpty() }.map { it.drop(1).dropLast(1) }); continue }
         if (table.isNotEmpty()) { add(Kind.Table, "", table); table = ArrayList() }
         if (l.isEmpty()) continue
         when {
