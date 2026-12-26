@@ -130,6 +130,7 @@ final class GPUFence: @unchecked Sendable {
     private let lock = NSLock()
     private var _submitted: UInt64 = 0
     private var _completed: UInt64 = 0
+    private var _queued: UInt64 = 0
     var submitted: UInt64 { lock.lock(); defer { lock.unlock() }; return _submitted }
     var completed: UInt64 { lock.lock(); defer { lock.unlock() }; return _completed }
     /// Run (main thread) with the new submission number each time a command buffer is about to commit:
@@ -137,9 +138,16 @@ final class GPUFence: @unchecked Sendable {
     private var commitHooks: [(UInt64) -> Void] = []
     func onCommit(_ f: @escaping (UInt64) -> Void) { commitHooks.append(f) }
 
+    /// A frame handed to another thread, which commits it later (`willCommit(queued:)`).
+    func queue() { lock.lock(); _queued += 1; lock.unlock() }
+    /// A queued frame that will not be committed after all.
+    func unqueue() { lock.lock(); _queued -= 1; lock.unlock() }
+    /// The number of the last commit that may still use what is released now, the frame being built aside.
+    var horizon: UInt64 { lock.lock(); defer { lock.unlock() }; return _submitted + _queued }
+
     /// Call right before `commit()`; the returned handler goes in `addCompletedHandler`.
-    func willCommit() -> @Sendable () -> Void {
-        lock.lock(); _submitted += 1; let n = _submitted; lock.unlock()
+    func willCommit(queued: Bool = false) -> @Sendable () -> Void {
+        lock.lock(); _submitted += 1; if queued { _queued -= 1 }; let n = _submitted; lock.unlock()
         for h in commitHooks { h(n) }
         return { [self] in self.lock.lock(); self._completed += 1; self.lock.unlock() }
     }
@@ -158,8 +166,10 @@ final class InstanceBufferPool {
     private(set) var allocated = 0, reused = 0
 
     /// Released since the last commit: the command buffer being built may still read them, so they get the
-    /// stamp of that commit (not the previous one) before they can be reused.
-    private var pending: [MTLBuffer] = []
+    /// stamp of that commit (not the previous one) before they can be reused. A later one, if frames were queued then.
+    private var pending: [(buffer: MTLBuffer, horizon: UInt64)] = []
+    /// A frame may be committed on another thread while the next one is built.
+    private let lock = NSLock()
 
     init(device: MTLDevice, fence: GPUFence) {
         self.device = device; self.fence = fence
@@ -167,7 +177,8 @@ final class InstanceBufferPool {
     }
 
     private func stampPending(_ n: UInt64) {
-        for b in pending { free[b.length, default: []].append((b, n)) }
+        lock.lock(); defer { lock.unlock() }
+        for p in pending { free[p.buffer.length, default: []].append((p.buffer, max(n, p.horizon))) }
         pending.removeAll(keepingCapacity: true)
     }
 
@@ -177,6 +188,7 @@ final class InstanceBufferPool {
         let n = bytes.count
         guard n > 0 else { return nil }
         let cls = Self.sizeClass(n)
+        lock.lock(); defer { lock.unlock() }
         let done = fence.completed
         if var list = free[cls], let i = list.firstIndex(where: { $0.stamp <= done }) {
             let b = list.remove(at: i).buffer
@@ -196,6 +208,7 @@ final class InstanceBufferPool {
         guard let b else { return }
         let cls = b.length
         guard cls == Self.sizeClass(cls) else { return }
+        lock.lock(); defer { lock.unlock() }
         // Full of sizes nobody asks for any more: they make room (a command buffer keeps the ones it still reads).
         if freeBytes + cls > Self.maxFreeBytes {
             for other in free.keys where other != cls {
@@ -203,12 +216,12 @@ final class InstanceBufferPool {
             }
         }
         guard freeBytes + cls <= Self.maxFreeBytes else { return }
-        pending.append(b)
+        pending.append((b, fence.horizon))
         freeBytes += cls
     }
 
     /// Memory warning: drop every pooled buffer (pending ones may still be in use; they just aren't kept).
-    func trim() { free.removeAll(); pending.removeAll(); freeBytes = 0 }
+    func trim() { lock.lock(); defer { lock.unlock() }; free.removeAll(); pending.removeAll(); freeBytes = 0 }
 }
 
 /// Offscreen layer render targets, reused by exact pixel size once the GPU is done with them (same fence
@@ -223,7 +236,8 @@ final class OffscreenTexturePool {
     static let maxFreeBytes = 64 << 20
     private(set) var allocated = 0, reused = 0
 
-    private var pending: [MTLTexture] = []
+    private var pending: [(texture: MTLTexture, horizon: UInt64)] = []
+    private let lock = NSLock()
 
     init(device: MTLDevice, fence: GPUFence) {
         self.device = device; self.fence = fence
@@ -233,7 +247,8 @@ final class OffscreenTexturePool {
     /// Textures recycled while a frame was being built belong to that frame's commit: only once it completes
     /// may they be reused or made volatile.
     private func stampPending(_ n: UInt64) {
-        for t in pending { free[Key(w: t.width, h: t.height, format: t.pixelFormat.rawValue), default: []].append((t, n)) }
+        lock.lock(); defer { lock.unlock() }
+        for (t, h) in pending { free[Key(w: t.width, h: t.height, format: t.pixelFormat.rawValue), default: []].append((t, max(n, h))) }
         pending.removeAll(keepingCapacity: true)
         markIdleVolatile()
     }
@@ -242,6 +257,7 @@ final class OffscreenTexturePool {
 
     func make(_ w: Int, _ h: Int, format: MTLPixelFormat = .bgra8Unorm) -> MTLTexture? {
         let key = Key(w: w, h: h, format: format.rawValue)
+        lock.lock(); defer { lock.unlock() }
         let done = fence.completed
         while var list = free[key], let i = list.firstIndex(where: { $0.stamp <= done }) {
             let t = list.remove(at: i).texture
@@ -275,6 +291,7 @@ final class OffscreenTexturePool {
         guard t.storageMode == .private, t.usage.contains(.renderTarget), t.textureType == .type2D, t.isPurgeableAllowed
         else { return }
         let id = ObjectIdentifier(t)
+        lock.lock(); defer { lock.unlock() }
         // Recycled twice (two owners gave back one texture): the second copy would later be handed out or made
         // volatile while the other owner still draws it — `RenderNode.offscreen ... volatile at commit`.
         guard !inPool.contains(id) else {
@@ -288,7 +305,7 @@ final class OffscreenTexturePool {
         if freeBytes + bytes > Self.maxFreeBytes { evictOldest(toFit: bytes) }
         guard freeBytes + bytes <= Self.maxFreeBytes else { return }
         inPool.insert(id)
-        pending.append(t)
+        pending.append((t, fence.horizon))
         freeBytes += bytes
     }
     /// The longest unused make room. (Refusing the new one instead left a full pool of sizes nobody asked for any more,
@@ -322,10 +339,11 @@ final class OffscreenTexturePool {
     }
 
     func trim() {
+        lock.lock(); defer { lock.unlock() }
         // Pending ones may still be read by the frame being built: keep them (their stamp comes at commit).
         for list in free.values { for e in list { inPool.remove(ObjectIdentifier(e.texture)) } }
         free.removeAll(); volatileTextures.removeAll()
-        freeBytes = pending.reduce(0) { $0 + $1.width * $1.height * Self.bytesPerPixel($1.pixelFormat) }
+        freeBytes = pending.reduce(0) { $0 + $1.texture.width * $1.texture.height * Self.bytesPerPixel($1.texture.pixelFormat) }
     }
 }
 
@@ -399,15 +417,16 @@ public final class MetalRenderer {
         return sent.submitted
     }
 
-    /// What encoding a frame counted. Encoding writes nothing into the renderer.
+    /// The gradients a frame is encoded with, and what that counted. Encoding writes nothing into the renderer.
     private struct Encoded {
+        let ramp: MTLTexture?
         var drawCalls = 0, glassPasses = 0, parallelChunks = 0
         var glassFellBack = false
     }
 
     private struct Sent {
         var submitted = false
-        var encoded = Encoded()
+        var encoded: Encoded
         /// nil: it never had a drawable.
         var drawableWait: CFTimeInterval?
         var scheduleWait: CFTimeInterval?
@@ -438,7 +457,7 @@ public final class MetalRenderer {
 
     /// `under`: what a transparent layer's glass sees where nothing of its own lies beneath it.
     private func submit(layer: CAMetalLayer, frame: Frame, transactional: Bool, transparent: Bool, waits: Bool, under: MTLTexture?) -> Sent {
-        var sent = Sent()
+        var sent = Sent(encoded: Encoded(ramp: frame.ramp))
         if refuseFrames > 0 { refuseFrames -= 1; return sent }
         let deadline: DispatchTime = waits ? .now() + .milliseconds(20) : .now()
         guard inflight.wait(timeout: deadline) == .success else { return sent }
@@ -509,7 +528,7 @@ public final class MetalRenderer {
         d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .shared
         guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { frame.notSubmitted(); return nil }
-        var encoded = Encoded()
+        var encoded = Encoded(ramp: frame.ramp)
         encodeJobs(frame.jobs, cb, &encoded)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = tex
@@ -622,11 +641,10 @@ public final class MetalRenderer {
         guard commands.count >= parallelEncodeThreshold, cpus > 1, k >= 2,
               let par = cb.makeParallelRenderCommandEncoder(descriptor: pass) else {
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
-            counts.drawCalls += encode(commands[...], enc, pipes)
+            counts.drawCalls += encode(commands[...], enc, pipes, ramp: counts.ramp)
             enc.endEncoding()
             return true
         }
-        _ = GradientRamps.shared.texture(device)      // built before the threads read it
         // Chunk boundaries and the clip depth at each.
         var starts: [Int] = [], depths: [UInt32] = []
         let per = (commands.count + k - 1) / k
@@ -637,12 +655,13 @@ public final class MetalRenderer {
         }
         let subs = starts.compactMap { _ in par.makeRenderCommandEncoder() }
         guard subs.count == starts.count else { subs.forEach { $0.endEncoding() }; par.endEncoding(); return false }
+        let ramp = counts.ramp
         var calls = [Int](repeating: 0, count: subs.count)
         calls.withUnsafeMutableBufferPointer { out in
             let out = out
             DispatchQueue.concurrentPerform(iterations: subs.count) { i in
                 let end = i + 1 < starts.count ? starts[i + 1] : commands.count
-                out[i] = encode(commands[starts[i]..<end], subs[i], pipes, initialDepth: depths[i])
+                out[i] = encode(commands[starts[i]..<end], subs[i], pipes, ramp: ramp, initialDepth: depths[i])
             }
         }
         subs.forEach { $0.endEncoding() }
@@ -657,8 +676,8 @@ public final class MetalRenderer {
     /// texture are only set when they change, and consecutive instanced draws that share all of them and
     /// have adjacent instance ranges are merged into one call.
     private func encode(_ commands: ArraySlice<DrawCommand>, _ enc: MTLRenderCommandEncoder, _ pipes: Pipelines,
-                        initialDepth: UInt32 = 0) -> Int {
-        if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }
+                        ramp: MTLTexture?, initialDepth: UInt32 = 0) -> Int {
+        if let ramp { enc.setFragmentTexture(ramp, index: 1) }
         let st = context.stencil
         var clipDepth: UInt32 = initialDepth
         enc.setDepthStencilState(st.draw)
@@ -828,7 +847,7 @@ public final class MetalRenderer {
                 enc.setVertexBytes(&rr, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
                 buffer = nil; bufferOffset = -1                 // index 0 now holds bytes
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-                if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }      // for the gradients after it
+                if let ramp { enc.setFragmentTexture(ramp, index: 1) }      // for the gradients after it
                 calls += 1
             case let .shadow(u, rect, params, sc):
                 guard sc.width > 0, sc.height > 0 else { continue }
@@ -876,7 +895,7 @@ public final class MetalRenderer {
                 }
                 enc.setDepthStencilState(st.draw)
                 enc.setStencilReferenceValue(clipDepth)
-                if mask != nil, let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }
+                if mask != nil, let ramp { enc.setFragmentTexture(ramp, index: 1) }
                 calls += 1
             case let .glass(g, sc):
                 // No backdrop here (offscreen target, or inside a stencil clip): frosted fallback.
@@ -885,7 +904,7 @@ public final class MetalRenderer {
                 if drawGlass(g, sc, enc, pipes, backdrop: nil) { calls += 1 }
                 bound = .none; uniforms = nil; texture = nil; buffer = nil; bufferOffset = -1
                 scissor = sc
-                if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }
+                if let ramp { enc.setFragmentTexture(ramp, index: 1) }
             }
         }
         flush()
@@ -902,7 +921,7 @@ public final class MetalRenderer {
         if target.isFramebufferOnly {
             counts.glassFellBack = true
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
-            counts.drawCalls += encode(commands[...], enc, pipes)       // frosted fallback
+            counts.drawCalls += encode(commands[...], enc, pipes, ramp: counts.ramp)       // frosted fallback
             enc.endEncoding()
             return true
         }
@@ -967,7 +986,7 @@ public final class MetalRenderer {
             }
             var run: [DrawCommand] = []
             func flush() {
-                if !run.isEmpty { counts.drawCalls += encode(run[...], enc, pipes); run.removeAll(keepingCapacity: true) }
+                if !run.isEmpty { counts.drawCalls += encode(run[...], enc, pipes, ramp: counts.ramp); run.removeAll(keepingCapacity: true) }
             }
             for n in order[l] {
                 if items[n].reads != nil, case let .glass(g, sc) = commands[ranges[n].lowerBound] {
@@ -1146,7 +1165,7 @@ public final class MetalRenderer {
             context.stencil.attach(pass, job.target.width, job.target.height)
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { continue }
             let pipes = job.target.pixelFormat == .rgba16Float ? (context.offscreenWide ?? offscreen) : offscreen
-            counts.drawCalls += encode(job.commands[...], enc, pipes)
+            counts.drawCalls += encode(job.commands[...], enc, pipes, ramp: counts.ramp)
             enc.endEncoding()
             for fx in job.effects { encodeEffect(fx, cb, &counts) }
         }

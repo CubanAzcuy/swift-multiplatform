@@ -46,6 +46,68 @@ final class ResourcePoolTests: XCTestCase {
         XCTAssertEqual(b.contents().load(as: UInt8.self), 1)
     }
 
+    /// A frame handed to another thread is not committed yet: what is released meanwhile waits for that commit,
+    /// not for an earlier frame's.
+    func testReleaseWaitsForTheFrameStillQueued() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let fence = GPUFence()
+        let buffers = InstanceBufferPool(device: device, fence: fence)
+        let textures = OffscreenTexturePool(device: device, fence: fence)
+        let bytes = [UInt8](repeating: 1, count: 300)
+        let b = try XCTUnwrap(bytes.withUnsafeBytes { buffers.make($0) })
+        let t = try XCTUnwrap(textures.make(64, 64))
+        fence.queue(); fence.queue()                         // the frame before, and the one drawing both, are handed over
+        buffers.recycle(b); textures.recycle(t)
+        fence.willCommit(queued: true)()                     // the frame before commits and completes
+        XCTAssertFalse(try XCTUnwrap(bytes.withUnsafeBytes { buffers.make($0) }) === b)
+        XCTAssertFalse(try XCTUnwrap(textures.make(64, 64)) === t)
+        fence.willCommit(queued: true)()
+        XCTAssertTrue(try XCTUnwrap(bytes.withUnsafeBytes { buffers.make($0) }) === b)
+    }
+
+    /// One thread commits and takes temporary textures while another builds.
+    func testPoolsTakeTwoThreads() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let fence = GPUFence()
+        let buffers = InstanceBufferPool(device: device, fence: fence)
+        let textures = OffscreenTexturePool(device: device, fence: fence)
+        DispatchQueue.concurrentPerform(iterations: 4) { thread in
+            let bytes = [UInt8](repeating: 1, count: 300)
+            for i in 0..<3000 {
+                let b = bytes.withUnsafeBytes { buffers.make($0) }
+                let t = textures.make(8 + i % 4, 8)
+                buffers.recycle(b); textures.recycle(t)
+                if thread == 0 { fence.willCommit()() }
+            }
+        }
+    }
+
+    /// The gradient table may start over between building a frame and encoding it: the frame keeps the one its rows are in.
+    @MainActor func testFrameKeepsItsGradients() throws {
+        try runComposeUiTest(size: CGSize(width: 40, height: 40)) { t in
+            try t.setContent {
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient([Color(1, 0, 0), Color(1, 0, 0), Color(1, 0, 0)]))) {}
+            }
+            let view = try XCTUnwrap(t.view), device = view.renderer.device, ramps = GradientRamps.shared
+            let frame = view.frameBuilder.build(root: view.rootNode, scale: 1, viewportPx: CGSize(width: 40, height: 40))
+            for i in 0...GradientRamps.large {
+                let g = Float(i) / Float(GradientRamps.large)
+                _ = ramps.row(for: [ColorStop(0, Color(0, g, 1)), ColorStop(1, Color(0, g, 1))], device: device)
+            }
+            let before = ramps.generation
+            ramps.beginFrame()
+            XCTAssertNotEqual(ramps.generation, before, "the table started over")
+            for i in 0..<64 {
+                let g = Float(i) / 64
+                _ = ramps.row(for: [ColorStop(0, Color(0, g, 1)), ColorStop(1, Color(0, g, 1))], device: device)
+            }
+            let image = try XCTUnwrap(view.renderer.renderToImage(frame: frame, width: 40, height: 40))
+            let data = try XCTUnwrap(image.dataProvider?.data) as Data, p = 20 * image.bytesPerRow + 20 * 4
+            XCTAssertGreaterThan(data[p + 2], 250, "still red")
+            XCTAssertLessThan(data[p], 5)
+        }
+    }
+
     /// Backgrounded (or idle 30 s): image textures and glyph pages become purgeable. The next frame may only
     /// move a cached layer (no re-record, no texture lookups), yet it encodes those textures: they must be
     /// made resident first, or Metal validation / GPU capture aborts at `commit`.

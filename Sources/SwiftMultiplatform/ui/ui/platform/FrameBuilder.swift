@@ -182,6 +182,8 @@ struct Frame {
     var hasHDR = false
     /// Draws Liquid Glass: the target must be readable (CAMetalLayer.framebufferOnly = false).
     var hasGlass = false
+    /// The gradient table its rows are in: a later frame may start a new one before this one is encoded.
+    var ramp: MTLTexture?
 }
 
 /// Offscreen textures allocated since the last read (diagnostics: allocation spikes).
@@ -237,6 +239,7 @@ final class FrameBuilder {
                  scissor: target, target: target, into: &commands, signature: &sig)
         }
         frame.commands = commands
+        frame.ramp = GradientRamps.shared.texture(device)
         return frame
     }
 
@@ -250,6 +253,7 @@ final class FrameBuilder {
         emit(layer, parentWorld: scale4(Float(scale), Float(scale)), parentOrigin: layer.bounds.origin, alpha: 1,
              scissor: target, target: target, into: &commands, signature: &sig)
         frame.commands = commands
+        frame.ramp = GradientRamps.shared.texture(device)
         return frame
     }
 
