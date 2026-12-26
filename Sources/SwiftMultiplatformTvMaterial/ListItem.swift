@@ -78,10 +78,10 @@ private func Faded(_ opacity: Float, _ style: TextStyle, _ content: () -> Void, 
 }
 
 func listItemMinHeight(hasLeadingContent: Bool, hasSupportingContent: Bool, hasOverlineContent: Bool, dense: Bool = false) -> CGFloat {
-    if hasSupportingContent && hasOverlineContent { return { }
-    if hasSupportingContent || hasOverlineContent { return { }
-    if hasLeadingContent { return { }
-    return {
+    if hasSupportingContent && hasOverlineContent { return dense ? ListItemDefaults.MinDenseContainerHeightThreeLine : ListItemDefaults.MinContainerHeightThreeLine }
+    if hasSupportingContent || hasOverlineContent { return dense ? ListItemDefaults.MinDenseContainerHeightTwoLine : ListItemDefaults.MinContainerHeightTwoLine }
+    if hasLeadingContent { return dense ? ListItemDefaults.MinDenseContainerHeightLeadingContent : ListItemDefaults.MinContainerHeightLeadingContent }
+    return dense ? ListItemDefaults.MinDenseContainerHeight : ListItemDefaults.MinContainerHeight
 }
 
 extension ListItemShape {

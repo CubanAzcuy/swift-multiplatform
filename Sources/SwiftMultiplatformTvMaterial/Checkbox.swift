@@ -73,7 +73,7 @@ extension Optional where Wrapped == Color {
     func or(_ other: Color) -> Color { flatMap { $0.isSpecified ? $0 : nil } ?? other }
 }
 
-private func drawBox(_ s: ContentDrawScope, _ box: Color, _ border: Color, radius: CGFloat, strokeWidth: CGFloat) {
+private func drawBox(_ s: DrawScope, _ box: Color, _ border: Color, radius: CGFloat, strokeWidth: CGFloat) {
     let half = strokeWidth / 2, w = s.size.width
     if box == border { return s.drawRoundRect(box, size: CGSize(width: w, height: w), cornerRadius: radius) }
     s.drawRoundRect(box, topLeft: CGPoint(x: strokeWidth, y: strokeWidth), size: CGSize(width: w - strokeWidth * 2, height: w - strokeWidth * 2), cornerRadius: max(0, radius - strokeWidth))

@@ -19,22 +19,22 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum TypographyTokens {
-    static let DisplayLarge = style(57, .normal, line: 64, tracking: -0.2)
-    static let DisplayMedium = style(45, .normal, line: 52, tracking: 0)
-    static let DisplaySmall = style(36, .normal, line: 44, tracking: 0)
-    static let HeadlineLarge = style(32, .normal, line: 40, tracking: 0)
-    static let HeadlineMedium = style(28, .normal, line: 36, tracking: 0)
-    static let HeadlineSmall = style(24, .normal, line: 32, tracking: 0)
-    static let TitleLarge = style(22, .normal, line: 28, tracking: 0)
-    static let TitleMedium = style(16, .medium, line: 24, tracking: 0.2)
-    static let TitleSmall = style(14, .medium, line: 20, tracking: 0.1)
-    static let BodyLarge = style(16, .normal, line: 24, tracking: 0.5)
-    static let BodyMedium = style(14, .normal, line: 20, tracking: 0.2)
-    static let BodySmall = style(12, .normal, line: 16, tracking: 0.2)
-    static let LabelLarge = style(14, .medium, line: 20, tracking: 0.1)
-    static let LabelMedium = style(12, .medium, line: 16, tracking: 0.5)
-    static let LabelSmall = style(11, .medium, line: 16, tracking: 0.5)
+@usableFromInline enum TypographyTokens {
+    @usableFromInline static let DisplayLarge = style(57, .normal, line: 64, tracking: -0.2)
+    @usableFromInline static let DisplayMedium = style(45, .normal, line: 52, tracking: 0)
+    @usableFromInline static let DisplaySmall = style(36, .normal, line: 44, tracking: 0)
+    @usableFromInline static let HeadlineLarge = style(32, .normal, line: 40, tracking: 0)
+    @usableFromInline static let HeadlineMedium = style(28, .normal, line: 36, tracking: 0)
+    @usableFromInline static let HeadlineSmall = style(24, .normal, line: 32, tracking: 0)
+    @usableFromInline static let TitleLarge = style(22, .normal, line: 28, tracking: 0)
+    @usableFromInline static let TitleMedium = style(16, .medium, line: 24, tracking: 0.2)
+    @usableFromInline static let TitleSmall = style(14, .medium, line: 20, tracking: 0.1)
+    @usableFromInline static let BodyLarge = style(16, .normal, line: 24, tracking: 0.5)
+    @usableFromInline static let BodyMedium = style(14, .normal, line: 20, tracking: 0.2)
+    @usableFromInline static let BodySmall = style(12, .normal, line: 16, tracking: 0.2)
+    @usableFromInline static let LabelLarge = style(14, .medium, line: 20, tracking: 0.1)
+    @usableFromInline static let LabelMedium = style(12, .medium, line: 16, tracking: 0.5)
+    @usableFromInline static let LabelSmall = style(11, .medium, line: 16, tracking: 0.5)
     private static func style(_ size: CGFloat, _ weight: FontWeight, line: CGFloat, tracking: CGFloat) -> TextStyle {
         TextStyle.Default.copy(fontWeight: weight, fontSize: .sp(size), fontFamily: .SansSerif, letterSpacing: .sp(tracking), lineHeight: .sp(line))
     }

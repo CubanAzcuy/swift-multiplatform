@@ -259,7 +259,7 @@ public enum InputChipDefaults {
     public static func shape(hasAvatar: Bool, shape: Shape? = nil, focusedShape: Shape? = nil, pressedShape: Shape? = nil, selectedShape: Shape? = nil, disabledShape: Shape? = nil,
             focusedSelectedShape: Shape? = nil, focusedDisabledShape: Shape? = nil, pressedSelectedShape: Shape? = nil, selectedDisabledShape: Shape? = nil,
             focusedSelectedDisabledShape: Shape? = nil) -> SelectableChipShape {
-        let shape = shape ?? if (hasAvatar) ContainerShapeWithAvatar else ContainerShape
+        let shape = shape ?? (hasAvatar ? ContainerShapeWithAvatar : ContainerShape)
         let focusedShape = focusedShape ?? shape
         let pressedShape = pressedShape ?? shape
         let selectedShape = selectedShape ?? shape
@@ -314,11 +314,11 @@ public enum InputChipDefaults {
     public static func border(hasAvatar: Bool, border: Border? = nil, focusedBorder: Border = Border.None, pressedBorder: Border? = nil, selectedBorder: Border? = nil,
             disabledBorder: Border? = nil, focusedSelectedBorder: Border? = nil, focusedDisabledBorder: Border? = nil, pressedSelectedBorder: Border = Border.None,
             selectedDisabledBorder: Border = Border.None, focusedSelectedDisabledBorder: Border? = nil) -> SelectableChipBorder {
-        let border = border ?? Border(border: BorderStroke(1, MaterialThemeValues.colorScheme.border), shape: if (hasAvatar) ContainerShapeWithAvatar else ContainerShape)
+        let border = border ?? Border(border: BorderStroke(1, MaterialThemeValues.colorScheme.border), shape: (hasAvatar ? ContainerShapeWithAvatar : ContainerShape))
         let pressedBorder = pressedBorder ?? focusedBorder
-        let selectedBorder = selectedBorder ?? Border(border: BorderStroke(1, MaterialThemeValues.colorScheme.secondary), shape: if (hasAvatar) ContainerShapeWithAvatar else ContainerShape)
-        let disabledBorder = disabledBorder ?? Border(border: BorderStroke(1, MaterialThemeValues.colorScheme.surfaceVariant), shape: if (hasAvatar) ContainerShapeWithAvatar else ContainerShape)
-        let focusedSelectedBorder = focusedSelectedBorder ?? Border(border: BorderStroke(1.1, MaterialThemeValues.colorScheme.onPrimaryContainer), shape: if (hasAvatar) ContainerShapeWithAvatar else ContainerShape)
+        let selectedBorder = selectedBorder ?? Border(border: BorderStroke(1, MaterialThemeValues.colorScheme.secondary), shape: (hasAvatar ? ContainerShapeWithAvatar : ContainerShape))
+        let disabledBorder = disabledBorder ?? Border(border: BorderStroke(1, MaterialThemeValues.colorScheme.surfaceVariant), shape: (hasAvatar ? ContainerShapeWithAvatar : ContainerShape))
+        let focusedSelectedBorder = focusedSelectedBorder ?? Border(border: BorderStroke(1.1, MaterialThemeValues.colorScheme.onPrimaryContainer), shape: (hasAvatar ? ContainerShapeWithAvatar : ContainerShape))
         let focusedDisabledBorder = focusedDisabledBorder ?? border
         let focusedSelectedDisabledBorder = focusedSelectedDisabledBorder ?? border
         return SelectableChipBorder(border: border, focusedBorder: focusedBorder, pressedBorder: pressedBorder, selectedBorder: selectedBorder, disabledBorder: disabledBorder,

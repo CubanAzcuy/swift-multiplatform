@@ -19,35 +19,35 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum ColorLightTokens {
-    public static let Background = PaletteTokens.Neutral99
-    public static let Error = PaletteTokens.Error40
-    public static let ErrorContainer = PaletteTokens.Error90
-    public static let InverseOnSurface = PaletteTokens.Neutral95
-    public static let InversePrimary = PaletteTokens.Primary80
-    public static let InverseSurface = PaletteTokens.Neutral20
-    public static let OnBackground = PaletteTokens.Neutral10
-    public static let OnError = PaletteTokens.Error100
-    public static let OnErrorContainer = PaletteTokens.Error10
-    public static let OnPrimary = PaletteTokens.Primary100
-    public static let OnPrimaryContainer = PaletteTokens.Primary10
-    public static let OnSecondary = PaletteTokens.Secondary100
-    public static let OnSecondaryContainer = PaletteTokens.Secondary10
-    public static let OnSurface = PaletteTokens.Neutral10
-    public static let OnSurfaceVariant = PaletteTokens.NeutralVariant30
-    public static let OnTertiary = PaletteTokens.Tertiary100
-    public static let OnTertiaryContainer = PaletteTokens.Tertiary10
-    public static let Border = PaletteTokens.NeutralVariant50
-    public static let BorderVariant = PaletteTokens.NeutralVariant80
-    public static let Primary = PaletteTokens.Primary40
-    public static let PrimaryContainer = PaletteTokens.Primary90
-    public static let Scrim = PaletteTokens.Neutral0
-    public static let Secondary = PaletteTokens.Secondary40
-    public static let SecondaryContainer = PaletteTokens.Secondary90
-    public static let Surface = PaletteTokens.Neutral99
-    public static let SurfaceTint = Primary
-    public static let SurfaceVariant = PaletteTokens.NeutralVariant90
-    public static let Tertiary = PaletteTokens.Tertiary40
-    public static let TertiaryContainer = PaletteTokens.Tertiary90
+@usableFromInline enum ColorLightTokens {
+    @usableFromInline static let Background = PaletteTokens.Neutral99
+    @usableFromInline static let Error = PaletteTokens.Error40
+    @usableFromInline static let ErrorContainer = PaletteTokens.Error90
+    @usableFromInline static let InverseOnSurface = PaletteTokens.Neutral95
+    @usableFromInline static let InversePrimary = PaletteTokens.Primary80
+    @usableFromInline static let InverseSurface = PaletteTokens.Neutral20
+    @usableFromInline static let OnBackground = PaletteTokens.Neutral10
+    @usableFromInline static let OnError = PaletteTokens.Error100
+    @usableFromInline static let OnErrorContainer = PaletteTokens.Error10
+    @usableFromInline static let OnPrimary = PaletteTokens.Primary100
+    @usableFromInline static let OnPrimaryContainer = PaletteTokens.Primary10
+    @usableFromInline static let OnSecondary = PaletteTokens.Secondary100
+    @usableFromInline static let OnSecondaryContainer = PaletteTokens.Secondary10
+    @usableFromInline static let OnSurface = PaletteTokens.Neutral10
+    @usableFromInline static let OnSurfaceVariant = PaletteTokens.NeutralVariant30
+    @usableFromInline static let OnTertiary = PaletteTokens.Tertiary100
+    @usableFromInline static let OnTertiaryContainer = PaletteTokens.Tertiary10
+    @usableFromInline static let Border = PaletteTokens.NeutralVariant50
+    @usableFromInline static let BorderVariant = PaletteTokens.NeutralVariant80
+    @usableFromInline static let Primary = PaletteTokens.Primary40
+    @usableFromInline static let PrimaryContainer = PaletteTokens.Primary90
+    @usableFromInline static let Scrim = PaletteTokens.Neutral0
+    @usableFromInline static let Secondary = PaletteTokens.Secondary40
+    @usableFromInline static let SecondaryContainer = PaletteTokens.Secondary90
+    @usableFromInline static let Surface = PaletteTokens.Neutral99
+    @usableFromInline static let SurfaceTint = Primary
+    @usableFromInline static let SurfaceVariant = PaletteTokens.NeutralVariant90
+    @usableFromInline static let Tertiary = PaletteTokens.Tertiary40
+    @usableFromInline static let TertiaryContainer = PaletteTokens.Tertiary90
 }
 #endif

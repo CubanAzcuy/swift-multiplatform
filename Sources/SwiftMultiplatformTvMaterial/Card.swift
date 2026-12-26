@@ -132,8 +132,6 @@ public enum CardDefaults {
     }
 }
 
-let DescriptionAlpha: Float = 0.8
-
 extension CardColors {
     func toClickableSurfaceColors() -> ClickableSurfaceColors {
         return ClickableSurfaceColors(containerColor: containerColor, contentColor: contentColor, focusedContainerColor: focusedContainerColor,

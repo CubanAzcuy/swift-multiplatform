@@ -19,8 +19,8 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum SurfaceScaleTokens {
-    static let focusDuration = 300, unFocusDuration = 500, pressedDuration = 120, releaseDuration = 300
-    static let enterEasing = CubicBezierEasing(0, 0, 0.2, 1)
+@usableFromInline enum SurfaceScaleTokens {
+    @usableFromInline static let focusDuration = 300, unFocusDuration = 500, pressedDuration = 120, releaseDuration = 300
+    @usableFromInline static let enterEasing = CubicBezierEasing(0, 0, 0.2, 1)
 }
 #endif

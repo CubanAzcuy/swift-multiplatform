@@ -27,7 +27,7 @@ public enum ListItemDefaults {
     public static let IconSize: CGFloat = 32
     public static let IconSizeDense: CGFloat = 20
     public static let TonalElevation = Elevation.Level0
-    static let ListItemShape = RoundedCornerShape(8)
+    static let ContainerShape = RoundedCornerShape(8)
     static let SelectedContainerColorOpacity: Float = 0.4
     static let ContentPadding = EdgeInsets(horizontal: 16, vertical: 12)
     static let ContentPaddingDense = EdgeInsets(horizontal: 12, vertical: 10)
@@ -46,7 +46,7 @@ public enum ListItemDefaults {
     static let MinDenseContainerHeightThreeLine: CGFloat = 72
     public static func shape(shape: Shape? = nil, focusedShape: Shape? = nil, pressedShape: Shape? = nil, selectedShape: Shape? = nil, disabledShape: Shape? = nil,
             focusedSelectedShape: Shape? = nil, focusedDisabledShape: Shape? = nil, pressedSelectedShape: Shape? = nil) -> ListItemShape {
-        let shape = shape ?? ListItemShape
+        let shape = shape ?? ContainerShape
         let focusedShape = focusedShape ?? shape
         let pressedShape = pressedShape ?? shape
         let selectedShape = selectedShape ?? shape

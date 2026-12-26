@@ -19,7 +19,7 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum ColorSchemeKeyTokens {
+@usableFromInline enum ColorSchemeKeyTokens {
     case background, border, borderVariant, error, errorContainer, inverseOnSurface, inversePrimary, inverseSurface, onBackground, onError, onErrorContainer, onPrimary,
         onPrimaryContainer, onSecondary, onSecondaryContainer, onSurface, onSurfaceVariant, onTertiary, onTertiaryContainer, primary, primaryContainer, scrim, secondary,
         secondaryContainer, surface, surfaceTint, surfaceVariant, tertiary, tertiaryContainer

@@ -19,12 +19,12 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum Elevation {
-    public static let Level0: CGFloat = 0
-    public static let Level1: CGFloat = 1
-    public static let Level2: CGFloat = 3
-    public static let Level3: CGFloat = 6
-    public static let Level4: CGFloat = 8
-    public static let Level5: CGFloat = 12
+@usableFromInline enum Elevation {
+    @usableFromInline static let Level0: CGFloat = 0
+    @usableFromInline static let Level1: CGFloat = 1
+    @usableFromInline static let Level2: CGFloat = 3
+    @usableFromInline static let Level3: CGFloat = 6
+    @usableFromInline static let Level4: CGFloat = 8
+    @usableFromInline static let Level5: CGFloat = 12
 }
 #endif

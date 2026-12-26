@@ -19,20 +19,20 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum RadioButtonTokens {
-    public static let DisabledSelectedIconColor = ColorSchemeKeyTokens.onSurface
-    public static let DisabledSelectedIconOpacity: Float = 0.38
-    public static let DisabledUnselectedIconColor = ColorSchemeKeyTokens.onSurface
-    public static let DisabledUnselectedIconOpacity: Float = 0.38
-    public static let IconSize: CGFloat = 20
-    public static let SelectedFocusIconColor = ColorSchemeKeyTokens.primary
-    public static let SelectedHoverIconColor = ColorSchemeKeyTokens.primary
-    public static let SelectedIconColor = ColorSchemeKeyTokens.primary
-    public static let SelectedPressedIconColor = ColorSchemeKeyTokens.primary
-    public static let StateLayerSize: CGFloat = 40
-    public static let UnselectedFocusIconColor = ColorSchemeKeyTokens.onSurface
-    public static let UnselectedHoverIconColor = ColorSchemeKeyTokens.onSurface
-    public static let UnselectedIconColor = ColorSchemeKeyTokens.onSurfaceVariant
-    public static let UnselectedPressedIconColor = ColorSchemeKeyTokens.onSurface
+@usableFromInline enum RadioButtonTokens {
+    @usableFromInline static let DisabledSelectedIconColor = ColorSchemeKeyTokens.onSurface
+    @usableFromInline static let DisabledSelectedIconOpacity: Float = 0.38
+    @usableFromInline static let DisabledUnselectedIconColor = ColorSchemeKeyTokens.onSurface
+    @usableFromInline static let DisabledUnselectedIconOpacity: Float = 0.38
+    @usableFromInline static let IconSize: CGFloat = 20
+    @usableFromInline static let SelectedFocusIconColor = ColorSchemeKeyTokens.primary
+    @usableFromInline static let SelectedHoverIconColor = ColorSchemeKeyTokens.primary
+    @usableFromInline static let SelectedIconColor = ColorSchemeKeyTokens.primary
+    @usableFromInline static let SelectedPressedIconColor = ColorSchemeKeyTokens.primary
+    @usableFromInline static let StateLayerSize: CGFloat = 40
+    @usableFromInline static let UnselectedFocusIconColor = ColorSchemeKeyTokens.onSurface
+    @usableFromInline static let UnselectedHoverIconColor = ColorSchemeKeyTokens.onSurface
+    @usableFromInline static let UnselectedIconColor = ColorSchemeKeyTokens.onSurfaceVariant
+    @usableFromInline static let UnselectedPressedIconColor = ColorSchemeKeyTokens.onSurface
 }
 #endif

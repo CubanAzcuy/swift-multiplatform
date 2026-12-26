@@ -19,10 +19,10 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum ShapeTokens {
+@usableFromInline enum ShapeTokens {
     /// Stands for "the shape of the component": a border that names none has this.
-    static let BorderDefaultShape = GenericShape { path, _, _ in path.close() }
-    static let CornerExtraLarge = RoundedCornerShape(28), CornerExtraSmall = RoundedCornerShape(4), CornerLarge = RoundedCornerShape(16), CornerMedium = RoundedCornerShape(12), CornerSmall = RoundedCornerShape(8)
-    static let CornerFull = Shape.circle, CornerNone = Shape.rectangle
+    @usableFromInline static let BorderDefaultShape = GenericShape { path, _, _ in path.close() }
+    @usableFromInline static let CornerExtraLarge = RoundedCornerShape(28), CornerExtraSmall = RoundedCornerShape(4), CornerLarge = RoundedCornerShape(16), CornerMedium = RoundedCornerShape(12), CornerSmall = RoundedCornerShape(8)
+    @usableFromInline static let CornerFull = Shape.circle, CornerNone = Shape.rectangle
 }
 #endif

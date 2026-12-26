@@ -19,7 +19,7 @@ import SwiftMultiplatform
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-enum ShapeKeyTokens {
+@usableFromInline enum ShapeKeyTokens {
     case cornerExtraLarge, cornerExtraLargeTop, cornerExtraSmall, cornerExtraSmallTop, cornerFull, cornerLarge, cornerLargeEnd, cornerLargeTop, cornerMedium, cornerNone,
         cornerSmall
 }

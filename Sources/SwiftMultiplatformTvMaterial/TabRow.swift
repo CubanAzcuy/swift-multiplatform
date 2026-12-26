@@ -93,10 +93,4 @@ public enum TabRowDefaults {
     public static let ContainerColor = Color.clear
     public static func contentColor() -> Color { MaterialThemeValues.colorScheme.onSurface }
 }
-
-extension Density {
-    func buildTabPosition(placeable: Placeable, initialLeft: Int = 0, initialTop: Int = 0) -> DpRect {
-        return DpRect(left: initialLeft.toDp(), right: (initialLeft + placeable.width).toDp(), top: initialTop.toDp(), bottom: (initialTop + placeable.height).toDp())
-    }
-}
 #endif

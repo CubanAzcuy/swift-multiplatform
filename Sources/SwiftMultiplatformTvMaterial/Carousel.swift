@@ -180,7 +180,7 @@ public enum CarouselDefaults {
 private extension Modifier {
     func carouselSemantics(itemCount: Int, state: CarouselState, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
         semantics(file: file, line: line, column: column) {
-            $0.horizontalScrollAxisRange = ScrollAxisRange(value: { CGFloat(state.activeItemIndex) }, maxValue: { CGFloat(itemCount - 1) })
+            $0.horizontalScrollAxisRange = ScrollAxisRange(value: { Float(state.activeItemIndex) }, maxValue: { Float(itemCount - 1) })
             $0.scrollBy { x, _ in
                 if x > 0 { state.moveToNextItem(itemCount) } else if x < 0 { state.moveToPreviousItem(itemCount) }
                 return x != 0
