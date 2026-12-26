@@ -40,14 +40,17 @@ public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
 #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
 /// Asked once, of closures whose answer is known: a toolchain that laid them out otherwise gets "not equal" for every pair, which
 /// composes too often instead of leaving stale UI.
-private let closureLayoutIsKnown: Bool = {
-    let a = makeProbe(1, "a"), b = makeProbe(1, "a"), c = makeProbe(2, "a")
-    func same(_ x: @escaping () -> Int, _ y: @escaping () -> Int) -> Bool {
+let closureLayoutIsKnown: Bool = {
+    // Held in a struct: a bare closure handed to a generic function gets a wrapper of its own each time, and two of those are never the same.
+    func same(_ x: LayoutProbe, _ y: LayoutProbe) -> Bool {
         withUnsafeBytes(of: x) { p in withUnsafeBytes(of: y) { q in ClosureLayout.sameFunction(p.baseAddress!, q.baseAddress!, depth: 0) } }
     }
-    return same(a, b) && !same(a, c)
+    let known = same(makeProbe(1, "a"), makeProbe(1, "a")) && !same(makeProbe(1, "a"), makeProbe(2, "a"))
+    if !known { print("SwiftMultiplatform: this Swift version lays closures out in a way the library doesn't know. Composables that take closures never skip.") }
+    return known
 }()
-@inline(never) private func makeProbe(_ n: Int, _ s: String) -> () -> Int { { n &+ s.utf8.count } }
+private struct LayoutProbe { let f: () -> Int }
+@_optimize(none) private func makeProbe(_ n: Int, _ s: String) -> LayoutProbe { LayoutProbe { n &+ s.utf8.count } }
 #endif
 
 /// Which code the closure at `p` (a function value) runs, as a key: one that captured nothing but another closure (a wrapper, or the

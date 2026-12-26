@@ -25,6 +25,9 @@ final class ClosureEqualityTests: XCTestCase {
     private func same(_ a: @escaping () -> Int, _ b: @escaping () -> Int) -> Bool { let k = [Number(f: a), Number(f: b)].map { Kept($0.f) }; return k[0].same(k[1]) }
     private func same(_ a: @escaping (Int) -> Int, _ b: @escaping (Int) -> Int) -> Bool { let k = [Map(f: a), Map(f: b)].map { Kept($0.f) }; return k[0].same(k[1]) }
 
+    /// Without this every closure counts as changed and nothing that takes one skips.
+    func testTheLayoutOfClosuresIsKnown() { XCTAssertTrue(closureLayoutIsKnown) }
+
     func testSameCapturesAreEqual() {
         let r = Ref(), o = Ref()
         XCTAssertTrue(same(text("a", 1, 2), text("a", 1, 2)))
