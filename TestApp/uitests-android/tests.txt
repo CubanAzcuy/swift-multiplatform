@@ -138,6 +138,7 @@ FieldAccessibilityTests
 GlassPassTests
 GoogleAndroidScrollTests
 GoogleAndroidWindowsTests
+AndroidPaintTests
 GoogleLayoutDefaultsTests
 GoogleSelectionTests
 LargeTextTests

@@ -59,7 +59,7 @@ public func painterResource(_ name: String, bundle: Bundle = .main,
     // Reading LocalColorScheme makes the painter reload when the appearance changes (asset-catalog
     // light/dark variants), like Android re-resolving resources on a configuration change.
     let dark = LocalColorScheme.current.isDark
-    let contrast = UIAccessibility.isDarkerSystemColorsEnabled
+    let contrast = LocalAccessibilityManager.current.isDarkerSystemColorsEnabled      // a local, so that a change runs this again
     return remember(name, bundle.bundlePath, dark, contrast, file: file, line: line, column: column) {
         let traits = UITraitCollection {
             $0.userInterfaceStyle = dark ? .dark : .light
