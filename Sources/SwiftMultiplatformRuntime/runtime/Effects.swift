@@ -183,7 +183,7 @@ final class UnfairLock: @unchecked Sendable {
 
 // MARK: - Restartable functions
 
-func composer(_ function: StaticString = #function) -> Composer {
+@usableFromInline func composer(_ function: StaticString = #function) -> Composer {
     guard let c = Composer.current else { preconditionFailure("\(function) must be called during composition") }
     return c
 }
@@ -230,6 +230,42 @@ public func remember<T>(file: StaticString = #fileID, line: UInt = #line, column
 public func remember<T>(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: StaticString = #fileID,
                         line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
     composer().rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys, calculation)
+}
+
+// One to three keys, the usual cases: each is compared as its own type, without an array of AnyHashable. The slots are the
+// same as above, but a key's slot holds the key itself.
+
+@inlinable
+public func remember<K1: Hashable, T>(_ key1: K1, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    return c.endRemember(invalid, noKeys: false, calculation)
+}
+
+@inlinable
+public func remember<K1: Hashable, K2: Hashable, T>(_ key1: K1, _ key2: K2, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    return c.endRemember(invalid, noKeys: false, calculation)
+}
+
+@inlinable
+public func remember<K1: Hashable, K2: Hashable, K3: Hashable, T>(_ key1: K1, _ key2: K2, _ key3: K3, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    if c.changedKey(key3) { invalid = true }
+    return c.endRemember(invalid, noKeys: false, calculation)
 }
 
 public func rememberCallback(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
@@ -295,6 +331,45 @@ public func DisposableEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., fil
     }
 }
 
+// One to three keys, compared as their own type, as `remember` does.
+
+@usableFromInline func endDisposableEffect(_ c: Composer, _ keysChanged: Bool, _ effect: @escaping () -> (() -> Void)) {
+    _ = c.endRemember(keysChanged, noKeys: false) { DisposableEffectImpl(effect) }
+}
+
+@inlinable
+public func DisposableEffect<K1: Hashable>(_ key1: K1, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, effect: @escaping () -> (() -> Void)) {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    endDisposableEffect(c, invalid, effect)
+}
+
+@inlinable
+public func DisposableEffect<K1: Hashable, K2: Hashable>(_ key1: K1, _ key2: K2, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, effect: @escaping () -> (() -> Void)) {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    endDisposableEffect(c, invalid, effect)
+}
+
+@inlinable
+public func DisposableEffect<K1: Hashable, K2: Hashable, K3: Hashable>(_ key1: K1, _ key2: K2, _ key3: K3, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, effect: @escaping () -> (() -> Void)) {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    if c.changedKey(key3) { invalid = true }
+    endDisposableEffect(c, invalid, effect)
+}
+
 /// Runs after every successful composition of the caller.
 public func SideEffect(_ effect: @escaping () -> Void) {
     composer().recordSideEffect(ComposeToolingFlags.isVerboseTracingEnabled ? { trace("Compose:SideEffect:effect", effect) } : effect)
@@ -308,6 +383,45 @@ public func SideEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: Sta
     var isNew = false
     _ = c.rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys) { isNew = true; return true }
     if isNew { c.recordSideEffect(effect) }
+}
+
+@usableFromInline func endSideEffect(_ c: Composer, _ keysChanged: Bool, _ effect: @escaping () -> Void) {
+    var isNew = false
+    _ = c.endRemember(keysChanged, noKeys: false) { isNew = true; return true }
+    if isNew { c.recordSideEffect(effect) }
+}
+
+@inlinable
+public func SideEffect<K1: Hashable>(_ key1: K1, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, effect: @escaping () -> Void) {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    endSideEffect(c, invalid, effect)
+}
+
+@inlinable
+public func SideEffect<K1: Hashable, K2: Hashable>(_ key1: K1, _ key2: K2, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, effect: @escaping () -> Void) {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    endSideEffect(c, invalid, effect)
+}
+
+@inlinable
+public func SideEffect<K1: Hashable, K2: Hashable, K3: Hashable>(_ key1: K1, _ key2: K2, _ key3: K3, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, effect: @escaping () -> Void) {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    if c.changedKey(key3) { invalid = true }
+    endSideEffect(c, invalid, effect)
 }
 
 final class LaunchedEffectImpl: RememberObserver {
@@ -346,6 +460,57 @@ public func LaunchedEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file:
     _ = c.rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys) {
         LaunchedEffectImpl(block, clock: clock, jobs: jobs)
     }
+}
+
+/// What a `LaunchedEffect` takes from the recomposer, read before its group.
+@usableFromInline struct LaunchedEffectHost {
+    let clock: FrameClock?
+    let jobs: EffectJobs?
+    @usableFromInline init(_ c: Composer) {
+        clock = c.composition.recomposer?.frameClock
+        jobs = c.composition.recomposer?.effects
+    }
+}
+
+@usableFromInline func endLaunchedEffect(_ c: Composer, _ keysChanged: Bool, _ host: LaunchedEffectHost,
+                                         _ block: @escaping @MainActor (FrameClock) async -> Void) {
+    _ = c.endRemember(keysChanged, noKeys: false) { LaunchedEffectImpl(block, clock: host.clock, jobs: host.jobs) }
+}
+
+@inlinable
+public func LaunchedEffect<K1: Hashable>(_ key1: K1, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, block: @escaping @MainActor (FrameClock) async -> Void) {
+    let c = composer()
+    let host = LaunchedEffectHost(c)
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    endLaunchedEffect(c, invalid, host, block)
+}
+
+@inlinable
+public func LaunchedEffect<K1: Hashable, K2: Hashable>(_ key1: K1, _ key2: K2, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, block: @escaping @MainActor (FrameClock) async -> Void) {
+    let c = composer()
+    let host = LaunchedEffectHost(c)
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    endLaunchedEffect(c, invalid, host, block)
+}
+
+@inlinable
+public func LaunchedEffect<K1: Hashable, K2: Hashable, K3: Hashable>(_ key1: K1, _ key2: K2, _ key3: K3, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, block: @escaping @MainActor (FrameClock) async -> Void) {
+    let c = composer()
+    let host = LaunchedEffectHost(c)
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    if c.changedKey(key3) { invalid = true }
+    endLaunchedEffect(c, invalid, host, block)
 }
 
 // MARK: - CompositionLocal
