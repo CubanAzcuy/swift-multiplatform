@@ -556,6 +556,29 @@ public final class MetalRenderer {
             && c >= 0 && r.radii.y == c && r.radii.z == c && r.radii.w == c && c <= min(r.rect.z, r.rect.w) * 0.5
     }
 
+    /// A box in one colour that fills its layer, whose clip rounds it (`clip(shape).background(colour)`): the same picture as a box with
+    /// those corners that nothing clips. Only where the clip's edges lie on whole pixels: elsewhere both smooth them.
+    static func roundedByItsClip(_ r: RectInstance, _ u: LayerUniforms) -> (RectInstance, LayerUniforms)? {
+        let c = u.clipRect, k = u.clipRadii.x
+        guard u.params.y > 0.5, u.params.z < 0.5, k > 0, u.clipRadii == SIMD4(repeating: k), k <= min(c.z, c.w) * 0.5,
+              u.aa0.w < 0.5, u.viewport.z == 0, u.matrix[0].y == 0, u.matrix[1].x == 0, u.matrix[0].w == 0, u.matrix[1].w == 0,
+              u.matrix[3].w == 1, r.radii == .zero, r.params.x <= 0, r.params.y < 0.5, r.params.z == 0, r.clip.z < r.clip.x,
+              r.m.y == 0, r.m.z == 0 else { return nil }
+        let x0 = r.m.x * r.rect.x + r.t.x, x1 = r.m.x * (r.rect.x + r.rect.z) + r.t.x
+        let y0 = r.m.w * r.rect.y + r.t.y, y1 = r.m.w * (r.rect.y + r.rect.w) + r.t.y
+        guard min(x0, x1) <= c.x + 0.001, max(x0, x1) >= c.x + c.z - 0.001, min(y0, y1) <= c.y + 0.001, max(y0, y1) >= c.y + c.w - 0.001
+        else { return nil }
+        for (scale, move, from, to) in [(u.matrix[0].x, u.matrix[3].x, c.x, c.x + c.z), (u.matrix[1].y, u.matrix[3].y, c.y, c.y + c.w)] {
+            let a = scale * from + move, b = scale * to + move
+            guard abs(a - a.rounded()) < 0.01, abs(b - b.rounded()) < 0.01 else { return nil }
+        }
+        var box = r, open = u
+        box.rect = c; box.radii = u.clipRadii
+        box.m = SIMD4(1, 0, 0, 1); box.t = .zero; box.params.w = 0
+        open.params.y = 0; open.clipRect = .zero; open.clipRadii = .zero
+        return (box, open)
+    }
+
     /// Less than 64 pixels one way: its inside is too little to be worth eleven quads.
     static func isSmall(_ r: RectInstance, _ u: LayerUniforms) -> Bool {
         min(abs(r.rect.z * r.m.x * u.matrix[0].x), abs(r.rect.w * r.m.w * u.matrix[1].y)) < 64 * abs(u.matrix[3].w)
@@ -710,6 +733,24 @@ public final class MetalRenderer {
             calls += 1
             pendingCount = 0
         }
+        /// A box that isn't in a buffer as it is drawn (`roundedByItsClip`).
+        func drawAlone(_ box: RectInstance, _ u: LayerUniforms, _ sc: MTLScissorRect) {
+            flush()
+            setState(.plain, u, sc, nil)
+            var box = box
+            enc.setVertexBytes(&box, length: MemoryLayout<RectInstance>.stride, index: 0)
+            buffer = nil; bufferOffset = -1
+            if Self.mayHideWhatIsUnder(u), Self.isLargeAndOpaque(box, u) {
+                enc.setRenderPipelineState(pipes.solid)
+                enc.drawPrimitives(type: .triangle, vertexStart: 70, vertexCount: 18)
+                enc.setRenderPipelineState(pipes.plain)
+                enc.drawPrimitives(type: .triangle, vertexStart: 88, vertexCount: 48)
+                calls += 2
+            } else {
+                enc.drawPrimitives(type: .triangle, vertexStart: 4, vertexCount: 66)
+                calls += 1
+            }
+        }
         /// The inside without blending, then the edges as every shape's: in the order the shapes are drawn in.
         func drawOpaque(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ i: Int, _ sc: MTLScissorRect) {
             setState(kind, u, sc, nil)
@@ -741,6 +782,12 @@ public final class MetalRenderer {
                 guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
                 guard Self.splitsRects else { queue(.rect, u, buf, range, nil, sc); continue }
                 let shapes = buf.contents().assumingMemoryBound(to: RectInstance.self)
+                var range = range
+                while !range.isEmpty, let (box, open) = Self.roundedByItsClip(shapes[range.lowerBound], u) {
+                    drawAlone(box, open, sc)
+                    range = (range.lowerBound + 1)..<range.upperBound
+                }
+                if range.isEmpty { continue }
                 let unclipped = u.params.y < 0.5 && u.aa0.w < 0.5 && u.viewport.z == 0
                 var kind = Bound.rect
                 if unclipped, range.allSatisfy({ Self.isPlain(shapes[$0]) }) {
