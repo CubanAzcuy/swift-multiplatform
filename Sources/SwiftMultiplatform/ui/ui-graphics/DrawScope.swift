@@ -252,7 +252,12 @@ public class DrawScope {
                          pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        if pathEffect != nil || alpha != 1 || brush.needsLayer {
+        #if os(Android) || os(Linux)
+        let isHairline = strokeWidth <= 0       // Skia's own: a box one pixel wide, turned, covers other pixels
+        #else
+        let isHairline = false
+        #endif
+        if pathEffect != nil || alpha != 1 || brush.needsLayer || isHairline {
             let p = CGMutablePath(); p.move(to: start); p.addLine(to: end)
             drawCGPath(p, evenOdd: false, brush: brush, alpha: alpha,
                        style: .styled(StrokeStyle(width: strokeWidth, cap: cap, pathEffect: pathEffect)))

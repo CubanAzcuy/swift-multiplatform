@@ -76,6 +76,34 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertEqual(Paint().strokeWidth, 0)
     }
 }
+#if os(Android)
+extension GoogleDrawingDefaultsTests {
+    // AndroidPaint.isAntiAlias: without it a pixel is drawn or it isn't; what comes after is smoothed again.
+    func testAPaintWithoutAntiAliasDrawsHardEdges() throws {
+        XCTAssertEqual(try halfDrawnPixels(smooth: [false]), 0)
+        XCTAssertGreaterThan(try halfDrawnPixels(smooth: [true]), 0)
+        XCTAssertGreaterThan(try halfDrawnPixels(smooth: [false, true]), 0)
+    }
+    private func halfDrawnPixels(smooth: [Bool]) throws -> Int {
+        let bitmap = try XCTUnwrap(ImageBitmap(width: 60, height: 60 * smooth.count, config: .argb8888))
+        bitmap.density = 1
+        let canvas = Canvas(bitmap)
+        for (k, s) in smooth.enumerated() {
+            let paint = Paint(), y = CGFloat(60 * k)
+            paint.isAntiAlias = s
+            canvas.drawCircle(CGPoint(x: 15.3, y: y + 15.3), 12, paint)
+            canvas.drawLine(CGPoint(x: 5, y: y + 35), CGPoint(x: 55, y: y + 52), paint)
+            paint.style = .stroke; paint.strokeWidth = 3
+            let path = Path(); path.moveTo(32, y + 3); path.lineTo(57, y + 14); path.lineTo(35, y + 27)
+            canvas.drawPath(path, paint)
+        }
+        var pixels = [UInt32](repeating: 0, count: bitmap.width * bitmap.height)
+        bitmap.readPixels(&pixels)
+        XCTAssertTrue(pixels.contains { $0 >> 24 == 255 }, "nothing was drawn")
+        return pixels.filter { (1..<255).contains($0 >> 24) }.count
+    }
+}
+#endif
 extension GoogleDrawingDefaultsTests {
     // Shadow.kt: None is the default Shadow, opaque black, and is not drawn.
     func testNoShadowIsTheDefaultShadow() {

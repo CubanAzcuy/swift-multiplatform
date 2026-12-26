@@ -409,6 +409,7 @@ final class Recorder {
         }
         words[at] = Int32(words.count - at - 1)
     }
+    /// `stroke`: its width as it is, as AndroidPaint gives it on: 0 is Skia's hairline.
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
         if brush.needsLayer {       // the brush's places count from `origin`
             let out = (stroke ?? 0) * 2, was = alphaMultiplier, saved = transform, bounds = p.boundingBox
@@ -423,7 +424,7 @@ final class Recorder {
         }
         with { dx, dy in
             if brush.kind != .solid { putGradient(brush, p.boundingBox, 0, 0) }
-            putWide(brush, alpha); put(Op.path); put(paintColor(brush, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
+            putWide(brush, alpha); put(Op.path); put(paintColor(brush, alpha)); put((stroke.map { max($0, 0) } ?? -1) * scale)
             put(evenOdd ? 1 : Int32(0)); put(cap)
             // The canvas moves, not the points, as in Compose: rounding them would make Skia draw some edges differently.
             put((origin.x + dx) * scale); put((origin.y + dy) * scale); putPath(p, 0, 0)
@@ -453,7 +454,7 @@ final class Recorder {
     func addArc(_ r: CGRect, start: CGFloat, sweep: CGFloat, useCenter: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32) {
         with { dx, dy in
             putGradient(brush, r, dx, dy)
-            putWide(brush, alpha); put(Op.arc); put(paintColor(brush, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
+            putWide(brush, alpha); put(Op.arc); put(paintColor(brush, alpha)); put((stroke.map { max($0, 0) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
             put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale); put(start); put(sweep)
         }
     }
@@ -598,7 +599,7 @@ final class Recorder {
                 putStroke(style)
                 var cap: Int32 = 0
                 if let st = style.strokeStyle { cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
-                put(Op.textStyle); put((style.strokeStyle.map { max($0.width, 1 / scale) * scale }) ?? -1); put(cap)
+                put(Op.textStyle); put((style.strokeStyle.map { max($0.width, 0) * scale }) ?? -1); put(cap)
             }
             put(Op.text); put(h.id); put(((origin.x + dx) * scale).rounded()); put(((origin.y + dy) * scale).rounded())
             put(fill)
