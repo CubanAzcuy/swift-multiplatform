@@ -64,7 +64,8 @@ extension AndroidTextField {
             return .success
         case .insert:
             let o = offsetForGesture(CGPoint(x: g.areas[0], y: g.areas[1]))
-            guard o >= 0, let l = layout, !isBidiBoundary(l, o) else { return fallback(g) }
+            // Only a value-based field asks for a change of direction there (Compose).
+            guard o >= 0, let l = layout, !(valueBased && isBidiBoundary(l, o)) else { return fallback(g) }
             replaceForGesture(TextRange(o), g.text)
             return .success
         case .removeSpace:
@@ -154,7 +155,14 @@ extension AndroidTextField {
 
 // What the gestures do with the string alone.
 private func isNewline(_ c: Unicode.Scalar) -> Bool { c == "\n" || c == "\u{2028}" || c == "\u{2029}" }
-private func isSpace(_ c: Unicode.Scalar) -> Bool { c.properties.isWhitespace }
+/// Java's `Character.isWhitespace` and the no-break space, as Compose has it: the narrow and figure spaces stay.
+private func isSpace(_ c: Unicode.Scalar) -> Bool {
+    switch c.value {
+    case 0x2007, 0x202F, 0x85: return false
+    case 0x1C...0x1F: return true
+    default: return c.properties.isWhitespace
+    }
+}
 private func isSpaceExceptNewline(_ c: Unicode.Scalar) -> Bool { isSpace(c) && !isNewline(c) }
 private func isPunctuation(_ c: Unicode.Scalar) -> Bool {
     switch c.properties.generalCategory {

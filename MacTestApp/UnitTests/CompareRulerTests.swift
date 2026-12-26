@@ -63,6 +63,22 @@ final class CompareRulerTests: XCTestCase {
         }
     }
 
+    /// `providesRelative` is from the start edge, and horizontal rulers merge as vertical ones do.
+    func testRulersRightToLeftAndHorizontalOnes() throws {
+        let a = VerticalRuler(), x = HorizontalRuler(), y = HorizontalRuler(), most = HorizontalRuler.maxOf(x, y), least = HorizontalRuler.minOf(x, y)
+        var got: [CGFloat] = []
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Box(Modifier.empty.layout { m, c in let p = m.measure(c); return layout(p.width, p.height, rulers: { $0.providesRelative(a, 30); $0.provides(x, 10); $0.provides(y, 40) }) { _ in p.place(x: 0, y: 0) } }.size(100, 100)) {
+                        Box(Modifier.empty.layout { m, c in let p = m.measure(c); return layout(100, 100) { s in got = [s.current(a, -1), s.current(most, -1), s.current(least, -1)]; p.place(x: 0, y: 0) } }.size(100, 100)) {}
+                    }
+                }
+            }
+            XCTAssertEqual(got, [70, 40, 10])
+        }
+    }
+
     func testFitInsideAndOutside() throws {
         let r = RectRulers()
         func provider() -> Modifier { Modifier.empty.layout { m, c in let p = m.measure(c); return layout(p.width, p.height, rulers: { $0.provides(r.left, 10); $0.provides(r.top, 20); $0.provides(r.right, 90); $0.provides(r.bottom, 70) }) { _ in p.place(x: 0, y: 0) } }.size(100, 100) }

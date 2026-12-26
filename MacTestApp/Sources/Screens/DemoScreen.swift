@@ -38,14 +38,15 @@ func DemoScreen() {
 @Composable
 func CounterCard(count: Int, onIncrement: @escaping () -> Void) {
     Recompositions.track("CounterCard")
-    let progress = animateFloatAsState(Float(count % 10) / 9)
+    let progress = animateFloatState(Float(count % 10) / 9)
     Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 14).padding(16), spacing: 10) {
         Row(Modifier.fillMaxWidth()) {
             Text("Count: \(count)", modifier: Modifier.weight(1), size: 20)
             Button("+1", onClick: onIncrement)
         }
         Box(Modifier.fillMaxWidth().height(6).background(.cardHigh, cornerRadius: 3)) {
-            Box(Modifier.width(CGFloat(progress) * 300).height(6).background(.blue, cornerRadius: 3))
+            // Read while drawing: the spring runs without recomposing the card.
+            Box(Modifier.width(300).height(6).graphicsLayer { $0.scaleX = CGFloat(progress.value); $0.transformOrigin = TransformOrigin(0, 0.5) }.background(.blue, cornerRadius: 3))
         }
     }
 }

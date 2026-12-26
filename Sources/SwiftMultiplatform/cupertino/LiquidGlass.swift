@@ -222,7 +222,7 @@ public final class FollowSpring {
 /// and tells the lens by how much (`moveTarget`); `offset` is how far the lens still is from it. Called from pointer
 /// handlers; `rect` and `offset` are read in the draw phase only: zero recompositions.
 public final class LiquidLensState {
-    public let config: LiquidLensConfig
+    public internal(set) var config: LiquidLensConfig
     let scope: TaskScope
     public let lift: Animatable<Float>
     private let lag = mutableStateOf(Float(0)), stretchState = mutableStateOf(Float(0))
@@ -330,7 +330,9 @@ public enum LiquidLensPart { case whole, track, edge }
 public func rememberLiquidLens(_ config: LiquidLensConfig,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> LiquidLensState {
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
-    return remember(file: file, line: line, column: column) { LiquidLensState(config: config, scope: scope) }
+    let state = remember(file: file, line: line, column: column) { LiquidLensState(config: config, scope: scope) }
+    if state.config != config { state.config = config }     // a knob's growth and rim depend on its size
+    return state
 }
 
 public extension DrawScope {
@@ -621,7 +623,7 @@ extension Modifier {
     func glassInk(_ tone: GlassTone?, active: Bool) -> Modifier { tone.map { adding(GlassInkElement(tone: $0, active: active), kind: .glassInk) } ?? self }
     private var inkElement: GlassInkElement? {
         guard kinds.contains(.glassInk) else { return nil }
-        for case .node(let n) in elements.reversed() { if let e = n.value as? GlassInkElement { return e } }
+        for case .node(let n) in elements.reversed() { if let e = n.element(GlassInkElement.self) { return e } }
         return nil
     }
     var glassTone: GlassTone? { inkElement.flatMap { $0.active ? $0.tone : nil } }
@@ -760,7 +762,7 @@ extension Modifier {
     /// at any time, buttons too, however long they were held (measured on iOS 26.5).
     var hasInteractiveGlass: Bool {
         elements.contains {
-            guard case .node(let n) = $0, let e = n.value as? SuspendingPointerInputElement else { return false }
+            guard case .node(let n) = $0, let e = n.element(SuspendingPointerInputElement.self) else { return false }
             return e.keys == ["glass-interactive"]
         }
     }

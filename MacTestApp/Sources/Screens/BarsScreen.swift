@@ -9,6 +9,7 @@ func BarsScreen() {
         // One page alone, as `NativeReference` shows it.
         if page.hasPrefix("sheet-") { return SheetPage(kind: String(page.dropFirst(6))) }
         if page.hasPrefix("menu-") { return MenuPage(kind: String(page.dropFirst(5))) }
+        if page == "nav-tabsearch" { return TabSearchPage() }
         if page.hasPrefix("nav-") { return NavigationBarPage(kind: String(page.dropFirst(4))) }
         if page == "materials" { MaterialsPage() } else { NavigationStack(swipeToGoBack: false) { SectionsPage(style: page == "plain" ? .plain : .insetGrouped) } }
         return
@@ -55,6 +56,7 @@ private func MenuPage(kind: String) {
     Box(Modifier.fillMaxSize()) {
         NavigationStack {
             NavigationTitle("Inbox")
+            if kind == "bar" { ToolbarItem(placement: .topBarTrailing) { Menu("More", items: actions) } }
             List {
                 if kind.hasPrefix("picker") {
                     Section { Picker("Flavor", selection: flavor, options: flavors) { $0 } }
@@ -65,6 +67,16 @@ private func MenuPage(kind: String) {
         if kind == "actions" { Menu("Actions", items: actions, modifier: Modifier.align(.center)) }
         if kind == "low" { Menu("Actions", items: actions, modifier: Modifier.align(.bottomCenter).padding(bottom: 34)) }
         if kind == "plain" { Menu("Actions", items: plain, modifier: Modifier.align(.center)) }
+    }
+}
+
+/// `NativeNavigationBar`'s tab bar with a search field, in ours.
+@Composable
+private func TabSearchPage() {
+    let tab = remember { mutableStateOf(0) }, text = remember { mutableStateOf("") }
+    TabView(selection: tab) {
+        Tab("Home", systemImage: "house") { NavigationStack { NavigationTitle("Inbox"); Searchable(text: text); Rows(0..<60) } }
+        Tab("Library", systemImage: "books.vertical") { Text("Library") }
     }
 }
 

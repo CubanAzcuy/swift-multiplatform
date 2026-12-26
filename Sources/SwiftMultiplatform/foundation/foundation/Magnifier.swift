@@ -19,21 +19,23 @@ public extension Modifier {
     /// Compose's `Modifier.magnifier(sourceCenter, magnifierCenter, onSizeChanged, zoom, size, cornerRadius,
     /// elevation, clip)`. On iOS 17+ this drives the system text loupe (`UITextLoupeSession`), so it looks and
     /// moves exactly like UITextView's loupe. Return `MagnifierDefaults.unspecified` from `sourceCenter` to hide it.
-    /// Zoom, size and corner radius are the system's (Apple doesn't expose them); the parameters are accepted
-    /// for source compatibility. `caretRect` (local) makes the loupe track a caret, as UIKit's text views do.
+    /// Zoom, size, corner radius, elevation, clip and magnifierCenter are the system's (Apple doesn't expose them) and are
+    /// ignored; `onSizeChanged` is never called. The parameters are accepted for source compatibility. `caretRect` (local) makes the loupe track a caret, as UIKit's text views do.
     func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    sourceCenter: @escaping () -> CGPoint,
                    magnifierCenter: (() -> CGPoint)? = nil, onSizeChanged: ((CGSize) -> Void)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero,
                    cornerRadius: CGFloat = .nan, elevation: CGFloat = .nan, clip: Bool = true, caretRect: (() -> CGRect?)? = nil) -> Modifier {
-        then(MagnifierElement(source: memoLambda(file, line, column, sourceCenter),
-                              caret: caretRect.map { memoLambda(file, line, column &+ 1, $0) }))
+        let source = memoLambda(file, line, column, sourceCenter), caret = caretRect.map { memoLambda(file, line, column &+ 1, $0) }
+        return then(MagnifierElement(source: source, caret: caret, generations: [source.generation, caret?.generation ?? 0]))
     }
 }
 
 struct MagnifierElement: ModifierNodeElement {
     let source: LambdaBox<() -> CGPoint>
     let caret: LambdaBox<() -> CGRect?>?
-    static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.caret === b.caret }
+    /// The boxes keep their identity when a closure is replaced; this says it was, so that the node hears of it.
+    let generations: [Int]
+    static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.caret === b.caret && a.generations == b.generations }
     func create() -> MagnifierNode { MagnifierNode(self) }
     func update(_ n: MagnifierNode) { n.spec = self; n.refresh() }
 }
@@ -64,8 +66,9 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
             caret = spec.caret?.fn()
         }
         guard p.x.isFinite, p.y.isFinite else { end(); return }
-        sourceCenterInRoot = placed?.localToRoot(p) ?? p
-        show(at: sourceCenterInRoot, caret: caret.map { placed?.boxInRoot(local: $0) ?? $0 })
+        guard let placed else { return }        // where it is isn't known yet, as on Android
+        sourceCenterInRoot = placed.localToRoot(p)
+        show(at: sourceCenterInRoot, caret: caret.map { placed.boxInRoot(local: $0) })
     }
 
     private func show(at p: CGPoint, caret: CGRect?) {

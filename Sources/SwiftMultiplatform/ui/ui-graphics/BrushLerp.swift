@@ -39,7 +39,7 @@ extension Brush: Interpolatable {
         let a = listed, b = other.listed
         let count = max(a.count, b.count)
         func even(_ s: [ColorStop]) -> Bool { s.enumerated().allSatisfy { abs($0.element.offset - Float($0.offset) / Float(s.count - 1)) < 1e-5 } }
-        let spread = even(a) && even(b)
+        let spread = even(a) || even(b)      // as Compose: a side with even stops has none to move from
         let stops = (0..<count).map { i -> ColorStop in
             let l = a[min(i, a.count - 1)], r = b[min(i, b.count - 1)]
             let offset = spread ? Float(i) / Float(count - 1) : l.offset + (r.offset - l.offset) * t

@@ -7,10 +7,10 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-// androidx.compose.ui.platform CompositionLocals, backed by UIKit. ComposeView provides them all.
+// androidx.compose.ui.platform CompositionLocals, from what Android tells the view. ComposeView provides them all.
 
 /// Compose's Density. Points are the layout unit here (dp ≈ pt), so `density` is the screen scale
-/// (px per pt) and `fontScale` is Dynamic Type's scale for body text.
+/// (px per pt) and `fontScale` is the user's font size setting.
 public struct Density: Equatable {
     public var density: CGFloat
     public var fontScale: CGFloat

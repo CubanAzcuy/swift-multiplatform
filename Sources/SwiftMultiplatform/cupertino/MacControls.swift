@@ -420,16 +420,17 @@ extension Modifier {
     /// only darkens it; it doesn't stretch after the pointer. Since macOS 27 the body is lighter than a dark window and light falls on its upper and lower
     /// edge (`GlassSpec.macOS27`; Tools/MacNative/LivePress.swift).
     func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
+        let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0     // Increase Contrast, as `glassEffect`
         if Mac.is27, glass.variant == .regular {
             return focusShape(shape).drawBehind { s in
-                var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
+                var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: contrast)
                 g.asMacOS27(short: min(s.size.width, s.size.height))
                 if let tint = glass.tintColor { g.tint = tint }
                 s.drawGlass(g)
             }
         }
         return focusShape(shape).drawBehind { s in
-            var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
+            var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: contrast)
             let short = min(s.size.width, s.size.height)
             g.blur = glass.customBlur ?? 1.2
             g.refraction = short * 0.056; g.bezel = short * 0.34

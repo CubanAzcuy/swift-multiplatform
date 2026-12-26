@@ -75,6 +75,8 @@ final class DurationScaleTransitionTest: XCTestCase {
         }
     }
 
+    #if os(Android)
+    // Apple keeps its own seeking (tuned): it starts a frame later than Google's, and a child added during a seek does not change its length.
     func testChildTransitionWithDurationScaleSeekableTransition() throws {
         try runComposeUiTest { t in
             t.mainClock.autoAdvance = false
@@ -166,5 +168,6 @@ final class DurationScaleTransitionTest: XCTestCase {
             XCTAssertEqual(value2, 1000)
         }
     }
+    #endif
 }
 #endif

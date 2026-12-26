@@ -47,6 +47,7 @@ extension LayoutNode {
     /// `layers`: also moved as the graphics layers on the way draw it, as for a line that comes up from a grandchild.
     func chainAlignmentLine(from k: Int, _ line: AlignmentLine, layers: Bool = false) -> CGFloat? {
         if k == 0 { askedForMore = true }   // asked from outside; what the chain asks of itself ties no parent
+        askOffsets(from: k)
         if let lines = chainLines, let at = lines.keys.filter({ $0 >= k && lines[$0]?[line] != nil }).min(), at < childOffsets.count {
             return outward(lines[at]![line]!, line, from: at, to: k, layers)
         }

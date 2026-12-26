@@ -179,6 +179,8 @@ final class Recorder {
     var clip = Recorder.noClip
     static let noClip = SIMD4<Float>(0, 0, -1, -1)
     var colorFilter: ColorFilter?
+    /// While a picture brush draws all its tiles as one quad: 1 the sampler repeats, 2 it mirrors.
+    var tileSampler: Float = 0
     private(set) var segments: [Segment] = []
     /// What of `segments` was drawn between `enableZ` and `disableZ`, and where an open section began.
     private var zClosed: [Range<Int>] = [], zStart: Int?
@@ -316,6 +318,12 @@ final class Recorder {
             } else {
                 segments.append(.glyphs(page: e.pageIndex, i..<(i + 1)))
             }
+        }
+        for c in line.colorGlyphs {
+            guard let tex = TextureCache.shared.texture(for: c.glyph.bitmap, device: atlas.device) else { continue }
+            let g = c.glyph
+            addImage(tex, rect: CGRect(x: CGFloat(ox + c.x + g.bearingX), y: CGFloat(baseline - (c.y + g.bearingY + g.height)), width: CGFloat(g.width), height: CGFloat(g.height)),
+                     uv: SIMD4(0, 0, 1, 1), alpha: color.a, colorFilter: nil, nearest: false)
         }
     }
 
@@ -528,7 +536,7 @@ final class Recorder {
         let inst = ImageInstance(
             rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)), uv: uv,
             color: SIMD4(1, 1, 1, alpha * alphaMultiplier),
-            params: SIMD4(0, cf == nil ? 0 : 1, nearest ? 1 : 0, 0),
+            params: SIMD4(0, cf == nil ? 0 : 1, nearest ? 1 : 0, tileSampler),
             cm0: cm.row(0), cm1: cm.row(1), cm2: cm.row(2), cm3: cm.row(3), cmOff: cm.offsets, m: m, t: t)
         append(inst, texture)
     }

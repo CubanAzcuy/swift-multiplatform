@@ -104,7 +104,12 @@ public final class CarouselState: Scrollable, RestorableValue {
     /// Applies new keylines and any waiting jump, ahead of the measure that uses them.
     func beforeMeasure(_ viewport: CGFloat) {
         guard let pageSize else { return }
-        let keep = pending == nil && stride > 0 ? (item: page(at: scrollNow), fraction: currentPageOffsetFraction) : nil
+        // Item and fraction from the one position, scroll that waits included.
+        var keep: (item: Int, fraction: CGFloat)?
+        if pending == nil && stride > 0 {
+            let now = scrollNow, p = page(at: now)
+            keep = (p, (now + snapOffset(p) - CGFloat(p) * stride) / stride)
+        }
         let changed = pageSize.update(viewport, itemCount: count)
         if let target = pending ?? (changed ? keep : nil), strategy.isValid, count > 0 {
             let item = min(max(0, target.item), count - 1)

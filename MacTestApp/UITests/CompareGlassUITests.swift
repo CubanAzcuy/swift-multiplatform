@@ -136,8 +136,10 @@ final class CompareGlassUITests: XCTestCase {
     func testSwitchAndSliderDrags() {
         let app = launch()
         drag(app, "Switch", from: 0.27, to: -0.25, speed: 400)
+        func values() -> [String] { app.sliders.allElementsBoundByIndex.map { "\($0.value ?? "-")" } }
+        let before = values()
         drag(app, "Slider", from: 0.42, to: 1.1, speed: 700)
-        XCTAssertTrue(app.staticTexts["Slider"].exists)
+        XCTAssertNotEqual(values(), before, "neither slider followed the finger")
     }
 
     func testGlassButtonDrags() {
@@ -303,8 +305,11 @@ final class CompareGlassUITests: XCTestCase {
     }
 
     /// Our iOS 26 bars through the same steps as `testNativeReference`.
-    func testBars() {
+    func testBars() throws {
         let app = XCUIApplication()
+        // The tabs are tapped at places measured on this screen.
+        app.launch()
+        try XCTSkipUnless(app.frame.size == CGSize(width: 402, height: 874), "made for a 402 x 874 screen")
         func open(_ tab: Int) {
             app.launchEnvironment = ["MC_SCREEN": "bars", "MC_NOPANEL": "1", "MC_BARS_TAB": "\(tab)"]
             app.launch(); Thread.sleep(forTimeInterval: 1.5)

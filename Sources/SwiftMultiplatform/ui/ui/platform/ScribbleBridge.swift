@@ -14,6 +14,16 @@ final class ScribbleBridge: NSObject, UIIndirectScribbleInteractionDelegate {
     func install(on v: UIView) { v.addInteraction(UIIndirectScribbleInteraction(delegate: self)) }
 
     /// Editable, enabled text fields (semantics), by layout node.
+    /// The fields of this turn of the run loop: UIKit asks for each element's frame and focus in turn.
+    private var kept: [ObjectIdentifier: SemanticsNode]?
+    private func current() -> [ObjectIdentifier: SemanticsNode] {
+        if let kept { return kept }
+        let found = fields()
+        kept = found
+        DispatchQueue.main.async { [weak self] in self?.kept = nil }
+        return found
+    }
+
     func fields() -> [ObjectIdentifier: SemanticsNode] {
         var out: [ObjectIdentifier: SemanticsNode] = [:]
         func visit(_ n: SemanticsNode) {
@@ -36,20 +46,21 @@ final class ScribbleBridge: NSObject, UIIndirectScribbleInteractionDelegate {
 
     func indirectScribbleInteraction(_ interaction: UIInteraction, requestElementsIn rect: CGRect,
                                      completion: @escaping ([ElementIdentifier]) -> Void) {
-        completion(fields().filter { self.rect($0.value).intersects(rect) }.map(\.key))
+        completion(current().filter { self.rect($0.value).intersects(rect) }.map(\.key))
     }
 
     func indirectScribbleInteraction(_ interaction: UIInteraction, isElementFocused elementIdentifier: ElementIdentifier) -> Bool {
-        fields()[elementIdentifier]?.config.focused == true
+        current()[elementIdentifier]?.config.focused == true
     }
 
     func indirectScribbleInteraction(_ interaction: UIInteraction, frameForElement elementIdentifier: ElementIdentifier) -> CGRect {
-        fields()[elementIdentifier].map(rect) ?? .zero
+        current()[elementIdentifier].map(rect) ?? .zero
     }
 
     func indirectScribbleInteraction(_ interaction: UIInteraction, focusElementIfNeeded elementIdentifier: ElementIdentifier,
                                      referencePoint focusReferencePoint: CGPoint,
                                      completion: @escaping ((UIResponder & UITextInput)?) -> Void) {
+        defer { kept = nil }
         guard let field = fields()[elementIdentifier] else { completion(nil); return }
         if field.config.focused != true { _ = field.config.requestFocus?.action?() }
         // onFocusChanged starts the field's input session synchronously.

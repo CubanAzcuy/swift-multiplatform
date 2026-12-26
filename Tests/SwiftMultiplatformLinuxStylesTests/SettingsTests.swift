@@ -114,6 +114,16 @@ final class SettingsTests: XCTestCase {
         try write("[General]\nAccentColor=0,255,0\n")
         XCTAssertNotEqual(DesktopSettings.stamp(), first)
         XCTAssertEqual(DesktopSettings.read(.breeze).accent, LinuxRGB(0, 1, 0))
+
+        // COSMIC's files are read and stamped too.
+        let folders = ["/cosmic", "/cosmic/com.system76.CosmicTheme.Mode", "/cosmic/com.system76.CosmicTheme.Mode/v1"]
+        for p in folders { mkdir(dir + p, 0o700) }
+        let mode = dir + "/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"
+        defer { unlink(mode); for p in folders.reversed() { rmdir(dir + p) }; unlink(dir + "/kdeglobals"); rmdir(dir) }
+        let without = DesktopSettings.stamp()
+        let f = try XCTUnwrap(fopen(mode, "w")); fputs("false", f); fclose(f)
+        XCTAssertNotEqual(DesktopSettings.stamp(), without)
+        XCTAssertEqual(DesktopSettings.read(.cosmic).dark, false)
     }
 
     /// The settings watcher is a child process: it must not keep the app's locks, and stop() must end it.
@@ -122,8 +132,9 @@ final class SettingsTests: XCTestCase {
         let first = open(path, O_CREAT | O_RDWR, 0o600)
         defer { unlink(path) }
         XCTAssertEqual(flock(first, LOCK_EX | LOCK_NB), 0)
-        let watcher = PortalMonitor("read line")
+        let watcher = PortalMonitor("echo up; read line")
         usleep(100_000)
+        XCTAssertTrue(watcher.changed(), "the child never ran")
         close(first)
         let second = open(path, O_RDWR)
         XCTAssertEqual(flock(second, LOCK_EX | LOCK_NB), 0, "the child still holds the lock")

@@ -50,7 +50,7 @@ public final class Path {
 
     public var isEmpty: Bool { cgPath.isEmpty }
     /// Bounds of the control points' hull (Compose's `getBounds()`).
-    public func getBounds() -> CGRect { cgPath.isEmpty ? .zero : cgPath.boundingBoxOfPath }
+    public func getBounds() -> CGRect { cgPath.isEmpty ? .zero : cgPath.boundingBox }
 
     // Building (absolute)
     public func moveTo(_ x: CGFloat, _ y: CGFloat) { cgPath.move(to: CGPoint(x: x, y: y)); last = CGPoint(x: x, y: y); changed() }
@@ -81,7 +81,8 @@ public final class Path {
 
     /// Arc of the oval inscribed in `rect`, angles in degrees clockwise from 3 o'clock (y down).
     public func arcTo(_ rect: CGRect, startAngleDegrees: CGFloat, sweepAngleDegrees: CGFloat, forceMoveTo: Bool) {
-        let arc = Path.arcPath(rect, startAngleDegrees, sweepAngleDegrees)
+        // As Android's: the sweep is taken mod 360 here (`addArc` draws full circles).
+        let arc = Path.arcPath(rect, startAngleDegrees, sweepAngleDegrees.truncatingRemainder(dividingBy: 360))
         let start = arc.isEmpty ? last : Path.firstPoint(arc)
         if forceMoveTo || cgPath.isEmpty { cgPath.move(to: start) } else { cgPath.addLine(to: start) }
         var first = true
@@ -196,14 +197,14 @@ public final class Path {
         let f = Path.fit(r, radii.map { CGSize(width: max(0, $0), height: max(0, $0)) })
         let c = radii.map { max(0, $0) * f }
         if direction == .clockwise {
-            circularVerbs(r, c)
+            Path.circularVerbs(cgPath, r, c[0], c[1], c[2], c[3])
         } else {
-            let turned = Path()
-            turned.circularVerbs(r, [c[3], c[2], c[1], c[0]])       // turned over: what is at the top goes to the bottom
+            let turned = CGMutablePath()
+            Path.circularVerbs(turned, r, c[3], c[2], c[1], c[0])       // turned over: what is at the top goes to the bottom
             #if os(Android) || os(Linux)
             let first = cgPath.verbs.count
             #endif
-            cgPath.addPath(turned.cgPath, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: r.minY + r.maxY))
+            cgPath.addPath(turned, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: r.minY + r.maxY))
             #if os(Android) || os(Linux)
             cgPath.markRound(from: first, r, radii: c)      // drawn by android.graphics.Path, counterclockwise
             #endif
@@ -211,8 +212,7 @@ public final class Path {
         last = cgPath.currentPoint; changed()
     }
     /// Clockwise from the lower end of the left side, as Skia's (SkPath::addRRect): a dash or a trim begins there.
-    private func circularVerbs(_ r: CGRect, _ c: [CGFloat]) {
-        let tl = c[0], tr = c[1], br = c[2], bl = c[3]
+    private static func circularVerbs(_ cgPath: CGMutablePath, _ r: CGRect, _ tl: CGFloat, _ tr: CGFloat, _ br: CGFloat, _ bl: CGFloat) {
         cgPath.move(to: CGPoint(x: r.minX, y: r.maxY - bl))
         cgPath.addLine(to: CGPoint(x: r.minX, y: r.minY + tl))
         cgPath.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + tl, y: r.minY), radius: tl)
@@ -274,15 +274,16 @@ public final class Path {
         #if os(Android) || os(Linux)
         return androidOp(path1, path2, operation)
         #else
-        let a = path1.cgPath, b = path2.cgPath
-        let eo = path1.fillType == .evenOdd
+        // Each by its own fill rule first: CoreGraphics reads both by the one given to the operation.
+        let a = path1.cgPath.normalized(using: path1.fillType == .evenOdd ? .evenOdd : .winding)
+        let b = path2.cgPath.normalized(using: path2.fillType == .evenOdd ? .evenOdd : .winding)
         let r: CGPath
         switch operation {
-        case .union: r = a.union(b, using: eo ? .evenOdd : .winding)
-        case .intersect: r = a.intersection(b, using: eo ? .evenOdd : .winding)
-        case .difference: r = a.subtracting(b, using: eo ? .evenOdd : .winding)
-        case .reverseDifference: r = b.subtracting(a, using: path2.fillType == .evenOdd ? .evenOdd : .winding)
-        case .xor: r = a.symmetricDifference(b, using: eo ? .evenOdd : .winding)
+        case .union: r = a.union(b, using: .evenOdd)
+        case .intersect: r = a.intersection(b, using: .evenOdd)
+        case .difference: r = a.subtracting(b, using: .evenOdd)
+        case .reverseDifference: r = b.subtracting(a, using: .evenOdd)
+        case .xor: r = a.symmetricDifference(b, using: .evenOdd)
         }
         cgPath = r.mutableCopy() ?? CGMutablePath()
         last = cgPath.isEmpty ? .zero : cgPath.currentPoint

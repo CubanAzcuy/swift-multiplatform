@@ -222,6 +222,17 @@ final class AccessibilityBridge {
         return covered.contains(id)
     }
 
+    private var coverQueued = false
+    /// `coverMayHaveChanged`, at most every 100 ms and once more after the last frame: it goes through all nodes.
+    func queueCoverCheck() {
+        guard !coverQueued else { return }
+        coverQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.coverQueued = false
+            self?.coverMayHaveChanged()
+        }
+    }
+
     /// Called after a frame that moved something without changing the semantics: true when that covered or uncovered an element,
     /// and VoiceOver was told.
     @discardableResult

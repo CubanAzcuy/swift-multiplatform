@@ -98,6 +98,15 @@ public extension Modifier {
             return m.nestedScroll(logic, dispatcher: logic.dispatcher)
                 .draggable2D(logic, enabled: enabled, interactionSource: interactionSource, onDragStarted: { _ in logic.dragStarted() },
                              onDragStopped: { logic.dragStopped($0) })
+                // TalkBack and VoiceOver scroll it.
+                .semantics {
+                    guard enabled else { return }
+                    $0.scrollBy { x, y in
+                        Task { @MainActor in _ = await logic.semanticsScrollBy(CGPoint(x: x, y: y)) }
+                        return true
+                    }
+                    $0.scrollByOffset { await logic.semanticsScrollBy($0) }
+                }
         }
     }
 }
@@ -112,6 +121,20 @@ final class ScrollingLogic2D: Draggable2DState, NestedScrollConnection {
     private(set) var isFlinging = false
     var isMoving: Bool { state?.isScrollInProgress == true || overscroll?.isInProgress == true }
     private var run: Task<Void, Never>?
+
+    /// Compose's `semanticsScrollBy`: animated, through the parents and the overscroll as a drag goes. Returns what was used.
+    @MainActor func semanticsScrollBy(_ offset: CGPoint) async -> CGPoint {
+        var used = CGPoint.zero
+        await state?.scroll(.default) { [self] s in
+            var given = CGPoint.zero
+            await animate(typeConverter: TwoWayConverter<CGPoint>.point, initialValue: CGPoint.zero, targetValue: offset) { v, _ in
+                let taken = scrollWithOverscroll(CGPoint(x: v.x - given.x, y: v.y - given.y), .userInput) { s.scrollBy($0) }
+                given.x += taken.x; given.y += taken.y
+            }
+            used = given
+        }
+        return used
+    }
 
     /// The parents first, then the state, then the parents again.
     private func performScroll(_ delta: CGPoint, _ source: NestedScrollSource, _ scrollBy: (CGPoint) -> CGPoint) -> CGPoint {

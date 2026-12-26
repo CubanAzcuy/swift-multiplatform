@@ -135,12 +135,14 @@ public final class SkiaHost {
             for (k, e) in node.modifier.elements.enumerated() {
                 if case .graphicsLayer(let p) = e { alpha *= p.alpha }
                 if case .graphicsLayerBlock = e, let p = node.slots[k]?.layer?.resolvedProps() { alpha *= p.alpha }
+            }
+            if alpha < 0.05 { return }      // what isn't drawn hides nothing
+            for (k, e) in node.modifier.elements.enumerated() {
                 if case let .background(brush, _) = e, brush.kind == .solid, brush.start.alpha >= 1 {
                     let cover = place(node.elementRect(k), steps + SemanticsSnapshot.own(node, before: k))
                     out.removeAll { let hidden = cover.intersection($0.frame); return !hidden.isNull && hidden.width * hidden.height > $0.frame.width * $0.frame.height / 2 }
                 }
             }
-            if alpha < 0.05 { return }
             let enabled = enabled && node.ownSemantics()?.isDisabled != true
             let inner = steps + SemanticsSnapshot.own(node)
             if case .text = node.kind, let t = node.text {
@@ -156,7 +158,12 @@ public final class SkiaHost {
     public func save(png path: String) -> Bool { sc_render_png(player, pixels.width, pixels.height, path) }
     /// ARGB, pixels.
     func pixel(_ x: Int, _ y: Int) -> UInt32 { sc_render_pixel(player, pixels.width, pixels.height, Int32(x), Int32(y)) }
-    public func close() { view.dispose(); sc_player_free(player); PointerTimeoutClock.setVirtual(nil) }
+    private var closed = false
+    public func close() {
+        guard !closed else { return }
+        closed = true
+        view.dispose(); sc_player_free(player); PointerTimeoutClock.setVirtual(nil)
+    }
 }
 
 enum SkiaPlayer {
@@ -187,13 +194,21 @@ enum SkiaPlayer {
             return out
         }
         AndroidBitmaps.free = { sc_image_free($0) }
-        AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
+        AndroidBitmaps.decodeNow = { data in
             var out = [Int32](repeating: 0, count: 3)
-            let id = bytes.map { b in b.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, width, height, fit, &out) } }
-                ?? sc_image_decode(nil, 0, uri, width, height, fit, &out)
-            let size = out
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { AndroidBitmaps.decoded(request, id == 0 ? nil : ImageBitmap(id: id, width: size[0], height: size[1], look: size[2])) }
+            let id = data.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, 0, 0, 0, &out) }
+            return id == 0 ? [] : [id, out[0], out[1], out[2]]
+        }
+        AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
+            // Away from the main thread, as Android: a large picture would stop the frame.
+            DispatchQueue.global(qos: .userInitiated).async {
+                var out = [Int32](repeating: 0, count: 3)
+                let id = bytes.map { b in b.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, width, height, fit, &out) } }
+                    ?? sc_image_decode(nil, 0, uri.map { $0.hasPrefix("file://") ? String($0.dropFirst(7)) : $0 }, width, height, fit, &out)
+                let size = out
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { AndroidBitmaps.decoded(request, id == 0 ? nil : ImageBitmap(id: id, width: size[0], height: size[1], look: size[2])) }
+                }
             }
         }
     }
@@ -205,15 +220,28 @@ enum SkiaPlayer {
         for i in stride(from: 8, to: spans.count, by: 9) { face(spans[i]) }
         let text = Array(s.utf16)
         let id = sc_text_measure(text, Int32(text.count), size * scale, weight, italic, width, maxLines, ellipsis, code, spans, Int32(spans.count / 9),
-                                 Int32(look.minWidth), look.bits & 16 != 0 ? look.letterSpacing : look.letterSpacing * scale, look.lineHeight * scale, Int32(look.bits), scale)
-        var widest: Float = 0, cut = false, out = [Float](repeating: 0, count: 7 * 64)
+                                 Int32(look.minWidth), look.bits & 16 != 0 ? look.letterSpacing : look.letterSpacing * scale, look.lineHeight * scale, Int32(look.bits), scale,
+                                 look.extra, Int32(look.extra.count))
+        var widest: Float = 0, cut = false, out = [Float](repeating: 0, count: 8 * 64)
         var n = sc_text_lines(id, &widest, &cut, &out, 64)
-        if n > 64 { out = [Float](repeating: 0, count: 7 * Int(n)); n = sc_text_lines(id, &widest, &cut, &out, n) }
+        if n > 64 { out = [Float](repeating: 0, count: 8 * Int(n)); n = sc_text_lines(id, &widest, &cut, &out, n) }
         let lines = (0..<Int(n)).map { i in
-            let o = i * 7
+            let o = i * 8
             return (left: out[o], width: out[o + 1], top: out[o + 2], baseline: out[o + 3], bottom: out[o + 4], start: Int(out[o + 5]), end: Int(out[o + 6]))
         }
-        return MeasuredText(id: id, width: widest, lines: lines, exceeded: cut)
+        var measured = MeasuredText(id: id, width: widest, lines: lines, exceeded: cut)
+        measured.flags = (0..<Int(n)).map { Int32(out[$0 * 8 + 7]) }
+        if !look.extra.isEmpty {
+            var places = [Float](repeating: 0, count: 5 * 64)
+            var count = sc_text_placeholders(id, &places, 64)
+            if count > 64 { places = [Float](repeating: 0, count: 5 * Int(count)); count = sc_text_placeholders(id, &places, count) }
+            measured.placeholders = (0..<Int(count)).map { i in
+                let o = i * 5
+                return places[o] == 0 ? nil : CGRect(x: CGFloat(places[o + 1]), y: CGFloat(places[o + 2]),
+                                                     width: CGFloat(places[o + 3] - places[o + 1]), height: CGFloat(places[o + 4] - places[o + 2]))
+            }
+        }
+        return measured
     }
 }
 #endif

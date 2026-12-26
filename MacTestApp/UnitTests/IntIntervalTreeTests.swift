@@ -526,5 +526,16 @@ final class IntIntervalTreeTests: XCTestCase {
         target.updateItem(handle, "c")
         XCTAssertEqual(target.getItem(handle), "c")
     }
+
+    /// The start of an interval moves among many: detached and attached again, the tree stays whole.
+    func testUpdate_movesStartsAmongManyNodes() {
+        let tree = IntIntervalTree<Int>()
+        let handles = (0..<50).map { tree.addInterval($0, Interval($0 * 10, $0 * 10 + 5)) }
+        for (i, handle) in handles.enumerated() where i % 3 == 0 {
+            XCTAssertTrue(tree.updateInterval(handle, Interval(1000 - i, 1003 - i)))
+            verifyIntegrity(tree)
+            XCTAssertEqual(tree.getInterval(handle), Interval(1000 - i, 1003 - i))
+        }
+    }
 }
 #endif

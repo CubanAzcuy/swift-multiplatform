@@ -43,12 +43,17 @@ final class FontListFontFamilyTypefaceAdapter {
             let (pending, _) = firstImmediatelyAvailable(matched, family, asyncTypefaceCache, resourceLoader)
             if let first = pending?.first, !asyncLoads.contains(first) { asyncLoads.append(first) }
         }
-        for font in asyncLoads {
-            var found: Typeface?
-            do { found = try await asyncTypefaceCache.load(font, resourceLoader) }
-            catch { throw error as? FontLoadError ?? FontLoadError(font: font, reason: "\(error)") }
-            if found == nil { throw FontLoadError(font: font, reason: "no font") }
+        // All at once, as Compose's preload: a family's faces take the time of the slowest, not of all of them.
+        let loads = asyncLoads.map { font -> Task<Void, Error> in
+            let asked = UncheckedSendable(font), cache = UncheckedSendable(asyncTypefaceCache), loader = UncheckedSendable(resourceLoader)
+            return Task { @MainActor in
+                var found: Typeface?
+                do { found = try await cache.value.load(asked.value, loader.value) }
+                catch { throw error as? FontLoadError ?? FontLoadError(font: asked.value, reason: "\(error)") }
+                if found == nil { throw FontLoadError(font: asked.value, reason: "no font") }
+            }
         }
+        for load in loads { try await load.value }
         if !asyncLoads.isEmpty { FontLoads.arrived() }
     }
 

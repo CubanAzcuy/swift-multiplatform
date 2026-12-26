@@ -70,6 +70,15 @@ public final class PathMeasure {
         }
         return off(p[1], 1 / 3, p[3]) || off(p[2], 2 / 3, p[3])
     }
+    /// The point at `t` alone, with no arrays for the halves.
+    private static func point(_ p: Curve, _ t: CGFloat) -> CGPoint {
+        var x = SIMD4<Double>(), y = SIMD4<Double>()
+        for i in p.indices { x[i] = Double(p[i].x); y[i] = Double(p[i].y) }
+        for n in stride(from: p.count - 1, to: 0, by: -1) {
+            for i in 0..<n { x[i] += (x[i + 1] - x[i]) * Double(t); y[i] += (y[i + 1] - y[i]) * Double(t) }
+        }
+        return CGPoint(x: CGFloat(x[0]), y: CGFloat(y[0]))
+    }
     /// De Casteljau: the curve before and after `t`.
     private static func cut(_ p: Curve, _ t: CGFloat) -> (Curve, Curve) {
         var row = p, a = [p[0]], b = [p[p.count - 1]]
@@ -103,7 +112,7 @@ public final class PathMeasure {
     public func getPosition(_ distance: CGFloat) -> CGPoint {
         guard let c = contour, !distance.isNaN else { return CGPoint(x: CGFloat.nan, y: CGFloat.nan) }
         let at = locate(min(max(0, distance), length), c)
-        return PathMeasure.cut(c.curves[at.curve], at.t).1[0]
+        return PathMeasure.point(c.curves[at.curve], at.t)
     }
 
     /// Unit tangent at `distance`.
@@ -124,7 +133,7 @@ public final class PathMeasure {
         let a = max(0, startDistance), b = min(length, stopDistance)
         guard a <= b, let c = contour else { return false }
         let from = locate(a, c), to = locate(b, c)
-        var last = PathMeasure.cut(c.curves[from.curve], from.t).1[0]
+        var last = PathMeasure.point(c.curves[from.curve], from.t)
         if startWithMoveTo || destination.isEmpty { destination.moveTo(last.x, last.y) }
         func piece(_ i: Int, _ t0: CGFloat, _ t1: CGFloat) {
             guard t0 != t1 else { destination.lineTo(last.x, last.y); return }      // nothing but its caps

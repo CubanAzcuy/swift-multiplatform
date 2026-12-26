@@ -40,7 +40,7 @@ public struct Bullet: Hashable {
         self.brush = brush; self.alpha = alpha; self.drawStyle = drawStyle
     }
     public func copy(shape: Shape? = nil, width: TextUnit? = nil, height: TextUnit? = nil, padding: TextUnit? = nil,
-                     brush: Brush? = nil, alpha: CGFloat? = nil, drawStyle: DrawStyle? = nil) -> Bullet {
+                     brush: Brush?? = nil, alpha: CGFloat?? = nil, drawStyle: DrawStyle? = nil) -> Bullet {
         Bullet(shape: shape ?? self.shape, width: width ?? self.width, height: height ?? self.height, padding: padding ?? self.padding,
                brush: brush ?? self.brush, alpha: alpha ?? self.alpha, drawStyle: drawStyle ?? self.drawStyle)
     }

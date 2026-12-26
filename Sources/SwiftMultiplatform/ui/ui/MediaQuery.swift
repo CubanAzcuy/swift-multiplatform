@@ -26,7 +26,7 @@ import SwiftMultiplatformRuntime
 /// What the window and the device are like, for a UI that adapts: `mediaQuery { $0.windowWidth >= 600 && $0.pointerPrecision == .Fine }`.
 public protocol UiMediaScope {
     var windowPosture: WindowPosture { get }
-    /// In points. They change while a window is resized: `derivedMediaQuery` recomposes only when the answer changes.
+    /// In points. They change while a window is resized; the composable that reads the scope (also `derivedMediaQuery`) recomposes with them.
     var windowWidth: Dp { get }
     var windowHeight: Dp { get }
     /// The most exact pointer there is.

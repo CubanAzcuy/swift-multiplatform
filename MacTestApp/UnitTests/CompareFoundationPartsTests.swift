@@ -70,7 +70,10 @@ final class CompareFoundationPartsTests: XCTestCase {
             Task { @MainActor in await b.show(.default) }
             wait(1) { b.isVisible && !a.isVisible }
             XCTAssertTrue(b.isVisible); XCTAssertFalse(a.isVisible)
-            wait(3) { !b.isVisible }
+            // Compose's TooltipDuration is 1500 ms: still there after 1 s, gone before 2.5 s.
+            wait(1) { !b.isVisible }
+            XCTAssertTrue(b.isVisible, "still there after a second")
+            wait(1.5) { !b.isVisible }
             XCTAssertFalse(b.isVisible, "gone by itself")
         }
     }

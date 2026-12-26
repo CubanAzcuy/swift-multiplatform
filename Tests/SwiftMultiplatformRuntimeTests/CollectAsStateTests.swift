@@ -15,9 +15,10 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's CollectAsStateTests.kt. A StateFlow is a
 // CurrentValueSubject here, a Flow an AsyncStream (an object around it, so that it can be told from another).
+import XCTest
 #if canImport(Combine)
 import Combine
-import XCTest
+#endif
 @testable import SwiftMultiplatformRuntime
 
 private final class Flow: AsyncSequence, Sendable {
@@ -41,6 +42,7 @@ private final class Emitted: @unchecked Sendable { var value = false }
 
 @MainActor
 final class CollectAsStateTests: CompositionTestCase {
+#if canImport(Combine)
     func testStateFlow_collectAsState() async {
         let stateFlow = CurrentValueSubject<String, Never>("initial")
         compose {
@@ -56,6 +58,7 @@ final class CollectAsStateTests: CompositionTestCase {
 
         validate { $0.Text("updated") }
     }
+#endif
 
     func testFlow_collectAsState() async {
         let flow = flowOf("updated")
@@ -116,6 +119,7 @@ final class CollectAsStateTests: CompositionTestCase {
         }
     }
 
+#if canImport(Combine)
     func testCollectAsState_mutationPolicy_referential() async {
         let people = People()
         let people2 = People()
@@ -133,5 +137,5 @@ final class CollectAsStateTests: CompositionTestCase {
         advance()
         revalidate()
     }
-}
 #endif
+}

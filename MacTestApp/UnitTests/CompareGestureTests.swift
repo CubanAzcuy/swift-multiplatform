@@ -229,4 +229,25 @@ extension CompareGestureTests {
         }
         wait(for: [done], timeout: 10)
     }
+
+    /// An element that leaves in the middle of its drag ends the drag: the source is not left dragged.
+    func testADragEndsWhenItsElementLeaves() throws {
+        let shown = mutableStateOf(true), source = MutableInteractionSource()
+        var dragged = false, moved: CGFloat = 0
+        try run({
+            dragged = source.collectIsDraggedAsState().value
+            Box(Modifier.size(300, 300).testTag("o")) {
+                if shown.value { Box(Modifier.size(200, 200).draggable(rememberDraggableState { moved += $0 }, orientation: .horizontal, interactionSource: source)) {} }
+            }
+        }) { t in
+            try t.onNodeWithTag("o").performTouchInput { p in p.down(CGPoint(x: 20, y: 50)); p.moveTo(CGPoint(x: 80, y: 50)) }
+            try t.waitForIdle()
+            XCTAssertTrue(dragged)
+            XCTAssertGreaterThan(moved, 0)
+            shown.value = false
+            try t.waitForIdle()
+            XCTAssertFalse(dragged)
+            try t.onNodeWithTag("o").performTouchInput { $0.up() }
+        }
+    }
 }

@@ -28,8 +28,7 @@ struct HazeBlurElement: ModifierNodeElement {
     let input: HazeInput, style: HazeBlurStyle, mode: HazePerformanceMode?, expand: Bool
     static func == (a: Self, b: Self) -> Bool {
         guard a.style == b.style, a.mode == b.mode, a.expand == b.expand else { return false }
-        if case .content = a.input, case .content = b.input { return true }
-        return false        // a selection holds a closure, which can't be compared
+        return a.input.isSame(as: b.input)
     }
     func create() -> HazeBlurNode { HazeBlurNode(self) }
     func update(_ n: HazeBlurNode) { n.config = self; n.version.value += 1 }

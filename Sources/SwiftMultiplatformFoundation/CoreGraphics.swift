@@ -213,7 +213,7 @@ public struct simd_float4x4: Equatable {
     }
     public static func * (a: Self, b: Self) -> Self { Self(a * b.columns.0, a * b.columns.1, a * b.columns.2, a * b.columns.3) }
     public subscript(i: Int) -> SIMD4<Float> {
-        get { [columns.0, columns.1, columns.2, columns.3][i] }
+        get { switch i { case 0: columns.0; case 1: columns.1; case 2: columns.2; case 3: columns.3; default: preconditionFailure("column \(i)") } }
         set { switch i { case 0: columns.0 = newValue; case 1: columns.1 = newValue; case 2: columns.2 = newValue; default: columns.3 = newValue } }
     }
     public var inverse: Self {
@@ -253,7 +253,8 @@ public enum UIAccessibility {
     public static let voiceOverStatusDidChangeNotification = Notification.Name("a11y.1"), switchControlStatusDidChangeNotification = Notification.Name("a11y.2")
 }
 
-// Path operations: not needed by the mini app, so they return the first path unchanged.
+// Path operations, stroking and dashing are not done here (what Compose draws goes to the platform's Path.op and path effects):
+// these return the first path unchanged.
 public extension CGPath {
     func union(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
     func intersection(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }

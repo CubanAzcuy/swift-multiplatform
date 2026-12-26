@@ -9,6 +9,7 @@ import SwiftMultiplatform
 @Composable
 func GraphicsScreen() {
     let progress = remember { mutableStateOf(CGFloat(0.65)) }
+    let ring = remember { RingPainter() }      // a new one at each recomposition would draw the box again
     let scroll = rememberScrollState()
     // MC_SCROLL_END=1: jump to the bottom after the first layout (screenshot checks).
     LaunchedEffect("scrollEnd") { _ in
@@ -199,7 +200,7 @@ func GraphicsScreen() {
             Box(Modifier.size(80).paint(ColorPainter(Color(0.2, 0.7, 0.5)))) {}
             Box(Modifier.size(80).paint(BrushPainter(.linearGradient([Color(0.9, 0.2, 0.5), Color(0.2, 0.3, 0.9)])))) {}
             Box(Modifier.paint(BitmapPainter(SampleImages.landscape), contentScale: .fit).size(120, 80)) {}
-            Box(Modifier.size(80).paint(RingPainter(), alpha: 0.8)) {}
+            Box(Modifier.size(80).paint(ring, alpha: 0.8)) {}
         }
     }
 }

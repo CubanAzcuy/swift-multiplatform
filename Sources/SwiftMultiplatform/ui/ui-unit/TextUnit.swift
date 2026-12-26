@@ -9,8 +9,8 @@ import SwiftMultiplatformFoundation
 import CoreGraphics
 #endif
 
-/// Compose's TextUnit: `16.sp`, `0.5.em`, `TextUnit.Unspecified`. sp are points (Dynamic Type is
-/// applied by the typography, as iOS does, not by a font scale on sp).
+/// Compose's TextUnit: `16.sp`, `0.5.em`, `TextUnit.Unspecified`. An sp is a point at the normal text size; text given in sp
+/// follows the setting (`scaledSp`), Typography's sizes follow Dynamic Type themselves.
 public enum TextUnit: Hashable {
     case unspecified
     case sp(CGFloat)

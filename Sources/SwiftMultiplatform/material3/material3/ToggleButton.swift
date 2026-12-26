@@ -77,8 +77,8 @@ private func toggleButton(_ checked: Bool, _ change: @escaping (Bool) -> Void, _
         }
     }
     let line_ = animateBorderStrokeAsState(border)
-    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, colors.containerColor(enabled, checked), ink, 0, shadow, line_, {
-        $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
+    interactiveSurface(focusRingUnderBorder(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), source, shape), shape, colors.containerColor(enabled, checked), ink, 0, shadow, line_, {
+        $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: source, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape, enableFocusIndication: !isInsetFocusRingTheme), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
     }, file, line, column) {
         ProvideTextStyle(ButtonDefaults.textStyleFor(height)) {
             Row(Modifier.empty.defaultMinSize(minHeight: height).paddingRelative(padding ?? ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: icon != nil)), horizontalArrangement: .center, verticalAlignment: .center) {
@@ -113,7 +113,11 @@ public enum ToggleButtonDefaults {
                                   disabledContentColor: disabledContentColor ?? FilledButtonTokens.disabledLabelTextColor(c).copy(alpha: FilledButtonTokens.disabledLabelTextOpacity),
                                   checkedContainerColor: checkedContainerColor ?? FilledButtonTokens.selectedContainerColor(c), checkedContentColor: checkedContentColor ?? FilledButtonTokens.selectedPressedLabelTextColor(c))
     }
-    public static func elevation() -> ComponentElevation { ButtonDefaults.buttonElevation() }
+    public static func elevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil,
+                                 hoveredElevation: CGFloat? = nil, disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ButtonDefaults.buttonElevation(defaultElevation: defaultElevation, pressedElevation: pressedElevation, focusedElevation: focusedElevation,
+                              hoveredElevation: hoveredElevation, disabledElevation: disabledElevation)
+    }
     public static let size = ToggleButtonSize.Small, MinHeight = ButtonSmallTokens.containerHeight, IconSpacing = ButtonDefaults.IconSpacing, IconSize = ButtonSmallTokens.iconSize
     /// The same numbers as other buttons'.
     public static func contentPaddingFor(_ height: CGFloat, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets {
@@ -150,7 +154,11 @@ public enum ElevatedToggleButtonDefaults {
                                   disabledContentColor: disabledContentColor ?? ElevatedButtonTokens.disabledLabelTextColor(c).copy(alpha: ElevatedButtonTokens.disabledLabelTextOpacity),
                                   checkedContainerColor: checkedContainerColor ?? ElevatedButtonTokens.selectedContainerColor(c), checkedContentColor: checkedContentColor ?? ElevatedButtonTokens.selectedPressedLabelTextColor(c))
     }
-    public static func elevation() -> ComponentElevation { ButtonDefaults.elevatedButtonElevation() }
+    public static func elevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil,
+                                 hoveredElevation: CGFloat? = nil, disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ButtonDefaults.elevatedButtonElevation(defaultElevation: defaultElevation, pressedElevation: pressedElevation, focusedElevation: focusedElevation,
+                              hoveredElevation: hoveredElevation, disabledElevation: disabledElevation)
+    }
 }
 
 /// A tonal toggle button's colours.
@@ -163,7 +171,11 @@ public enum FilledTonalToggleButtonDefaults {
                                   disabledContentColor: disabledContentColor ?? TonalButtonTokens.disabledLabelTextColor(c).copy(alpha: TonalButtonTokens.disabledLabelTextOpacity),
                                   checkedContainerColor: checkedContainerColor ?? TonalButtonTokens.selectedContainerColor(c), checkedContentColor: checkedContentColor ?? TonalButtonTokens.selectedLabelTextColor(c))
     }
-    public static func elevation() -> ComponentElevation { ButtonDefaults.filledTonalButtonElevation() }
+    public static func elevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil,
+                                 hoveredElevation: CGFloat? = nil, disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ButtonDefaults.filledTonalButtonElevation(defaultElevation: defaultElevation, pressedElevation: pressedElevation, focusedElevation: focusedElevation,
+                              hoveredElevation: hoveredElevation, disabledElevation: disabledElevation)
+    }
 }
 
 /// An outlined toggle button's colours and line.
@@ -225,6 +237,9 @@ public struct ToggleButtonColors: Equatable {
         self.containerColor = containerColor; self.contentColor = contentColor; self.disabledContainerColor = disabledContainerColor
         self.disabledContentColor = disabledContentColor; self.checkedContainerColor = checkedContainerColor; self.checkedContentColor = checkedContentColor
     }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, checkedContainerColor: Color? = nil, checkedContentColor: Color? = nil) -> ToggleButtonColors {
+        ToggleButtonColors(containerColor: containerColor.specified ?? self.containerColor, contentColor: contentColor.specified ?? self.contentColor, disabledContainerColor: disabledContainerColor.specified ?? self.disabledContainerColor, disabledContentColor: disabledContentColor.specified ?? self.disabledContentColor, checkedContainerColor: checkedContainerColor.specified ?? self.checkedContainerColor, checkedContentColor: checkedContentColor.specified ?? self.checkedContentColor)
+    }
     func containerColor(_ enabled: Bool, _ checked: Bool) -> Color { !enabled ? disabledContainerColor : checked ? checkedContainerColor : containerColor }
     func contentColor(_ enabled: Bool, _ checked: Bool) -> Color { !enabled ? disabledContentColor : checked ? checkedContentColor : contentColor }
 }
@@ -233,5 +248,8 @@ public struct ToggleButtonColors: Equatable {
 public struct ToggleButtonShapes: Equatable {
     public var shape, pressedShape, checkedShape: Shape
     public init(shape: Shape, pressedShape: Shape, checkedShape: Shape) { self.shape = shape; self.pressedShape = pressedShape; self.checkedShape = checkedShape }
+    public func copy(shape: Shape? = nil, pressedShape: Shape? = nil, checkedShape: Shape? = nil) -> ToggleButtonShapes {
+        ToggleButtonShapes(shape: shape ?? self.shape, pressedShape: pressedShape ?? self.pressedShape, checkedShape: checkedShape ?? self.checkedShape)
+    }
 }
 #endif

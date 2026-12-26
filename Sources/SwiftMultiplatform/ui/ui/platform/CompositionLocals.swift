@@ -49,17 +49,19 @@ public struct Configuration: Equatable {
     public var navigation = 0, navigationHidden = 0, touchscreen = 0
 }
 
-private let scaledSizeCache = NSCache<NSString, NSNumber>()
+private struct ScaledSizeKey: Hashable { var size: CGFloat, category: String, style: String }
+// Keyed by value: no string is made for each text at a large text size.
+private let scaledSizeCache = OSAllocatedUnfairLock(initialState: [ScaledSizeKey: CGFloat]())
 
 /// Dynamic Type for an explicit size (Compose: sp × fontScale; iOS: `UIFontMetrics.scaledValue`, which
 /// scales non-linearly like the system text styles, including the accessibility sizes).
 public func scaledFontSize(_ size: CGFloat, category: UIContentSizeCategory, textStyle: UIFont.TextStyle = .body) -> CGFloat {
     if category == .large { return size }
-    let key = "\(size)|\(category.rawValue)|\(textStyle.rawValue)" as NSString
-    if let v = scaledSizeCache.object(forKey: key) { return CGFloat(v.doubleValue) }
+    let key = ScaledSizeKey(size: size, category: category.rawValue, style: textStyle.rawValue)
+    if let v = scaledSizeCache.withLock({ $0[key] }) { return v }
     let v = UIFontMetrics(forTextStyle: textStyle)
         .scaledValue(for: size, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-    scaledSizeCache.setObject(NSNumber(value: Double(v)), forKey: key)
+    scaledSizeCache.withLock { $0[key] = v }
     return v
 }
 

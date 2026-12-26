@@ -31,7 +31,7 @@ public struct LayoutInfo {
             let e = node.modifier.elements[k]
             var extra: Any?
             if case .node = e { extra = node.slots.indices.contains(k) ? node.slots[k]?.custom : nil }
-            return ModifierInfo(modifier: Modifier.empty.adding(e), coordinates: node.coordinates(upTo: k), extra: extra)
+            return ModifierInfo(modifier: Modifier.empty.adding(e), coordinates: node.chainCoordinates(k), extra: extra)
         }
     }
     public var width: CGFloat { node.measuredSize.width }

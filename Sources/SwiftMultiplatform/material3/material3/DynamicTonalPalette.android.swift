@@ -18,7 +18,17 @@
 import SwiftMultiplatformFoundation
 
 /// The colour of `android.R.color.<name>`, nil when this Android has none: then the baseline's.
-private func systemColor(_ name: String) -> Color? { androidResource("color", "android:" + name).flatMap(Int32.init).map(androidColor) }
+/// Kept by name until the configuration changes (`forgetComposeStrings`): a theme asks for dozens in every composition.
+nonisolated(unsafe) var systemColors: [String: Color?] = [:]    // the UI thread's
+private func systemColor(_ name: String) -> Color? {
+    if let c = systemColors[name] {
+        if Composer.current != nil { _ = LocalConfiguration.current }     // still read, as `androidResource` does
+        return c
+    }
+    let c = androidResource("color", "android:" + name).flatMap(Int32.init).map(androidColor)
+    systemColors[name] = .some(c)
+    return c
+}
 private func c(_ name: String, _ fallback: Color) -> Color { systemColor(name) ?? fallback }
 
 /// Android 14 names a colour for each role; before it the schemes come from the five tonal palettes.

@@ -52,8 +52,13 @@ enum TypographyTokens {
 
     private enum Weight { case regular, medium, bold }
     private static func style(_ size: CGFloat, _ weight: Weight, line: CGFloat, tracking: CGFloat) -> TextStyle {
-        TextStyle(fontSize: .sp(size), fontWeight: weight == .bold ? .bold : weight == .medium ? .medium : .regular, letterSpacing: .sp(tracking), lineHeight: .sp(line),
-                  lineHeightStyle: LineHeightStyle(alignment: .center, trim: .none))
+        var s = TextStyle(fontSize: .sp(size), fontWeight: weight == .bold ? .bold : weight == .medium ? .medium : .regular, letterSpacing: .sp(tracking), lineHeight: .sp(line),
+                          lineHeightStyle: LineHeightStyle(alignment: .center, trim: .none))
+        // Compose names SansSerif in every token style, so it replaces an outer style's family. Apple's own design goes by no family.
+        #if os(Android) || os(Linux)
+        s.fontFamily = .SansSerif
+        #endif
+        return s
     }
 }
 #endif

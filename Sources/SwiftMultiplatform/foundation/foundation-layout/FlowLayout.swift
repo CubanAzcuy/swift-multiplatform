@@ -431,7 +431,7 @@ func flowPlace(_ layout: (CGFloat, CGFloat, @escaping (PlacementScope) -> Void) 
         // An arrangement of one's own places for the direction itself; Arrangement.Absolute's isn't mirrored either.
         let own = (main.isCustom || main.absolute) && horizontal, ownCross = cross.absolute && !horizontal
         for (li, line) in lines.enumerated() {
-            let offs = main.arrange(mainSize, line.map(\.main), own ? placement.layoutDirection : .ltr)
+            let offs = main.placed(mainSize, line.map(\.main), own ? placement.layoutDirection : .ltr)
             for (i, it) in line.enumerated() {
                 let cp = crossOffsets[li] + (it.lineAt.map { lineBefore[li] - $0 }
                     ?? (it.alignsBy ? 0 : it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)))

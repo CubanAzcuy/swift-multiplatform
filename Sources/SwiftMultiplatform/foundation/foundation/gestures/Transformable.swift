@@ -71,7 +71,9 @@ public extension Modifier {
                         zoom = pow(2, pixels / SCROLL_FACTOR)
                     } else if isPan {
                         pan = e.changes.reduce(.zero) { CGPoint(x: $0.x - $1.panOffset.x, y: $0.y - $1.panOffset.y) }
+                        #if !os(Android) && !os(Linux)        // Compose asks `canPan` of fingers only
                         if !can.fn(pan) { pan = .zero }
+                        #endif
                     } else if isScale {
                         zoom = e.changes.reduce(1) { $0 * $1.scaleFactor }
                     }

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; events go in through the ComposeView's own pointer, hover, wheel, key and rotary handling. A held key is not repeated: a ComposeView gets no key repeats.
+// Modified for SwiftMultiplatform: translated to Swift; events go in through the ComposeView's own pointer, hover, wheel, key and rotary handling. A held key is repeated on Android only: on Apple a ComposeView gets no key repeats.
 #if canImport(UIKit) || os(Android)
 #if os(Android)
 import SwiftMultiplatformFoundation
@@ -31,6 +31,8 @@ final class InputDispatcher {
     /// A touch pad's fingers that are down, and what its last event said of them.
     var indirectPointers: [Int: CGPoint] = [:]
     var indirectConverter = IndirectPointerConverter()
+    /// A finger was moved and no event has said so yet.
+    var indirectMoved = false
     private var failure: ComposeTestAssertionError?
 
     func check(_ condition: Bool, _ message: @autoclosure () -> String) -> Bool {
@@ -82,7 +84,9 @@ struct KeyInputState {
 
     func isKeyDown(_ key: Key) -> Bool { downKeys.contains(key) }
     mutating func setKeyDown(_ key: Key) { downKeys.insert(key); updateLockKeys(key) }
-    mutating func setKeyUp(_ key: Key) { downKeys.remove(key); updateLockKeys(key) }
+    mutating func setKeyUp(_ key: Key) { downKeys.remove(key); updateLockKeys(key); if repeatKey == key { repeatKey = nil } }
+    /// The last key pressed, while it is held, and when Android sends its next repeat.
+    var repeatKey: Key?, nextRepeat: Int64 = 0
     private mutating func updateLockKeys(_ key: Key) {
         switch key {
         case .CapsLock: capsLock = capsLock.next
@@ -129,7 +133,9 @@ extension InjectionContext {
         guard !c.swallowed else { return }
         var buttons = c.buttons
         // A click with Control held is a right click.
+        #if !os(Android)      // Apple's Control-click; Android sends the primary button with Control held
         if buttons.isPrimaryPressed, input.keys.isCtrlDown { buttons = PointerButtons(packedValue: 2) }
+        #endif
         PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)
         view.pointerDispatcher.process([.init(id: PointerId(value: -1000 - c.pressCount), position: c.lastPosition, pressed: pressed,
                                               pressure: pressed ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],

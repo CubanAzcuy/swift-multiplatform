@@ -59,7 +59,7 @@ public extension MaterialShapes {
 
 public extension Morph {
     /// The outline `progress` of the way from one polygon to the other.
-    func toPath(progress: Float, path: Path = Path(), startAngle: Int) -> Path {
+    func toPath(progress: Float, path: Path = Path(), startAngle: Int = 0) -> Path {
         toPath(progress, path, startAngle: Float(startAngle))
         return path
     }

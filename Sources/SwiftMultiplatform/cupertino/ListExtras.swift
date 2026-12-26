@@ -50,7 +50,7 @@ final class ListIndex {
 func ListIndexColumn(_ list: ListViewport, insets: EdgeInsets) {
     let entries = list.index.entries.value
     guard !entries.isEmpty, !Mac.isOn, !TV.isOn else { return }
-    let tint = currentTint, step: CGFloat = 13.77, top = max(insets.top, WindowInsets.systemBars.top)
+    let tint = currentTint, rtl = LocalLayoutDirection.current == .rtl, step: CGFloat = 13.77, top = max(insets.top, WindowInsets.systemBars.top)
     let labels = list.index.sorted.map { TextMeasurer().measure($0.label, style: TextStyle(size: 11, role: FontRole(weight: .semiBold)), maxLines: 1) }
     func jump(_ y: CGFloat, last: Int?) -> Int {
         let sorted = list.index.sorted, i = max(0, min(sorted.count - 1, Int(y / step)))
@@ -67,9 +67,13 @@ func ListIndexColumn(_ list: ListViewport, insets: EdgeInsets) {
                 var at = jump(down.position.y, last: nil)
                 _ = try await g.drag(down.id) { c in at = jump(c.position.y, last: at); c.consume() }
             }
-        }.semantics { $0.contentDescription = "Section index" }.drawBehind { s in
+        }.semantics {
+            $0.contentDescription = "Section index"
+            $0.customActions = list.index.sorted.enumerated().map { i, e in CustomAccessibilityAction(label: e.label) { _ = jump((CGFloat(i) + 0.5) * step, last: nil); return true } }
+        }.drawBehind { s in
+            let x = rtl ? 7.33 : s.size.width - 7.33
             for (i, l) in labels.enumerated() {
-                s.drawText(l, color: tint, topLeft: CGPoint(x: s.size.width - 7.33 - l.size.width / 2, y: (CGFloat(i) + 0.5) * step - l.size.height / 2))
+                s.drawText(l, color: tint, topLeft: CGPoint(x: x - l.size.width / 2, y: (CGFloat(i) + 0.5) * step - l.size.height / 2))
             }
         }) {}
     }

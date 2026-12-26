@@ -100,6 +100,8 @@ public func lerp<F: BinaryFloatingPoint>(_ start: BaselineShift, _ stop: Baselin
 public extension FontWeight {
     static let W100 = FontWeight(100), W200 = FontWeight(200), W300 = FontWeight(300), W400 = FontWeight(400), W500 = FontWeight(500),
         W600 = FontWeight(600), W700 = FontWeight(700), W800 = FontWeight(800), W900 = FontWeight(900)
+    static let Thin = W100, ExtraLight = W200, Light = W300, Normal = W400, Medium = W500, SemiBold = W600, Bold = W700, ExtraBold = W800,
+        Black = W900
 }
 
 public func lerp<F: BinaryFloatingPoint>(_ start: FontWeight, _ stop: FontWeight, _ fraction: F) -> FontWeight {
@@ -916,7 +918,7 @@ public func lerp(_ a: TextStyle, _ b: TextStyle, _ f: Float) -> TextStyle {
     s.size = a.size + (b.size - a.size) * CGFloat(f)
     s.spSize = inSp
     s.role = s.role.with(weight: span.fontWeight, italic: nil, design: nil)
-    if a.brush != nil || b.brush != nil { s.foreground = span.foreground } else if a.color != nil && b.color != nil { s.color = span.color }
+    s.foreground = span.foreground      // also where only one of the two has a colour: it blends from or to clear
     s.drawStyle = span.drawStyle
     s.textGeometricTransform = span.textGeometricTransform
     s.letterSpacing = span.letterSpacing

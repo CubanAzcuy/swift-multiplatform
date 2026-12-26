@@ -389,8 +389,10 @@ public final class SelectionManager: SelectionStateHost {
                 offset = next > offset ? next : min(length, offset + 1)
             }
         }
+        // The direction of the last character taken, as Compose.
+        let directionOffset = current.handlesCrossed ? min(offset, max(0, length - 1)) : max(0, offset - 1)
         let new = Selection(start: current.start,
-                            end: .init(direction: layout.getTextDirectionForOffset(offset), offset: offset, selectableId: all[index].selectableId),
+                            end: .init(direction: layout.getTextDirectionForOffset(directionOffset), offset: offset, selectableId: all[index].selectableId),
                             handlesCrossed: current.handlesCrossed)
         updateSubSelections(new)
         programmatic(new)
@@ -624,8 +626,9 @@ public final class SelectionManager: SelectionStateHost {
     }
     /// The system's items, with what Android recognises in the selection and other apps' items.
     private func dropdownItems() -> [TextContextMenuComponent] {
-        guard let text = getSelectedText()?.text, !text.isEmpty else { return systemItems() }
-        return platformTextContextMenuItems(systemItems(), text: text, selection: TextRange(0, text.utf16.count), editable: false)
+        // The selection with the rest of its first and last text, for the classifier (Compose's getContextTextAndSelection).
+        guard let (text, range) = contextTextAndSelection(), range.start != range.end else { return systemItems() }
+        return platformTextContextMenuItems(systemItems(), text: text, selection: range, editable: false)
     }
     /// A right click with the app's own dropdown menu, `local` in the container; false without one.
     func showDropdownMenu(_ local: CGPoint) -> Bool {

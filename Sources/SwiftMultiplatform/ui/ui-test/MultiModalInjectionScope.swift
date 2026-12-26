@@ -50,8 +50,11 @@ public extension SemanticsNodeInteraction {
         let n = try fetchSemanticsNode("Failed to inject multi-modal input")
         guard let v = test.host(of: n) else { return self }
         let configuration = n.node.layoutNode.map { LocalViewConfiguration.value(in: $0.compositionLocals) } ?? ViewConfiguration()
-        try block(MultiModalInjectionScope(InjectionContext(test: test, view: v, bounds: n.boundsInRoot, viewConfiguration: configuration)))
-        try test.input(for: v).throwFailure()
+        let input = test.input(for: v)
+        // A refused call is thrown also when the block then throws: it would fail a later block otherwise.
+        do { try block(MultiModalInjectionScope(InjectionContext(test: test, view: v, bounds: n.boundsInRoot, viewConfiguration: configuration))) }
+        catch { try input.throwFailure(); throw error }
+        try input.throwFailure()
         return self
     }
     /// Compose's performTouchInput: gestures in the node's local coordinates (points), on virtual time.

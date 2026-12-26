@@ -37,6 +37,8 @@ public struct Arrangement: Equatable {
     let absolute: Bool
     /// The gap stays as given, not on whole pixels: a few measured Cupertino controls keep their size this way.
     var exact = false
+    /// Where an alignment that asks for a side (`AbsoluteAlignment.Left`) puts the group before a right-to-left Row mirrors it.
+    var rtlPart: CGFloat?
     /// The gap a Row, Column or flow layout leaves: whole pixels, as Compose's `spacing.roundToPx()`.
     var pixelSpacing: CGFloat { exact ? spacing : PixelGrid.round(spacing) }
     static func exactly(_ space: CGFloat) -> Arrangement { var a = spacedBy(space); a.exact = true; return a }
@@ -59,7 +61,9 @@ public struct Arrangement: Equatable {
 
     /// Fixed space between items; the group sits at `alignment` when there is room left over.
     public static func spacedBy(_ space: CGFloat, alignment: HAlign = .start) -> Arrangement {
-        Arrangement(aligned(alignment).mode, spacing: space)
+        let a = aligned(alignment)
+        var spaced = Arrangement(a.mode, spacing: space); spaced.rtlPart = a.rtlPart
+        return spaced
     }
 
     public static func spacedBy(_ space: CGFloat, alignment: VAlign) -> Arrangement {
@@ -67,7 +71,14 @@ public struct Arrangement: Equatable {
     }
 
     /// Compose's `Arrangement.aligned`: the items side by side at `alignment`.
-    public static func aligned(_ alignment: HAlign) -> Arrangement { alignment == .start ? .start : alignment == .end ? .end : alignment == .center ? .center : Arrangement(.aligned(alignment.fraction(rtl: false))) }
+    public static func aligned(_ alignment: HAlign) -> Arrangement {
+        if alignment == .start { return .start }
+        if alignment == .end { return .end }
+        if alignment == .center { return .center }
+        var a = Arrangement(.aligned(alignment.fraction(rtl: false)))
+        if case .bias = alignment.kind {} else { a.rtlPart = 1 - alignment.fraction(rtl: true) }
+        return a
+    }
     public static func aligned(_ alignment: VAlign) -> Arrangement { alignment == .top ? .top : alignment == .bottom ? .bottom : alignment == .center ? .center : Arrangement(.aligned(alignment.fraction)) }
 
     /// Arrangements that ignore layout direction.
@@ -88,6 +99,13 @@ public struct Arrangement: Equatable {
 
     /// Offsets of each item along the main axis (rounded to pixels, as Compose).
     public func arrange(_ total: CGFloat, _ sizes: [CGFloat], _ layoutDirection: LayoutDirection = .ltr) -> [CGFloat] {
+        var out = placed(total, sizes, layoutDirection)
+        if layoutDirection == .rtl, !absolute, !isCustom { for i in out.indices { out[i] = total - out[i] - sizes[i] } }
+        return out
+    }
+
+    /// `arrange` for a Row or flow layout, which mirrors the built-in arrangements' positions itself.
+    func placed(_ total: CGFloat, _ sizes: [CGFloat], _ layoutDirection: LayoutDirection) -> [CGFloat] {
         let n = sizes.count
         guard n > 0 else { return [] }
         if case .custom(let own) = mode { return own.arrange(total, sizes, layoutDirection).map { PixelGrid.round($0) } }
@@ -103,7 +121,7 @@ public struct Arrangement: Equatable {
         case .start, .end, .center, .aligned:
             // Where the group goes in the room that is left.
             let part: CGFloat
-            switch mode { case .end: part = 1; case .center: part = 0.5; case .aligned(let f): part = f; default: part = 0 }
+            switch mode { case .end: part = 1; case .center: part = 0.5; case .aligned(let f): part = layoutDirection == .rtl && !absolute ? rtlPart ?? f : f; default: part = 0 }
             if spacing != 0 {
                 // As Compose's SpacedAligned: nothing starts past the end, and the group moves only into free room.
                 var occupied: CGFloat = 0, last: CGFloat = 0

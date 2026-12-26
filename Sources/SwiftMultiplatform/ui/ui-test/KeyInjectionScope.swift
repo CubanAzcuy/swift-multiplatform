@@ -33,7 +33,20 @@ public final class KeyInjectionScope: InjectionScope {
 
     public var visibleSize: CGSize { context.bounds.size }
     public var viewConfiguration: ViewConfiguration { context.viewConfiguration }
-    public func advanceEventTime(_ millis: Int64 = TouchInjectionScope.eventPeriodMillis) { context.advanceEventTime(millis) }
+    public func advanceEventTime(_ millis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        #if os(Android)
+        // As Google's: a held key repeats after 400 ms, then every 50.
+        let end = context.uptime + millis
+        while let key = context.input.keys.repeatKey, context.input.keys.nextRepeat <= end {
+            context.advanceEventTime(max(0, context.input.keys.nextRepeat - context.uptime))
+            context.input.keys.nextRepeat += 50
+            send(key, .keyDown)
+        }
+        context.advanceEventTime(max(0, end - context.uptime))
+        #else
+        context.advanceEventTime(millis)
+        #endif
+    }
 
     public var isCapsLockOn: Bool { context.input.keys.capsLock.isOn }
     public var isNumLockOn: Bool { context.input.keys.numLock.isOn }
@@ -43,6 +56,7 @@ public final class KeyInjectionScope: InjectionScope {
     public func keyDown(_ key: Key) {
         guard context.input.check(!isKeyDown(key), "Cannot send key down event, \(key) is already pressed down.") else { return }
         context.input.keys.setKeyDown(key)
+        context.input.keys.repeatKey = key; context.input.keys.nextRepeat = context.uptime + 400
         send(key, .keyDown)
     }
     public func keyUp(_ key: Key) {

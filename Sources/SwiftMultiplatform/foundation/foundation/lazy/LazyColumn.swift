@@ -671,6 +671,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         var key: AnyHashable
         let contentType: AnyHashable
         var generation = -1
+        /// The index it was last composed or asked for at: where a pinned item is looked for first.
+        var index = -1
         /// Layout pass that last used this slot.
         var pass = 0
         var registry = SaveableStateRegistry()
@@ -898,7 +900,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
         if let s = active[key] {
             if s.generation != generation {
-                s.generation = generation
+                s.generation = generation; s.index = index
                 s.composition.parentLocals = itemLocals(s)
                 s.composition.setContent(provider.content(index))   // skips unchanged children
             }
@@ -927,7 +929,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             comp.parentKeyHash = itemKeyHash(key)
             comp.setContent(provider.content(index))
         }
-        s.generation = generation
+        s.generation = generation; s.index = index
         active[key] = s
         return s
     }
@@ -1016,15 +1018,16 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private var lineStarts: [Int]?          // grids with spans: first item of each line
     /// What each item answered then: it isn't asked again with another line (Compose's knownCurrentItemSpan).
     private var lineSpans: [Int] = []
-    private var linesKey: (ObjectIdentifier, Int)?
+    /// Weak, as `lengthsProvider`: a later provider may have the address of one that is gone.
+    private weak var linesProvider: LazyItemProvider?
+    private var linesLanes = 0
 
     var laneCount: Int { laneSizes.count }
     private var isGrid: Bool { cells != nil }
 
     private func prepareLines() {
         guard isGrid, provider.hasSpans else { lineStarts = nil; return }
-        let key = (ObjectIdentifier(provider), laneCount)
-        if let k = linesKey, k == key { return }
+        if linesProvider === provider, linesLanes == laneCount, lineStarts != nil { return }
         var starts: [Int] = []
         lineSpans = []
         lineSpans.reserveCapacity(provider.count)
@@ -1038,7 +1041,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             lineSpans.append(sp)
         }
         lineStarts = starts
-        linesKey = key
+        linesProvider = provider; linesLanes = laneCount
     }
     private var lineCount: Int {
         if let ls = lineStarts { return ls.count }
@@ -1070,7 +1073,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
     /// The pinned items and those asked for beyond bounds that are not in place yet, ascending.
     private func heldItems(_ placed: [Placed]) -> [Int] {
-        var held = Set(active.values.filter { $0.pins > 0 }.compactMap { provider.index(of: $0.key) })
+        var held = Set(active.values.filter { $0.pins > 0 }.compactMap { slot -> Int? in
+            let i = slot.index      // without reading every key, when it is still there
+            return i >= 0 && i < provider.count && provider.key(i) == slot.key ? i : provider.index(of: slot.key)
+        })
         if beyondBoundsInfo.hasIntervals() {
             let end = min(beyondBoundsInfo.end, provider.count - 1)
             if beyondBoundsInfo.start <= end { held.formUnion(beyondBoundsInfo.start...end) }
@@ -2366,6 +2372,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     // MARK: Teardown
 
     private func disposeAll() {
+        #if os(Android)
+        defer { ViewFactoryHolder.releaseKept(of: ObjectIdentifier(self)) }      // after the items have handed their views in
+        #endif
         strategy?.window?.resetStrategy()
         cancelAllPrefetches()
         for s in active.values { s.composition.disposeReleasingMovableContent() }

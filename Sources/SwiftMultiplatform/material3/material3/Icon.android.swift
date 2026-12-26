@@ -46,7 +46,8 @@ public func Icon(painter: Painter, contentDescription: String?, modifier: Modifi
 /// Compose's `Icon(painter, tint: ColorProducer?)`: the tint is asked for while drawing, so a changing one recomposes nothing.
 public func Icon(painter: Painter, tint: ColorProducer?, contentDescription: String?, modifier: Modifier = .empty,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let tinted = remember(ObjectIdentifier(painter), file: file, line: line, column: column) { TintedPainter(painter) }
+    // A new painter each time: another lambda must draw again, and lambdas can't be compared.
+    let tinted = TintedPainter(painter)
     tinted.tint = tint
     Icon(painter: tinted, contentDescription: contentDescription, modifier: modifier, tint: Color.unspecified, file: file, line: line, column: column)
 }

@@ -15,6 +15,8 @@ final class TabRegistry {
         let title: String, systemImage: String, badge: String?
         var role: TabRole?, section: String?, sectionID: String?
         var customizationID: String?, customizationBehavior = TabCustomizationBehavior.automatic
+        /// The `Tab` call.
+        var site = 0
         var defaultTabBarVisibility = Visibility.automatic, defaultSidebarVisibility = Visibility.automatic
         let content: () -> Void
         init(title: String, systemImage: String, badge: String?, role: TabRole? = nil, section: String? = nil, content: @escaping () -> Void) {
@@ -22,6 +24,17 @@ final class TabRegistry {
         }
     }
     var entries: [Entry] = [], section: String?, sectionID: String?
+    /// What each tab's page is kept by, so a tab that comes or goes doesn't move the others' state: its `customizationID`, else
+    /// its `Tab` call, with the title where one call made several.
+    var ids: [AnyHashable] = []
+    func identify() {
+        var calls: [Int: Int] = [:], seen = Set<AnyHashable>()
+        for e in entries { calls[e.site, default: 0] += 1 }
+        ids = entries.enumerated().map { i, e in
+            let id = e.customizationID.map { AnyHashable($0) } ?? (calls[e.site] == 1 ? AnyHashable(e.site) : AnyHashable("\(e.site) \(e.title)"))
+            return seen.insert(id).inserted ? id : AnyHashable("\(id) \(i)")
+        }
+    }
 }
 let LocalTabRegistry = staticCompositionLocalOf { Optional<TabRegistry>.none }
 /// Space the tab bar covers at the bottom (lists pad their content by it).
@@ -31,16 +44,18 @@ public let LocalBottomBarInset = compositionLocalOf { CGFloat(0) }
 /// `.defaultVisibility(_:for:)` as parameters: they count in a wide window of an iPad with `TabView(customization:)`.
 public func Tab(_ title: String, systemImage: String, badge: String? = nil, role: TabRole? = nil, customizationID: String? = nil,
                 customizationBehavior: TabCustomizationBehavior = .automatic, defaultTabBarVisibility: Visibility = .automatic,
-                defaultSidebarVisibility: Visibility = .automatic, content: @escaping () -> Void) {
+                defaultSidebarVisibility: Visibility = .automatic,
+                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     guard let registry = LocalTabRegistry.current else { return }
     var entry = TabRegistry.Entry(title: title, systemImage: systemImage, badge: badge, role: role, section: registry.section, content: content)
     entry.sectionID = registry.sectionID; entry.customizationID = customizationID; entry.customizationBehavior = customizationBehavior
     entry.defaultTabBarVisibility = defaultTabBarVisibility; entry.defaultSidebarVisibility = defaultSidebarVisibility
+    entry.site = siteKey(file, line, column) ^ Int(truncatingIfNeeded: Composer.current?.currentCompositeKeyHash ?? 0)
     registry.entries.append(entry)
 }
 /// SwiftUI's `Tab(role: .search) { content }`.
-public func Tab(role: TabRole, content: @escaping () -> Void) {
-    Tab("Search", systemImage: "magnifyingglass", role: role, content: content)
+public func Tab(role: TabRole, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    Tab("Search", systemImage: "magnifyingglass", role: role, file: file, line: line, column: column, content: content)
 }
 
 /// SwiftUI's `.tabBarMinimizeBehavior(_:)`: whether the floating bar shrinks to the selected tab while scrolling.
@@ -60,6 +75,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     let registry = remember(file: file, line: line, column: column) { TabRegistry() }
     registry.entries.removeAll()
     CompositionLocalProvider(LocalTabRegistry.provides(registry), content: content)
+    registry.identify()
     let own = remember(file: file, line: line, column: column) { mutableStateOf(0) }
     let b = selection?.binding ?? Binding(own)
     let entries = registry.entries
@@ -68,15 +84,17 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
         return PageTabs(entries: entries, selection: Binding(get: { max(0, min(registry.entries.count - 1, b.value)) }, set: { b.wrappedValue = $0 }), dots: dots, modifier: modifier,
                         file: file, line: line, column: column)
     }
-    let visited = remember(file: file, line: line, column: column) { Ref(Set<Int>()) }
-    visited.value.insert(selected)
+    let ids = registry.ids
+    func id(_ i: Int) -> AnyHashable { i < ids.count ? ids[i] : AnyHashable(i) }
+    let visited = remember(file: file, line: line, column: column) { Ref(Set<AnyHashable>()) }
+    visited.value.insert(id(selected))
     let ahead = remember(file: file, line: line, column: column) { mutableStateOf(0) }
     if preloadsTabs, !Mac.isOn, !TV.isOn {
         _ = ahead.value
         // One at a time, a moment after the last one.
         LaunchedEffect(entries.count, file: file, line: line, column: column &+ 1) { _ in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
-            while !Task.isCancelled, let next = registry.entries.indices.first(where: { !visited.value.contains($0) }) {
+            while !Task.isCancelled, let next = registry.ids.first(where: { !visited.value.contains($0) }) {
                 visited.value.insert(next); ahead.value += 1
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
@@ -94,23 +112,23 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     let search = remember(file: file, line: line, column: column) { TabBarSearch() }
     let colors = LocalColorScheme.current
     // One per tab, always the same: a provided value that changes with the selection would run the whole page again.
-    let edges = remember(file: file, line: line, column: column) { Ref([Int: MutableState<Color?>]()) }
+    let edges = remember(file: file, line: line, column: column) { Ref([AnyHashable: MutableState<Color?>]()) }
     func edge(_ i: Int) -> MutableState<Color?> {
-        if let e = edges.value[i] { return e }
-        let e = mutableStateOf(Optional<Color>.none); edges.value[i] = e; return e
+        if let e = edges.value[id(i)] { return e }
+        let e = mutableStateOf(Optional<Color>.none); edges.value[id(i)] = e; return e
     }
     let shownEdge = edge(selected)
-    let homes = remember(file: file, line: line, column: column) { Ref([Int: TabHome]()) }
+    let homes = remember(file: file, line: line, column: column) { Ref([AnyHashable: TabHome]()) }
     func home(_ i: Int) -> TabHome {
-        if let h = homes.value[i] { return h }
-        let h = TabHome(); homes.value[i] = h; return h
+        if let h = homes.value[id(i)] { return h }
+        let h = TabHome(); homes.value[id(i)] = h; return h
     }
     func select(_ i: Int) { if i == selected { home(i).goHome() } else { b.wrappedValue = i } }
     SideEffect { bar.show(tab: selected, search: glass && isSearch) }
     func pages(inset: CGFloat) {
         CompositionLocalProvider(LocalBottomBarInset.provides(inset)) {
-            for i in visited.value.sorted() where i < entries.count {
-                key(i) {
+            for i in entries.indices where visited.value.contains(id(i)) {
+                key(id(i)) {
                     let isSel = i == selected
                     Box(Modifier.fillMaxSize()
                             .layout { m, c in

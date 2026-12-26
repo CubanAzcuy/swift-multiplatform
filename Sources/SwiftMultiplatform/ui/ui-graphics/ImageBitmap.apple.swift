@@ -96,7 +96,8 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
     public func readPixels(_ buffer: inout [UInt32], startX: Int = 0, startY: Int = 0,
                            width w: Int? = nil, height h: Int? = nil) {
         let w = w ?? width, h = h ?? height
-        buffer = [UInt32](repeating: 0, count: w * h)
+        // Into the front of the caller's buffer, which keeps its size when it is large enough.
+        if buffer.count < w * h { buffer = [UInt32](repeating: 0, count: w * h) }
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
         guard let ctx = CGContext(data: &rgba, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -172,7 +173,7 @@ public func rememberImageBitmap(url: URL, maxPixelSize: Int? = nil, density: CGF
                                 dynamicRange: ImageDynamicRange = .standard,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> MutableState<ImageBitmap?> {
     let state = remember(url, maxPixelSize, file: file, line: line, column: column) { mutableStateOf(ImageBitmap?.none) }
-    LaunchedEffect(url, maxPixelSize, file: file, line: line, column: column) { _ in
+    LaunchedEffect(url, maxPixelSize, density, dynamicRange, file: file, line: line, column: column) { _ in
         let bmp = await ImageBitmap.decode(contentsOf: url, maxPixelSize: maxPixelSize, density: density, dynamicRange: dynamicRange)
         await bmp?.prepareToDraw()
         state.value = bmp
@@ -194,7 +195,8 @@ public extension UIImage {
         if imageOrientation == .up, let cg = cgImage { return ImageBitmap(cgImage: cg, density: scale) }
         let r = UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = scale; return f }())
         let img = r.image { _ in draw(at: .zero) }
-        return ImageBitmap(cgImage: img.cgImage!, density: scale)
+        guard let cg = img.cgImage else { return ImageBitmap(width: 1, height: 1)! }      // a picture of no size
+        return ImageBitmap(cgImage: cg, density: scale)
     }
 }
 
@@ -322,13 +324,16 @@ final class TextureCache {
         // brighter than white.
         @inline(__always) func lin(_ v: Float) -> Float { v < 0 ? -powf(-v, 2.2) : powf(v, 2.2) }
         var peak: Float = 0
-        for i in stride(from: 0, to: pixels.count, by: 4) {
+        // An 8-bit picture in an ordinary space, wide or not, has nothing brighter than white: not scanned.
+        let extended = image.bitmapInfo.contains(.floatComponents) || image.bitsPerComponent > 8
+            || image.colorSpace.map { CGColorSpaceUsesExtendedRange($0) || CGColorSpaceUsesITUR_2100TF($0) } != false
+        if extended { for i in stride(from: 0, to: pixels.count, by: 4) {
             let a = halfToFloat(pixels[i + 3])
             guard a > 0.004 else { continue }
             let r = halfToFloat(pixels[i]) / a, g = halfToFloat(pixels[i + 1]) / a, b = halfToFloat(pixels[i + 2]) / a
             guard max(r, g, b) > 1 else { continue }
             peak = max(peak, 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b))
-        }
+        } }
         let mips = w > 1 || h > 1
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: w, height: h, mipmapped: mips)
         d.usage = .shaderRead

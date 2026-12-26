@@ -262,6 +262,21 @@ final class SaveableStateHolderTest: SaveableCompositionTestCase {
         XCTAssertEqual(Set(localRegistries.map(ObjectIdentifier.init)).count, 5)
     }
 
+    /// The page's node: reused for another key where Compose reuses it, a new one on Apple, where the content is under `key`.
+    func testNodesAfterAnotherKey() {
+        setRestorableContent { [self] in
+            rememberSaveableStateHolder().SaveableStateProvider(screen.value) { Linear {} }
+        }
+        let first = root.children.first
+        XCTAssertNotNil(first)
+        show(.Screen2)
+        #if os(Android) || os(Linux)
+        XCTAssertTrue(first === root.children.first)
+        #else
+        XCTAssertFalse(first === root.children.first)
+        #endif
+    }
+
     func testKeysPropertyIsUpdated() {
         var holder: SaveableStateHolder?
         var keySetSize = 0

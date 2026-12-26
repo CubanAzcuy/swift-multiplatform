@@ -31,9 +31,11 @@ public extension Modifier {
                    sourceCenter: @escaping () -> CGPoint,
                    magnifierCenter: (() -> CGPoint)? = nil, onSizeChanged: ((CGSize) -> Void)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero,
                    cornerRadius: CGFloat = .nan, elevation: CGFloat = .nan, clip: Bool = true, caretRect: (() -> CGRect?)? = nil) -> Modifier {
-        then(MagnifierElement(source: memoLambda(file, line, column, sourceCenter), center: magnifierCenter.map { memoLambda(file, line, column &+ 1, $0) },
-                              onSizeChanged: onSizeChanged.map { memoLambda(file, line, column &+ 2, $0) },
-                              look: MagnifierLook(zoom: zoom, size: size, cornerRadius: cornerRadius, elevation: elevation, clip: clip)))
+        let source = memoLambda(file, line, column, sourceCenter), center = magnifierCenter.map { memoLambda(file, line, column &+ 1, $0) }
+        let changed = onSizeChanged.map { memoLambda(file, line, column &+ 2, $0) }
+        return then(MagnifierElement(source: source, center: center, onSizeChanged: changed,
+                                     look: MagnifierLook(zoom: zoom, size: size, cornerRadius: cornerRadius, elevation: elevation, clip: clip),
+                                     generations: [source.generation, center?.generation ?? 0, changed?.generation ?? 0]))
     }
 }
 
@@ -49,7 +51,11 @@ struct MagnifierLook: Equatable {
 struct MagnifierElement: ModifierNodeElement {
     let source: LambdaBox<() -> CGPoint>, center: LambdaBox<() -> CGPoint>?, onSizeChanged: LambdaBox<(CGSize) -> Void>?
     let look: MagnifierLook
-    static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.center === b.center && a.onSizeChanged === b.onSizeChanged && a.look == b.look }
+    /// The boxes keep their identity when a closure is replaced; this says it was, so that the node hears of it.
+    let generations: [Int]
+    static func == (a: Self, b: Self) -> Bool {
+        a.source === b.source && a.center === b.center && a.onSizeChanged === b.onSizeChanged && a.look == b.look && a.generations == b.generations
+    }
     func create() -> MagnifierNode { MagnifierNode(self) }
     func update(_ n: MagnifierNode) { n.spec = self; n.onObservedReadsChanged() }
     func inspectableProperties(_ info: inout InspectorInfo) {

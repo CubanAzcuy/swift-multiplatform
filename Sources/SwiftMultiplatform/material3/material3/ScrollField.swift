@@ -109,6 +109,16 @@ func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modif
 /// The colours of a ScrollField.
 public struct ScrollFieldColors: Equatable {
     public var containerColor, contentColor, selectedContentColor, disabledContainerColor, disabledContentColor, disabledSelectedContentColor: Color
+    public init(containerColor: Color, contentColor: Color, selectedContentColor: Color, disabledContainerColor: Color, disabledContentColor: Color, disabledSelectedContentColor: Color) {
+        self.containerColor = containerColor; self.contentColor = contentColor; self.selectedContentColor = selectedContentColor
+        self.disabledContainerColor = disabledContainerColor; self.disabledContentColor = disabledContentColor; self.disabledSelectedContentColor = disabledSelectedContentColor
+    }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
+                     disabledContentColor: Color? = nil, disabledSelectedContentColor: Color? = nil) -> ScrollFieldColors {
+        ScrollFieldColors(containerColor: containerColor.specified ?? self.containerColor, contentColor: contentColor.specified ?? self.contentColor,
+                          selectedContentColor: selectedContentColor.specified ?? self.selectedContentColor, disabledContainerColor: disabledContainerColor.specified ?? self.disabledContainerColor,
+                          disabledContentColor: disabledContentColor.specified ?? self.disabledContentColor, disabledSelectedContentColor: disabledSelectedContentColor.specified ?? self.disabledSelectedContentColor)
+    }
 }
 
 public enum ScrollFieldDefaults {
@@ -118,6 +128,13 @@ public enum ScrollFieldDefaults {
 
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
                               disabledContentColor: Color? = nil, disabledSelectedContentColor: Color? = nil) -> ScrollFieldColors {
+        // Compose's takeOrElse: an unspecified colour means the default.
+        let containerColor = containerColor.specified
+        let contentColor = contentColor.specified
+        let selectedContentColor = selectedContentColor.specified
+        let disabledContainerColor = disabledContainerColor.specified
+        let disabledContentColor = disabledContentColor.specified
+        let disabledSelectedContentColor = disabledSelectedContentColor.specified
         let s = LocalMaterialColorScheme.current
         return ScrollFieldColors(containerColor: containerColor ?? s.surfaceContainerLowest, contentColor: contentColor ?? s.outline, selectedContentColor: selectedContentColor ?? s.onSurface,
                                  disabledContainerColor: disabledContainerColor ?? s.surfaceContainerLowest.copy(alpha: 0.38), disabledContentColor: disabledContentColor ?? s.onSurface.copy(alpha: 0.38),

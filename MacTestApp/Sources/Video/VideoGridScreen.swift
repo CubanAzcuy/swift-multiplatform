@@ -39,7 +39,7 @@ enum VideoGridPool {
         waiting.append(f)
         guard waiting.count == 1 else { return }
         DemoClip.make { item in
-            guard let a = item?.asset else { return }
+            guard let a = item?.asset else { waiting = []; print("video grid: clip generation failed"); return }
             asset = a
             let w = waiting; waiting = []
             w.forEach { $0(a) }

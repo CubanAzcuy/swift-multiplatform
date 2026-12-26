@@ -187,11 +187,12 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
         current = screen
         composeView?.removeFromSuperview()   // deinit disposes the composition
         composeView = nil
+        nativeView?.removeFromSuperview()
+        nativeView = nil
         Recompositions.reset(); RecomposedScopes.reset()
         monitor.stats.reset()
 
         if screen == .scrollmatch, ProcessInfo.processInfo.environment["MC_NATIVE"] != nil {
-            nativeView?.removeFromSuperview()
             let nv = NativeScrollMatchView(frame: .zero)
             nv.translatesAutoresizingMaskIntoConstraints = false
             view.insertSubview(nv, belowSubview: monitor)

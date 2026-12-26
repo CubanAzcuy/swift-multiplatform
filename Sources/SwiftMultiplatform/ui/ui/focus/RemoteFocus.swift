@@ -34,11 +34,21 @@ final class RemoteTargetNode: FocusTargetNode {
         onFocusChange = { [weak self] _, now in
             guard let self else { return }
             self.callback.setFocused(now.isFocused)
+            if !now.isFocused { self.dropHold() }
             if now.isFocused { let b = self.bringer; Task { @MainActor in await b.show(nil) } }
         }
     }
     override func onAttach() { super.onAttach(); view?.remoteTargetsChanged() }
+    /// A held select ends with what it pressed: the long click of a row that left must not run.
+    private func dropHold() {
+        guard let v = view, v.remotePressed === callback else { return }
+        v.remoteHold?.cancel()
+        v.remoteHold = nil
+        v.remotePressed = nil
+        callback.setPressed(false, cancelled: true, gated: false)
+    }
     override func onDetach() {
+        dropHold()
         callback.setPressed(false, cancelled: true, gated: false)
         callback.setFocused(false)
         let v = view

@@ -20,7 +20,8 @@ public typealias FloatState = any ComposeState<Float>
 /// A state holding a Float.
 public typealias MutableFloatState = MutableState<Float>
 
-public func mutableFloatStateOf(_ value: Float) -> MutableFloatState { mutableStateOf(value) }
+// Kotlin compares the primitives with `!=`: a NaN written over a NaN is a change.
+public func mutableFloatStateOf(_ value: Float) -> MutableFloatState { MutableState(value, mutationPolicy: .init { $0 == $1 }) }
 
 public extension ComposeState where Value == Float {
     var floatValue: Float { value }

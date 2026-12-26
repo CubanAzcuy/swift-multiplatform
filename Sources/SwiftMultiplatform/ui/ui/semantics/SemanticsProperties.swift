@@ -79,9 +79,10 @@ private func actionKey<F>(_ name: String) -> SemanticsPropertyKey<AccessibilityA
     }
 }
 
-public struct CustomAccessibilityAction {
+public struct CustomAccessibilityAction: Equatable {
     public let label: String
     public let action: () -> Bool
+    public static func == (a: Self, b: Self) -> Bool { a.label == b.label && SameFunction(a.action) == SameFunction(b.action) }
     public init(label: String, action: @escaping () -> Bool) { self.label = label; self.action = action }
 }
 

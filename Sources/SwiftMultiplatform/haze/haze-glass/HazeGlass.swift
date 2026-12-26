@@ -13,6 +13,7 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Lays glass behind this element's content: what `input` shows there, bent at the edge, blurred and tinted.
+    /// `.content` is not supported for glass: the element then draws as if it had no effect.
     func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier {
         then(HazeGlassElement(input: input, style: style, mode: performanceMode, expand: expandLayerBounds))
     }
@@ -23,7 +24,10 @@ public extension Modifier {
 
 struct HazeGlassElement: ModifierNodeElement {
     let input: HazeInput, style: GlassStyle, mode: HazePerformanceMode?, expand: Bool
-    static func == (a: Self, b: Self) -> Bool { false }        // closures can't be compared
+    static func == (a: Self, b: Self) -> Bool {
+        // Styles are closures: the same only where the style says what went into it.
+        a.style.inputs != nil && a.style.inputs == b.style.inputs && a.mode == b.mode && a.expand == b.expand && a.input.isSame(as: b.input)
+    }
     func create() -> HazeGlassNode { HazeGlassNode(self) }
     func update(_ n: HazeGlassNode) { n.config = self; n.version.value += 1 }
 }

@@ -21,12 +21,6 @@ public enum ViewCompositionStrategy {
     case disposeOnDetachedFromWindow
 }
 
-/// One UIView + one CAMetalLayer hosting a composition.
-///
-/// Frame phases, as in Compose: (1) frame clock: animations, fling; (2) apply snapshot writes and
-/// recompose; (3) measure and place dirty nodes (lazy lists subcompose here); (4) draw: re-record only
-/// dirty layers, reuse cached offscreen textures, and encode one command buffer.
-/// The display link runs only while a phase has work: 0 Hz at idle.
 /// Per-frame timings (milliseconds) reported through `ComposeView.onFrame`.
 public struct FrameTimings {
     public var frame: Int
@@ -72,6 +66,12 @@ public struct FrameTimings {
 
 nonisolated(unsafe) private var largeContentKey: UInt8 = 0
 
+/// One UIView + one CAMetalLayer hosting a composition.
+///
+/// Frame phases, as in Compose: (1) frame clock: animations, fling; (2) apply snapshot writes and
+/// recompose; (3) measure and place dirty nodes (lazy lists subcompose here); (4) draw: re-record only
+/// dirty layers, reuse cached offscreen textures, and encode one command buffer.
+/// The display link runs only while a phase has work: 0 Hz at idle.
 public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider {
     public override class var layerClass: AnyClass { CAMetalLayer.self }
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
@@ -638,14 +638,18 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private func attach() {
         if compositionStrategy == .disposeOnDetachedFromWindow { createComposition() }
         defer { updateLifecycle() }
-        guard link == nil, !manualFrames else { return }
-        let target = DisplayLinkTarget()
-        target.owner = self
-        let l = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.tick(_:)))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        l.add(to: .main, forMode: .common)
-        link = l
-        wake()
+        guard !manualFrames else { return }
+        // Moved straight from one window to another: the old scene is let go of.
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers.removeAll()
+        if link == nil {
+            let target = DisplayLinkTarget()
+            target.owner = self
+            let l = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.tick(_:)))
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+            l.add(to: .main, forMode: .common)
+            link = l
+        }
 
         let nc = NotificationCenter.default
         windowObservers.append(nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
@@ -656,6 +660,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if let scene {
             sceneState = Self.lifecycleState(scene.activationState)
         }
+        if sceneState > .created { wake() } else { link?.isPaused = true }
         func on(_ name: Notification.Name, _ state: Lifecycle.State) {
             windowObservers.append(nc.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in
                 self?.setSceneState(state)
@@ -701,6 +706,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private func detach() {
         link?.invalidate()
         link = nil
+        lastTick = 0      // the time away is no stall
         currentFrameRate = 0      // the next link is given the vote again
         purgeWork?.cancel()
         windowObservers.forEach(NotificationCenter.default.removeObserver)
@@ -780,6 +786,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private func wake() {
         idleFrames = 0
         purgeWork?.cancel()
+        guard sceneState > .created else { return }      // in the background the frame clock stands; setSceneState wakes it
         if link?.isPaused == true {
             wokeFromIdle = true
         }
@@ -791,7 +798,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// and flings always get the full rate.
     private func updateFrameRate(_ link: CADisplayLink) {
         let interacting = pointerDispatcher.hasActivePointers || scrolling != nil
-        let fps: Float = interacting ? 120 : (FrameRateVotes.vote(under: rootNode) ?? 120)
+        let fps: Float = interacting ? 120 : (FrameRateVotes.vote(under: rootNode, overlayNodes) ?? 120)
         guard fps != currentFrameRate else { return }
         currentFrameRate = fps
         link.preferredFrameRateRange = fps >= 120 ? CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
@@ -1120,6 +1127,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             positionWatch.dispatchRects(rootNode, window: RectWindow(inWindow: inWindow, onScreen: CGPoint(x: screen.x + inWindow.x, y: screen.y + inWindow.y), transform: rootTransformInWindow))
         }
         if laidOut || moved { layoutGeneration &+= 1 }
+        // What has come under a pointer that lies still is told.
+        if laidOut { pointerDispatcher.resendHover(uptime: Self.uptime(CACurrentMediaTime())) }
         return laidOut
     }
 
@@ -1187,8 +1196,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LayoutNode.semanticsInvalidated = false
                 accessibilityBridge?.semanticsChanged()
             } else if laidOut || needsDraw, UIAccessibility.isVoiceOverRunning {
-                accessibilityBridge?.coverMayHaveChanged()
+                accessibilityBridge?.queueCoverCheck()
             }
+            // Nothing is drawn into an empty drawable, which would be tried again at every vsync.
+            if needsDraw, !skipDraw, metalLayer.drawableSize.width < 1 || metalLayer.drawableSize.height < 1 { needsDraw = false }
             if needsDraw, !skipDraw {
                 needsDraw = false
                 testDrewUnshown = false
@@ -1256,9 +1267,6 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         return r
     }
 
-    /// After two idle vsyncs, pause the display link. Atlas pages become purgeable only after a long idle
-    /// (or in the background): the system purges volatile pages almost at once, and re-rasterizing every
-    /// visible glyph on the next interaction cost a 40–60 ms hitch after each short pause.
     // MARK: Test frames (ui-test)
 
     /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose, layout,
@@ -1368,6 +1376,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     private func markAllDirty(_ n: LayoutNode) { n.invalidateDrawContent(); n.children.forEach(markAllDirty) }
 
+    /// After two idle vsyncs, pause the display link. Atlas pages become purgeable only after a long idle
+    /// (or in the background): the system purges volatile pages almost at once, and re-rasterizing every
+    /// visible glyph on the next interaction cost a 40–60 ms hitch after each short pause.
     private func idle() {
         idleFrames += 1
         guard idleFrames >= 2 else { return }
@@ -1634,6 +1645,14 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         var handled = false
         for p in presses { handled = remoteEnded(p, cancelled: true) || handled }
         if !handled { super.pressesCancelled(presses, with: event) }
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// A press the system takes away (Command-Tab) leaves no modifier held.
+    public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        PointerKeyboardModifiers.hold(PointerKeyboardModifiers(UIKeyModifierFlags()))
+        super.pressesCancelled(presses, with: event)
     }
     #endif
 

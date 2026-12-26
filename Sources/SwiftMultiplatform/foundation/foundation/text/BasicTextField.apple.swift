@@ -141,7 +141,8 @@ final class TextFieldController: PlatformTextInputClient {
             }
         }
         let def: () -> Void = { perform(action) }
-        if let h = onImeAction { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
+        // As onImeActionPerformed: the handler is not asked about None or Default. Nothing set at all is the keyboard's Done, as Android's keyboards send it.
+        if let h = onImeAction, action != .none, action != .default { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
     }
     func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
@@ -335,7 +336,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
                             keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits, decorator: decorator,
-                            mask: secure.flatMap { $0.0 == .visible ? nil : $0.1 }, onValueChange: onValueChange,
+                            outputTransformation: outputTransformation, mask: secure.flatMap { $0.0 == .visible ? nil : $0.1 }, onValueChange: onValueChange,
                             interactionSource: interactionSource, file: file, line: line, column: column)
     }
     let textStyle = locallyAdjustedWeights(AnnotatedString(""), textStyle.atTextSize(LocalDensity.current.fontScale)).1
@@ -546,12 +547,15 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         let scroll = c.scrollState
         let textMod = Modifier
             .layout { m, cons in
-                let p = m.measure(Constraints(minW: cons.minW, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
+                // The least width, ten letters, reaches the text too (`textFieldMinSize`, propagateMinConstraints).
+                let ten = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
+                let least = max(cons.minW, min(TextLayouter.shared.layout(ten).size.width, cons.maxW))
+                let p = m.measure(Constraints(minW: least, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
                 // TextFieldTextLayoutModifier: a state field is told at every measure; a value field (CoreTextField) only of a new layout.
                 if onValueChange == nil, let l = c.layout { onTextLayout?(l) }
                 c.viewportWidth = cons.maxW
                 if c.followedSelection != c.state.selection { c.followedSelection = c.state.selection; c.ensureCaretVisible() }
-                return MeasureResult(width: min(max(p.width, cons.minW), cons.maxW), height: p.height,
+                return MeasureResult(width: min(max(p.width, least), cons.maxW), height: p.height,
                                      contentOffset: CGPoint(x: -scroll.value, y: 0))
             }
             .onGloballyPositioned { coords in c.textCoordinates = coords; c.textOrigin = coords.layoutRect.origin }
@@ -779,7 +783,22 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                 }
             }
             s.onImeAction(c.inputOptions.imeAction == .unspecified ? .default : c.inputOptions.imeAction) { c.inputImeAction(); return true }
-            s.setSelection { start, end, _ in c.inputSetSelection(NSRange(location: start, length: max(0, end - start))); return true }
+            s.textSelectionRange = c.d(c.state.selection.min)..<c.d(c.state.selection.max)
+            s.textCompositionRange = c.state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
+            s.isEditable = c.editable
+            if enabled {
+                let host: () -> TextInputHostView? = { if !c.focused { requester.requestFocus() }; return service?.host }
+                if !c.state.selection.collapsed, !c.secure {
+                    s.copyText { host()?.copy(nil); return true }
+                    if c.editable { s.cutText { host()?.cut(nil); return true } }
+                }
+                if c.editable { s.pasteText { host()?.paste(nil); return true } }
+            }
+            s.setSelection { from, to, original in
+                let a = original ? from : c.s(from), b = original ? to : c.s(to)
+                guard min(a, b) >= 0, max(a, b) <= c.state.text.utf16.count else { return false }
+                c.inputSetSelection(NSRange(location: min(a, b), length: abs(b - a))); service?.notifyChanged(c); return true
+            }
         }
         .pointerInput(ObjectIdentifier(c), "outer") { scope in
             // Taps in decorator padding outside the inner BasicText box focus the field and place the

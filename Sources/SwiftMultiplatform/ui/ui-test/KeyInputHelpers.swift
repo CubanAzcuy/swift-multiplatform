@@ -48,6 +48,8 @@ func typedCharacters(_ key: Key, shift: Bool, capsLock: Bool) -> String {
         53: ("`", "~"), 54: (",", "<"), 55: (".", ">"), 56: ("/", "?"), 84: ("/", "/"), 85: ("*", "*"), 86: ("-", "-"), 87: ("+", "+"),
         88: ("\r", "\r"), 89: ("1", "1"), 90: ("2", "2"), 91: ("3", "3"), 92: ("4", "4"), 93: ("5", "5"), 94: ("6", "6"), 95: ("7", "7"),
         96: ("8", "8"), 97: ("9", "9"), 98: ("0", "0"), 99: (".", "."),
+        103: ("=", "="), 133: (",", ","), Key.Plus.keyCode: ("+", "+"), Key.At.keyCode: ("@", "@"), Key.Pound.keyCode: ("#", "#"),
+        Key.NumPadLeftParenthesis.keyCode: ("(", "("), Key.NumPadRightParenthesis.keyCode: (")", ")"),
     ]
     guard let p = pairs[code] else { return "" }
     return shift ? p.1 : p.0

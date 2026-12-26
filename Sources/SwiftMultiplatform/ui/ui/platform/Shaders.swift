@@ -157,7 +157,8 @@ enum Shaders {
         RectInstance r = inst[iid];
         float2 corner = float2(vid & 1, vid >> 1);
         float soft = r.params.z;
-        float2 grow = float2(max(soft, 0.0));                 // room for a soft edge outside the shape
+        // Room for a soft edge outside the shape, and for the outer half of a hard one's antialiasing. A shadow (soft < 0) is cut at its box.
+        float2 grow = float2(soft > 0.0 ? soft : (soft < 0.0 ? 0.0 : 1.0));
         float2 local = corner * (r.rect.zw + 2.0 * grow) - grow;
         float2 lp = affine(r.m, r.t, r.rect.xy + local);
         VOut o;
@@ -223,7 +224,8 @@ enum Shaders {
         return shape * (1.0 - inside);
     }
 
-    static float4 rectShade(VOut in, constant LayerUniforms& u, texture2d<float> ramp) {
+    // `apart` (the Porter-Duff modes that need it): the colour without the pixel's coverage, which `cover` gets.
+    static float4 rectShade(VOut in, constant LayerUniforms& u, texture2d<float> ramp, bool apart, thread float& cover) {
         float2 h = in.size * 0.5;
         float stroke = in.params.x, soft = in.params.z;
         float d = soft < 0.0 ? 0.0 : sdRoundRect(in.local - h, h, in.radii, in.params.w);
@@ -239,8 +241,15 @@ enum Shaders {
         }
         float4 c = in.color;
         if (in.params.y > 0.5) c = evalGradient(in.params.y, in.color, in.color2, in.gradient, in.uv, in.size, ramp);
-        float alpha = c.a * cov * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, in.iclip);
-        if (alpha <= 0.001) discard_fragment();
+        float alpha;
+        if (apart) {
+            cover = cov * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, in.iclip);
+            if (cover <= 0.0) discard_fragment();
+            alpha = c.a * u.params.x;
+        } else {
+            alpha = c.a * cov * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, in.iclip);
+            if (alpha <= 0.001) discard_fragment();
+        }
         return float4(c.rgb * alpha, alpha);
     }
 
@@ -262,13 +271,20 @@ enum Shaders {
         return o;
     }
 
-    static float4 glyphShade(VOut in, texture2d<float> atlas, constant LayerUniforms& u) {
+    static float4 glyphShade(VOut in, texture2d<float> atlas, constant LayerUniforms& u, bool apart, thread float& cover) {
         constexpr sampler s(address::clamp_to_edge, filter::linear);
         float cov = atlas.sample(s, in.uv).r;
         // Plain coverage for every color: UIKit's text is the same pixel by pixel, white on black included.
-        float a = cov * in.color.a * u.params.x * layerClip(in.layerPos, in.position.xy, u)
-                  * instanceClip(in.layerPos, in.iclip);
-        if (a <= 0.002) discard_fragment();
+        float a;
+        if (apart) {
+            cover = cov * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, in.iclip);
+            if (cover <= 0.0) discard_fragment();
+            a = in.color.a * u.params.x;
+        } else {
+            a = cov * in.color.a * u.params.x * layerClip(in.layerPos, in.position.xy, u)
+                * instanceClip(in.layerPos, in.iclip);
+            if (a <= 0.002) discard_fragment();
+        }
         return float4(in.color.rgb * a, a);
     }
 
@@ -306,15 +322,23 @@ enum Shaders {
         return o;
     }
 
-    static float4 imageShade(VImg in, texture2d<float> tex, constant LayerUniforms& u, texture2d<float> ramp) {
+    static float4 imageShade(VImg in, texture2d<float> tex, constant LayerUniforms& u, texture2d<float> ramp, bool apart, thread float& cover) {
         constexpr sampler lin(address::clamp_to_edge, filter::linear, mip_filter::linear);
         constexpr sampler near(address::clamp_to_edge, filter::nearest);
-        float4 s = in.params.z > 0.5 ? tex.sample(near, in.uv) : tex.sample(lin, in.uv);
+        // A tiled brush with too many tiles to draw one by one: the sampler repeats (params.w 1) or mirrors (2).
+        constexpr sampler linR(address::repeat, filter::linear, mip_filter::linear);
+        constexpr sampler nearR(address::repeat, filter::nearest);
+        constexpr sampler linM(address::mirrored_repeat, filter::linear, mip_filter::linear);
+        constexpr sampler nearM(address::mirrored_repeat, filter::nearest);
+        bool n = in.params.z > 0.5;
+        float4 s = in.params.w > 1.5 ? (n ? tex.sample(nearM, in.uv) : tex.sample(linM, in.uv))
+                 : in.params.w > 0.5 ? (n ? tex.sample(nearR, in.uv) : tex.sample(linR, in.uv))
+                 : n ? tex.sample(near, in.uv) : tex.sample(lin, in.uv);
         float4 c;
         if (in.params.x > 0.5) {
             float4 col = in.color;
             if (in.params.y > 0.5) col = evalGradient(in.params.y, in.color, in.cm0, in.cm1, in.unit, in.cm2.xy, ramp);
-            c = float4(col.rgb * col.a, col.a) * s.r;
+            c = float4(col.rgb * col.a, col.a) * (apart ? 1.0 : s.r);
         } else {
             c = s;
             if (in.params.y > 0.5) {
@@ -325,6 +349,11 @@ enum Shaders {
             }
             c *= in.color.a;
         }
+        if (apart) {
+            cover = (in.params.x > 0.5 ? s.r : 1.0) * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, in.iclip);
+            if (cover <= 0.0) discard_fragment();
+            return c * u.params.x;
+        }
         c *= u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, in.iclip);
         if (c.a <= 0.001) discard_fragment();
         return c;
@@ -333,12 +362,12 @@ enum Shaders {
     // Fragment entry points. `...FragmentFB` read the destination (Apple GPU framebuffer fetch) for the
     // advanced blend modes; the pipeline using them has fixed-function blending off.
     fragment float4 rectFragment(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
-                                 texture2d<float> ramp [[texture(1)]]) { return rectShade(in, u, ramp); }
+                                 texture2d<float> ramp [[texture(1)]]) { float k; return rectShade(in, u, ramp, false, k); }
     fragment float4 glyphFragment(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
-                                  constant LayerUniforms& u [[buffer(0)]]) { return glyphShade(in, atlas, u); }
+                                  constant LayerUniforms& u [[buffer(0)]]) { float k; return glyphShade(in, atlas, u, false, k); }
     fragment float4 imageFragment(VImg in [[stage_in]], texture2d<float> tex [[texture(0)]],
                                   constant LayerUniforms& u [[buffer(0)]], texture2d<float> ramp [[texture(1)]]) {
-        return imageShade(in, tex, u, ramp);
+        float k; return imageShade(in, tex, u, ramp, false, k);
     }
 
     struct MeshVertexIn { float2 position; float2 texture; float4 color; };
@@ -356,17 +385,22 @@ enum Shaders {
     }
 
     // The corner colours times the paint's shader, premultiplied; no antialiasing, as Skia's drawVertices.
-    static float4 meshShade(VMesh in, constant MeshU& m, constant LayerUniforms& u, texture2d<float> ramp) {
+    static float4 meshShade(VMesh in, constant MeshU& m, constant LayerUniforms& u, texture2d<float> ramp, bool apart, thread float& cover) {
         float4 c = in.color;
         if (m.params.x > 0.5) {
             float4 g = evalGradient(m.params.x, m.color, m.color2, m.gradient, in.texture, m.params.yz, ramp);
             c *= float4(g.rgb * g.a, g.a);
         }
+        if (apart) {
+            cover = layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, m.clip);
+            if (cover <= 0.0) discard_fragment();
+            return c * (m.params.w * u.params.x);
+        }
         return c * (m.params.w * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, m.clip));
     }
     fragment float4 meshFragment(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                  constant MeshU& m [[buffer(1)]], texture2d<float> ramp [[texture(1)]]) {
-        return meshShade(in, m, u, ramp);
+        float k; return meshShade(in, m, u, ramp, false, k);
     }
 
     // W3C compositing (premultiplied in/out). m = BlendMode.gpuCode, 15...28.
@@ -424,23 +458,63 @@ enum Shaders {
         float3 rgb = (1.0 - da) * src.rgb + (1.0 - sa) * dst.rgb + sa * da * blendRGB(m, cs, cb);
         return float4(rgb, sa + da - sa * da);
     }
+    // The Porter-Duff modes (codes 1...14, premultiplied), the rest as `blendAdvanced`.
+    static float4 porterDuff(float4 src, float4 dst, int m) {
+        float4 r;
+        switch (m) {
+        case 1: r = float4(0.0); break;
+        case 2: r = src; break;
+        case 3: r = dst; break;
+        case 4: r = src * (1.0 - dst.a) + dst; break;
+        case 5: r = src * dst.a; break;
+        case 6: r = dst * src.a; break;
+        case 7: r = src * (1.0 - dst.a); break;
+        case 8: r = dst * (1.0 - src.a); break;
+        case 9: r = src * dst.a + dst * (1.0 - src.a); break;
+        case 10: r = src * (1.0 - dst.a) + dst * src.a; break;
+        case 11: r = src * (1.0 - dst.a) + dst * (1.0 - src.a); break;
+        case 12: r = min(src + dst, float4(1.0)); break;
+        case 13: r = src * dst; break;
+        case 14: r = src + dst - src * dst; break;
+        default: r = blendAdvanced(src, dst, m); break;
+        }
+        return r;
+    }
+    // Clear, src, srcIn, dstIn, srcOut, dstAtop and modulate change what is under a see-through source, and an edge can't be
+    // folded into their source alpha: the result is mixed in by the coverage (`BlendPipelines.make` sends them here).
+    static bool apartMode(int m) { return m < 15; }
+    static float4 blendDraw(float4 src, float4 dst, int m, float cover) {
+        return apartMode(m) ? mix(dst, porterDuff(src, dst, m), cover) : blendAdvanced(src, dst, m);
+    }
     fragment float4 rectFragmentFB(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                    texture2d<float> ramp [[texture(1)]], float4 dst [[color(0)]]) {
-        return blendAdvanced(rectShade(in, u, ramp), dst, int(u.viewport.z + 0.5));
+        int m = int(u.viewport.z + 0.5);
+        float k = 1.0;
+        float4 src = rectShade(in, u, ramp, apartMode(m), k);
+        return blendDraw(src, dst, m, k);
     }
     fragment float4 glyphFragmentFB(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                     constant LayerUniforms& u [[buffer(0)]], float4 dst [[color(0)]]) {
-        return blendAdvanced(glyphShade(in, atlas, u), dst, int(u.viewport.z + 0.5));
+        int m = int(u.viewport.z + 0.5);
+        float k = 1.0;
+        float4 src = glyphShade(in, atlas, u, apartMode(m), k);
+        return blendDraw(src, dst, m, k);
     }
     fragment float4 imageFragmentFB(VImg in [[stage_in]], texture2d<float> tex [[texture(0)]],
                                     constant LayerUniforms& u [[buffer(0)]], texture2d<float> ramp [[texture(1)]],
                                     float4 dst [[color(0)]]) {
-        return blendAdvanced(imageShade(in, tex, u, ramp), dst, int(u.viewport.z + 0.5));
+        int m = int(u.viewport.z + 0.5);
+        float k = 1.0;
+        float4 src = imageShade(in, tex, u, ramp, apartMode(m), k);
+        return blendDraw(src, dst, m, k);
     }
 
     fragment float4 meshFragmentFB(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                    constant MeshU& m [[buffer(1)]], texture2d<float> ramp [[texture(1)]], float4 dst [[color(0)]]) {
-        return blendAdvanced(meshShade(in, m, u, ramp), dst, int(u.viewport.z + 0.5));
+        int code = int(u.viewport.z + 0.5);
+        float k = 1.0;
+        float4 src = meshShade(in, m, u, ramp, apartMode(code), k);
+        return blendDraw(src, dst, code, k);
     }
     // Vibrancy where the destination can't be read (the simulator): out = z + m·backdrop with fixed-function blending,
     // exact for grays, without the extra saturation of colors.
@@ -451,19 +525,19 @@ enum Shaders {
     }
     fragment float4 rectFragmentV(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                   texture2d<float> ramp [[texture(1)]]) {
-        return vibrantPlain(rectShade(in, u, ramp).a, int(u.viewport.z + 0.5));
+        float k; return vibrantPlain(rectShade(in, u, ramp, false, k).a, int(u.viewport.z + 0.5));
     }
     fragment float4 glyphFragmentV(VOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                    constant LayerUniforms& u [[buffer(0)]]) {
-        return vibrantPlain(glyphShade(in, atlas, u).a, int(u.viewport.z + 0.5));
+        float k; return vibrantPlain(glyphShade(in, atlas, u, false, k).a, int(u.viewport.z + 0.5));
     }
     fragment float4 imageFragmentV(VImg in [[stage_in]], texture2d<float> tex [[texture(0)]],
                                    constant LayerUniforms& u [[buffer(0)]], texture2d<float> ramp [[texture(1)]]) {
-        return vibrantPlain(imageShade(in, tex, u, ramp).a, int(u.viewport.z + 0.5));
+        float k; return vibrantPlain(imageShade(in, tex, u, ramp, false, k).a, int(u.viewport.z + 0.5));
     }
     fragment float4 meshFragmentV(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                   constant MeshU& m [[buffer(1)]], texture2d<float> ramp [[texture(1)]]) {
-        return vibrantPlain(meshShade(in, m, u, ramp).a, int(u.viewport.z + 0.5));
+        float k; return vibrantPlain(meshShade(in, m, u, ramp, false, k).a, int(u.viewport.z + 0.5));
     }
 
     // Offscreen layer composite: premultiplied texture, layer alpha and clip.
@@ -509,25 +583,7 @@ enum Shaders {
         }
         float4 src = tex.sample(s, in.uv) * u.params.x;
         int m = int(u.viewport.z + 0.5);
-        float4 r;
-        switch (m) {
-        case 1: r = float4(0.0); break;
-        case 2: r = src; break;
-        case 3: r = dst; break;
-        case 4: r = src * (1.0 - dst.a) + dst; break;
-        case 5: r = src * dst.a; break;
-        case 6: r = dst * src.a; break;
-        case 7: r = src * (1.0 - dst.a); break;
-        case 8: r = dst * (1.0 - src.a); break;
-        case 9: r = src * dst.a + dst * (1.0 - src.a); break;
-        case 10: r = src * (1.0 - dst.a) + dst * src.a; break;
-        case 11: r = src * (1.0 - dst.a) + dst * (1.0 - src.a); break;
-        case 12: r = min(src + dst, float4(1.0)); break;
-        case 13: r = src * dst; break;
-        case 14: r = src + dst - src * dst; break;
-        default: r = blendAdvanced(src, dst, m); break;
-        }
-        return mix(dst, r, cover);
+        return mix(dst, porterDuff(src, dst, m), cover);
     }
 
     // Layer shadow (shadowElevation): ambient + spot Gaussian blur of a rounded rect, closed form
@@ -554,16 +610,18 @@ enum Shaders {
     }
     fragment float4 shadowFragment(VOut in [[stage_in]], constant LayerUniforms& u [[buffer(0)]],
                                    constant ShadowU& s [[buffer(1)]]) {
+        // Outside only: a pixel the shape covers is left out before its blurs are worked out (they cover most of a card).
+        float outside = 1.0;
+        if (s.geo.w > 0.5) {
+            float2 h = s.rect.zw * 0.5, p = in.layerPos - s.rect.xy - h;
+            outside = 1.0 - coverage(sdRoundRect(p, h, s.radii, 0.0));      // signed and whole: cut and one-sided large corners
+            if (outside <= 0.0) discard_fragment();
+        }
         float a = shBox(in.layerPos, s.rect, s.radii, s.geo.x);
         float b = shBox(in.layerPos - float2(0.0, s.geo.z), s.rect, s.radii, s.geo.y);
         float4 amb = float4(s.ambient.rgb, 1.0) * s.ambient.a * a;
         float4 spot = float4(s.spot.rgb, 1.0) * s.spot.a * b;
-        float4 c = (spot + amb * (1.0 - spot.a)) * u.params.x * aaClip(in.position.xy, u);
-        if (s.geo.w > 0.5) {
-            float2 h = s.rect.zw * 0.5, p = in.layerPos - s.rect.xy - h;
-            float4 r = min(abs(s.radii), float4(min(h.x, h.y)));
-            c *= 1.0 - coverage(sdRoundRect(p, h, r, 0.0));
-        }
+        float4 c = (spot + amb * (1.0 - spot.a)) * u.params.x * aaClip(in.position.xy, u) * outside;
         if (c.a <= 0.001) discard_fragment();
         return c;
     }

@@ -11,6 +11,10 @@ import SwiftMultiplatformFoundation
 final class SpellingTests: XCTestCase {
     private let sentence = "I will recieve teh letter"
 
+    override func setUpWithError() throws {
+        try XCTSkipUnless(Locale.preferredLanguages.first?.hasPrefix("en") == true, "needs an English spelling checker")
+    }
+
     private final class Field {
         let state: TextFieldState
         let focus = FocusRequester()
@@ -111,6 +115,19 @@ final class SpellingTests: XCTestCase {
     func testUnderlinesOnlyTheMisspelledWords() throws {
         let f = Field(sentence)
         try run(f) { t in try assertUnderlined(t, f, ["recieve", "teh"]) }
+    }
+#endif
+
+#if canImport(UIKit)
+    /// The replaced range is counted in UTF-16 units: after an emoji of many it is still the word.
+    func testReplacementAfterAnEmoji() throws {
+        let f = Field("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} I will recieve teh letter")
+        try run(f) { t in
+            try tap(t, f, "teh")
+            try XCTUnwrap(try menu(t).first { $0.title == "the" }).performWithSender(nil, target: nil)
+            try t.waitForIdle()
+            XCTAssertEqual(f.state.text, "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} I will recieve the letter")
+        }
     }
 #endif
 

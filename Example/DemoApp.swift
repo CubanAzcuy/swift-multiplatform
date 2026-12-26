@@ -58,7 +58,7 @@ func DemoScreen() {
 
 @Composable
 func CounterCard(count: Int, onIncrement: @escaping () -> Void) {
-    let progress = animateFloatAsState(Float(count % 10) / 9)
+    let progress = animateFloatState(Float(count % 10) / 9)
     let colors = Theme.colors
     Column(.fillMaxWidth().shadow(6, shape: .rounded(14)).background(colors.secondaryGroupedBackground, shape: .rounded(14)).padding(16),
            spacing: 10) {
@@ -70,7 +70,7 @@ func CounterCard(count: Int, onIncrement: @escaping () -> Void) {
         Canvas(.fillMaxWidth().height(6)) { scope in
             scope.drawRoundRect(colors.fill, cornerRadius: 3)
             scope.drawRoundRect(.horizontalGradient([colors.tint, colors.purple]),
-                                size: CGSize(width: scope.size.width * CGFloat(progress), height: scope.size.height),
+                                size: CGSize(width: scope.size.width * CGFloat(progress.value), height: scope.size.height),
                                 cornerRadius: 3)
         }
     }

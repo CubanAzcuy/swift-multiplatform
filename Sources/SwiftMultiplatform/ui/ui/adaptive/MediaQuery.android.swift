@@ -31,12 +31,13 @@ nonisolated(unsafe) let androidDevice = mutableStateOf(AndroidDeviceFacts())
 
 extension DeviceMediaScope {
     var isImeVisible: Bool { insets.isVisible(.ime) }
-    var hasPhysicalKeyboard: Bool { androidDevice.value.keyboard }
     var hasMicrophone: Bool { androidDevice.value.microphone }
     var hasCamera: Bool { androidDevice.value.camera }
     #if os(Linux)
-    var pointerPrecision: PointerPrecision { .Fine }
+    var pointerPrecision: PointerPrecision { .Fine }          // nothing tells it: a desktop's mouse and keys
+    var hasPhysicalKeyboard: Bool { true }
     #else
+    var hasPhysicalKeyboard: Bool { androidDevice.value.keyboard }
     var pointerPrecision: PointerPrecision { androidDevice.value.pointer }
     #endif
     var viewingDistance: ViewingDistance { androidIsTelevision ? .Far : androidDevice.value.stands ? .Medium : .Near }

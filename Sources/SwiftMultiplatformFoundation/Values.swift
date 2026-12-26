@@ -140,6 +140,20 @@ public extension String {
 }
 
 public extension Data {
+    /// Standard base64 with its padding.
+    @_disfavoredOverload func base64EncodedString() -> String {
+        let t = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8)
+        var out: [UInt8] = [], i = 0
+        out.reserveCapacity((bytes.count + 2) / 3 * 4)
+        while i < bytes.count {
+            let n = Swift.min(3, bytes.count - i)
+            var v: UInt32 = 0
+            for k in 0..<3 { v = v << 8 | (k < n ? UInt32(bytes[i + k]) : 0) }
+            for k in 0..<4 { out.append(k <= n ? t[Int(v >> UInt32(18 - 6 * k) & 63)] : 61) }
+            i += 3
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
     /// Standard base64 with its padding; nil for anything else.
     @_disfavoredOverload init?(base64Encoded text: String) {
         var out: [UInt8] = [], bits: UInt32 = 0, count = 0, padding = 0, length = 0

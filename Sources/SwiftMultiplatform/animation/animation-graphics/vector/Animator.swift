@@ -96,22 +96,37 @@ struct Timestamp {
 /// The values of one property over the whole animation.
 struct PropertyValues {
     let timestamps: [Timestamp]
-    init(_ all: [Timestamp]) { timestamps = all.enumerated().sorted { ($0.element.timeMillis, $0.offset) < ($1.element.timeMillis, $1.offset) }.map(\.element) }
+    /// Each timestamp's frames with the ends they lack, made once: a value is read every frame.
+    private let floats: [[VectorKeyframe<CGFloat>]], colors: [[VectorKeyframe<Color>]]
+    init(_ all: [Timestamp]) {
+        timestamps = all.enumerated().sorted { ($0.element.timeMillis, $0.offset) < ($1.element.timeMillis, $1.offset) }.map(\.element)
+        floats = PropertyValues.closed(timestamps) { if case .float(let k) = $0.values { return k }; return [] }
+        colors = PropertyValues.closed(timestamps) { if case .color(let k) = $0.values { return k }; return [] }
+    }
+
+    /// As a KeyframesSpec: the first value of all until the first frame, the last of all after the last.
+    private static func closed<T>(_ timestamps: [Timestamp], _ frames: (PropertyValuesHolder) -> [VectorKeyframe<T>]) -> [[VectorKeyframe<T>]] {
+        guard let first = timestamps.first.flatMap({ frames($0.holder).first }), let last = timestamps.last.flatMap({ frames($0.holder).last }) else { return [] }
+        return timestamps.map { t in
+            var all = frames(t.holder)
+            if all.first.map({ $0.fraction > 0 }) ?? true { all.insert(VectorKeyframe(0, first.value, LinearEasing), at: 0) }
+            if all[all.count - 1].fraction < 1 { all.append(VectorKeyframe(1, last.value, LinearEasing)) }
+            return all
+        }
+    }
 
     private func at(_ time: Double) -> Timestamp { timestamps.last { Double($0.timeMillis) <= time } ?? timestamps[0] }
-    /// As a KeyframesSpec: the first value of all until the first frame, the last of all after the last; a frame's easing leads to the next.
-    private func value<T>(_ time: Double, _ frames: (PropertyValuesHolder) -> [VectorKeyframe<T>], _ lerp: (T, T, Float) -> T) -> T? {
-        let t = at(time), f = t.fraction(time)
-        guard let first = frames(timestamps[0].holder).first, let last = frames(timestamps[timestamps.count - 1].holder).last else { return nil }
-        var all = frames(t.holder)
-        if all.first.map({ $0.fraction > 0 }) ?? true { all.insert(VectorKeyframe(0, first.value, LinearEasing), at: 0) }
-        if all[all.count - 1].fraction < 1 { all.append(VectorKeyframe(1, last.value, LinearEasing)) }
+    /// A frame's easing leads to the next.
+    private func value<T>(_ time: Double, _ closed: [[VectorKeyframe<T>]], _ lerp: (T, T, Float) -> T) -> T? {
+        guard !closed.isEmpty else { return nil }
+        let k = timestamps.lastIndex { Double($0.timeMillis) <= time } ?? 0
+        let all = closed[k], f = timestamps[k].fraction(time)
         guard let i = all.lastIndex(where: { $0.fraction <= f }), i + 1 < all.count else { return all[all.count - 1].value }
         let a = all[i], b = all[i + 1]
         return lerp(a.value, b.value, a.interpolator.transform(Float((f - a.fraction) / (b.fraction - a.fraction))))
     }
-    func float(_ time: Double) -> CGFloat? { value(time, { if case .float(let k) = $0.values { return k }; return [] }) { $0 + ($1 - $0) * CGFloat($2) } }
-    func color(_ time: Double) -> Color? { value(time, { if case .color(let k) = $0.values { return k }; return [] }) { SwiftMultiplatform.lerp($0, $1, $2) } }
+    func float(_ time: Double) -> CGFloat? { value(time, floats) { $0 + ($1 - $0) * CGFloat($2) } }
+    func color(_ time: Double) -> Color? { value(time, colors) { SwiftMultiplatform.lerp($0, $1, $2) } }
     /// A path's own way: the easing is that of the frame it goes to.
     func path(_ time: Double) -> [PathNode]? {
         let t = at(time), f = t.fraction(time)
@@ -127,12 +142,10 @@ final class StateVectorConfig: VectorConfig {
     private var values: [String: PropertyValues]
     var time: () -> Double = { 0 }
     init(_ animators: [Animator]) {
-        values = [:]
-        for a in animators {
-            var all: [String: [Timestamp]] = [:]
-            a.collectPropertyValues(&all, parentDelay: 0)
-            values.merge(all.mapValues { PropertyValues($0) }) { $1 }
-        }
+        // All into one map, as in Compose: two animators of one property are both played.
+        var all: [String: [Timestamp]] = [:]
+        for a in animators { a.collectPropertyValues(&all, parentDelay: 0) }
+        values = all.mapValues { PropertyValues($0) }
     }
     func getOrDefault<T>(_ property: VectorProperty<T>, _ defaultValue: T) -> T {
         guard let v = values[property.name] else { return defaultValue }

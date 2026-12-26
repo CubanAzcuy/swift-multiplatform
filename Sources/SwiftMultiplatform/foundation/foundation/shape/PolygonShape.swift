@@ -246,7 +246,7 @@ public final class PolygonShapeTransformScope {
         let width = maxX - minX, height = maxY - minY
         if width <= 0 || height <= 0 { return }
         let factor = contentScale.computeScaleFactor(CGSize(width: width, height: height), size)
-        let position = alignment.align(CGSize(width: width * factor.scaleX, height: height * factor.scaleY), size, layoutDirection)
+        let position = alignment.exact(CGSize(width: width * factor.scaleX, height: height * factor.scaleY), size, layoutDirection)
         let offsetX = position.x - minX * factor.scaleX, offsetY = position.y - minY * factor.scaleY
         if factor.scaleX == 1 && factor.scaleY == 1 && offsetX == 0 && offsetY == 0 { return }
         matrix = matrix.concatenating(CGAffineTransform(a: factor.scaleX, b: 0, c: 0, d: factor.scaleY, tx: offsetX, ty: offsetY))
@@ -292,7 +292,7 @@ public final class PolygonShapeScope {
 
 public struct PolygonShapeGeometry: Equatable {
     public let vertices: [CGPoint]
-    /// The average of the vertices when nil.
+    /// When nil, a quarter of the vertices' average, as RoundedPolygon computes it. Give it for custom vertices you turn or scale.
     public let center: CGPoint?
     public let rounding: PolygonShape.CornerRounding
     public let perVertexRounding: [PolygonShape.CornerRounding]?
@@ -482,7 +482,11 @@ private final class RectanglePolygonShape: PolygonShape {
 
 public extension Shape {
     /// Compose's `RoundedCornerShape.toPolygonShape()` and the cut and absolute ones: for morphing.
-    func toPolygonShape() -> PolygonShape { CornerShapePolygonShape(self) }
+    func toPolygonShape() -> PolygonShape {
+        // Compose has this on the rounded and cut corner shapes only; another has no corners to morph from.
+        precondition(!isFreeForm, "toPolygonShape() needs a rectangle, rounded or cut corner shape")
+        return CornerShapePolygonShape(self)
+    }
 }
 
 private final class CornerShapePolygonShape: PolygonShape {

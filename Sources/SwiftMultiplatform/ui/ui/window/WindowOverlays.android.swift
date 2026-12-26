@@ -40,7 +40,7 @@ struct AndroidWindowAttributes: Equatable {
     }
     /// A dialog darkens with its own layer, and its window covers the whole screen.
     init(_ p: DialogProperties) {
-        securePolicy = p.securePolicy; windowType = p.windowType
+        securePolicy = p.securePolicy; windowType = p.windowType; blurBehindRadius = p.blurBehindRadius
         #if os(Android)
         token = p.windowToken
         #endif

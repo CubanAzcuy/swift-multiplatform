@@ -54,7 +54,7 @@ public struct TransitionData {
     public var scale: Scale?
     public var veil: Veil?
     public var hold = false
-    /// Combination: the left side wins where both set an effect (Compose's `+`).
+    /// Combination: the right side wins where both set an effect (Compose's `+`).
     func plus(_ o: TransitionData) -> TransitionData {
         TransitionData(fade: o.fade ?? fade, slide: o.slide ?? slide, changeSize: o.changeSize ?? changeSize,
                        scale: o.scale ?? scale, veil: o.veil ?? veil, hold: hold || o.hold)
@@ -68,8 +68,8 @@ public struct EnterTransition: Equatable {
     private let id: [TransitionID]
     init(_ data: TransitionData, id: TransitionID) { self.data = data; self.id = [id] }
     private init(_ data: TransitionData, ids: [TransitionID]) { self.data = data; id = ids }
-    public static let None = EnterTransition(TransitionData(), id: TransitionID("None"))
-    public static func + (a: EnterTransition, b: EnterTransition) -> EnterTransition { EnterTransition(a.data.plus(b.data), ids: a.id + b.id) }
+    public static let None = EnterTransition(TransitionData(), ids: [])
+    public static func + (a: EnterTransition, b: EnterTransition) -> EnterTransition { EnterTransition(a.data.plus(b.data), ids: TransitionID.merged(a.id, b.id)) }
     public static func == (a: EnterTransition, b: EnterTransition) -> Bool { a.id == b.id }
     /// Compose's `enter togetherWith exit`.
     public func togetherWith(_ exit: ExitTransition) -> ContentTransform { ContentTransform(targetContentEnter: self, initialContentExit: exit) }
@@ -81,28 +81,47 @@ public struct ExitTransition: Equatable {
     private let id: [TransitionID]
     init(_ data: TransitionData, id: TransitionID) { self.data = data; self.id = [id] }
     private init(_ data: TransitionData, ids: [TransitionID]) { self.data = data; id = ids }
-    public static let None = ExitTransition(TransitionData(), id: TransitionID("None"))
+    public static let None = ExitTransition(TransitionData(), ids: [])
     /// Keeps the content as is until all other enter/exit transitions finish.
-    public static let KeepUntilTransitionsFinished = ExitTransition(TransitionData(hold: true), id: TransitionID("Keep"))
-    public static func + (a: ExitTransition, b: ExitTransition) -> ExitTransition { ExitTransition(a.data.plus(b.data), ids: a.id + b.id) }
+    public static let KeepUntilTransitionsFinished = ExitTransition(TransitionData(hold: true), id: TransitionID(.hold, "Keep"))
+    public static func + (a: ExitTransition, b: ExitTransition) -> ExitTransition { ExitTransition(a.data.plus(b.data), ids: TransitionID.merged(a.id, b.id)) }
     public static func == (a: ExitTransition, b: ExitTransition) -> Bool { a.id == b.id }
 }
 
-/// Unique id for builder calls whose closures can't be compared (Compose compares by data).
+/// Tells a closure builder's result from another's where the closures can't be compared (Compose compares by data).
 private var transitionSerial = 0
-private func uid(_ name: StaticString) -> TransitionID { transitionSerial += 1; return TransitionID(name, serial: transitionSerial) }
+private func serial() -> Int { transitionSerial += 1; return transitionSerial }
 
 private func sameText(_ a: StaticString, _ b: StaticString) -> Bool {
     a.utf8Start == b.utf8Start || UnsafeBufferPointer(start: a.utf8Start, count: a.utf8CodeUnitCount).elementsEqual(UnsafeBufferPointer(start: b.utf8Start, count: b.utf8CodeUnitCount))
 }
 /// What two transitions are compared by. (Values, not text made of them: `fadeIn()` is called while composing.)
 struct TransitionID: Equatable {
-    let name: StaticString, value: Float, origin: TransformOrigin?, spec: AnimationSpec?, serial: Int
-    init(_ name: StaticString, _ value: Float = 0, origin: TransformOrigin? = nil, spec: AnimationSpec? = nil, serial: Int = 0) {
-        self.name = name; self.value = value; self.origin = origin; self.spec = spec; self.serial = serial
+    /// Which effect it sets: of two that set the same one, the later counts (`+`).
+    enum Effect: Int { case fade, slide, changeSize, scale, veil, hold }
+    let effect: Effect, name: StaticString, value: Float, origin: TransformOrigin?, spec: AnimationSpec?, serial: Int
+    /// What a closure builder was given: the same code over equal captures is the same transition (the default, say).
+    let size: ((CGSize) -> CGSize)?, offset: ((CGSize) -> CGPoint)?
+    let alignment: Alignment?, color: Color?, flag: Bool
+    init(_ effect: Effect, _ name: StaticString, _ value: Float = 0, origin: TransformOrigin? = nil, spec: AnimationSpec? = nil, serial: Int = 0,
+         size: ((CGSize) -> CGSize)? = nil, offset: ((CGSize) -> CGPoint)? = nil, alignment: Alignment? = nil, color: Color? = nil, flag: Bool = false) {
+        self.effect = effect; self.name = name; self.value = value; self.origin = origin; self.spec = spec; self.serial = serial
+        self.size = size; self.offset = offset; self.alignment = alignment; self.color = color; self.flag = flag
     }
     static func == (a: Self, b: Self) -> Bool {
-        a.serial == b.serial && a.value == b.value && a.name.utf8CodeUnitCount == b.name.utf8CodeUnitCount && sameText(a.name, b.name) && a.origin == b.origin && a.spec == b.spec
+        a.value == b.value && a.name.utf8CodeUnitCount == b.name.utf8CodeUnitCount && sameText(a.name, b.name) && a.origin == b.origin && a.spec == b.spec
+            && a.alignment == b.alignment && a.color == b.color && a.flag == b.flag && (a.serial == b.serial || sameClosures(a, b))
+    }
+    private static func sameClosures(_ a: Self, _ b: Self) -> Bool {
+        if let x = a.size, let y = b.size { return closuresEqual(x, y) }
+        if let x = a.offset, let y = b.offset { return closuresEqual(x, y) }
+        return false
+    }
+    /// Those of `a` that `b` doesn't set again, with `b`'s, in the order of the effects: the order they were added in doesn't count.
+    static func merged(_ a: [Self], _ b: [Self]) -> [Self] {
+        if a.isEmpty { return b }
+        if b.isEmpty { return a }
+        return (a.filter { x in !b.contains { $0.effect == x.effect } } + b).sorted { $0.effect.rawValue < $1.effect.rawValue }
     }
 }
 
@@ -115,19 +134,19 @@ public let defaultScaleSpring = AnimationSpec.spring(stiffness: Spring.Stiffness
 // MARK: Fade
 
 public func fadeIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialAlpha: Float = 0) -> EnterTransition {
-    EnterTransition(TransitionData(fade: Fade(alpha: initialAlpha, animationSpec: animationSpec)), id: TransitionID("fadeIn", initialAlpha, spec: animationSpec))
+    EnterTransition(TransitionData(fade: Fade(alpha: initialAlpha, animationSpec: animationSpec)), id: TransitionID(.fade, "fadeIn", initialAlpha, spec: animationSpec))
 }
 public func fadeOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetAlpha: Float = 0) -> ExitTransition {
-    ExitTransition(TransitionData(fade: Fade(alpha: targetAlpha, animationSpec: animationSpec)), id: TransitionID("fadeOut", targetAlpha, spec: animationSpec))
+    ExitTransition(TransitionData(fade: Fade(alpha: targetAlpha, animationSpec: animationSpec)), id: TransitionID(.fade, "fadeOut", targetAlpha, spec: animationSpec))
 }
 
 // MARK: Slide
 
 public func slideIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialOffset: @escaping (CGSize) -> CGPoint) -> EnterTransition {
-    EnterTransition(TransitionData(slide: Slide(slideOffset: initialOffset, animationSpec: animationSpec)), id: uid("slideIn"))
+    EnterTransition(TransitionData(slide: Slide(slideOffset: initialOffset, animationSpec: animationSpec)), id: TransitionID(.slide, "slideIn", spec: animationSpec, serial: serial(), offset: initialOffset))
 }
 public func slideOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetOffset: @escaping (CGSize) -> CGPoint) -> ExitTransition {
-    ExitTransition(TransitionData(slide: Slide(slideOffset: targetOffset, animationSpec: animationSpec)), id: uid("slideOut"))
+    ExitTransition(TransitionData(slide: Slide(slideOffset: targetOffset, animationSpec: animationSpec)), id: TransitionID(.slide, "slideOut", spec: animationSpec, serial: serial(), offset: targetOffset))
 }
 public func slideInHorizontally(animationSpec: AnimationSpec = defaultEnterExitSpring,
                                 initialOffsetX: @escaping (CGFloat) -> CGFloat = { -$0 / 2 }) -> EnterTransition {
@@ -151,12 +170,12 @@ public func slideOutVertically(animationSpec: AnimationSpec = defaultEnterExitSp
 public func expandIn(animationSpec: AnimationSpec = defaultEnterExitSpring, expandFrom: Alignment = .bottomEnd, clip: Bool = true,
                      initialSize: @escaping (CGSize) -> CGSize = { _ in .zero }) -> EnterTransition {
     EnterTransition(TransitionData(changeSize: ChangeSize(alignment: expandFrom, size: initialSize, animationSpec: animationSpec, clip: clip)),
-                    id: uid("expandIn"))
+                    id: TransitionID(.changeSize, "expandIn", spec: animationSpec, serial: serial(), size: initialSize, alignment: expandFrom, flag: clip))
 }
 public func shrinkOut(animationSpec: AnimationSpec = defaultEnterExitSpring, shrinkTowards: Alignment = .bottomEnd, clip: Bool = true,
                       targetSize: @escaping (CGSize) -> CGSize = { _ in .zero }) -> ExitTransition {
     ExitTransition(TransitionData(changeSize: ChangeSize(alignment: shrinkTowards, size: targetSize, animationSpec: animationSpec, clip: clip)),
-                   id: uid("shrinkOut"))
+                   id: TransitionID(.changeSize, "shrinkOut", spec: animationSpec, serial: serial(), size: targetSize, alignment: shrinkTowards, flag: clip))
 }
 public func expandHorizontally(animationSpec: AnimationSpec = defaultEnterExitSpring, expandFrom: HAlign = .end, clip: Bool = true,
                                initialWidth: @escaping (CGFloat) -> CGFloat = { _ in 0 }) -> EnterTransition {
@@ -180,12 +199,12 @@ public func shrinkVertically(animationSpec: AnimationSpec = defaultEnterExitSpri
 public func scaleIn(animationSpec: AnimationSpec = defaultScaleSpring, initialScale: Float = 0,
                     transformOrigin: TransformOrigin = .center) -> EnterTransition {
     EnterTransition(TransitionData(scale: Scale(scale: initialScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
-                    id: TransitionID("scaleIn", initialScale, origin: transformOrigin, spec: animationSpec))
+                    id: TransitionID(.scale, "scaleIn", initialScale, origin: transformOrigin, spec: animationSpec))
 }
 public func scaleOut(animationSpec: AnimationSpec = defaultScaleSpring, targetScale: Float = 0,
                      transformOrigin: TransformOrigin = .center) -> ExitTransition {
     ExitTransition(TransitionData(scale: Scale(scale: targetScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
-                   id: TransitionID("scaleOut", targetScale, origin: transformOrigin, spec: animationSpec))
+                   id: TransitionID(.scale, "scaleOut", targetScale, origin: transformOrigin, spec: animationSpec))
 }
 
 // MARK: Veil
@@ -194,13 +213,13 @@ public func scaleOut(animationSpec: AnimationSpec = defaultScaleSpring, targetSc
 public func unveilIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialColor: Color = Color(0, 0, 0, 0.5),
                      matchParentSize: Bool = false) -> EnterTransition {
     EnterTransition(TransitionData(veil: Veil(initialColor: initialColor, targetColor: initialColor.copy(alpha: 0),
-                                              animationSpec: animationSpec, matchParentSize: matchParentSize)), id: uid("unveilIn"))
+                                              animationSpec: animationSpec, matchParentSize: matchParentSize)), id: TransitionID(.veil, "unveilIn", spec: animationSpec, color: initialColor, flag: matchParentSize))
 }
 /// Compose's `veilOut(animationSpec, targetColor, matchParentSize)`: a colour comes over the leaving content.
 public func veilOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetColor: Color = Color(0, 0, 0, 0.5),
                     matchParentSize: Bool = false) -> ExitTransition {
     ExitTransition(TransitionData(veil: Veil(initialColor: targetColor.copy(alpha: 0), targetColor: targetColor,
-                                             animationSpec: animationSpec, matchParentSize: matchParentSize)), id: uid("veilOut"))
+                                             animationSpec: animationSpec, matchParentSize: matchParentSize)), id: TransitionID(.veil, "veilOut", spec: animationSpec, color: targetColor, flag: matchParentSize))
 }
 
 private final class VeilParent { var frame = CGRect.zero }

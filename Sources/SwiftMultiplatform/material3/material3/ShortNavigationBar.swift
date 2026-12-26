@@ -28,7 +28,7 @@ public func ShortNavigationBar(modifier: Modifier = .empty, containerColor: Colo
     restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, windowInsets as Any, arrangement, SameClosure(f: content)]) {
         let color = containerColor ?? ShortNavigationBarDefaults.containerColor, insets = windowInsets ?? ShortNavigationBarDefaults.windowInsets
         let policy: MeasurePolicy = arrangement == .equalWeight ? EqualWeightContentMeasurePolicy() : CenteredContentMeasurePolicy()
-        Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
+        Surface(modifier, color: color, contentColor: contentColor ?? ShortNavigationBarDefaults.contentColor, file: file, line: line, column: column) {
             Layout(Modifier.empty.windowInsetsPadding(insets).defaultMinSize(minHeight: NavigationBarTokens.containerHeight).selectableGroup(), measurePolicy: policy, content: content)
         }
     }
@@ -63,6 +63,15 @@ public enum ShortNavigationBarItemDefaults {
     public static func colors(selectedIconColor: Color? = nil, selectedTextColorTopIconPosition: Color? = nil, selectedTextColorStartIconPosition: Color? = nil,
                               selectedIndicatorColor: Color? = nil, unselectedIconColor: Color? = nil, unselectedTextColor: Color? = nil,
                               disabledIconColor: Color? = nil, disabledTextColor: Color? = nil) -> NavigationItemColors {
+        // Compose's takeOrElse: an unspecified colour means the default.
+        let selectedIconColor = selectedIconColor.specified
+        let selectedTextColorTopIconPosition = selectedTextColorTopIconPosition.specified
+        let selectedTextColorStartIconPosition = selectedTextColorStartIconPosition.specified
+        let selectedIndicatorColor = selectedIndicatorColor.specified
+        let unselectedIconColor = unselectedIconColor.specified
+        let unselectedTextColor = unselectedTextColor.specified
+        let disabledIconColor = disabledIconColor.specified
+        let disabledTextColor = disabledTextColor.specified
         let c = LocalMaterialColorScheme.current
         typealias T = NavigationBarTokens
         let icon = unselectedIconColor ?? T.itemInactiveIconColor(c), text = unselectedTextColor ?? T.itemInactiveLabelTextColor(c)

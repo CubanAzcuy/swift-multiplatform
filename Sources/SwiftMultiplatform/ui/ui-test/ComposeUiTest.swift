@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+// Not on Linux yet: its headless host draws frames but has no test host and no semantics finders.
 #if canImport(UIKit) || os(Android)
 #if os(Android)
 import SwiftMultiplatformFoundation

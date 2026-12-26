@@ -154,6 +154,8 @@ public struct PositionedGlyph {
 public struct ShapedLine {
     public let glyphs: [PositionedGlyph]
     public let width, ascent, descent, height: Float
+    /// Emoji and other glyphs in colour: images at these places (points, y as for the others), as the layout path draws them.
+    var colorGlyphs: [(glyph: GlyphAtlas.ColorGlyph, x: Float, y: Float)] = []
 }
 
 public final class GlyphAtlas {
@@ -402,6 +404,7 @@ public final class GlyphAtlas {
 
         var out: [PositionedGlyph] = []
         out.reserveCapacity(text.utf16.count)
+        var colored: [(glyph: ColorGlyph, x: Float, y: Float)] = []
 
         for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
             let n = CTRunGetGlyphCount(run)
@@ -413,9 +416,14 @@ public final class GlyphAtlas {
             let attrs = CTRunGetAttributes(run) as NSDictionary
             let runFont = (attrs[kCTFontAttributeName as String] as! CTFont?) ?? ctFont
             let fid = fontID(runFont), phaseSteps = Self.phaseSteps(runFont, scale: scale)
+            let isColor = Self.isColorFont(runFont)
             for i in 0..<n {
                 // Integer device-pixel origin + quantized fractional phase.
                 let rawPx = pos[i].x * scale
+                if isColor {
+                    if let c = colorGlyph(glyphs[i], font: runFont, fontID: fid, scale: scale) { colored.append((c, Float(rawPx.rounded() / scale), Float(pos[i].y))) }
+                    continue
+                }
                 let basePx = floor(rawPx + 0.002)
                 let frac = max(0, rawPx - basePx)
                 let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps))))
@@ -424,8 +432,9 @@ public final class GlyphAtlas {
                 }
             }
         }
-        let shaped = ShapedLine(glyphs: out, width: Float(width), ascent: Float(asc),
+        var shaped = ShapedLine(glyphs: out, width: Float(width), ascent: Float(asc),
                                 descent: Float(desc), height: Float(asc + desc + lead))
+        shaped.colorGlyphs = colored
         if lineCache.count >= lineCacheLimit { lineCachePrev = lineCache; lineCache.removeAll(keepingCapacity: true) }
         lineCache[key] = shaped
         return shaped

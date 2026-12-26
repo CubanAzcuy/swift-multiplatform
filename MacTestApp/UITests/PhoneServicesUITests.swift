@@ -99,6 +99,7 @@ final class PhoneServicesUITests: XCTestCase {
     }
 
     func test4PhotoLibraryQuestion() {
+        XCUIApplication().resetAuthorizationStatus(for: .photos)     // asked again in every run
         let app = launch()
         tap(app, "Photo library permission")
         answerQuestion(["Allow Full Access", "Allow Access to All Photos"])
@@ -106,7 +107,8 @@ final class PhoneServicesUITests: XCTestCase {
     }
 
     /// After `xcrun simctl privacy <device> revoke photos dev.swiftmultiplatform.lab`.
-    func test5PhotoLibraryRefused() {
+    func test5PhotoLibraryRefused() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["MC_PHOTOS_REVOKED"] == "1", "needs `simctl privacy revoke` first (MC_PHOTOS_REVOKED=1)")
         let app = launch()
         expect(app, "Network: .*")
         XCTAssertTrue(button(app, "Photo library permission (permanentlyDenied)").waitForExistence(timeout: 10))

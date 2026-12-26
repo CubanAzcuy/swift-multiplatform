@@ -56,7 +56,8 @@ public final class CarouselParallaxScrollEffectState {
         if index == cachedIndex && layoutInfo == cachedLayoutInfo { return cachedItemInfo }
         let item = layoutInfo.visibleItemsInfo.first { $0.index == index }
         let horizontal = layoutInfo.orientation == .horizontal
-        let isGrid = layoutInfo.visibleItemsInfo.contains { $0.lane > 0 }
+        // A grid of one column has lane 0 only: `maxSpan` marks it. A staggered grid is told by its lanes.
+        let isGrid = layoutInfo.maxSpan > 0 || layoutInfo.visibleItemsInfo.contains { $0.lane > 0 }
         let crossAxisSize = isGrid ? (item?.crossSize ?? 0) : horizontal ? layoutInfo.viewportSize.height : layoutInfo.viewportSize.width
         cachedItemInfo = Self.itemInfo(mainAxisSize: item?.size ?? 0, crossAxisSize: crossAxisSize, offset: PixelGrid.round(item?.offset ?? 0),
                                        viewportStart: layoutInfo.viewportStartOffset, viewportEnd: layoutInfo.viewportEndOffset)
@@ -107,13 +108,23 @@ private func maskShape(_ index: Int, _ state: CarouselParallaxScrollEffectState,
     }
 }
 
+private final class MaskShapeHolder {
+    var shape: Shape
+    var mask: Shape?
+    init(_ shape: Shape) { self.shape = shape }
+}
+
 public extension Modifier {
     /// Masks and shifts an item of a scrollable container as it enters and leaves, with an optional border.
     func carouselParallaxScrollEffect(index: Int, state: CarouselParallaxScrollEffectState, shape: Shape, border: BorderStroke? = nil,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        let mask = remember(index, ObjectIdentifier(state), "\(shape)", file: file, line: line, column: column) {
-            maskShape(index, state, shape)
+        // The shape itself is compared: two generic shapes print the same.
+        let holder = remember(index, ObjectIdentifier(state), file: file, line: line, column: column) { MaskShapeHolder(shape) }
+        if holder.mask == nil || holder.shape != shape {
+            holder.shape = shape
+            holder.mask = maskShape(index, state, shape)
         }
+        let mask = holder.mask!
         var result = self
         if let border { result = result.border(border.width, border.brush, shape: mask) }
         return result

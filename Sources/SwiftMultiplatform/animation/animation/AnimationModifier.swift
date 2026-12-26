@@ -67,10 +67,10 @@ final class SizeAnimationNode: ModifierNode, LayoutModifierNode, LookaheadAwareM
         } else if let a = anim, target != natural || task == nil && a.value != natural {      // again after a detach cut it off
             let start = a.value
             target = natural
-            let spec = self.spec, listener = self.listener
-            task = Task { @MainActor in
+            let spec = self.spec
+            task = Task { @MainActor [weak self] in
                 let r = await a.animateTo(natural, animationSpec: spec)
-                if r.endReason == .finished { listener?(start, natural) }
+                if r.endReason == .finished { self?.listener?(start, natural) }      // the one it has now, as Compose's
             }
         }
         let size = constraints.constrain(anim!.value)          // observed: each frame re-measures this node

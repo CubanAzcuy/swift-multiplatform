@@ -24,7 +24,9 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
     let shape = l.style == .adwaita ? Shape.rounded(9) : l.style == .breeze ? Shape.rounded(3) : l.style == .cosmic ? Shape.rounded(min(l.buttonRadius, cell / 2)) : Shape.circle
     // What the arrows of the head step by: a month, a year or ten.
     let months = view.value == 0 ? 1 : view.value == 1 ? 12 : 120
-    Column(Modifier.empty.width(cell * 7).wheelSteps(month) { n in shown.value = shown.value.addingMonths(-n * months) }.onKeyEvent { e in
+    // Right to left the row is mirrored, and "previous" points outward only when its chevron turns too.
+    let back: Turn = LocalLayoutDirection.current == .rtl ? .right : .left, forth: Turn = back == .left ? .right : .left
+    Column(Modifier.empty.width(cell * 7).wheelSteps(AnyHashable([month.days, months])) { n in shown.value = shown.value.addingMonths(-n * months) }.onKeyEvent { e in
         guard e.type == .keyDown, e.key == .PageUp || e.key == .PageDown else { return false }
         shown.value = shown.value.addingMonths(e.key == .PageUp ? -1 : 1)
         return true
@@ -43,16 +45,16 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
             Row(Modifier.empty.fillMaxWidth(), spacing: 2, verticalAlignment: .center) {
                 if l.style == .cosmic {
                     Column(Modifier.empty.weight(1)) { LinuxLabel("\(LinuxDate.months[month.month - 1]) \(month.year)", heading: true); LinuxLabel(LinuxDate.weekdays[selected.weekday], dim: true) }
-                    LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-1) }
-                    LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(1) }
+                    LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-1) }
+                    LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(1) }
                 } else {
                     if l.style == .breeze {
                         let start = month.year / 10 * 10
                         LinuxLabel(view.value == 0 ? "\(LinuxDate.months[month.month - 1]) \(month.year)" : view.value == 1 ? String(month.year) : "\(start) - \(start + 9)", heading: true)
                     } else {
-                        LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-1) }
+                        LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-1) }
                         Box(Modifier.empty.weight(1), contentAlignment: .center) { LinuxLabel("\(LinuxDate.months[month.month - 1]) \(month.year)", heading: true) }
-                        LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(1) }
+                        LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(1) }
                     }
                 }
             }
@@ -62,9 +64,9 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
             FlowRow(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, itemVerticalAlignment: .center) {
                 LinuxTabs(["Days", "Months", "Years"], selected: view.value, minWidth: 40) { view.value = $0 }
                 Row(verticalAlignment: .center) {
-                    LinuxIconButton("Previous", size: 24, draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-months) }
+                    LinuxIconButton("Previous", size: 24, draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-months) }
                     LinuxButton("Today", kind: .flat) { shown.value = today; view.value = 0 }
-                    LinuxIconButton("Next", size: 24, draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(months) }
+                    LinuxIconButton("Next", size: 24, draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(months) }
                 }
             }
         }
@@ -117,10 +119,11 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
 @Composable
 func LinuxStepper(_ what: String, _ shown: String, width: CGFloat, onStep: @escaping (Int) -> Void) {
     let l = LocalLinuxLook.current
+    let back: Turn = LocalLayoutDirection.current == .rtl ? .right : .left, forth: Turn = back == .left ? .right : .left
     Row(Modifier.empty.width(width), verticalAlignment: .center) {
-        LinuxIconButton("Previous " + what, size: 24, draw: { $0.drawChevron(l.text, .left) }) { onStep(-1) }
+        LinuxIconButton("Previous " + what, size: 24, draw: { $0.drawChevron(l.text, back) }) { onStep(-1) }
         Box(Modifier.empty.weight(1), contentAlignment: .center) { LinuxLabel(shown) }
-        LinuxIconButton("Next " + what, size: 24, draw: { $0.drawChevron(l.text, .right) }) { onStep(1) }
+        LinuxIconButton("Next " + what, size: 24, draw: { $0.drawChevron(l.text, forth) }) { onStep(1) }
     }
 }
 

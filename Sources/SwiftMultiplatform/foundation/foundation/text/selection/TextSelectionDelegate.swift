@@ -31,7 +31,9 @@ func getSelectionHandleCoordinates(_ l: TextLayoutResult, offset: Int, isStart: 
     #if os(Android) || os(Linux)
     let x = min(max(l.getHandleHorizontal(offset, before: before), 0), l.size.width)
     #else
-    let x = min(max(l.getHorizontalPosition(offset, usePrimaryDirection: !before), 0), l.size.width)
+    // getHorizontalPosition: primary where the run of that character goes as the paragraph does.
+    let primary = l.getBidiRunDirection(before ? max(offset - 1, 0) : offset) == l.getParagraphDirection(offset)
+    let x = min(max(l.getHorizontalPosition(offset, usePrimaryDirection: primary), 0), l.size.width)
     #endif
     let y = min(max(l.getLineBottom(line), 0), l.size.height)
     return CGPoint(x: x, y: y)

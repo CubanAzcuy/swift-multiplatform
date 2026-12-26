@@ -88,7 +88,14 @@ public struct Color: Equatable, Hashable {
 
     /// Relative luminance (WCAG / Compose's `luminance()`), 0 = black, 1 = white.
     public func luminance() -> Float {
-        0.2126 * Self.toLinear(r) + 0.7152 * Self.toLinear(g) + 0.0722 * Self.toLinear(b)
+        let y: Float
+        if space != 0, let rgb = colorSpace as? Rgb {      // by the curve of the colour's own space
+            let f = rgb.eotf
+            y = Float(0.2126 * f(Double(red)) + 0.7152 * f(Double(green)) + 0.0722 * f(Double(blue)))
+        } else {
+            y = 0.2126 * Self.toLinear(r) + 0.7152 * Self.toLinear(g) + 0.0722 * Self.toLinear(b)
+        }
+        return min(max(y, 0), 1)
     }
 
     /// Source-over composite of this color on `background` (Compose's compositeOver), in the background's colour space.

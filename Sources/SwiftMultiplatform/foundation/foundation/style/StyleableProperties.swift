@@ -591,10 +591,19 @@ func lerp(_ a: StyleableProperties, _ b: StyleableProperties, _ animations: Styl
     }
 }
 
-/// Two tints blend their colours; any other filters change half way.
+/// `ColorFilter.lighting`'s matrix: a factor and a sum for each of red, green and blue.
+private func isLighting(_ f: ColorFilter) -> Bool {
+    let v = f.matrix.values
+    return f.tint == nil && v[18] == 1 && [1, 2, 3, 5, 7, 8, 10, 11, 13, 15, 16, 17, 19].allSatisfy { v[$0] == 0 }
+}
+
+/// Two tints blend their colours, two lighting filters their matrices; any other filters change half way.
 private func styleLerp(_ a: ColorFilter?, _ b: ColorFilter?, _ t: Float) -> ColorFilter? {
     if let a, let b, let x = a.tint, let y = b.tint {
         return ColorFilter.tint(styleLerp(x, y, t), blendMode: t <= 0.5 ? a.blendMode : b.blendMode)
+    }
+    if let a, let b, isLighting(a), isLighting(b) {
+        return .colorMatrix(ColorMatrix(zip(a.matrix.values, b.matrix.values).map { $0 + ($1 - $0) * t }))
     }
     return t <= 0.5 ? a : b
 }

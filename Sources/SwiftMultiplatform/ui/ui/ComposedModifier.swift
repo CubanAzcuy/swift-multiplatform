@@ -40,7 +40,7 @@ public extension Modifier {
         guard kinds.contains(.composed) else { return self }
         var out = Modifier.empty, n = 0
         for e in elements {
-            if case .node(let a) = e, let c = a.value as? ComposedElement {
+            if case .node(let a) = e, let c = a.element(ComposedElement.self) {
                 n += 1
                 key(site, n) { out = out.then(c.factory(.empty).materialized(site)) }
             } else { out = out.adding(e) }
@@ -50,8 +50,10 @@ public extension Modifier {
 }
 
 struct ComposedElement: ModifierNodeElement {
+    final class Token {}
     let name: String?, keys: [AnyHashable?], factory: (Modifier) -> Modifier
-    static func == (a: Self, b: Self) -> Bool { a.name != nil && a.name == b.name && a.keys == b.keys }
+    let token = Token()         // one without a name is equal to itself alone, as Kotlin's instance
+    static func == (a: Self, b: Self) -> Bool { a.name != nil ? a.name == b.name && a.keys == b.keys : a.token === b.token }
     func create() -> ModifierNode { ModifierNode() }
     func update(_ node: ModifierNode) {}
 }

@@ -97,7 +97,8 @@ struct RippleIndication: Indication, Hashable {
     func hash(into h: inout Hasher) { h.combine(bounded); h.combine(radius); h.combine(color); h.combine(producer); h.combine(enabled) }
     func create(_ source: InteractionSource) -> IndicationNode {
         let theme = ThemeAwareRipple(self)
-        let node = createRippleModifierNode(interactionSource: source, bounded: bounded, radius: radius, color: producer?.color ?? { theme.color() },
+        let given = producer?.color
+        let node = createRippleModifierNode(interactionSource: source, bounded: bounded, radius: radius, color: given.map { given in { let c = given(); return c.isSpecified ? c : theme.color() } } ?? { theme.color() },
                                             rippleAlpha: { theme.alpha() })
         theme.node = node as? CompositionLocalConsumerModifierNode
         (node as? RippleNode)?.themeRing = { theme.ring() }
@@ -115,7 +116,7 @@ private final class ThemeAwareRipple {
     private func current<T>(_ local: CompositionLocal<T>) -> T { node?.currentValueOf(local) ?? local.defaultValue }
 
     func color() -> Color {
-        ripple.color ?? current(LocalRippleConfiguration)?.color ?? current(LocalContentColor)
+        ripple.color.specified ?? current(LocalRippleConfiguration)?.color.specified ?? current(LocalContentColor)
     }
     /// All zero where LocalRippleConfiguration is nil: no ripple there.
     func alpha() -> RippleAlpha {

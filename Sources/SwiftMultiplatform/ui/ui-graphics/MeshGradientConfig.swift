@@ -84,13 +84,21 @@ private final class MeshGradientScopeImpl: MeshGradientScope {
     var topBezierOffsets: [Float] = [], bottomBezierOffsets: [Float] = []
     var colors: [Color] = []
 
-    init(_ rows: Int, _ columns: Int) { self.rows = rows; self.columns = columns; reset() }
-    func reset() {
+    init(_ rows: Int, _ columns: Int) {
+        self.rows = rows; self.columns = columns
         let n = (rows + 1) * (columns + 1)
         positions = [Float](repeating: 0, count: n * 2)
         colors = [Color](repeating: .clear, count: n)
-        leftBezierOffsets = [Float](repeating: .nan, count: n * 2)
-        rightBezierOffsets = leftBezierOffsets; topBezierOffsets = leftBezierOffsets; bottomBezierOffsets = leftBezierOffsets
+        leftBezierOffsets = [Float](repeating: .nan, count: n * 2); rightBezierOffsets = [Float](repeating: .nan, count: n * 2)
+        topBezierOffsets = [Float](repeating: .nan, count: n * 2); bottomBezierOffsets = [Float](repeating: .nan, count: n * 2)
+    }
+    /// In place: an animated mesh is configured again at every frame.
+    func reset() {
+        for i in positions.indices {
+            positions[i] = 0
+            leftBezierOffsets[i] = .nan; rightBezierOffsets[i] = .nan; topBezierOffsets[i] = .nan; bottomBezierOffsets[i] = .nan
+        }
+        for i in colors.indices { colors[i] = .clear }
     }
     func setVertex(row: Int, column: Int, position: CGPoint, color: Color, leftControlPoint: CGPoint, topControlPoint: CGPoint,
                    rightControlPoint: CGPoint, bottomControlPoint: CGPoint) {

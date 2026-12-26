@@ -1922,6 +1922,37 @@ final class CompositionTests: CompositionTestCase {
         XCTAssertEqual(3, compositions, "expected number of (re)compositions performed")
     }
 
+    /// The app's own pass count (8 on Apple): a write made by the applier shows in the same frame there, and waits on Android and Linux.
+    func testAWriteInTheApplierShowsInTheDefaultFrameAsThePlatformDoes() {
+        final class WriteOnRemove: Applier {
+            let counter: MutableState<Int>
+            init(_ counter: MutableState<Int>) { self.counter = counter }
+            func insert(parent: AnyObject, index: Int, node: AnyObject) {}
+            func insertTopDown(parent: AnyObject, index: Int, node: AnyObject) {}
+            func insertBottomUp(parent: AnyObject, index: Int, node: AnyObject) {}
+            func remove(parent: AnyObject, index: Int, count: Int) { counter.value += count }
+            func move(parent: AnyObject, from: Int, to: Int, count: Int) {}
+            func clear() {}
+        }
+        let index = mutableStateOf(0), removed = mutableStateOf(0)
+        var seen: [Int] = []
+        let own = Recomposer()
+        let composition = Composition(rootNode: NSObject(), applier: WriteOnRemove(removed), recomposer: own)
+        composition.setContent {
+            seen.append(removed.value)
+            key(index.value) { ComposeNode(factory: { NSObject() }, update: { _ in }) }
+        }
+        index.value = 1
+        Snapshot.sendApplyNotifications()
+        own.performRecompose()
+        #if os(Android) || os(Linux)
+        XCTAssertEqual(seen, [0, 0])
+        #else
+        XCTAssertEqual(seen, [0, 0, 1])
+        #endif
+        composition.dispose()
+    }
+
     func testDisposedCompositionShouldReportAsDisposed() {
         XCTAssertFalse(composition.isDisposed)
         composition.dispose()
@@ -1977,6 +2008,23 @@ final class CompositionTests: CompositionTestCase {
         let keys = compositeKeys([MyEnum.first, MyEnum.second])
         XCTExpectFailure("another hash than Google's; see compositeKeys") {
             XCTAssertEqual(8, keys.child ^ rol(keys.parent, 6))
+        }
+    }
+
+    /// What ours promises in place of Google's numbers: a key's part of the hash is its `stableHash`, which is made of its names and
+    /// not of Swift's per-launch seed, so a fresh composition files saved values under the same keys.
+    func testEnumCompositeKeysAreMadeOfTheirNames() {
+        let one: AnyHashable = MyEnum.first, two: AnyHashable = MyEnum.second
+        XCTAssertNotNil(stableKeyString(one))
+        for (a, b) in [([one], [two]), ([one, one], [one, two])] {
+            let first = compositeKeys(a).child
+            setUp()
+            XCTAssertEqual(first, compositeKeys(a).child)
+            setUp()
+            let ka = a.count == 1 ? a[0] : AnyHashable(a), kb = b.count == 1 ? b[0] : AnyHashable(b)
+            XCTAssertNotNil(stableKeyString(ka))
+            XCTAssertEqual(first &- compositeKeys(b).child, stableHash(ka) &- stableHash(kb))
+            setUp()
         }
     }
 

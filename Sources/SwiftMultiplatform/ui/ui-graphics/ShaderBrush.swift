@@ -260,6 +260,17 @@ extension DrawScope {
         guard let image = brush.image, image.width > 0, image.height > 0 else { return }
         let start = brush.absolute ? CGPoint(x: CGFloat(brush.from.x) - origin.x, y: CGFloat(brush.from.y) - origin.y) : rect.origin
         let w = CGFloat(image.width) / image.density, h = CGFloat(image.height) / image.density
+        // Past the most tiles that are drawn one by one, both directions repeating alike are one quad.
+        if brush.tileMode == brush.tileModeY, brush.tileMode == .repeated || brush.tileMode == .mirror,
+           max(rect.width / w, rect.height / h) >= 1023 {
+            let was = recorder.tileSampler
+            recorder.tileSampler = brush.tileMode == .mirror ? 2 : 1
+            defer { recorder.tileSampler = was }
+            drawImage(image, srcOffset: CGPoint(x: (rect.minX - start.x) / w * CGFloat(image.width), y: (rect.minY - start.y) / h * CGFloat(image.height)),
+                      srcSize: CGSize(width: rect.width / w * CGFloat(image.width), height: rect.height / h * CGFloat(image.height)),
+                      dstOffset: rect.origin, dstSize: rect.size, alpha: CGFloat(brush.start.a))
+            return
+        }
         let across = DrawScope.tiles(brush.tileMode, CGFloat(image.width), w, start.x, rect.minX, rect.maxX)
         let down = DrawScope.tiles(brush.tileModeY, CGFloat(image.height), h, start.y, rect.minY, rect.maxY)
         for y in down {

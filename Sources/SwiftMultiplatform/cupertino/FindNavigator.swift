@@ -166,7 +166,7 @@ func rememberFindMarks(_ c: TextFieldController, _ bringer: BringIntoViewRequest
             await bringer.bringIntoView(q.offsetBy(dx: c.textOrigin.x - field.minX, dy: c.textOrigin.y - field.minY).insetBy(dx: 0, dy: -24))
         }
     }
-    DisposableEffect(ObjectIdentifier(host), file: file, line: line, column: column) {
+    DisposableEffect(ObjectIdentifier(host), file: file, line: line, column: column) { [weak view] in
         view?.addSubview(host)
         return { host.dismiss(); host.removeFromSuperview() }
     }

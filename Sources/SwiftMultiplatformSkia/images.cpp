@@ -18,10 +18,11 @@
 #include <algorithm>
 
 #include "include/codec/SkCodec.h"
+#include "include/codec/SkEncodedOrigin.h"
+#include "include/codec/SkGifDecoder.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/codec/SkPngDecoder.h"
 #include "include/codec/SkWebpDecoder.h"
-#include "include/core/SkPathMeasure.h"
 #include "include/pathops/SkPathOps.h"
 
 namespace {
@@ -36,18 +37,39 @@ bool get(int32_t id, SkBitmap &b) {
     if (it == bitmaps.end()) return false;
     b = it->second; return true;
 }
+// The SkImage of each bitmap that was drawn, made again only after the bitmap changed: RasterFromBitmap copies the pixels.
+std::map<int32_t, std::pair<uint32_t, sk_sp<SkImage>>> made;      // under `lock`
+// android.graphics.ColorSpace.Named's numbers; what Skia has no equal of stays sRGB.
+sk_sp<SkColorSpace> spaceOf(int named) {
+    switch (named) {
+        case 1: case 3: return SkColorSpace::MakeSRGBLinear();
+        case 5: return SkColorSpace::MakeRGB(SkNamedTransferFn::kRec2020, SkNamedGamut::kRec2020);
+        case 7: return SkColorSpace::MakeRGB(SkNamedTransferFn::kSRGB, SkNamedGamut::kDisplayP3);
+        case 10: return SkColorSpace::MakeRGB(SkNamedTransferFn::k2Dot2, SkNamedGamut::kAdobeRGB);
+        default: return SkColorSpace::MakeSRGB();
+    }
+}
 SkImageInfo argb(int w, int h) { return SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kUnpremul_SkAlphaType, SkColorSpace::MakeSRGB()); }
 }
 
 namespace sc {
-sk_sp<SkImage> image(int32_t id) { SkBitmap b; return get(id, b) ? SkImages::RasterFromBitmap(b) : nullptr; }
+sk_sp<SkImage> image(int32_t id) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = bitmaps.find(id);
+    if (it == bitmaps.end()) return nullptr;
+    auto &kept = made[id];
+    if (!kept.second || kept.first != it->second.getGenerationID()) kept = {it->second.getGenerationID(), SkImages::RasterFromBitmap(it->second)};
+    return kept.second;
+}
 }
 
 int32_t sc_image_create(int32_t width, int32_t height, int32_t config, bool alpha, const int32_t *pixels) {
+    int32_t space = config >> 4;          // the colour space rides above the config's number
+    config &= 15;
     if (config == 4) return 0;          // Android can't make an empty HARDWARE bitmap; Compose fails there too.
     SkColorType type = config == 1 ? kAlpha_8_SkColorType : config == 2 ? kRGB_565_SkColorType : config == 3 ? kRGBA_F16_SkColorType : kN32_SkColorType;
     SkBitmap b;
-    if (!b.tryAllocPixels(SkImageInfo::Make(width, height, type, alpha && config != 2 ? kPremul_SkAlphaType : kOpaque_SkAlphaType, SkColorSpace::MakeSRGB()))) return 0;
+    if (!b.tryAllocPixels(SkImageInfo::Make(width, height, type, alpha && config != 2 ? kPremul_SkAlphaType : kOpaque_SkAlphaType, spaceOf(space)))) return 0;
     b.eraseColor(alpha ? SK_ColorTRANSPARENT : SK_ColorBLACK);
     if (pixels) b.writePixels(SkPixmap(argb(width, height), pixels, width * 4));
     return keep(b);
@@ -62,7 +84,7 @@ int32_t sc_image_from_bytes(const void *rgba, int32_t width, int32_t height, boo
     return keep(b);
 }
 
-void sc_image_free(int32_t id) { std::lock_guard<std::mutex> g(lock); bitmaps.erase(id); }
+void sc_image_free(int32_t id) { std::lock_guard<std::mutex> g(lock); bitmaps.erase(id); made.erase(id); }
 
 void sc_image_read(int32_t id, int32_t x, int32_t y, int32_t width, int32_t height, int32_t *out) {
     SkBitmap b;
@@ -72,13 +94,25 @@ void sc_image_read(int32_t id, int32_t x, int32_t y, int32_t width, int32_t heig
 int32_t sc_image_decode(const uint8_t *bytes, int32_t count, const char *path, int32_t width, int32_t height, int32_t fit, int32_t *out) {
     sk_sp<SkData> data = bytes ? SkData::MakeWithCopy(bytes, count) : SkData::MakeFromFileName(path);
     if (!data) return 0;
-    const SkCodecs::Decoder decoders[] = {SkPngDecoder::Decoder(), SkJpegDecoder::Decoder(), SkWebpDecoder::Decoder()};
+    const SkCodecs::Decoder decoders[] = {SkPngDecoder::Decoder(), SkJpegDecoder::Decoder(), SkWebpDecoder::Decoder(), SkGifDecoder::Decoder()};
     auto codec = SkCodec::MakeFromData(data, decoders);
     if (!codec) return 0;
     SkBitmap full;
     SkImageInfo info = codec->getInfo().makeColorType(kN32_SkColorType).makeColorSpace(SkColorSpace::MakeSRGB());
     if (info.alphaType() == kUnpremul_SkAlphaType) info = info.makeAlphaType(kPremul_SkAlphaType);
     if (!full.tryAllocPixels(info) || codec->getPixels(info, full.getPixels(), full.rowBytes()) != SkCodec::kSuccess) return 0;
+    // The way up its EXIF data says, as ImageDecoder gives it, before any size is taken.
+    SkEncodedOrigin origin = codec->getOrigin();
+    if (origin != kTopLeft_SkEncodedOrigin) {
+        if (SkEncodedOriginSwapsWidthHeight(origin)) info = info.makeWH(info.height(), info.width());
+        SkBitmap turned;
+        if (!turned.tryAllocPixels(info)) return 0;
+        turned.eraseColor(SK_ColorTRANSPARENT);
+        SkCanvas canvas(turned);
+        canvas.concat(SkEncodedOriginToMatrix(origin, info.width(), info.height()));
+        canvas.drawImage(full.asImage(), 0, 0);
+        full = turned;
+    }
     // `fit` 0: `width` is the most the long side may have. 1: inside the box, 2: covering it, 3: exactly the box.
     int w = info.width(), h = info.height(), tw = w, th = h;
     double x = width > 0 ? (double)width / w : 0, y = height > 0 ? (double)height / h : 0;
@@ -123,17 +157,31 @@ int32_t sc_path_op(const float *a, int32_t na, const float *b, int32_t nb, int32
     auto r = Op(pathOf(a, na), pathOf(b, nb), ops[op]);
     if (!r) return -1;
     std::vector<float> v{r->getFillType() == SkPathFillType::kEvenOdd ? 1.0f : 0.0f};
-    SkPathMeasure measure(*r, false);
-    do {
-        float length = measure.getLength();
-        if (length <= 0) continue;
-        // A curve's chord is at most `tolerance` from it when the steps are this short for any radius above 2 px.
-        int steps = std::min(2000, std::max(1, (int)std::ceil(length / std::max(1.0f, 4 * std::sqrt(tolerance)))));
-        for (int k = 0; k <= steps; k++) {
-            SkPoint p;
-            if (measure.getPosTan(length * k / steps, &p, nullptr)) { v.push_back(k == 0 ? 0 : 1); v.push_back(p.x()); v.push_back(p.y()); }
+    // Lines keep their end points, so corners stay; only curves are cut into pieces.
+    auto put = [&](int verb, SkPoint p) { v.push_back((float)verb); v.push_back(p.x()); v.push_back(p.y()); };
+    auto curve = [&](const SkPoint *q, bool cubic) {
+        float chord = SkPoint::Distance(q[0], q[1]) + SkPoint::Distance(q[1], q[2]) + (cubic ? SkPoint::Distance(q[2], q[3]) : 0);
+        int n = std::min(256, std::max(2, (int)std::ceil(std::sqrt(chord / std::max(tolerance, 0.01f)) * 2)));
+        for (int k = 1; k <= n; k++) {
+            float t = (float)k / n, u = 1 - t;
+            put(1, cubic ? SkPoint::Make(u*u*u*q[0].x() + 3*u*u*t*q[1].x() + 3*u*t*t*q[2].x() + t*t*t*q[3].x(),
+                                         u*u*u*q[0].y() + 3*u*u*t*q[1].y() + 3*u*t*t*q[2].y() + t*t*t*q[3].y())
+                         : SkPoint::Make(u*u*q[0].x() + 2*u*t*q[1].x() + t*t*q[2].x(), u*u*q[0].y() + 2*u*t*q[1].y() + t*t*q[2].y()));
         }
-    } while (measure.nextContour());
+    };
+    SkPath::Iter it(*r, false);
+    SkPoint q[4];
+    for (SkPath::Verb verb; (verb = it.next(q)) != SkPath::kDone_Verb;) {
+        if (verb == SkPath::kMove_Verb) put(0, q[0]);
+        else if (verb == SkPath::kLine_Verb) put(1, q[1]);
+        else if (verb == SkPath::kQuad_Verb) curve(q, false);
+        else if (verb == SkPath::kCubic_Verb) curve(q, true);
+        else if (verb == SkPath::kConic_Verb) {
+            SkPoint quads[9];      // four quadratics
+            int count = SkPath::ConvertConicToQuads(q[0], q[1], q[2], it.conicWeight(), quads, 2);
+            for (int k = 0; k < count; k++) curve(quads + k * 2, false);
+        }
+    }
     if ((int32_t)v.size() <= capacity) std::copy(v.begin(), v.end(), out);
     return (int32_t)v.size();
 }

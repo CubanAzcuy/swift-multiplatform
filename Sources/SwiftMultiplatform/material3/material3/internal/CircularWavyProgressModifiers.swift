@@ -32,12 +32,15 @@ private struct CircularWavyProgressElement: ModifierNodeElement {
 
 private final class CircularWavyProgressNode: WavyProgressNode, DrawModifierNode {
     var progress: (() -> Float)?
-    private let globalRotation = Animatable<Float>(0, converter: .float), additionalRotation = Animatable<Float>(0, converter: .float)
-    private let sweep = Animatable<Float>(CircularIndeterminateMinProgress, converter: .float)
+    private var globalRotation = Animatable<Float>(0, converter: .float), additionalRotation = Animatable<Float>(0, converter: .float)
+    private var sweep = Animatable<Float>(CircularIndeterminateMinProgress, converter: .float)
     private let shapes = CircularShapes(), cache = CircularProgressDrawingCache()
 
     override func onAttach() {
         guard progress == nil else { return }
+        // Attached again, it starts over: the targets are whole turns from nothing.
+        globalRotation = Animatable<Float>(0, converter: .float); additionalRotation = Animatable<Float>(0, converter: .float)
+        sweep = Animatable<Float>(CircularIndeterminateMinProgress, converter: .float)
         let a = globalRotation, b = additionalRotation, c = sweep
         coroutineScope.launch { await a.animateTo(1080, animationSpec: circularIndeterminateGlobalRotationAnimationSpec) }
         coroutineScope.launch { await b.animateTo(360, animationSpec: circularIndeterminateRotationAnimationSpec) }

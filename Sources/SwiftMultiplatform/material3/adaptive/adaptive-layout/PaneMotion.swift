@@ -137,14 +137,19 @@ public extension PaneScaffoldMotionDataProvider {
 public typealias PaneAnimationSpec = AnimationSpec
 
 public enum PaneMotionDefaults {
-    // Compose's visibility thresholds are one pixel; half a dp here.
-    public static let AnimationSpec = PaneAnimationSpec.spring(dampingRatio: 0.8, stiffness: 380, visibilityThreshold: 0.5)
-    public static let DelayedAnimationSpec = PaneAnimationSpec.delayedSpring(dampingRatio: 0.8, stiffness: 380, delayedRatio: 0.1, visibilityThreshold: 0.5)
+    // Compose's visibility thresholds are one pixel; half a point on Apple.
+    #if os(Android) || os(Linux)
+    private static var threshold: Float { Float(1 / PixelGrid.scale) }
+    #else
+    private static let threshold: Float = 0.5
+    #endif
+    public static var AnimationSpec: PaneAnimationSpec { .spring(dampingRatio: 0.8, stiffness: 380, visibilityThreshold: threshold) }
+    public static var DelayedAnimationSpec: PaneAnimationSpec { .delayedSpring(dampingRatio: 0.8, stiffness: 380, delayedRatio: 0.1, visibilityThreshold: threshold) }
     public static let VisibilityAnimationSpec = PaneAnimationSpec.spring(dampingRatio: 0.8, stiffness: 380)
-    public static let OffsetAnimationSpec = AnimationSpec
-    public static let SizeAnimationSpec = AnimationSpec
-    public static let DelayedOffsetAnimationSpec = DelayedAnimationSpec
-    public static let DelayedSizeAnimationSpec = DelayedAnimationSpec
+    public static var OffsetAnimationSpec: PaneAnimationSpec { AnimationSpec }
+    public static var SizeAnimationSpec: PaneAnimationSpec { AnimationSpec }
+    public static var DelayedOffsetAnimationSpec: PaneAnimationSpec { DelayedAnimationSpec }
+    public static var DelayedSizeAnimationSpec: PaneAnimationSpec { DelayedAnimationSpec }
 }
 
 public final class PaneMotionData {

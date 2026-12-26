@@ -65,6 +65,7 @@ final class CompareDeferredTransitionTests: XCTestCase {
             // (DeferredEnterExitTransition.kt, `offsetVelocityTracker?.calculateVelocity()`).
             let carried = true
             #else
+            // A stated Apple difference: the gestures' feel is hand-tuned, so a rested finger has no speed here.
             let carried = !rested
             #endif
             if !carried {

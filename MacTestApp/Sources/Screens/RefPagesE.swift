@@ -54,7 +54,7 @@ static func OListX() {
 
 static func OCtrlX() {
     let dates = remember { mutableStateOf(Set<DateComponents>()) }
-    SwiftMultiplatform.Column(Modifier.fillMaxSize().background(SwiftMultiplatform.Theme.colors.background).safeDrawingPadding(), spacing: 14, horizontalAlignment: .center) {
+    SwiftMultiplatform.Column(Modifier.fillMaxSize().background(SwiftMultiplatform.Theme.colors.background).safeDrawingPadding(), verticalArrangement: .spacedBy(14, alignment: VAlign.center), horizontalAlignment: .center) {
         SwiftMultiplatform.Row(spacing: 30) {
             SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .titleAndIcon); SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .titleOnly); SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .iconOnly)
         }

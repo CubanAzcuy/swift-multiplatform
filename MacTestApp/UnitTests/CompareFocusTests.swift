@@ -15,6 +15,60 @@ final class CompareFocusTests: XCTestCase {
         Box(m.focusRequester(r).focusTarget().size(40, 40)) { content() }
     }
 
+    func testARedirectAndACancelInFocusProperties() throws {
+        let a = FocusRequester(), b = FocusRequester(), c = FocusRequester()
+        var onC = false
+        try ui({
+            self.box(a, Modifier.focusProperties { $0.next = c; $0.down = FocusRequester.Cancel })
+            self.box(b)
+            self.box(c, Modifier.onFocusChanged { onC = $0.isFocused })
+        }) { _, o in
+            a.requestFocus()
+            XCTAssertFalse(o.moveFocus(.down), "cancelled")
+            XCTAssertTrue(o.moveFocus(.next))
+            XCTAssertTrue(onC, "next went past b to c")
+        }
+    }
+
+    func testArrowsRightToLeft() throws {
+        let a = FocusRequester(), b = FocusRequester()
+        var onB = false
+        try ui({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Row { self.box(a); self.box(b, Modifier.onFocusChanged { onB = $0.isFocused }) }
+            }
+        }) { _, o in
+            a.requestFocus()
+            XCTAssertFalse(o.moveFocus(.right), "the first one is the rightmost")
+            a.requestFocus()
+            XCTAssertTrue(o.moveFocus(.left))
+            XCTAssertTrue(onB)
+        }
+    }
+
+    /// A focused item is pinned: scrolled out of a lazy list it stays composed and keeps its focus.
+    func testAFocusedLazyItemStaysComposed() throws {
+        let a = FocusRequester(), list = LazyListState()
+        var alive = false, focused = false
+        try ui({
+            LazyColumn(Modifier.height(200), state: list) { s in
+                s.items(count: 100) { i in
+                    if i == 0 {
+                        DisposableEffect(0) { alive = true; return { alive = false } }
+                        self.box(a, Modifier.onFocusChanged { focused = $0.isFocused })
+                    } else { Box(Modifier.size(40, 40)) {} }
+                }
+            }
+        }) { t, _ in
+            a.requestFocus()
+            list.requestScrollToItem(50)
+            try t.waitForIdle()
+            XCTAssertEqual(list.firstVisibleItemIndex, 50)
+            XCTAssertTrue(alive)
+            XCTAssertTrue(focused)
+        }
+    }
+
     func testOrderOfTheCallbacks() throws {
         let a = FocusRequester(), b = FocusRequester()
         var log: [String] = []

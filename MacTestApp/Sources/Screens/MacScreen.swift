@@ -103,7 +103,7 @@ private func MacOurs() {
     }
     Slider(value: $level)
     Slider(value: $level, enabled: false)
-    Row(spacing: 16, verticalAlignment: .center) {
+    Row(spacing: 8, verticalAlignment: .center) {
         Stepper("Label", value: $count)
         Picker("Pick", selection: $fruit, options: fruits) { $0 }
         Menu("Menu", items: [MenuItem("One") {}, MenuItem("Two") {}])

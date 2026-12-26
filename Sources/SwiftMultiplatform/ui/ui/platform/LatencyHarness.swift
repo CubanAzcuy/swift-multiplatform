@@ -56,13 +56,16 @@ public final class LatencyHarness {
     /// `MTLDrawable.addPresentedHandler` (`presentedTime`); on the simulator falls back to command-buffer
     /// completion (`gpuEndTime` / `CACurrentMediaTime()`).
     public func attachPresentedHandler(to drawable: CAMetalDrawable, commandBuffer: MTLCommandBuffer? = nil) {
+        guard touchTime != nil else { return }      // no touch waits for its frame
+        // Only a frame submitted after the touch answers it.
+        guard let touched = touchTime else { return }
         #if !targetEnvironment(simulator)
         drawable.addPresentedHandler { [weak self] presentedDrawable in
             let presentedTime = presentedDrawable.presentedTime > 0
                 ? presentedDrawable.presentedTime
                 : CACurrentMediaTime()
             DispatchQueue.main.async {
-                self?.recordPresented(presentedTime)
+                if self?.touchTime == touched { self?.recordPresented(presentedTime) }
             }
         }
         #else
@@ -70,7 +73,7 @@ public final class LatencyHarness {
             commandBuffer.addCompletedHandler { [weak self] buf in
                 let t = buf.gpuEndTime > 0 ? buf.gpuEndTime : CACurrentMediaTime()
                 DispatchQueue.main.async {
-                    self?.recordPresented(t)
+                    if self?.touchTime == touched { self?.recordPresented(t) }
                 }
             }
         } else {
@@ -79,7 +82,7 @@ public final class LatencyHarness {
         #endif
     }
 
-    private func recordPresented(_ presentedTime: CFTimeInterval) {
+    func recordPresented(_ presentedTime: CFTimeInterval) {
         guard let touch = touchTime else { return }
         let touchToPresentMs = (presentedTime - touch) * 1000
         let touchToStateMs = stateTime.map { ($0 - touch) * 1000 } ?? 0

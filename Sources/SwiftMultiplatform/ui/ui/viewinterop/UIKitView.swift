@@ -126,7 +126,8 @@ public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier 
     let overlay = properties.placedAsOverlay
     let shown = LocalInteropVisible.current
     let cover = LocalInteropCover.current
-    SideEffect {
+    // Weakly: an item composed ahead of time keeps its effects until it is shown, and the view owns it.
+    SideEffect { [weak host] in
         container.cover = cover
         if container.hiddenByComposition != !shown {
             container.hiddenByComposition = !shown
@@ -222,7 +223,7 @@ extension ComposeView {
     func interopDrawOrder() -> [InteropContainerView] {
         let byNode = Dictionary(interopContainers.compactMap { c in c.anchor.map { (ObjectIdentifier($0), c) } },
                                 uniquingKeysWith: { a, _ in a })
-        guard !byNode.isEmpty else { return [] }
+        guard byNode.count > 1 else { return Array(byNode.values) }      // one view: no order to find
         var out: [InteropContainerView] = []
         func visit(_ n: LayoutNode) {
             if let c = byNode[ObjectIdentifier(n)] { out.append(c) }
@@ -357,8 +358,12 @@ extension ComposeView {
         var n = c.anchor, placed = true
         while let node = n {
             if !node.isPlaced { placed = false }      // composed but no longer placed: not on screen
-            for layer in [node.isolationLayer] + node.slots.map({ $0?.layer }) {
-                guard let layer else { continue }
+            // The isolation layer, then the slots' layers, without an array for them at every frame.
+            var k = -1
+            while k < node.slots.count {
+                let found = k < 0 ? node.isolationLayer : node.slots[k]?.layer
+                k += 1
+                guard let layer = found else { continue }
                 let p = layer.resolvedProps()
                 dx += p.translationX; dy += p.translationY; alpha *= CGFloat(p.alpha)
             }

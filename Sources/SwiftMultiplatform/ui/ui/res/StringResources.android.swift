@@ -54,5 +54,5 @@ func composeString(_ name: String, _ english: String) -> String {
     composeStrings[name] = s
     return s
 }
-func forgetComposeStrings() { composeStrings.removeAll() }
+func forgetComposeStrings() { composeStrings.removeAll(); systemColors.removeAll() }
 #endif

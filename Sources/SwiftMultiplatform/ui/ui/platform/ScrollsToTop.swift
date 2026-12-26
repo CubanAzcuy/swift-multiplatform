@@ -101,7 +101,9 @@ extension ComposeView {
 extension Scrollable {
     func animateToTop() {
         if let lazy = self as? LazyListState {
-            Task { @MainActor in await lazy.animateScrollToItem(0) }
+            // A reversed list has item 0 at the bottom.
+            let top = lazy.layoutInfo.reverseLayout ? max(lazy.layoutInfo.totalItemsCount - 1, 0) : 0
+            Task { @MainActor in await lazy.animateScrollToItem(top) }
         } else if let s = self as? ScrollState {
             Task { @MainActor in await s.animateScrollTo(s.reverseScrolling ? s.maxValue : 0) }
         }

@@ -15,10 +15,13 @@ import SwiftMultiplatformRuntime
 ///     GlassStyle.regular.then { $0.shape(.rounded(28)); $0.tint(Color.black.copy(alpha: 0.1)); $0.blurRadius(12) }
 public struct GlassStyle {
     private var styles: [(GlassStyleScope) -> Void] = []
+    /// All that the blocks take from outside, for a style the library makes: two with the same are the same.
+    var inputs: Inputs?
+    struct Inputs: Equatable { let dark: Bool, shape: Shape, tint: Color, blur: CGFloat }
     /// Sets nothing.
     public init() {}
     public init(_ block: @escaping (GlassStyleScope) -> Void) { styles = [block] }
-    public func then(_ other: GlassStyle) -> GlassStyle { var s = self; s.styles += other.styles; return s }
+    public func then(_ other: GlassStyle) -> GlassStyle { var s = self; s.styles += other.styles; s.inputs = nil; return s }
     public func then(_ block: @escaping (GlassStyleScope) -> Void) -> GlassStyle { then(GlassStyle(block)) }
     func replay(_ scope: GlassStyleScope) { for s in styles { s(scope) } }
 

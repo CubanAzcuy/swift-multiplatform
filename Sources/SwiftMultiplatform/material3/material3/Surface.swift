@@ -61,8 +61,8 @@ public func Surface(selected: Bool, onClick: @escaping () -> Void, modifier: Mod
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, shape, color as Any, contentColor as Any, tonalElevation, shadowElevation, border as Any, interactionSource as Any, SameClosure(f: content)]) {
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
         let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
-        interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
-            $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: interactionSource ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
+        interactiveSurface(focusRingUnderBorder(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), interactionSource ?? own, shape), shape, color, ink, tonalElevation, shadowElevation, border, {
+            $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: interactionSource ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape, enableFocusIndication: !isInsetFocusRingTheme), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
         }, file, line, column, content)
     }
 }
@@ -74,8 +74,8 @@ public func Surface(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, mo
     restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shape, color as Any, contentColor as Any, tonalElevation, shadowElevation, border as Any, interactionSource as Any, SameClosure(f: content)]) {
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
         let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
-        interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
-            $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: interactionSource ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, file: file, line: line, column: column, onValueChange: onCheckedChange)
+        interactiveSurface(focusRingUnderBorder(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), interactionSource ?? own, shape), shape, color, ink, tonalElevation, shadowElevation, border, {
+            $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: interactionSource ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape, enableFocusIndication: !isInsetFocusRingTheme), enabled: enabled, file: file, line: line, column: column, onValueChange: onCheckedChange)
         }, file, line, column, content)
     }
 }
@@ -85,9 +85,15 @@ func clickableSurface(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ e
                       _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
     let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
-    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
-        $0.childSemantics(file: file, line: line, column: column).clickable(interactionSource: source ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape), enabled: enabled, role: role, file: file, line: line, column: column, onClick: onClick)
+    interactiveSurface(focusRingUnderBorder(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), source ?? own, shape), shape, color, ink, tonalElevation, shadowElevation, border, {
+        $0.childSemantics(file: file, line: line, column: column).clickable(interactionSource: source ?? own, indication: ripple(color: LocalRippleConfiguration.current?.color ?? ink, focusRingShape: shape, enableFocusIndication: !isInsetFocusRingTheme), enabled: enabled, role: role, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column, content)
+}
+
+/// Under the inset ring theme the focus ring is an indication of its own, ahead of the border, which would paint over it.
+func focusRingUnderBorder(_ m: Modifier, _ source: MutableInteractionSource, _ shape: Shape) -> Modifier {
+    guard isInsetFocusRingTheme else { return m }
+    return m.indication(source, ripple(focusRingShape: shape, enablePressIndication: false, enableHoverIndication: false, enableDragIndication: false))
 }
 
 /// The caller's `input` goes after the shape's clip.

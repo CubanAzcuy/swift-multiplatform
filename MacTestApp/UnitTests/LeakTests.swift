@@ -8,6 +8,7 @@ final class LeakTests: XCTestCase {
     func testScreensAreFreed() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         var leaked: [String] = []
+        let player = VideoPlayerController()      // the app's: it outlives the pages
         #if targetEnvironment(macCatalyst)
         let skipped: [LabScreen] = [.compare]     // its UIStepper stops the Mac app
         #else
@@ -25,7 +26,7 @@ final class LeakTests: XCTestCase {
                 window.rootViewController = host
                 window.isHidden = false
                 let content = screen.content
-                if let v = ComposeView(content: { content() }) {
+                if let v = ComposeView(content: { CompositionLocalProvider(LocalVideoPlayer.provides(player)) { content() } }) {
                     made = true
                     v.frame = window.bounds
                     host.view.addSubview(v)
@@ -54,6 +55,29 @@ final class LeakTests: XCTestCase {
             else if child != nil { leaked.append("\(screen): layout nodes") }
         }
         XCTAssertEqual(leaked, [])
+    }
+
+    /// What content remembers and what its effect holds is let go when the content leaves.
+    func testRememberedObjectAndEffectAreFreed() throws {
+        final class Probe {}
+        weak var probe: Probe?
+        let show = mutableStateOf(true)
+        try runComposeUiTest { t in
+            try t.setContent {
+                if show.value {
+                    let p = remember { Probe() }
+                    probe = p
+                    LaunchedEffect(0) { _ in _ = p; try? await Task.sleep(nanoseconds: 60_000_000_000) }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertNotNil(probe)
+            show.value = false
+            try t.waitForIdle()
+            let deadline = Date().addingTimeInterval(1.5)
+            while probe != nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            XCTAssertNil(probe)
+        }
     }
 }
 #endif

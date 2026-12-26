@@ -44,15 +44,18 @@ final class CoroutineTests: XCTestCase {
         let (stream, cont) = AsyncStream<Int>.makeStream()
         final class Log: @unchecked Sendable { var started: [Int] = []; var finished: [Int] = [] }
         let log = Log()
+        let started = [1: expectation(description: "1"), 2: expectation(description: "2")]
         let collector = Task {
             await stream.collectLatest { v in
                 log.started.append(v)
-                do { try await delay(v == 3 ? 0 : 200) } catch { return }
+                started[v]?.fulfill()
+                // 1 and 2 last until the next value cancels them.
+                do { try await delay(v == 3 ? 0 : 60_000) } catch { return }
                 log.finished.append(v)
             }
         }
-        cont.yield(1); try? await delay(20)
-        cont.yield(2); try? await delay(20)
+        cont.yield(1); await fulfillment(of: [started[1]!], timeout: 5)
+        cont.yield(2); await fulfillment(of: [started[2]!], timeout: 5)
         cont.yield(3); cont.finish()
         await collector.value
         XCTAssertEqual(log.started, [1, 2, 3])
@@ -82,22 +85,25 @@ final class CoroutineTests: XCTestCase {
         let c = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
         let id = mutableStateOf(1)
         var started: [Int] = [], cancelled: [Int] = []
+        let running = [1: expectation(description: "1 runs"), 2: expectation(description: "2 runs")]
+        let ended = [1: expectation(description: "1 ends"), 2: expectation(description: "2 ends")]
         c.setContent {
             let current = id.value
             LaunchedEffect(current) { _ in
                 started.append(current)
-                do { try await delay(10_000) } catch { cancelled.append(current) }
+                running[current]?.fulfill()
+                do { try await delay(60_000) } catch { cancelled.append(current); ended[current]?.fulfill() }
             }
         }
-        try? await delay(20)
+        await fulfillment(of: [running[1]!], timeout: 5)
         id.value = 2
         Snapshot.sendApplyNotifications()
         recomposer.performRecompose()
-        try? await delay(20)
+        await fulfillment(of: [running[2]!, ended[1]!], timeout: 5)
         XCTAssertEqual(started, [1, 2])
         XCTAssertEqual(cancelled, [1], "the old effect was cancelled when the key changed")
         c.dispose()
-        try? await delay(20)
+        await fulfillment(of: [ended[2]!], timeout: 5)
         XCTAssertEqual(cancelled, [1, 2], "leaving the composition cancels the effect")
     }
 

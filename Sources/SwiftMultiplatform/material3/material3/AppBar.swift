@@ -541,11 +541,12 @@ public enum BottomAppBarDefaults {
     }
 }
 
-public func rememberBottomAppBarState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> BottomAppBarState {
+public func rememberBottomAppBarState(initialHeightOffsetLimit: CGFloat = -.greatestFiniteMagnitude, initialHeightOffset: CGFloat = 0, initialContentOffset: CGFloat = 0,
+                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> BottomAppBarState {
     rememberSaveable(saver: Saver<BottomAppBarState, [Double]>(
         save: { [Double($0.heightOffsetLimit), Double($0.heightOffset), Double($0.contentOffset)] },
         restore: { BottomAppBarState(heightOffsetLimit: CGFloat($0[0]), heightOffset: CGFloat($0[1]), contentOffset: CGFloat($0[2])) }),
-        file: file, line: line, column: column) { BottomAppBarState() }
+        file: file, line: line, column: column) { BottomAppBarState(heightOffsetLimit: initialHeightOffsetLimit, heightOffset: initialHeightOffset, contentOffset: initialContentOffset) }
 }
 
 public final class BottomAppBarState {

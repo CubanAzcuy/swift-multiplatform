@@ -18,6 +18,8 @@ public protocol Scrollable: AnyObject {
     func stopFling()
     var canScrollForward: Bool { get }
     var canScrollBackward: Bool { get }
+    /// Compose's `isScrollInProgress`: a drag, a fling or an animated scroll is running.
+    var isScrollInProgress: Bool { get }
     /// The host reports drags; flings and animated scrolls report themselves.
     func setScrollInProgress(_ active: Bool)
     /// Compose's `dispatchRawDelta`: consumes `delta` (positive = toward the end) without nested
@@ -29,6 +31,7 @@ public protocol Scrollable: AnyObject {
 }
 
 public extension Scrollable {
+    var isScrollInProgress: Bool { false }
     var lastScrolledForward: Bool { false }
     var lastScrolledBackward: Bool { false }
     /// Default: everything is consumed if the scrollable can move that way.
@@ -68,6 +71,7 @@ final class MirroredScrollable: TakesTurns {
     var lastScrolledForward: Bool { base.lastScrolledBackward }
     var lastScrolledBackward: Bool { base.lastScrolledForward }
     func setScrollInProgress(_ active: Bool) { base.setScrollInProgress(active) }
+    var isScrollInProgress: Bool { base.isScrollInProgress }
 }
 
 extension Scrollable {
@@ -84,6 +88,7 @@ public extension Scrollable {
         await ((self as? MirroredScrollable)?.base as? LazyListState ?? self as? LazyListState)?.awaitFirstLayout()
         let mutex = (self as? TakesTurns)?.scrollMutex ?? MutatorMutex()
         await mutex.mutate(scrollPriority) { [self] in
+            stopFling()                 // a fling holds no turn: it ends here, as Compose's would
             setScrollInProgress(true)
             defer { setScrollInProgress(false) }
             await block(RawScrollScope(self))
@@ -315,6 +320,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     /// Returns how far it went.
     @discardableResult public func scrollTo(_ v: CGFloat) -> CGFloat {
         guard let turn = scrollMutex.take(.default) else { return 0 }
+        stopFling()
         let before = valueState.untrackedValue
         set(v)
         scrollMutex.end(turn)
@@ -358,12 +364,17 @@ public final class ScrollState: Scrollable, TakesTurns {
     public func animateScrollTo(_ value: CGFloat, animationSpec: AnimationSpec) async {
         stopFling()
         let from = valueState.untrackedValue, to = max(0, limit.isFinite ? min(value, limit) : value)
-        guard from != to, let turn = scrollMutex.take(.default) else { return }
+        var task: Task<Void, Never>?        // the turn cancels it: a finger that takes over ends the animation
+        guard from != to, let turn = scrollMutex.take(.default, cancel: { task?.cancel() }) else { return }
         defer { scrollMutex.end(turn) }
         setScrollInProgress(true); defer { setScrollInProgress(false) }
-        await animate(initialValue: Float(from), targetValue: Float(to), animationSpec: animationSpec) { v, _ in
-            if !turn.isOver { self.set(CGFloat(v)) }
+        let running = Task { @MainActor in
+            await animate(initialValue: Float(from), targetValue: Float(to), animationSpec: animationSpec) { v, _ in
+                if !turn.isOver { self.set(CGFloat(v)) }
+            }
         }
+        task = running
+        await withTaskCancellationHandler { await running.value } onCancel: { running.cancel() }
     }
 
     @MainActor

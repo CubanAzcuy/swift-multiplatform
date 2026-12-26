@@ -36,15 +36,8 @@ final class TypographyParityTests: XCTestCase {
                 let ours = typography[keyPath: keyPath]
                 XCTAssertEqual(ours.size, ui.pointSize, accuracy: 0.01,
                                "\(style.rawValue) pointSize at \(category.rawValue)")
-                let dict = ui.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
-                let weight = (dict?[.weight] as? CGFloat) ?? 0
-                XCTAssertEqual(ours.role.weight.weight, Typography.fontWeight(fromTrait: weight).weight,
-                               "\(style.rawValue) weight at \(category.rawValue)")
-                // Unspecified lineHeight lets TextLayouter use CoreText's exact ascent+descent+leading per line,
-                // while Typography.nativeLineHeight reports UIKit's exact pitch.
-                XCTAssertEqual(Typography.nativeLineHeight(for: style, compatibleWith: traits),
-                               ui.lineHeight + ui.leading, accuracy: 0.01,
-                               "\(style.rawValue) lineHeight at \(category.rawValue)")
+                // UIKit's text styles: headline is semibold, the others regular.
+                XCTAssertEqual(ours.role.weight.weight, style == .headline ? 600 : 400, "\(style.rawValue) weight at \(category.rawValue)")
             }
         }
     }

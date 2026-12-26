@@ -12,7 +12,8 @@ import Foundation
 struct WeakComposition { weak var value: Composition? }
 
 /// Frame-synchronised clock (Compose's BroadcastFrameClock). Awaiters run once on the next frame.
-/// Main-thread only; `@unchecked Sendable` so it can be a task-local (`FrameClock.current`).
+/// Frames are sent and awaited on the main thread. `@unchecked Sendable` so it can be a task-local (`FrameClock.current`): the list
+/// of awaiters is locked, for a call from a task that runs elsewhere.
 public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// The clock of the composition whose effect/task is running (task-local).
     @TaskLocal public static var current: FrameClock?
@@ -21,13 +22,14 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// Set by `cancel`: nothing waits for a frame here any more.
     private var failureCause: Error?
     private var lastAwaiter = 0
+    private let lock = UnfairLock()
     var onAwaiterAdded: (() -> Void)?
 
     public init() {}
 
-    public var hasAwaiters: Bool { !awaiters.isEmpty }
+    public var hasAwaiters: Bool { lock.withLock { !awaiters.isEmpty } }
     /// Number of callbacks waiting for the next frame (test synchronisation).
-    public var awaiterCount: Int { awaiters.count }
+    public var awaiterCount: Int { lock.withLock { awaiters.count } }
     /// Test clocks (ui-test's mainClock): `delay` inside this clock's effects waits for virtual frame
     /// time instead of wall time, as under Compose's test dispatcher.
     public var isVirtual = false {
@@ -47,11 +49,15 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         add(onFrame)
     }
     @discardableResult private func add(_ onFrame: @escaping (Int64) -> Void, fail: ((Error) -> Void)? = nil) -> Int {
-        if let failureCause { fail?(failureCause); return 0 }
-        lastAwaiter += 1
-        awaiters.append((lastAwaiter, onFrame, fail))
+        let (id, cause): (Int, Error?) = lock.withLock {
+            if let failureCause { return (0, failureCause) }
+            lastAwaiter += 1
+            awaiters.append((lastAwaiter, onFrame, fail))
+            return (lastAwaiter, nil)
+        }
+        if let cause { fail?(cause); return 0 }
         onAwaiterAdded?()
-        return lastAwaiter
+        return id
     }
 
     /// The next frame's time. In a cancelled task it returns without a frame, with the time of the last one: check `Task.isCancelled`
@@ -138,7 +144,7 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
             }
         } onCancel: {
             DispatchQueue.main.async { [weak self] in
-                if let id = wait.id { self?.awaiters.removeAll { $0.id == id } }
+                if let id = wait.id, let self { self.lock.withLock { self.awaiters.removeAll { $0.id == id } } }
                 wait.end(.failure(CancellationError()))
             }
         }
@@ -146,18 +152,23 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
 
     /// Ends every wait with `cause` and lets nobody wait again (Compose's BroadcastFrameClock.cancel).
     public func cancel(_ cause: Error = CancellationError()) {
-        guard failureCause == nil else { return }
-        failureCause = cause
-        let waiting = awaiters
-        awaiters.removeAll()
+        let waiting = lock.withLock {
+            guard failureCause == nil else { return awaiters.prefix(0) }
+            failureCause = cause
+            defer { awaiters.removeAll() }
+            return awaiters[...]
+        }
         for a in waiting { a.fail?(cause) }
     }
 
     public func sendFrame(_ nanos: Int64) {
         lastFrameNanos = nanos
-        guard !awaiters.isEmpty else { return }
-        let ready = awaiters
-        awaiters.removeAll(keepingCapacity: true)
+        let ready = lock.withLock {
+            let ready = awaiters
+            if !ready.isEmpty { awaiters.removeAll(keepingCapacity: true) }
+            return ready
+        }
+        guard !ready.isEmpty else { return }
         trace("Recomposer:animation") { for f in ready { f.run(nanos) } }
     }
 }
@@ -256,7 +267,8 @@ public final class Recomposer {
     private var compositions: [WeakComposition] = []
     private var closed = false
     let effects = EffectJobs()
-    private var joiners: [CheckedContinuation<Void, Never>] = []
+    private var joiners: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var lastJoiner = 0
     /// Closed, and still recomposing while effects run.
     private var closing = false
     /// Movable content on its way between compositions.
@@ -303,7 +315,8 @@ public final class Recomposer {
 
     func recordError(_ error: Error, in composition: Composition, _ composeStackTrace: ComposeStackTrace? = nil) {
         logError("Error was captured in composition.\(composeStackTrace.map { "\n" + $0.description } ?? "")", error)
-        currentErrors.append(ErrorInfo(cause: error, isRecoverable: true, composeStackTrace: composeStackTrace))
+        // The latest only, as Compose's errorState: a composition that fails on every input would grow a list without end.
+        currentErrors = [ErrorInfo(cause: error, isRecoverable: true, composeStackTrace: composeStackTrace)]
         onError?(error)
     }
 
@@ -437,16 +450,22 @@ public final class Recomposer {
         wakeRunner()
         movableStore.discardAll()
         frameEndCallbacks.cancel()
-        let waiting = joiners
-        joiners = []
+        let waiting = joiners.values
+        joiners = [:]
         for c in waiting { effects.whenEmpty { c.resume() } }
     }
 
-    /// Suspends until the recomposer has shut down and the effects' tasks have ended (Compose's `join`).
+    /// Suspends until the recomposer has shut down and the effects' tasks have ended (Compose's `join`), or the waiting task is cancelled.
     @MainActor
     public func join() async {
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            if closed { effects.whenEmpty { c.resume() } } else { joiners.append(c) }
+        lastJoiner += 1
+        let id = lastJoiner
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                if closed { effects.whenEmpty { c.resume() } } else if Task.isCancelled { c.resume() } else { joiners[id] = c }
+            }
+        } onCancel: {
+            DispatchQueue.main.async { [weak self] in self?.joiners.removeValue(forKey: id)?.resume() }
         }
     }
 

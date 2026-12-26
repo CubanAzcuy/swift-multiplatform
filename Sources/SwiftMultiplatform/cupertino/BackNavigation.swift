@@ -81,6 +81,8 @@ extension PointerInputScope {
             guard let drag, assumeMainActor({ nav.beginDrag(axis) }) else { return }
             let tracker = VelocityTracker()
             tracker.addPosition(timeMillis: Double(drag.uptimeMillis), position: drag.position)
+            var finished = false        // a gesture that is cancelled (the input restarted or removed) leaves by throwing
+            defer { if !finished { assumeMainActor { nav.endDrag(velocity: nil, axis: axis) } } }
             assumeMainActor { nav.drag(by: overSlop, axis: axis) }
             let ended = try await scope.drag(drag.id) { change in
                 tracker.addPosition(timeMillis: Double(change.uptimeMillis), position: change.position)
@@ -89,6 +91,7 @@ extension PointerInputScope {
                 change.consume()
             }
             let v = tracker.calculateVelocity()
+            finished = true
             assumeMainActor { nav.endDrag(velocity: ended ? (horizontal ? v.x * sign : v.y) : nil, axis: axis) }
         }
     }
@@ -101,6 +104,8 @@ extension PointerInputScope {
             let slop = scope.viewConfiguration.touchSlop, tracker = VelocityTracker()
             var scale: CGFloat = 1, live = false, inner: Bool?
             var last = down.position
+            var released = false
+            defer { if live, !released { assumeMainActor { nav.releaseZoom(velocity: 0) } } }     // cancelled
             while true {
                 let e = try await scope.awaitPointerEvent(.initial)
                 let fingers = e.changes.filter { $0.pressed }.count
@@ -129,6 +134,7 @@ extension PointerInputScope {
             }
             guard live else { return }
             let v = tracker.calculateVelocity().y
+            released = true
             assumeMainActor { nav.releaseZoom(velocity: v) }
             // The finger that is left doesn't scroll the page.
             while true {

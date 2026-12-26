@@ -125,7 +125,7 @@ public struct IntRect: Hashable {
 
 extension CGFloat {
     /// Kotlin's fastRoundToInt: the nearest Int32 (halves go up), 0 for what is no number, never an error.
-    func toPixels() -> Int { isNaN ? 0 : Int(Swift.max(-2147483648, Swift.min(2147483647, (self + 0.5).rounded(.down)))) }
+    @usableFromInline func toPixels() -> Int { isNaN ? 0 : Int(Swift.max(-2147483648, Swift.min(2147483647, (self + 0.5).rounded(.down)))) }
 }
 
 public extension CGSize {
@@ -193,7 +193,8 @@ public extension CGSize {
 
 public extension CGRect {
     init(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
-        self.init(x: left, y: top, width: right - left, height: bottom - top)
+        // Edges that cross make an empty rectangle, as Compose's: CGRect would turn a negative size round.
+        self.init(x: left, y: top, width: Swift.max(0, right - left), height: Swift.max(0, bottom - top))
     }
     init(offset: CGPoint, size: CGSize) { self.init(origin: offset, size: size) }
     init(topLeft: CGPoint, bottomRight: CGPoint) { self.init(left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y) }
@@ -518,7 +519,8 @@ public final class VelocityTracker1D {
                 + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
         }
         let d = det(m)
-        guard abs(d) > 1e-9 else { return data.count >= 2 ? CGFloat((Double(data[0]) - Double(data[1])) / max(1e-6, time[0] - time[1])) : 0 }
+        // Two samples of one time say nothing about a speed (Compose's fit gives NaN, which becomes 0).
+        guard abs(d) > 1e-9 else { return data.count >= 2 && time[0] != time[1] ? CGFloat((Double(data[0]) - Double(data[1])) / (time[0] - time[1])) : 0 }
         var mb = m
         for r in 0..<3 { mb[r][1] = [y0, y1, y2][r] }
         return CGFloat(det(mb) / d)

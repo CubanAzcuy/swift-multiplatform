@@ -269,6 +269,11 @@ bool cw_draw(cw_window *w, sc_player *player, uint32_t background, const char *p
     int width = 0, height = 0;
     SDL_GetWindowSizeInPixels(w->window, &width, &height);
     if (width <= 0 || height <= 0) return false;
+    if (w->context && w->context->abandoned()) {      // a GPU reset or a driver restart: the context is made again
+        w->surface = nullptr; w->context = nullptr;
+        if (w->gl) { SDL_GL_DestroyContext(w->gl); w->gl = nullptr; }
+        if (!makeGpu(*w)) return false;
+    }
     makeSurface(*w, width, height);
     if (!w->surface) return false;
     if (w->context) w->context->resetContext();      // others may have used the context, a video for one

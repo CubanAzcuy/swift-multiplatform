@@ -403,4 +403,25 @@ final class InteropLayerTests: XCTestCase {
         }
     }
 
+
+    func testUpdateRunsAgainAndReleaseRuns() throws {
+        let name = mutableStateOf("a"), show = mutableStateOf(true)
+        var released = 0
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                if show.value {
+                    let n = name.value
+                    UIKitView(factory: { UIView() }, modifier: Modifier.size(100, 100), update: { $0.accessibilityIdentifier = n }, onRelease: { _ in released += 1 })
+                }
+            }
+            let view = try XCTUnwrap(t.view)
+            XCTAssertNotNil(container(view, "a"))
+            name.value = "b"
+            try t.waitForIdle()
+            XCTAssertNotNil(container(view, "b"), "update runs with the new value")
+            show.value = false
+            try t.waitForIdle()
+            XCTAssertEqual(released, 1)
+        }
+    }
 }

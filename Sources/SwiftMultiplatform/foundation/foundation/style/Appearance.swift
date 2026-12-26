@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: shapes are drawn without a cached outline and shadows with our soft-edged rectangles (there are no shadow painters here); the drawing is shared with the styleable node; no shape semantics.
+// Modified for SwiftMultiplatform: translated to Swift: shapes are drawn without a cached outline and shadows with our soft-edged rectangles (there are no shadow painters here); the drawing is shared with the styleable node.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -99,10 +99,14 @@ struct StylePainter {
     private var clipDirection: LayoutDirection = .ltr
     private var clip: Path?
 
+    private static func visible(_ b: Brush?) -> Brush? { if let b, b.kind == .solid, !b.start.isSpecified { nil } else { b } }
+
     mutating func draw(_ scope: ContentDrawScope, background: Brush?, foreground: Brush?, border: Brush, borderWidth: Dp?,
                        shape: Shape, dropShadow: Shadows, innerShadow: Shadows,
                        direction: LayoutDirection) {
         let rect = CGRect(origin: scope.origin, size: scope.size)
+        // `Color.unspecified` is no fill, as in Compose.
+        let background = StylePainter.visible(background), foreground = StylePainter.visible(foreground)
         for i in 0..<dropShadow.count {
             if let shadow = dropShadow[at: i] { drawDropShadow(scope, rect, shape, direction, shadow) }
         }
