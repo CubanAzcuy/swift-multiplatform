@@ -97,7 +97,7 @@ final class TextFieldGestureTests: XCTestCase {
             // Android's handles are windows of their own: the finger is put on them through what those windows call. 1 is the start, 2 the end.
             _ = root
             let view = try XCTUnwrap(t.view)
-            func pull(_ handle: Int32, by dx: CGFloat) {
+            @MainActor func pull(_ handle: Int32, by dx: CGFloat) {
                 let px = Float(dx * t.density.density)
                 view.handleTouch(handle, 0, xPx: 0, yPx: 0, slopPx: 0)
                 for k in 1...12 { view.handleTouch(handle, 2, xPx: px * Float(k) / 12, yPx: 0, slopPx: 0) }
