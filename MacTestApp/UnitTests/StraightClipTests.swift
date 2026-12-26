@@ -1,0 +1,55 @@
+#if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
+import XCTest
+@testable import SwiftMultiplatform
+
+/// A straight clip on whole pixels is cut by the scissor: the picture is the one the shaders' clip gives.
+@MainActor
+final class StraightClipTests: XCTestCase {
+    func testOnWholePixels() {
+        let target = CGRect(x: 0, y: 0, width: 300, height: 600)
+        XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: 10, y: 19.996, width: 100, height: 50.003), target), CGRect(x: 10, y: 20, width: 100, height: 50))
+        XCTAssertEqual(FrameBuilder.onWholePixels(CGRect(x: -20.4, y: -1e6, width: 1e4, height: 2e6), target), target, "edges outside don't matter")
+        XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10.5, y: 20, width: 100, height: 50), target))
+        XCTAssertNil(FrameBuilder.onWholePixels(CGRect(x: 10, y: 20, width: 100, height: 50.4), target))
+    }
+
+    func testTheSamePicture() throws {
+        let cuts = FrameBuilder.cutsStraightClips
+        defer { FrameBuilder.cutsStraightClips = cuts }
+        try runComposeUiTest(size: CGSize(width: 390, height: 640)) { t in
+            let text = String(repeating: "Words that run on, ", count: 12)
+            try t.setContent {
+                Box(Modifier.size(390, 640).background(Color(1, 1, 1)).testTag("root")) {
+                    // On whole pixels, between them, turned, made larger, one in the other, and under round corners.
+                    Box(Modifier.offset(x: 10, y: 10).size(170, 90).clipToBounds().background(Color(0.9, 0.95, 1))) { Text(text, modifier: Modifier.offset(x: -8, y: -6).requiredSize(260, 200)) }
+                    Box(Modifier.offset(x: 200.4, y: 10.2).size(170.3, 90.7).clipToBounds().background(Color(1, 0.9, 0.9))) { Text(text, modifier: Modifier.offset(x: -8, y: -6).requiredSize(260, 200)) }
+                    Box(Modifier.offset(x: 30, y: 140).size(120, 90).graphicsLayer { $0.rotationZ = 12; $0.clip = true }.background(Color(0.9, 1, 0.9))) { Text(text, modifier: Modifier.requiredSize(200, 200)) }
+                    Box(Modifier.offset(x: 220, y: 140).size(100, 90).graphicsLayer { $0.scaleX = 1.13; $0.scaleY = 0.9; $0.clip = true }.background(Color(1, 1, 0.8))) { Text(text, modifier: Modifier.requiredSize(200, 200)) }
+                    Box(Modifier.offset(x: 10, y: 270).size(360, 150).clipToBounds().background(Color(0.2, 0.3, 0.8))) {
+                        Box(Modifier.offset(x: 250, y: 90).size(200, 100).clipToBounds().background(Color(1, 0.8, 0.2), cornerRadius: 20)) { Text(text) }
+                        Box(Modifier.offset(x: -10, y: -10).size(120, 100).background(Color(0, 0, 0, 0.4), cornerRadius: 12))
+                    }
+                    Box(Modifier.offset(x: 10, y: 440).size(360, 150).clip(RoundedCornerShape(30)).background(Color(0.8, 0.8, 0.8))) {
+                        Box(Modifier.size(360, 70).clipToBounds().background(Color(0.3, 0.6, 0.4))) { Text(text) }
+                    }
+                }
+            }
+            let view = try XCTUnwrap(t.view)
+            FrameBuilder.cutsStraightClips = true
+            let cut = try pixels(view)
+            FrameBuilder.cutsStraightClips = false
+            let shaded = try pixels(view)
+            XCTAssertEqual(cut.count, shaded.count)
+            let off = zip(cut, shaded).reduce((n: 0, worst: 0)) { sum, p in
+                let d = abs(Int(p.0) - Int(p.1))
+                return d > 1 ? (sum.n + 1, max(sum.worst, d)) : sum
+            }
+            XCTAssertEqual(off.n, 0, "worst \(off.worst)")
+        }
+    }
+
+    private func pixels(_ view: ComposeView) throws -> [UInt8] {
+        [UInt8](try XCTUnwrap(try XCTUnwrap(view.captureImage()).dataProvider?.data) as Data)
+    }
+}
+#endif
