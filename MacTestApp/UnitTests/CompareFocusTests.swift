@@ -211,7 +211,6 @@ final class CompareFocusTests: XCTestCase {
     func testTheFocusStaysAtTheEndOfARowThatScrolls() throws {
         let short = (0..<2).map { _ in FocusRequester() }; var seen = -1
         let state = LazyListState(), mode = InputModeManager.shared.current
-        InputModeManager.shared.set(.keyboard)      // on Apple only the keyboard's focus scrolls into sight
         defer { InputModeManager.shared.set(mode) }
         try ui({
             Column(Modifier.fillMaxSize()) {
@@ -222,6 +221,7 @@ final class CompareFocusTests: XCTestCase {
             }
         }) { t, o in
             func on(_ i: Int) -> Bool { short[i].findFocusTarget { $0.focusState.isFocused } }
+            InputModeManager.shared.set(.keyboard)      // on Apple only the keyboard's focus scrolls into sight
             short[0].requestFocus()
             XCTAssertTrue(o.moveFocus(.right)); XCTAssertTrue(on(1))
             XCTAssertFalse(o.moveFocus(.right), "not into the row below"); XCTAssertTrue(on(1))
