@@ -649,7 +649,10 @@ public struct TextStyle: Hashable {
         didSet {
             if role.weight != oldValue.weight { given.insert(.weight) }
             if role.italic != oldValue.italic { given.insert(.italic) }
-            if role.design != oldValue.design { given.insert(.design) }
+            if role.design != oldValue.design {
+                given.insert(.design)
+                if role.design != .default { fontFamily = nil }      // the design asked for takes the family's place (the theme names "sans-serif")
+            }
         }
     }
     /// Which of `size` and `role` were asked for: the others are the default size, regular, and give way in `merge`.
@@ -810,6 +813,7 @@ public struct TextStyle: Hashable {
             s.spSize = fontSize.isSp || inSp        // an em of an sp size is one too
         }
         var d = design
+        if design != nil { s.fontFamily = nil }        // as above; a family given here counts
         if let fam = fontFamily {
             if case .system(let sd) = fam.kind { d = sd }
             s.fontFamily = fam.isKept ? fam : nil
