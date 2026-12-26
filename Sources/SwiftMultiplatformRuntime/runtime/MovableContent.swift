@@ -53,7 +53,7 @@ public final class MovableContent<Args>: Hashable {
             let store = c.composition.movableStore
             if store.register(scope, of: self) {
                 scope.awaitingInsert = true
-                c.recordMovableInsert(MovableInsert(scope: scope, content: AnyHashable(self)))
+                c.recordMovableInsert(MovableInsert(scope: scope, content: .other(AnyHashable(self))))
             }
         }
         if scope.awaitingInsert {

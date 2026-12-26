@@ -28,7 +28,7 @@ nonisolated(unsafe) var hasMovableContentAnywhere = false
 /// A place whose movable content waits for state (Compose's MovableContentStateReference for an insert).
 struct MovableInsert {
     let scope: RecomposeScope
-    let content: AnyHashable
+    let content: ObjectKey
 }
 
 /// Movable state that left its place and has not arrived at another (Compose's MovableContentState).
@@ -36,10 +36,10 @@ private struct ReleasedMovable {
     var table: SlotTable.Subtree
     /// Nodes taken out with `unlinkForMove`.
     let unlinked: [AnyObject]
-    var content: AnyHashable { table.objectKeys[0]! }
+    var content: ObjectKey { table.objectKeys[0]! }
 
     /// The first movable group of `content` below the root.
-    func nested(_ content: AnyHashable) -> Int? {
+    func nested(_ content: ObjectKey) -> Int? {
         table.keys.indices.dropFirst().first { g in
             table.keys[g] == Composer.movableKey && table.objectKeys[g] == content && table.holdsMovableState(at: g)
         }
@@ -78,7 +78,7 @@ final class MovableContentStore {
     func register<Args>(_ scope: RecomposeScope, of content: MovableContent<Args>) -> Bool {
         MovableContentStore.lock.lock(); defer { MovableContentStore.lock.unlock() }
         content.instances.removeAll { $0.value == nil }
-        let key = AnyHashable(content)
+        let key = ObjectKey.other(AnyHashable(content))
         let elsewhere = released.contains { $0.content == key || $0.nested(key) != nil } || content.instances.contains {
             guard let s = $0.value, !s.awaitingInsert, s.anchor?.isValid == true, let c = s.composition else { return false }
             return !c.isDisposed && !c.isDeactivated && c.movableStore === self
@@ -220,7 +220,7 @@ final class MovableContentStore {
         return released.remove(at: index)
     }
 
-    private func takeNested(_ content: AnyHashable, detaching: inout (node: AnyObject, index: Int, count: Int)?) -> ReleasedMovable? {
+    private func takeNested(_ content: ObjectKey, detaching: inout (node: AnyObject, index: Int, count: Int)?) -> ReleasedMovable? {
         MovableContentStore.lock.lock(); defer { MovableContentStore.lock.unlock() }
         for k in released.indices.reversed() {
             // A container that still has a place to go to takes its content with it.

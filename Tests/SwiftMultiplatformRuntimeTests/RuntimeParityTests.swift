@@ -33,6 +33,33 @@ final class RuntimeParityTests: XCTestCase {
         r.performRecompose()
     }
 
+    /// A number as a key is kept without a box: it finds what a boxed one left, and what it saves lies in the same place.
+    func testANumberIsTheKeyItsBoxIs() {
+        for i in [0, 1, -7, .max, .min] {
+            let plain = ObjectKey.int(i), boxed = ObjectKey.other(AnyHashable(i))
+            XCTAssertEqual(plain, boxed); XCTAssertEqual(boxed, plain)
+            XCTAssertEqual(plain.stableHash, boxed.stableHash)
+            XCTAssertEqual(Set([plain, boxed]).count, 1)
+            XCTAssertNotEqual(plain, .int(i &+ 1)); XCTAssertNotEqual(plain, .other(AnyHashable("\(i)")))
+        }
+        XCTAssertEqual(ObjectKey.int(3), .other(AnyHashable(Int8(3))))
+        XCTAssertEqual(Set([ObjectKey.int(3), .other(AnyHashable(Int8(3)))]).count, 1)
+
+        // The same group, whichever way its key was given.
+        let (_, comp, r) = make(), boxed = mutableStateOf(false)
+        var made = 0
+        comp.setContent {
+            let content = { _ = remember { made += 1; return made } }
+            if boxed.value { Self.keyAt(AnyHashable(5), content) } else { Self.keyAt(5, content) }
+        }
+        settle(r)
+        boxed.value = true
+        settle(r)
+        XCTAssertEqual(made, 1)
+    }
+    private static func keyAt(_ id: Int, _ content: () -> Void) { key(id, file: "k", line: 1, column: 1, content: content) }
+    private static func keyAt(_ id: AnyHashable, _ content: () -> Void) { key(id, file: "k", line: 1, column: 1, content: content) }
+
     func testReferentialPolicyTreatsEqualCopiesOfClassesAsChanges() {
         final class Box { let v: Int; init(_ v: Int) { self.v = v } }
         let (root, comp, r) = make()

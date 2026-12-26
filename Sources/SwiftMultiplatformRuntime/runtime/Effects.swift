@@ -308,6 +308,16 @@ public func key(_ ids: AnyHashable..., file: StaticString = #fileID, line: UInt 
     }
 }
 
+/// `key` with one number: no list of keys and no box around it.
+public func key(_ id: Int, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
+    let c = composer()
+    CallSite.keyed {
+        c.startGroup(siteKey(file, line, column), objectKey: .int(id), flags: [])
+        content()
+        c.endGroup()
+    }
+}
+
 // MARK: - Effects
 
 final class DisposableEffectImpl: RememberObserver {

@@ -230,6 +230,32 @@ public func stableHash(_ k: AnyHashable) -> Int {
     if parts { knownKeyHashesLock.withLock { if knownKeyHashes.count > 4096 { knownKeyHashes.removeAll() }; knownKeyHashes[k] = h } }
     return h
 }
+
+/// What tells apart the groups of one place in the code (`key`). A number, the key of most lists and loops, stays as it is: boxed as an
+/// AnyHashable, making it and comparing it was 3 % of the processor work of the live dashboard. Equal to whatever AnyHashable says it is.
+enum ObjectKey: Hashable {
+    case int(Int)
+    case other(AnyHashable)
+
+    var any: AnyHashable {
+        switch self {
+        case .int(let i): return AnyHashable(i)
+        case .other(let k): return k
+        }
+    }
+    var stableHash: Int {
+        switch self {
+        case .int(let i): return fnv(integer: i)
+        case .other(let k): return SwiftMultiplatformRuntime.stableHash(k)
+        }
+    }
+    static func == (a: ObjectKey, b: ObjectKey) -> Bool {
+        if case .int(let x) = a, case .int(let y) = b { return x == y }
+        return a.any == b.any
+    }
+    func hash(into h: inout Hasher) { any.hash(into: &h) }
+}
+
 private func fnv(_ s: String) -> Int {
     var h: UInt64 = 0xcbf2_9ce4_8422_2325
     for b in s.utf8 { h ^= UInt64(b); h = h &* 0x100_0000_01b3 }
@@ -335,14 +361,14 @@ func staticLocalsStamp(_ locals: LocalMap) -> AnyObject? { locals[StaticLocalsSt
 /// cursor or to the group it has entered.
 enum SlotOp {
     case enter                                         // step into the existing group at the cursor
-    case insert(key: Int, objectKey: AnyHashable?, flags: GroupFlags, anchor: Anchor?)
+    case insert(key: Int, objectKey: ObjectKey?, flags: GroupFlags, anchor: Anchor?)
     case move(rank: Int)                               // bring the rank-th following sibling to the cursor
     case skip                                          // step over the group at the cursor
     case skipToEnd                                     // step over all remaining children
     case remove                                        // delete the group at the cursor
     case removeKeeping([NestedMovable])                // delete it, first lifting movable content out of it
     case liftMovable                                   // lift the movable group at the cursor out of the table
-    case setObjectKey(AnyHashable?)                    // retag the entered group (ReusableContent)
+    case setObjectKey(ObjectKey?)                    // retag the entered group (ReusableContent)
     case deactivateToEnd                               // clear remembered values and scopes in the remaining children, keep them
     case appendSlot(Any)                               // add an own slot to the entered group
     case setSlot(index: Int, value: Any)               // overwrite own slot `index`
@@ -381,7 +407,7 @@ public final class Composer {
     let table: SlotTable
 
     struct KeyInfo {
-        let key: Int, objectKey: AnyHashable?, index: Int, data: Int, nodes: Int, size: Int, dataSize: Int
+        let key: Int, objectKey: ObjectKey?, index: Int, data: Int, nodes: Int, size: Int, dataSize: Int
         var used = false
     }
 
@@ -389,7 +415,7 @@ public final class Composer {
     /// still in front of it take the logarithm of their number, so a long list turned around isn't worked through for each child.
     final class Pending {
         private(set) var infos: [KeyInfo]
-        private struct Key: Hashable { let key: Int, objectKey: AnyHashable? }
+        private struct Key: Hashable { let key: Int, objectKey: ObjectKey? }
         /// The children of each key, the next one last.
         private var byKey: [Key: [Int]] = [:]
         /// Fenwick trees over the unused children: how many, and how many nodes they have.
@@ -400,7 +426,7 @@ public final class Composer {
         init(_ infos: [KeyInfo]) { self.infos = infos }
 
         /// Takes the next unused child with this key, with the number of unused ones in front of it and their nodes.
-        func take(_ key: Int, _ objectKey: AnyHashable?) -> (info: KeyInfo, rank: Int, nodesBefore: Int)? {
+        func take(_ key: Int, _ objectKey: ObjectKey?) -> (info: KeyInfo, rank: Int, nodesBefore: Int)? {
             while first < infos.count, infos[first].used { first += 1 }
             guard first < infos.count else { return nil }
             if infos[first].key == key, infos[first].objectKey == objectKey { return (use(first), 0, 0) }
@@ -528,12 +554,12 @@ public final class Composer {
     /// What a pass leaves on the composer's stacks: the same after every pass (tests; Compose's `stacksSize`).
     public var currentCompositeKeyHash: Int { frames.last?.keyHash ?? 0 }
 
-    private static func combineKey(_ parent: Int, _ key: Int, _ objectKey: AnyHashable?) -> Int {
+    private static func combineKey(_ parent: Int, _ key: Int, _ objectKey: ObjectKey?) -> Int {
         // Movable content has the same keys wherever it is composed, and after a restart: as in Compose, what it saves
         // comes back. Its object key is the instance, new in every process.
         if key == Composer.movableKey { return key }
         var h = parent &* 31 &+ key
-        if let ok = objectKey { h = h &* 31 &+ stableHash(ok) }
+        if let ok = objectKey { h = h &* 31 &+ ok.stableHash }
         return h
     }
     /// Asking for it makes the scope one that can be invalidated (Compose's `recordUsed`).
@@ -685,7 +711,7 @@ public final class Composer {
                             movable: frames[p].movable || table.keys[g] == Composer.movableKey))
     }
 
-    private func pushInserted(_ flags: GroupFlags, key: Int, objectKey: AnyHashable?) {
+    private func pushInserted(_ flags: GroupFlags, key: Int, objectKey: ObjectKey?) {
         let p = frames.count - 1
         frames.append(Frame(group: -1, inserting: true, flags: flags, end: 0, reader: 0, ownStart: 0, ownCount: 0,
                             ownRead: 0, childrenStarted: false, slotCursor: 0, pending: nil, nodes: 0,
@@ -699,11 +725,11 @@ public final class Composer {
     /// Starts a plain group. Returns true if it was newly inserted.
     @discardableResult
     public func startGroup(_ key: Int, objectKey: AnyHashable? = nil) -> Bool {
-        startGroup(key, objectKey: objectKey, flags: [])
+        startGroup(key, objectKey: objectKey.map(ObjectKey.other), flags: [])
     }
 
     @discardableResult
-    func startGroup(_ key: Int, objectKey: AnyHashable?, flags: GroupFlags) -> Bool {
+    func startGroup(_ key: Int, objectKey: ObjectKey?, flags: GroupFlags) -> Bool {
         assert(disallowDepth == 0, "Composable calls are not allowed inside a @DisallowComposableCalls lambda (e.g. remember's calculation)")
         finishOwnSlots()
         let p = frames.count - 1
@@ -743,7 +769,7 @@ public final class Composer {
         return false
     }
 
-    private func insertNewGroup(_ key: Int, _ objectKey: AnyHashable?, _ flags: GroupFlags) {
+    private func insertNewGroup(_ key: Int, _ objectKey: ObjectKey?, _ flags: GroupFlags) {
         ops.append(.insert(key: key, objectKey: objectKey, flags: flags, anchor: nil))
         pushInserted(flags, key: key, objectKey: objectKey)
     }
@@ -799,7 +825,8 @@ public final class Composer {
     /// Compose's ReusableContent group: when `objectKey` changes at the same position, the group's
     /// nodes are reused and its state is reset (remembered values recomputed, no skipping), instead of
     /// removing the group and inserting a new one.
-    public func startReusableGroup(_ key: Int, objectKey: AnyHashable) {
+    public func startReusableGroup(_ key: Int, objectKey id: AnyHashable) {
+        let objectKey = ObjectKey.other(id)
         finishOwnSlots()
         let p = frames.count - 1
         if !frames[p].inserting, frames[p].pending == nil, frames[p].reader < frames[p].end,
@@ -815,7 +842,7 @@ public final class Composer {
             reusing = true
             return
         }
-        startGroup(key, objectKey: objectKey)
+        startGroup(key, objectKey: objectKey, flags: [])
     }
 
     public func endGroup() {

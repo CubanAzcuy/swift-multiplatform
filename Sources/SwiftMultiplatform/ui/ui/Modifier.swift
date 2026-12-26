@@ -782,6 +782,7 @@ public struct Modifier: Equatable {
 
     __consuming func adding(_ e: Element) -> Modifier {
         var m = self
+        if m.elements.isEmpty { m.elements.reserveCapacity(4) }      // most chains: else it moves after the first, the second and the fourth
         m.elements.append(e)
         m.kinds.formUnion(Kinds(of: e))
         return m

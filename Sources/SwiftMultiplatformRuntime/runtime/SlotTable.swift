@@ -86,7 +86,7 @@ public final class Anchor {
 /// The composer never edits the table; only `SlotWriter` does, on apply.
 final class SlotTable {
     let keys = GapArray<Int>()
-    let objectKeys = GapArray<AnyHashable?>()
+    let objectKeys = GapArray<ObjectKey?>()
     let flags = GapArray<GroupFlags>()
     let sizes = GapArray<Int>()
     let nodeCounts = GapArray<Int>()
@@ -169,7 +169,7 @@ final class SlotTable {
 
     // MARK: Edits
 
-    func insertGroup(at g: Int, key: Int, objectKey: AnyHashable?, flags f: GroupFlags) {
+    func insertGroup(at g: Int, key: Int, objectKey: ObjectKey?, flags f: GroupFlags) {
         keys.insert(key, at: g)
         objectKeys.insert(objectKey, at: g)
         flags.insert(f, at: g)
@@ -245,7 +245,7 @@ final class SlotTable {
 
     /// A group subtree lifted out of the table with its slots and anchors (anchor offsets are relative).
     struct Subtree {
-        var keys: [Int], objectKeys: [AnyHashable?], flags: [GroupFlags], sizes: [Int]
+        var keys: [Int], objectKeys: [ObjectKey?], flags: [GroupFlags], sizes: [Int]
         var nodeCounts: [Int], dataCounts: [Int], dataSizes: [Int], slots: [Any]
         var anchors: [(Anchor, Int)]
         var groupCount: Int { keys.count }
