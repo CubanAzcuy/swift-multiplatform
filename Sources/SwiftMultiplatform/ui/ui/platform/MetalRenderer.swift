@@ -383,9 +383,47 @@ public final class MetalRenderer {
     @discardableResult
     func render(layer: CAMetalLayer, frame: Frame, transactional: Bool = false, transparent: Bool = false,
                 waits: Bool = false) -> Bool {
-        let submitted = submit(layer: layer, frame: frame, transactional: transactional, transparent: transparent, waits: waits)
-        if !submitted { frame.notSubmitted() }
-        return submitted
+        prepare(layer, for: frame, transactional: transactional, transparent: transparent)
+        let sent = submit(layer: layer, frame: frame, transactional: transactional, transparent: transparent, waits: waits,
+                          under: transparent ? lastMainTarget : nil)
+        glassFellBack = sent.encoded.glassFellBack
+        if let wait = sent.drawableWait {
+            lastDrawableWait = wait
+            lastDrawCalls = sent.encoded.drawCalls
+            lastGlassPasses = sent.encoded.glassPasses
+            lastParallelChunks = sent.encoded.parallelChunks
+        }
+        if let wait = sent.scheduleWait { lastScheduleWait = wait }
+        if let target = sent.mainTarget { lastMainTarget = target; lastMainLayer = layer }
+        if !sent.submitted { frame.notSubmitted() }
+        return sent.submitted
+    }
+
+    /// What encoding a frame counted. Encoding writes nothing into the renderer.
+    private struct Encoded {
+        var drawCalls = 0, glassPasses = 0, parallelChunks = 0
+        var glassFellBack = false
+    }
+
+    private struct Sent {
+        var submitted = false
+        var encoded = Encoded()
+        /// nil: it never had a drawable.
+        var drawableWait: CFTimeInterval?
+        var scheduleWait: CFTimeInterval?
+        /// The drawable's texture of an opaque pass.
+        var mainTarget: MTLTexture?
+    }
+
+    /// The layer's own settings, before a drawable is asked for.
+    private func prepare(_ layer: CAMetalLayer, for frame: Frame, transactional: Bool, transparent: Bool) {
+        // Glass samples what is drawn so far: drawables must be readable (applies from the next drawable;
+        // until then lenses use the frosted fallback). Kept once on: switching costs a drawable reallocation.
+        if frame.hasGlass {
+            if layer.framebufferOnly { layer.framebufferOnly = false }
+            if transparent { lastMainLayer?.framebufferOnly = false }
+        }
+        if layer.presentsWithTransaction != transactional { layer.presentsWithTransaction = transactional }
     }
 
     /// Seconds the last frame waited for a drawable.
@@ -398,25 +436,20 @@ public final class MetalRenderer {
     /// Tests: refuses this many frames, as when no drawable is free.
     var refuseFrames = 0
 
-    private func submit(layer: CAMetalLayer, frame: Frame, transactional: Bool, transparent: Bool, waits: Bool) -> Bool {
-        if refuseFrames > 0 { refuseFrames -= 1; return false }
+    /// `under`: what a transparent layer's glass sees where nothing of its own lies beneath it.
+    private func submit(layer: CAMetalLayer, frame: Frame, transactional: Bool, transparent: Bool, waits: Bool, under: MTLTexture?) -> Sent {
+        var sent = Sent()
+        if refuseFrames > 0 { refuseFrames -= 1; return sent }
         let deadline: DispatchTime = waits ? .now() + .milliseconds(20) : .now()
-        guard inflight.wait(timeout: deadline) == .success else { return false }
-        // Glass samples what is drawn so far: drawables must be readable (applies from the next drawable;
-        // until then lenses use the frosted fallback). Kept once on: switching costs a drawable reallocation.
-        if frame.hasGlass, layer.framebufferOnly { layer.framebufferOnly = false }
-        glassFellBack = false
-        var submitted = false
+        guard inflight.wait(timeout: deadline) == .success else { return sent }
         autoreleasepool {
-            if layer.presentsWithTransaction != transactional { layer.presentsWithTransaction = transactional }
             let asked = CACurrentMediaTime()
             guard let drawable = layer.nextDrawable(), let cb = queue.makeCommandBuffer() else { return }
-            lastDrawableWait = CACurrentMediaTime() - asked
+            sent.drawableWait = CACurrentMediaTime() - asked
             if presents.isOn { presents.willPresent(drawable) }
-            lastDrawCalls = 0; lastGlassPasses = 0
 
             profile?.begin(cb)
-            encodeJobs(frame.jobs, cb)
+            encodeJobs(frame.jobs, cb, &sent.encoded)
 
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = drawable.texture
@@ -427,13 +460,8 @@ public final class MetalRenderer {
             // A transparent layer (overlay host) can't be bgr10_xr (no alpha): it is rgba16Float, drawn with the
             // wide offscreen pipelines.
             let pipes = layer.pixelFormat == .rgba16Float ? (context.offscreenWide ?? main) : main
-            if transparent {
-                if frame.hasGlass { lastMainLayer?.framebufferOnly = false }
-            } else {
-                lastMainTarget = drawable.texture
-                lastMainLayer = layer
-            }
-            guard encodeMain(frame.commands, cb, pass, pipes, transparent: transparent) else { return }
+            if !transparent { sent.mainTarget = drawable.texture }
+            guard encodeMain(frame.commands, cb, pass, pipes, under: under, &sent.encoded) else { return }
 
             // Capture only the semaphore and the timing sink: no self, view, layer or frame.
             let sem = inflight
@@ -451,16 +479,16 @@ public final class MetalRenderer {
                 cb.commit()
                 let committed = CACurrentMediaTime()
                 cb.waitUntilScheduled()
-                lastScheduleWait = CACurrentMediaTime() - committed
+                sent.scheduleWait = CACurrentMediaTime() - committed
                 drawable.present()          // lands in the same CATransaction as the bounds change
             } else {
                 cb.present(drawable)
                 cb.commit()
             }
-            submitted = true
+            sent.submitted = true
         }
-        if !submitted { inflight.signal() }
-        return submitted
+        if !sent.submitted { inflight.signal() }
+        return sent
     }
 
     /// Pixel format for a transparent layer drawn by this renderer (overlay host).
@@ -481,14 +509,19 @@ public final class MetalRenderer {
         d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .shared
         guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { frame.notSubmitted(); return nil }
-        encodeJobs(frame.jobs, cb)
+        var encoded = Encoded()
+        encodeJobs(frame.jobs, cb, &encoded)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = tex
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : clearColor
         pass.colorAttachments[0].storeAction = .store
         context.stencil.attach(pass, width, height)
-        guard encodeMain(frame.commands, cb, pass, transparent ? offscreen : main, transparent: transparent) else { frame.notSubmitted(); return nil }
+        let drawn = encodeMain(frame.commands, cb, pass, transparent ? offscreen : main, under: transparent ? lastMainTarget : nil, &encoded)
+        lastDrawCalls += encoded.drawCalls
+        lastGlassPasses += encoded.glassPasses
+        lastParallelChunks = encoded.parallelChunks
+        guard drawn else { frame.notSubmitted(); return nil }
         let done = context.fence.willCommit()
         cb.addCompletedHandler { _ in done() }
         cb.commit()
@@ -580,18 +613,16 @@ public final class MetalRenderer {
     }
 
     private func encodeMain(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
-                            _ pipes: Pipelines, transparent: Bool = false) -> Bool {
+                            _ pipes: Pipelines, under: MTLTexture?, _ counts: inout Encoded) -> Bool {
         if commands.contains(where: { if case .glass = $0 { return true } else { return false } }) {
-            lastParallelChunks = 0
-            return encodeWithBackdrops(commands, cb, pass, pipes, transparent: transparent)
+            return encodeWithBackdrops(commands, cb, pass, pipes, under: under, &counts)
         }
         let cpus = ProcessInfo.processInfo.activeProcessorCount
         let k = min(8, max(2, cpus - 1), commands.count / max(1, parallelEncodeThreshold / 4))
         guard commands.count >= parallelEncodeThreshold, cpus > 1, k >= 2,
               let par = cb.makeParallelRenderCommandEncoder(descriptor: pass) else {
-            lastParallelChunks = 0
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
-            lastDrawCalls += encode(commands[...], enc, pipes)
+            counts.drawCalls += encode(commands[...], enc, pipes)
             enc.endEncoding()
             return true
         }
@@ -616,8 +647,8 @@ public final class MetalRenderer {
         }
         subs.forEach { $0.endEncoding() }
         par.endEncoding()
-        lastParallelChunks = subs.count
-        lastDrawCalls += calls.reduce(0, +)
+        counts.parallelChunks = subs.count
+        counts.drawCalls += calls.reduce(0, +)
         return true
     }
 
@@ -866,12 +897,12 @@ public final class MetalRenderer {
     /// Frames with glass: the main pass stops where lenses need what is beneath them; that is copied (half/quarter
     /// resolution) and blurred, then the pass resumes and the lenses sample it. `GlassPasses` finds the fewest stops.
     private func encodeWithBackdrops(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
-                                     _ pipes: Pipelines, transparent: Bool = false) -> Bool {
+                                     _ pipes: Pipelines, under: MTLTexture?, _ counts: inout Encoded) -> Bool {
         guard let target = pass.colorAttachments[0].texture else { return false }
         if target.isFramebufferOnly {
-            glassFellBack = true
+            counts.glassFellBack = true
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
-            lastDrawCalls += encode(commands[...], enc, pipes)       // frosted fallback
+            counts.drawCalls += encode(commands[...], enc, pipes)       // frosted fallback
             enc.endEncoding()
             return true
         }
@@ -904,14 +935,14 @@ public final class MetalRenderer {
         // A transparent overlay (popup host) is cleared to transparent: a lens with nothing beneath it there would blur
         // black. It reads the last opaque main target instead (same renderer, same size, readable).
         var overlaySource: MTLTexture?
-        if transparent, let main = lastMainTarget, !main.isFramebufferOnly,
+        if let main = under, !main.isFramebufferOnly,
            main.width == target.width, main.height == target.height { overlaySource = main }
         var temps: [MTLTexture] = []
         for l in 0...last {
             var backdrops: [Int: (MTLTexture, SIMD4<Float>)] = [:]
             if l > 0 {
                 enc.endEncoding()
-                lastGlassPasses += 1
+                counts.glassPasses += 1
                 var lenses: [(n: Int, draw: GlassDraw, from: MTLTexture)] = []
                 for n in order[l] {
                     guard let reads = items[n].reads, case let .glass(g, _) = commands[ranges[n].lowerBound] else { continue }
@@ -919,7 +950,7 @@ public final class MetalRenderer {
                     lenses.append((n, g, bare ? overlaySource! : target))
                 }
                 var blit: MTLBlitCommandEncoder?
-                for (n, bd) in encodeBackdrops(lenses, cb, &temps) {
+                for (n, bd) in encodeBackdrops(lenses, cb, &temps, &counts) {
                     backdrops[n] = bd
                     guard let g = lenses.first(where: { $0.n == n })?.draw, let probe = g.spec.probe else { continue }
                     // Only what is on the target has a backdrop.
@@ -936,14 +967,14 @@ public final class MetalRenderer {
             }
             var run: [DrawCommand] = []
             func flush() {
-                if !run.isEmpty { lastDrawCalls += encode(run[...], enc, pipes); run.removeAll(keepingCapacity: true) }
+                if !run.isEmpty { counts.drawCalls += encode(run[...], enc, pipes); run.removeAll(keepingCapacity: true) }
             }
             for n in order[l] {
                 if items[n].reads != nil, case let .glass(g, sc) = commands[ranges[n].lowerBound] {
                     flush()
                     enc.setDepthStencilState(context.stencil.draw)
                     enc.setStencilReferenceValue(0)
-                    if drawGlass(g, sc, enc, pipes, backdrop: backdrops[n]) { lastDrawCalls += 1 }
+                    if drawGlass(g, sc, enc, pipes, backdrop: backdrops[n]) { counts.drawCalls += 1 }
                 } else { run += commands[ranges[n]] }
             }
             flush()
@@ -989,7 +1020,7 @@ public final class MetalRenderer {
     /// draws: a page of glass cards spent most of a frame on them.)
     /// Returns per lens the texture and the region that texture spans (target pixels: x, y, w, h), its own cell in the right place.
     private func encodeBackdrops(_ lenses: [(n: Int, draw: GlassDraw, from: MTLTexture)], _ cb: MTLCommandBuffer,
-                                 _ temps: inout [MTLTexture]) -> [(Int, (MTLTexture, SIMD4<Float>))] {
+                                 _ temps: inout [MTLTexture], _ counts: inout Encoded) -> [(Int, (MTLTexture, SIMD4<Float>))] {
         struct Cell { var n: Int, from: MTLTexture, x0: Int, y0: Int, w: Int, h: Int, factor: Int, sigma: Float, material: Float }
         var cells: [Cell] = []
         for (n, g, from) in lenses {
@@ -1022,7 +1053,7 @@ public final class MetalRenderer {
                 guard draw(enc, c, &v) else { continue }
                 enc.setVertexBytes(&v, length: 32, index: 0)
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-                lastDrawCalls += 1
+                counts.drawCalls += 1
             }
             enc.endEncoding()
             return true
@@ -1105,7 +1136,7 @@ public final class MetalRenderer {
     }
 
     /// Offscreen layers (children first): content pass, then the layer's RenderEffect passes.
-    private func encodeJobs(_ jobs: [OffscreenJob], _ cb: MTLCommandBuffer) {
+    private func encodeJobs(_ jobs: [OffscreenJob], _ cb: MTLCommandBuffer, _ counts: inout Encoded) {
         for job in jobs where job.needsRender {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = job.target
@@ -1115,13 +1146,13 @@ public final class MetalRenderer {
             context.stencil.attach(pass, job.target.width, job.target.height)
             guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { continue }
             let pipes = job.target.pixelFormat == .rgba16Float ? (context.offscreenWide ?? offscreen) : offscreen
-            lastDrawCalls += encode(job.commands[...], enc, pipes)
+            counts.drawCalls += encode(job.commands[...], enc, pipes)
             enc.endEncoding()
-            for fx in job.effects { encodeEffect(fx, cb) }
+            for fx in job.effects { encodeEffect(fx, cb, &counts) }
         }
     }
 
-    private func encodeEffect(_ fx: EffectPass, _ cb: MTLCommandBuffer) {
+    private func encodeEffect(_ fx: EffectPass, _ cb: MTLCommandBuffer, _ counts: inout Encoded) {
         let fxp = context.effects
         let pso: MTLRenderPipelineState?
         let f = fx.dst.pixelFormat
@@ -1136,7 +1167,7 @@ public final class MetalRenderer {
         guard let pso else {
             // A RuntimeShader that does not compile: the content goes on as it is (a brush draws nothing), never an unwritten texture.
             guard case let .shader(_, _, _, _, brush) = fx.kind else { return }
-            if !brush { encodeEffect(EffectPass(kind: .shift(.zero), src: fx.src, dst: fx.dst), cb); return }
+            if !brush { encodeEffect(EffectPass(kind: .shift(.zero), src: fx.src, dst: fx.dst), cb, &counts); return }
             let clear = MTLRenderPassDescriptor()
             clear.colorAttachments[0].texture = fx.dst
             clear.colorAttachments[0].loadAction = .clear
@@ -1184,7 +1215,7 @@ public final class MetalRenderer {
         }
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
-        lastDrawCalls += 1
+        counts.drawCalls += 1
     }
 
     /// Memory-warning path (layer textures are dropped by the host).
