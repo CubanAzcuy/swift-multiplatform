@@ -227,9 +227,14 @@ final class CompareFocusTests: XCTestCase {
             XCTAssertFalse(o.moveFocus(.right), "not into the row below"); XCTAssertTrue(on(1))
             XCTAssertTrue(o.moveFocus(.down)); try t.waitForIdle(); let first = seen; XCTAssertGreaterThanOrEqual(first, 0)
             func isInSight() -> Bool { state.layoutInfo.visibleItemsInfo.contains { $0.index == seen && $0.offset >= -1 && $0.offset + $0.size <= 301 } }
+            func follows() throws {
+                do { try t.waitUntil(timeoutMillis: 2_000) { isInSight() } } catch {
+                    XCTFail("film \(seen) isn't in sight: \(state.layoutInfo.visibleItemsInfo.map { "\($0.index)@\($0.offset)" }), \(InputModeManager.shared.current), focus \(String(describing: o.focused?.focusRect))"); throw error
+                }
+            }
             // Past what shows, one by one: each press finds the next, and the row follows.
-            for k in 1...8 { XCTAssertTrue(o.moveFocus(.right)); try t.waitUntil(timeoutMillis: 3_000) { isInSight() }; XCTAssertEqual(seen, first + k) }
-            for _ in 0..<(first + 8) { XCTAssertTrue(o.moveFocus(.left)); try t.waitUntil(timeoutMillis: 3_000) { isInSight() } }
+            for k in 1...8 { XCTAssertTrue(o.moveFocus(.right)); try follows(); XCTAssertEqual(seen, first + k) }
+            for _ in 0..<(first + 8) { XCTAssertTrue(o.moveFocus(.left)); try follows() }
             XCTAssertEqual(seen, 0)
             XCTAssertFalse(o.moveFocus(.left), "not into the row above"); XCTAssertEqual(seen, 0)
         }
