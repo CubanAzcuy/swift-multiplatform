@@ -1030,7 +1030,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         // it blocked the main thread for 14 ms in nextDrawable (measured on an A14 iPad after hard throws).
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let r = layoutAndDraw(transactional: true)
+        let leavesOut = renderer.waitingFrame.leavesOutFrame(now: link.timestamp, interval: link.targetTimestamp - link.timestamp,
+                                                             startsMoving: wokeFromIdle)
+        let r = layoutAndDraw(transactional: true, leavesOut: leavesOut)
         let c0 = CACurrentMediaTime()
         CATransaction.commit()
         let c1 = CACurrentMediaTime()
@@ -1179,7 +1181,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// Layout (if requested) and draw (if needed). `transactional`: present inside the current
     /// CATransaction (resize) instead of on the next vsync.
-    private func layoutAndDraw(transactional: Bool) -> DrawResult {
+    /// `leavesOut`: what changed is drawn at the next vsync (`WaitingFrame`).
+    private func layoutAndDraw(transactional: Bool, leavesOut: Bool = false) -> DrawResult {
         var r = DrawResult()
         offscreenTexturesAllocated = 0
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
@@ -1211,7 +1214,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
             // Nothing is drawn into an empty drawable, which would be tried again at every vsync.
             if needsDraw, !skipDraw, metalLayer.drawableSize.width < 1 || metalLayer.drawableSize.height < 1 { needsDraw = false }
-            if needsDraw, !skipDraw {
+            if needsDraw, !skipDraw, !leavesOut {
                 needsDraw = false
                 testDrewUnshown = false
                 let overlays = overlayNodes

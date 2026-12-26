@@ -394,6 +394,7 @@ public final class MetalRenderer {
     private(set) var lastScheduleWait: CFTimeInterval = 0
     /// Diagnostics: when frames reached the screen.
     let presents = PresentTracker()
+    let waitingFrame = WaitingFrame()
 
     /// Tests: refuses this many frames, as when no drawable is free.
     var refuseFrames = 0
@@ -413,6 +414,7 @@ public final class MetalRenderer {
             guard let drawable = layer.nextDrawable(), let cb = queue.makeCommandBuffer() else { return }
             lastDrawableWait = CACurrentMediaTime() - asked
             if presents.isOn { presents.willPresent(drawable) }
+            if !transparent { waitingFrame.willPresent(drawable) }
             lastDrawCalls = 0; lastGlassPasses = 0
 
             profile?.begin(cb)

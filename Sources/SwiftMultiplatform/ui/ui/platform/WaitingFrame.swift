@@ -1,0 +1,46 @@
+#if canImport(UIKit)
+import QuartzCore
+import Metal
+
+/// A slow start can leave one frame too many in the line for the screen. Every later frame then waits behind it, for as long as something
+/// moves: 60 ms from a change to the screen instead of 44 (measured on an A14 iPad at 60 Hz). Leaving out one frame shortens the line, and
+/// the screen shows no gap, as the waiting frame fills it.
+///
+/// Only at 60 Hz, where it was measured.
+final class WaitingFrame: @unchecked Sendable {
+    private let lock = NSLock()
+    private var drawn = 0, late = 0
+    private var interval: CFTimeInterval = 0
+    private var leftOut: CFTimeInterval = -.infinity
+    private var isTrying = false, gaveUp = false
+
+    /// Looks at every eighth frame.
+    func willPresent(_ drawable: CAMetalDrawable) {
+        #if !targetEnvironment(simulator)
+        drawn &+= 1
+        guard drawn & 7 == 0 else { return }
+        let t = CACurrentMediaTime()
+        drawable.addPresentedHandler { [weak self] d in self?.wasShown(submitted: t, at: d.presentedTime) }
+        #endif
+    }
+
+    func wasShown(submitted t: CFTimeInterval, at: CFTimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        guard at > 0, interval > 0 else { return }
+        // 1.7 frames is as short as it gets, 2.7 with one waiting.
+        guard at - t > interval * 2.2 else { late = 0; isTrying = false; return }
+        late += 1
+        if isTrying, late >= 4 { isTrying = false; gaveUp = true }     // the frames are late for another reason
+    }
+
+    /// Whether the frame of this tick is best left out: once in five seconds at most.
+    func leavesOutFrame(now: CFTimeInterval, interval: CFTimeInterval, startsMoving: Bool) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        self.interval = interval
+        if startsMoving { late = 0; isTrying = false; gaveUp = false }
+        guard late >= 4, !gaveUp, now - leftOut > 5, interval > 1 / 70, interval < 1 / 50 else { return false }
+        late = 0; leftOut = now; isTrying = true
+        return true
+    }
+}
+#endif
