@@ -540,10 +540,10 @@ public final class MetalRenderer {
     /// as one quad, to measure one against the other.
     nonisolated(unsafe) static var splitsRects = ProcessInfo.processInfo.environment["MC_WHOLE_RECTS"] == nil
 
-    /// A layer whose shapes may be drawn without blending: full strength, no blend mode, no clip but the scissor, not turned.
+    /// A layer whose shapes may be drawn without blending: full strength, no blend mode, no clip but a square one, not turned.
     /// With `isLargeAndOpaque` never more than what `rectSplit` (Shaders.swift) draws in parts.
     static func mayHideWhatIsUnder(_ u: LayerUniforms) -> Bool {
-        u.params.x == 1 && u.params.y < 0.5 && u.viewport.z == 0 && u.aa0.w < 0.5
+        u.params.x == 1 && (u.params.y < 0.5 || u.clipRadii == .zero) && u.viewport.z == 0 && u.aa0.w < 0.5
             && u.matrix[0].y == 0 && u.matrix[1].x == 0 && u.matrix[0].w == 0 && u.matrix[1].w == 0 && u.matrix[3].w > 0
     }
 
@@ -552,6 +552,13 @@ public final class MetalRenderer {
         guard r.color.w == 1, r.params.x <= 0, r.params.y < 0.5, r.params.z == 0, r.clip.z < r.clip.x, r.m.y == 0, r.m.z == 0 else { return false }
         let x = abs(r.m.x * u.matrix[0].x) / u.matrix[3].w, y = abs(r.m.w * u.matrix[1].y) / u.matrix[3].w
         guard min(x, y) > 1e-3 else { return false }
+        if u.params.y > 0.5 {
+            // Clipped by its layer, as a scrolling page's background: only a shape that lies wholly in the clip, whose inside it leaves alone.
+            let x0 = r.m.x * r.rect.x + r.t.x, x1 = r.m.x * (r.rect.x + r.rect.z) + r.t.x
+            let y0 = r.m.w * r.rect.y + r.t.y, y1 = r.m.w * (r.rect.y + r.rect.w) + r.t.y, c = u.clipRect
+            guard min(x0, x1) >= c.x - 0.001, max(x0, x1) <= c.x + c.z + 0.001, min(y0, y1) >= c.y - 0.001, max(y0, y1) <= c.y + c.w + 0.001
+            else { return false }
+        }
         let edge = 1.5 / min(x, y), a = max(abs(r.radii.x), abs(r.radii.y), abs(r.radii.z), abs(r.radii.w))
         let inset = max(a * (r.params.w > 0.5 ? 1.53 : 1), edge) + edge
         let w = (r.rect.z - 2 * inset) * x, h = (r.rect.w - 2 * inset) * y

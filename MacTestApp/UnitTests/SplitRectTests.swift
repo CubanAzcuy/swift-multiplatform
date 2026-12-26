@@ -20,6 +20,9 @@ final class SplitRectTests: XCTestCase {
                             }
                         }
                     }
+                    Box(Modifier.offset(x: 330, y: 0).size(60, 400).clipToBounds().background(Color(0.8, 0.8, 0.2))) {
+                        Box(Modifier.offset(x: 10, y: 350).size(100, 100).clipToBounds().background(Color(0.3, 0.1, 0.5)))
+                    }
                     Box(Modifier.offset(x: 40, y: 470).size(300, 150).clip(RoundedCornerShape(30))
                             .background(Brush.verticalGradient([Color(1, 0, 0), Color(0, 0, 1)]))) {
                         Box(Modifier.offset(x: -20, y: 60).size(200, 200).background(Color(0, 0, 0, 0.4), cornerRadius: 12))
