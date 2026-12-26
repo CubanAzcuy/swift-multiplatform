@@ -820,6 +820,7 @@ public struct TextStyle: Hashable {
         }
         let slanted = italic ?? fontStyle.map { $0 == .italic }
         s.role = role.with(weight: fontWeight, italic: slanted, design: d)
+        if let fam = fontFamily, fam.isKept { s.fontFamily = fam }        // given together with a design: the family counts
         if fontWeight != nil { s.given.insert(.weight) }
         if slanted != nil { s.given.insert(.italic) }
         if let v = localeList { s.localeList = v }
