@@ -249,6 +249,28 @@ final class MovableContentMoveTests: XCTestCase {
         }
     }
 
+    /// As from two `@Composable` functions, whose statements each have a call site: what moved runs again at the new place, and later on.
+    func testPlacesWithCallSitesOfTheirOwn() {
+        let flip = mutableStateOf(false), seen = mutableStateOf(0), hosted = mutableStateOf("")
+        comp.setContent {
+            let content = remember { movableContentOf { (p: String) in life(); Leaf("\(p) \(seen.value)") } }
+            let now = flip.value
+            withCallSiteValue(11) { Subcompose { withCallSiteValue(12) { if !now { content("row" + hosted.value) } } } }
+            withCallSiteValue(13) { if now { Container("page") { withCallSiteValue(14) { content("page" + hosted.value) } } } }
+        }
+        settle()
+        for step in 0..<6 {
+            flip.value.toggle()
+            if step % 2 == 0 { seen.value += 1 }        // changed in the same frame, too
+            settle()
+            XCTAssertEqual(text(root), [(flip.value ? "page" : "row") + hosted.value + " \(seen.value)"], "step \(step)")
+            seen.value += 1; settle()
+            hosted.value += "."; settle()
+            XCTAssertEqual(text(root), [(flip.value ? "page" : "row") + hosted.value + " \(seen.value)"], "again, \(step)")
+            assertOneLife("\(step)")
+        }
+    }
+
     func testTwoPlacesKeepTheirArgumentsApart() {
         let tick = mutableStateOf(0)
         comp.setContent {
