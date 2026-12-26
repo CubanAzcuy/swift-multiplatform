@@ -407,6 +407,7 @@ public final class LayoutNode: Linked {
     var rootOwner: LayoutOwner? {
         lookUp()
         if let o = knownOwner { return o }
+        if let joining = LayoutNode.joining { return joining }
         guard let leaving = LayoutNode.leaving, isAttached(to: leaving.node), leaving.node.parent == nil else { return nil }
         return leaving.owner
     }
@@ -424,6 +425,21 @@ public final class LayoutNode: Linked {
             if x.knownIn == version { knownDepth = x.knownDepth + steps; knownOwner = x.knownOwner; knownRoot = x.knownRoot; knownIn = version; return }
         }
         knownDepth = steps; knownOwner = x.owner; knownRoot = ObjectIdentifier(x); knownIn = version
+    }
+
+    /// Set while a modifier hears `onAttach` in a row that its list composes and only then takes in: in Compose the row is in the tree already.
+    private static var joining: LayoutOwner?
+    /// Runs `attach` with the owner the node will have, when that is the one of the list its row belongs to.
+    func reachingOwner(_ attach: () -> Void) {
+        guard rootOwner == nil, let owner = ownerThroughLists else { return attach() }
+        LayoutNode.joining = owner
+        defer { LayoutNode.joining = nil }
+        attach()
+    }
+    private var ownerThroughLists: LayoutOwner? {
+        var x = self
+        while let p = x.parent { x = p }
+        return x.owner ?? x.lazyItemOf?.node?.ownerThroughLists
     }
 
     /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.

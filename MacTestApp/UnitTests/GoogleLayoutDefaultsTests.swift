@@ -42,6 +42,38 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
     }
     #endif
 
+    /// A row is composed before its list takes it in: what a modifier asks of the page when it is attached works there too, in a list in a list
+    /// and in the slot of a BoxWithConstraints as well.
+    func testARowHearsWhenItComesIntoViewAndLeaves() throws {
+        let state = LazyListState()
+        var seen: Set<Int> = [], inner: Set<Int> = [], slots: Set<Int> = []
+        try run { t in
+            try t.setContent {
+                LazyColumn(Modifier.size(300, 300).testTag("list"), state: state) { scope in
+                    scope.items(count: 40, key: { $0 }) { i in
+                        Column(Modifier.size(300, 100).onVisibilityChanged(minFractionVisible: 0) { if $0 { seen.insert(i) } else { seen.remove(i) } }) {
+                            LazyRow(Modifier.size(300, 40)) { row in
+                                row.items(count: 2, key: { $0 }) { k in
+                                    Box(Modifier.size(100, 40).onVisibilityChanged(minFractionVisible: 0) { if k == 0 { if $0 { inner.insert(i) } else { inner.remove(i) } } })
+                                }
+                            }
+                            BoxWithConstraints(Modifier.size(300, 40)) { _ in
+                                Box(Modifier.size(100, 40).onVisibilityChanged(minFractionVisible: 0) { if $0 { slots.insert(i) } else { slots.remove(i) } })
+                            }
+                        }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            for first in [0, 5, 20, 2] {
+                state.requestScrollToItem(first)
+                try t.waitForIdle()
+                for (name, set) in [("row", seen), ("list in a row", inner), ("slot in a row", slots)] { XCTAssertEqual(set.sorted(), [first, first + 1, first + 2], "\(name) at \(first)") }
+            }
+        }
+        XCTAssertTrue(seen.isEmpty, "gone with the page")
+    }
+
     func testPlaceRelativeInAParentWithoutWidthIsNotMirrored() throws {
         var x: CGFloat = 0, anchor: CGFloat = 0
         try run { t in

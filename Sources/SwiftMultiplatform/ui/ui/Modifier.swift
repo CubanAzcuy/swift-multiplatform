@@ -121,11 +121,13 @@ open class ModifierNode {
     func attach(to node: LayoutNode) {
         owner = node
         isAttached = true
-        if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
-        noteFocus()
-        announceProvidedValues()
-        if self is UnplacedAwareModifierNode { placementHandle = node.rootOwner?.positionWatch.rects.watchPlacement(self) }
-        onAttach()
+        node.reachingOwner {
+            if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
+            noteFocus()
+            announceProvidedValues()
+            if self is UnplacedAwareModifierNode { placementHandle = node.rootOwner?.positionWatch.rects.watchPlacement(self) }
+            onAttach()
+        }
     }
 
     /// Readers below hear of a provider of `providedValues` that came or goes.
