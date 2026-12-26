@@ -406,6 +406,25 @@ extension CompareLazyTests {
         }
     }
 
+    /// Items without a key of their own are saved with the screen, as Compose's DefaultLazyKey can be.
+    func testItemsWithoutKeysAreSavedWithTheScreen() throws {
+        let provider = SavingProvider()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            let tester = StateRestorationTester(t)
+            try tester.setContent {
+                LazyLayout(itemProvider: { provider }, Modifier.fillMaxSize()) { scope, c in
+                    let placeables = (0..<3).flatMap { scope.measure($0, Constraints()) }
+                    return scope.layout(c.maxW, c.maxH) { p in for (i, x) in placeables.enumerated() { x.place(x: 0, y: CGFloat(i) * 50) } }
+                }
+            }
+            provider.values[1]?.value = 7
+            provider.values[1] = nil
+            try tester.emulateSaveAndRestore()
+            XCTAssertEqual(provider.values[1]?.value, 7)
+            XCTAssertEqual(provider.values[2]?.value, 0)
+        }
+    }
+
     // LazyGridScope.items(count:span:) and stickyHeader's index.
     func testGridSpansByCountAndStickyHeaderIndex() throws {
         var header = -1

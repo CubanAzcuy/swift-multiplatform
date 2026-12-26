@@ -42,7 +42,7 @@ public final class SaveableStateHolder {
         keyed(key, file: file, line: line, column: column) {
             let registry = remember(file: file, line: line, column: column) {
                 #if os(Android) || os(Linux)
-                precondition((parentSaveableStateRegistry?.canBeSaved(key.base) ?? true) || SaveableStateHolder.writtenEnum(key) != nil, "Type of the key \(key) is not supported: it can't be saved.")
+                precondition((parentSaveableStateRegistry?.canBeSaved(key.base) ?? true) || SaveableStateHolder.writtenName(key) != nil, "Type of the key \(key) is not supported: it can't be saved.")
                 #endif
                 let page = SaveableStateRegistry(restored: restoredState(key) ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
                     parentSaveableStateRegistry?.canBeSaved($0) ?? SwiftMultiplatformRuntime.canBeSaved($0)
@@ -76,19 +76,21 @@ public final class SaveableStateHolder {
     /// On Apple's platforms: another key at the same place takes the nodes over, as everywhere else. A lazy layout's items want it.
     public var reusesNodes = false
 
-    /// An enum case without associated values as a string: what a property list can hold of it, as Compose saves an enum (it is
-    /// Serializable). The holder that is restored knows its keys by these until they are shown again.
-    private static func writtenEnum(_ key: AnyHashable) -> String? {
+    /// The string a key is saved as that isn't itself something a property list holds: an enum case without associated values (Compose
+    /// saves it, it is Serializable) or a key that says its own name, as a lazy layout's for an item without one (Compose's
+    /// DefaultLazyKey, a Parcelable). The holder that is restored knows its keys by these until they are shown again.
+    private static func writtenName(_ key: AnyHashable) -> String? {
+        if let named = key.base as? StableKeyConvertible { return "SwiftMultiplatform.key:" + named.stableKey }
         let mirror = Mirror(reflecting: key.base)
         guard mirror.displayStyle == .enum, mirror.children.isEmpty else { return nil }
         return "SwiftMultiplatform.enum:\(String(reflecting: type(of: key.base))).\(String(reflecting: key.base))"
     }
     private func restoredState(_ key: AnyHashable) -> [Int: Any]? {
-        savedStates[key] ?? SaveableStateHolder.writtenEnum(key).flatMap { savedStates[AnyHashable($0)] }
+        savedStates[key] ?? SaveableStateHolder.writtenName(key).flatMap { savedStates[AnyHashable($0)] }
     }
     private func forgetRestored(_ key: AnyHashable) {
         savedStates[key] = nil
-        if let written = SaveableStateHolder.writtenEnum(key) { savedStates[AnyHashable(written)] = nil; _keys?.remove(AnyHashable(written)) }
+        if let written = SaveableStateHolder.writtenName(key) { savedStates[AnyHashable(written)] = nil; _keys?.remove(AnyHashable(written)) }
     }
 
     /// Forgets what is kept for the key. Content that is shown stays as it is, and is not kept when it leaves.
@@ -125,7 +127,7 @@ public final class SaveableStateHolder {
         let all: [Any] = holder.performSave().compactMap { (key: AnyHashable, values: [Int: Any]) -> Any? in
             var written: Any = key.base
             if !canBeSaved(key.base) {
-                guard let name = SaveableStateHolder.writtenEnum(key) else { return nil }
+                guard let name = SaveableStateHolder.writtenName(key) else { return nil }
                 written = name
             }
             return [written, SaveableStateRegistry(restored: values).performSavePropertyList()] as [Any]
