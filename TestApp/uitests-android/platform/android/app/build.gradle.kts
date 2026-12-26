@@ -5,7 +5,7 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "dev.swiftmultiplatform.uitests.android"
-        minSdk = 29
+        minSdk = 28
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
