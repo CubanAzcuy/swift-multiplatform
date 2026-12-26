@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
@@ -39,7 +40,7 @@ private fun Sections() {
     TabRow(selected, Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) {
         sections.forEachIndexed { i, name ->
             key(i) {
-                Tab(i == selected, { selected = i }, if (i == 0) Modifier.focusRequester(first) else Modifier) {
+                Tab(i == selected, { selected = i; android.util.Log.i("TVFOCUS", name) }, if (i == 0) Modifier.focusRequester(first) else Modifier) {
                     Text(name, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -63,7 +64,7 @@ private fun Film(shelf: Int, film: Int) {
     val colors = gradients[(shelf + film) % 4]
     rowBodies += 1
     StandardCardContainer({ source ->
-        Card({}, glow = CardDefaults.glow(focusedGlow = Glow(colors[0], 12.dp)), interactionSource = source) {
+        Card({}, Modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("TVFOCUS", "shelf $shelf film $film") }, glow = CardDefaults.glow(focusedGlow = Glow(colors[0], 12.dp)), interactionSource = source) {
             Box(Modifier.size(160.dp, 90.dp).background(Brush.linearGradient(colors)))
         }
     }, { Text("Film $film", Modifier.padding(top = 8.dp), maxLines = 1) }, Modifier.width(160.dp), { Text("${1980 + film} · ${80 + shelf + film} min", maxLines = 1) })

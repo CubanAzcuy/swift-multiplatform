@@ -1,6 +1,7 @@
 import SwiftMultiplatformTvMaterial
 import SwiftMultiplatformRuntime
 import SwiftMultiplatformFoundation
+import Android
 
 /// A television's home page: tabs, and rows of cards that grow and glow with the focus. Remote.kt presses the keys. Tv.kt is the same page in
 /// Jetpack Compose with androidx.tv:tv-material.
@@ -26,7 +27,7 @@ private func Sections() {
     TabRow(selectedTabIndex: selected.value, modifier: Modifier.empty.padding(horizontal: 32, vertical: 16)) { row in
         for (i, name) in sections.enumerated() {
             key(i) {
-                row.Tab(selected: i == selected.value, onFocus: { selected.value = i }, modifier: i == 0 ? Modifier.empty.focusRequester(first) : .empty) {
+                row.Tab(selected: i == selected.value, onFocus: { selected.value = i; __android_log_write(4, "TVFOCUS", name) }, modifier: i == 0 ? Modifier.empty.focusRequester(first) : .empty) {
                     Text(name, modifier: Modifier.empty.padding(horizontal: 16, vertical: 6), style: MaterialThemeValues.typography.labelLarge)
                 }
             }
@@ -50,7 +51,7 @@ private func Film(_ shelf: Int, _ film: Int) {
     let colors = gradients[(shelf + film) % 4]
     rowBodies += 1
     StandardCardContainer(imageCard: { source in
-        Card(onClick: {}, glow: CardDefaults.glow(focusedGlow: Glow(elevationColor: colors[0], elevation: 12)), interactionSource: source) {
+        Card(onClick: {}, modifier: Modifier.empty.onFocusChanged { if $0.isFocused { __android_log_write(4, "TVFOCUS", "shelf \(shelf) film \(film)") } }, glow: CardDefaults.glow(focusedGlow: Glow(elevationColor: colors[0], elevation: 12)), interactionSource: source) {
             Box(Modifier.empty.size(160, 90).background(.linearGradient(colors)))
         }
     }, title: { Text("Film \(film)", modifier: Modifier.empty.padding(top: 8), maxLines: 1) },

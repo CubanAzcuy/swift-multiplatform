@@ -732,16 +732,6 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             PlacementScope(origin: o, parentWidth: width, layoutDirection: node.layoutDirection, ctx: ctx,
                            dryRun: false, parent: node).run(block)
         }
-        #if os(Android) || os(Linux)
-        // In Compose the slots' contents are siblings, so their zIndex orders them across slots.
-        var moved = false
-        for id in usedOrder {
-            guard let root = slots[id]?.root else { continue }
-            let z = root.layoutChildren.map(\.placementZIndex).max() ?? 0
-            if root.placementZIndex != z { root.placementZIndex = z; moved = true }
-        }
-        if moved { node.invalidateDrawContent() }
-        #endif
     }
 
     var alignmentLines: [AlignmentLine: CGFloat] { lastResult?.alignmentLines ?? [:] }

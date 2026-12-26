@@ -17,6 +17,7 @@ class Remote(private val activity: Activity) : Runnable {
             row % 2 == 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
             else -> KeyEvent.KEYCODE_DPAD_LEFT
         }
+        android.util.Log.i("TVFOCUS", "key $step " + when (code) { KeyEvent.KEYCODE_DPAD_DOWN -> "down"; KeyEvent.KEYCODE_DPAD_UP -> "up"; KeyEvent.KEYCODE_DPAD_RIGHT -> "right"; else -> "left" })
         val now = SystemClock.uptimeMillis()
         activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
         activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))

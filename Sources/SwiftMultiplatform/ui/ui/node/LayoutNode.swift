@@ -612,6 +612,15 @@ public final class LayoutNode: Linked {
         checkRecordingKeys()
     }
 
+    /// All of its zIndex: the modifiers', what they gave in their placement and the parent's.
+    var zIndex: CGFloat {
+        let own = modifier.zIndex + placementZIndex + chainZIndex
+        #if os(Android) || os(Linux)
+        // In Compose a slot's contents are siblings of the other slots', so their zIndex orders them across slots.
+        if case .layoutGroup = kind { return own + (children.lazy.filter { !$0.isOverlay }.map(\.zIndex).max() ?? 0) }
+        #endif
+        return own
+    }
     /// Children in draw order: zIndex ascending, then as they were placed (Compose's ZComparator), then as composed.
     var drawOrder: [LayoutNode] {
         guard unplacedMask == 0 else { return [] }
@@ -619,13 +628,12 @@ public final class LayoutNode: Linked {
         if list.contains(where: { !$0.isPlaced }) { list = list.filter(\.isPlaced) }
         var plain = true, last = 0
         for n in list {
-            if n.modifier.zIndex != 0 || n.placementZIndex != 0 || n.chainZIndex != 0 || n.placeOrder < last { plain = false; break }
+            if n.zIndex != 0 || n.placeOrder < last { plain = false; break }
             last = n.placeOrder
         }
         if plain { return list }
         return list.enumerated()
-            .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex + $0.element.chainZIndex, $0.element.placeOrder, $0.offset)
-                    < ($1.element.modifier.zIndex + $1.element.placementZIndex + $1.element.chainZIndex, $1.element.placeOrder, $1.offset) }
+            .sorted { ($0.element.zIndex, $0.element.placeOrder, $0.offset) < ($1.element.zIndex, $1.element.placeOrder, $1.offset) }
             .map(\.element)
     }
 
