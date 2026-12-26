@@ -420,6 +420,7 @@ public final class MetalRenderer {
             profile?.begin(cb)
             encodeJobs(frame.jobs, cb)
 
+            assert(!transparent || frame.paper == nil, "a see-through target would lose the background")
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = drawable.texture
             pass.colorAttachments[0].loadAction = .clear
@@ -484,6 +485,7 @@ public final class MetalRenderer {
         d.storageMode = .shared
         guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { frame.notSubmitted(); return nil }
         encodeJobs(frame.jobs, cb)
+        assert(!transparent || frame.paper == nil, "a see-through target would lose the background")
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = tex
         pass.colorAttachments[0].loadAction = .clear
