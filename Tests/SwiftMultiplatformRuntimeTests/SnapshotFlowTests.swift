@@ -97,7 +97,9 @@ final class SnapshotFlowTests: XCTestCase {
         truth.value = false
         Snapshot.sendApplyNotifications()
         await yieldAll()
-        XCTAssertEqual([1, 2, 1, 2], results)
+        // Google's collectors share a thread, so theirs also come in this order the second time; ours wait on the pool's threads.
+        XCTAssertEqual([1, 2], Array(results.prefix(2)))
+        XCTAssertEqual([1, 2], results.dropFirst(2).sorted())
         collector1.cancel()
         collector2.cancel()
     }
