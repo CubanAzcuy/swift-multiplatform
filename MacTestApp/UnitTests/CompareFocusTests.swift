@@ -210,7 +210,9 @@ final class CompareFocusTests: XCTestCase {
     /// ScrollableNode's own focus target: at the end of a row the arrow does nothing, though another row has something further that way.
     func testTheFocusStaysAtTheEndOfARowThatScrolls() throws {
         let short = (0..<2).map { _ in FocusRequester() }; var seen = -1
-        let state = LazyListState()
+        let state = LazyListState(), mode = InputModeManager.shared.current
+        InputModeManager.shared.set(.keyboard)      // on Apple only the keyboard's focus scrolls into sight
+        defer { InputModeManager.shared.set(mode) }
         try ui({
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), spacing: 10) { self.box(short[0]); self.box(short[1]) }
