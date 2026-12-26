@@ -40,11 +40,11 @@ final class StraightClipTests: XCTestCase {
             FrameBuilder.cutsStraightClips = false
             let shaded = try pixels(view)
             XCTAssertEqual(cut.count, shaded.count)
-            let off = zip(cut, shaded).reduce((n: 0, worst: 0)) { sum, p in
-                let d = abs(Int(p.0) - Int(p.1))
-                return d > 1 ? (sum.n + 1, max(sum.worst, d)) : sum
-            }
-            XCTAssertEqual(off.n, 0, "worst \(off.worst)")
+            let row = cut.count / (640 * Int(view.contentScaleFactor)) / 4
+            let off = stride(from: 0, to: cut.count, by: 4).filter { i in (0..<4).contains { abs(Int(cut[i + $0]) - Int(shaded[i + $0])) > 1 } }
+            XCTAssertEqual(off.count, 0, off.prefix(8).map { i in
+                "(\(i / 4 % row), \(i / 4 / row)): \(cut[i..<i + 4].map(Int.init)) for \(shaded[i..<i + 4].map(Int.init))"
+            }.joined(separator: ", "))
         }
     }
 
