@@ -29,7 +29,7 @@ final class CompareUiTests: XCTestCase {
 
     // The field scrolls, and a scroll area is a focus group: it must not come before the field's own target.
     func testATextFieldHearsThatItHasTheFocus() throws {
-        let r = FocusRequester(), state = TextFieldState(""); var focused = false
+        let r = FocusRequester(), state = TextFieldState(initialText: ""); var focused = false
         try run({
             BasicTextField(state: state, modifier: Modifier.testTag("field").focusRequester(r).onFocusChanged { focused = $0.isFocused }.fillMaxWidth())
         }) { t in
