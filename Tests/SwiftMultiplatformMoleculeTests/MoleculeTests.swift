@@ -146,4 +146,61 @@ final class MoleculePresenterTests: XCTestCase {
         XCTAssertEqual(molecule.value, "clicks=2 doubled=4")
         molecule.dispose()
     }
+
+    /// 045-1: what a pass invalidates on itself still arrives (Android and Linux leave it for the next pass).
+    func testASideEffectThatWritesReadStateSettles() {
+        let n = mutableStateOf(0)
+        let presenter = presentHeadless { () -> Int in
+            let value = n.value
+            SideEffect { if value > 0, value < 4 { n.value = value + 1 } }
+            return value
+        }
+        n.value = 1
+        Snapshot.sendApplyNotifications()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(presenter.currentValue, 4)
+        presenter.dispose()
+    }
+
+    /// 045-2: a scope invalidated by the first composition goes on recomposing.
+    func testAnInvalidationDuringTheFirstCompositionIsNotLost() {
+        let state = mutableStateOf(0)
+        var first = true
+        let presenter = presentHeadless { () -> Int in
+            let scope = currentRecomposeScope
+            if first { first = false; scope?.invalidate() }
+            return state.value
+        }
+        state.value = 7
+        Snapshot.sendApplyNotifications()
+        XCTAssertEqual(presenter.currentValue, 7)
+        presenter.dispose()
+    }
+
+    /// 045-3: two changes of one batch are one recomposition.
+    func testTwoStatesOfOneBatchRecomposeOnce() {
+        let a = mutableStateOf(0), b = mutableStateOf(0)
+        var runs = 0
+        let presenter = presentHeadless { () -> Int in
+            runs += 1
+            return a.value + b.value
+        }
+        a.value = 1
+        b.value = 2
+        Snapshot.sendApplyNotifications()
+        XCTAssertEqual(presenter.currentValue, 3)
+        XCTAssertEqual(runs, 2)
+        presenter.dispose()
+    }
+
+    /// 045-5 and 045-7.
+    func testValuesKeepOnlyTheNewest() async {
+        let state = mutableStateOf(0)
+        let presenter = presentHeadless { state.value }
+        var slow = presenter.values.makeAsyncIterator()
+        for i in 1...3 { state.value = i; Snapshot.sendApplyNotifications() }
+        let newest = await slow.next()
+        XCTAssertEqual(newest, 3)
+        presenter.dispose()
+    }
 }

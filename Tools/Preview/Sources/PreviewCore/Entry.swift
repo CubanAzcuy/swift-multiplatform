@@ -17,13 +17,19 @@ public enum PreviewEntry {
         for (i, f) in functions.enumerated() {
             let collect = "__sm_collect_\(i)"
             var body = "list.append(__preview_\(f.name)())"
-            for a in f.availability where a.split(separator: ",").last?.trimmingSpaces == "*" { body = "if #available(\(a)) { \(body) }" }
+            for a in f.availability.compactMap(check) { body = "if #available(\(a)) { \(body) }" }
             let declaration = "@MainActor \(f.types.isEmpty ? "private" : "fileprivate static") func \(collect)(_ list: inout [SwiftMultiplatformRuntime.PreviewDefinition]) { \(body) }"
             // Inside an extension a private static preview function of the type can be called.
-            let wrapped = f.types.isEmpty ? declaration : "extension \(f.types.joined(separator: ".")) {\n\(declaration)\n}"
-            out += guarded(wrapped, f.conditions)
             let type = f.types.isEmpty ? "" : f.types.joined(separator: ".") + "."
-            calls.append(guarded("\(type)\(collect)(&list)", f.conditions))
+            var wrapped = declaration, call = "\(type)\(collect)(&list)"
+            if !f.types.isEmpty {
+                // The types may be newer than the target: the extension says so too, and the call asks first.
+                let marks = f.availability.map { "@available(\($0))\n" }.joined()
+                wrapped = "\(marks)extension \(f.types.joined(separator: ".")) {\n\(declaration)\n}"
+                for a in f.availability.compactMap(check) { call = "if #available(\(a)) { \(call) }" }
+            }
+            out += guarded(wrapped, f.conditions)
+            calls.append(guarded(call, f.conditions))
         }
         out += """
         @_cdecl("\(symbol)")
@@ -54,6 +60,15 @@ public enum PreviewEntry {
     /// A Swift string literal.
     static func literal(_ s: String) -> String {
         "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// What `#available` asks for an `@available`: `iOS 18, *` as it is, the long form `iOS, introduced: 18` rewritten, and nil for
+    /// the rest (deprecated, unavailable).
+    private static func check(_ a: String) -> String? {
+        let parts = a.split(separator: ",").map(\.trimmingSpaces)
+        if parts.last == "*" { return a }
+        guard let platform = parts.first, let from = parts.first(where: { $0.hasPrefix("introduced:") }) else { return nil }
+        return "\(platform) \(from.dropFirst("introduced:".count).trimmingSpaces), *"
     }
 }
 

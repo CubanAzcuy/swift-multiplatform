@@ -108,6 +108,7 @@ class SwiftHostView(context: Context) : ViewGroup(context) {
         (0 until holders.size()).associate { holders.keyAt(it) to holders.valueAt(it).recordings }
 
     fun host(id: Int, view: View) {
+        view.id = id          // Android saves and restores a view's state by it
         val h = ViewHolder(context, id, view, this)
         // The holder sits under a virtual node, between our own nodes.
         h.accessibilityDelegate = object : AccessibilityDelegate() {
@@ -278,13 +279,15 @@ class SwiftHostView(context: Context) : ViewGroup(context) {
                 if (dragging) scrollTo(scroll - (e.y - lastY)) else holders[target]?.let { send(it, e) }
                 lastY = e.y
             }
-            else -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!dragging) {
                     holders[target]?.let { send(it, e) }
                     if (target == BUTTON && e.actionMasked == MotionEvent.ACTION_UP) buttonTaps++
                 }
                 target = 0
             }
+            // A second finger's down and up: the gesture goes on.
+            else -> if (!dragging) holders[target]?.let { send(it, e) }
         }
         return true
     }

@@ -63,6 +63,20 @@ final class ScrollPressGateTests: XCTestCase {
         XCTAssertTrue(events.isEmpty, "a scroll during the delay never shows the highlight")
     }
 
+    // A node that leaves during the delay, or during the flash of a fast tap, is told nothing more.
+    func testCancelPendingDropsWhatWasToCome() {
+        gate.inScrollContainer = { true }
+        forward(true, false)
+        gate.cancelPending()
+        advance(ScrollPressGate.delay + 0.5)
+        XCTAssertTrue(events.isEmpty)
+        forward(true, false)
+        forward(false, false)
+        gate.cancelPending()
+        advance(ScrollPressGate.delay + 1)
+        XCTAssertEqual(events.map(\.pressed), [true])
+    }
+
     // A fast tap that lifts before the delay still flashes the highlight on release.
     func testFastTapPulsesHighlight() {
         gate.inScrollContainer = { true }

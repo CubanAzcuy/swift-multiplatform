@@ -84,12 +84,11 @@ public final class Molecule<Model>: StateObject {
         #endif
         sink.onEmit = { [weak self] m in self?.emit(m) }
         recomposer.onFrameRequested = { [weak self] in self?.schedule() }
+        // What the first composition invalidated asked while nobody listened, and won't ask again.
+        if recomposer.hasPendingWork || recomposer.frameClock.hasAwaiters { schedule() }
     }
 
-    deinit {
-        composition.dispose()
-        for c in continuations.values { c.finish() }
-    }
+    deinit { dispose() }
 
     public var value: Model {
         Snapshot.recordRead(self)
@@ -99,9 +98,10 @@ public final class Molecule<Model>: StateObject {
         return _value
     }
 
-    /// A new stream that starts with the current value.
+    /// A new stream that starts with the current value. A slow reader gets the newest one, as from Molecule's `StateFlow`.
+    /// Take it on the main thread.
     public var values: AsyncStream<Model> {
-        AsyncStream { continuation in
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let id = UUID()
             continuation.yield(_value)
             if disposed { continuation.finish(); return }
@@ -120,8 +120,11 @@ public final class Molecule<Model>: StateObject {
     }
 
     public func dispose() {
+        guard !disposed else { return }
         disposed = true
+        recomposer.onFrameRequested = nil
         composition.dispose()
+        recomposer.close()
         for c in continuations.values { c.finish() }
         continuations.removeAll()
     }
@@ -207,6 +210,7 @@ public final class MoleculePresenter<T> {
     private let mode: RecompositionMode
     private var continuations: [UUID: AsyncStream<T>.Continuation] = [:]
     private var recomposing = false
+    private var requestedAgain = false
     private var disposed = false
     private var frameScheduled = false
 
@@ -250,14 +254,20 @@ public final class MoleculePresenter<T> {
             // Snapshot applies call requestFrame; recompute synchronously (guarded against
             // re-entrancy from frames requested during the pass itself).
             recomposer.onFrameRequested = { [weak self] in self?.recomposeIfNeeded(); self?.scheduleFrame() }
+            // What the first composition invalidated asked while nobody listened, and won't ask again.
+            if recomposer.hasPendingWork || recomposer.frameClock.hasAwaiters {
+                recomposeIfNeeded()
+                scheduleFrame()
+            }
         }
     }
 
     deinit { dispose() }
 
     /// A stream that starts with the current value, then yields every newly recomposed value.
+    /// A slow reader gets the newest value, as from Molecule's `StateFlow`. Take it on the main thread.
     public var values: AsyncStream<T> {
-        AsyncStream { continuation in
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let id = UUID()
             continuation.yield(currentValue)
             if disposed { continuation.finish(); return }
@@ -271,10 +281,15 @@ public final class MoleculePresenter<T> {
 
     /// Recomposes now if any snapshot state the presenter reads has changed.
     public func recomposeIfNeeded() {
-        guard !disposed, !recomposing else { return }
+        guard !disposed else { return }
+        // Asked during a pass (on Android and Linux what the pass invalidates waits for the next frame): run it afterwards.
+        guard !recomposing else { requestedAgain = true; return }
         recomposing = true
-        defer { recomposing = false }
         _ = recomposer.performRecompose()
+        recomposing = false
+        guard requestedAgain else { return }
+        requestedAgain = false
+        if mode == .immediate, recomposer.hasPendingWork { DispatchQueue.main.async { [weak self] in self?.recomposeIfNeeded() } }
     }
 
     /// `.immediate` mode: a frame for whatever waits on the clock (`withFrameNanos`), as `Molecule` sends one.

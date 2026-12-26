@@ -67,7 +67,7 @@ public final class AnimatedContentTransitionScope<S: Equatable> {
     public let initialState: S
     public let targetState: S
     public let contentAlignment: Alignment
-    let layoutDirection: LayoutDirection
+    public let layoutDirection: LayoutDirection          // a transition of another library mirrors its slides by it
     /// The container's size and the target content's, as last measured.
     let containerSize: () -> CGSize?, targetSize: () -> CGSize?
     init(initialState: S, targetState: S, contentAlignment: Alignment, layoutDirection: LayoutDirection,

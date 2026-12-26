@@ -53,11 +53,27 @@ public enum PreviewScanner {
         override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
             let attributes = node.attributes.flatMap(Self.attributes)
             if attributes.contains(where: { PreviewScanner.attributeNames.contains(Self.name($0)) }) {
-                found.append(PreviewFunction(name: node.name.text, types: types, conditions: conditions,
+                // With its preview attributes only under `#if`, the macro writes nothing where the condition is false.
+                let plain = node.attributes.compactMap { $0.as(AttributeSyntax.self) }.contains { PreviewScanner.attributeNames.contains(Self.name($0)) }
+                let own = plain ? [] : node.attributes.compactMap { $0.as(IfConfigDeclSyntax.self) }.compactMap(Self.condition)
+                found.append(PreviewFunction(name: node.name.text, types: types, conditions: conditions + own,
                                              availability: availability + Self.available(node.attributes),
                                              line: converter.location(for: node.name.positionAfterSkippingLeadingTrivia).line))
             }
             return .skipChildren      // the macro refuses local functions
+        }
+
+        /// When the block's preview attributes are there: the conditions of the clauses that have one.
+        private static func condition(_ block: IfConfigDeclSyntax) -> String? {
+            var earlier: [String] = [], with: [String] = []
+            for clause in block.clauses {
+                var parts = earlier.map { "!(\($0))" }
+                if let c = clause.condition?.trimmedDescription { parts.append("(\(c))"); earlier.append(c) }
+                guard case .attributes(let list)? = clause.elements,
+                      list.flatMap(attributes).contains(where: { PreviewScanner.attributeNames.contains(name($0)) }) else { continue }
+                with.append(parts.joined(separator: " && "))
+            }
+            return with.isEmpty ? nil : with.map { "(\($0))" }.joined(separator: " || ")
         }
 
         /// The attributes of one element of an attribute list, those inside `#if` included.

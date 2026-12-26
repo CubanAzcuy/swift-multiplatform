@@ -11,5 +11,6 @@ if [ "$(md5 -q $K)" != "$($A shell 'p=$(pm path dev.swiftcompose.kt | cut -d: -f
   $A install -r $K; $A shell cmd package compile -m speed -f dev.swiftcompose.kt
 fi
 $A shell cmd package compile -m speed -f dev.swiftcompose.mini
-$A shell am instrument -w dev.swiftcompose.mini/.MiniChecks
+# am instrument exits 0 whatever the checks say.
+$A shell am instrument -w dev.swiftcompose.mini/.MiniChecks | tee /dev/stderr | grep -q "ALL PASSED"
 $A shell am instrument -w dev.swiftcompose.mini/.MiniResume

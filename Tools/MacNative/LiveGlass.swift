@@ -18,7 +18,8 @@ func finish(_ why: String, _ code: Int32) -> Never {
     try? why.write(toFile: "\(out)/result", atomically: true, encoding: .utf8)
     previous?.activate(); exit(code)
 }
-DispatchQueue.global().asyncAfter(deadline: .now() + 60) { exit(2) }
+// Through `finish`, which puts the pointer and the front app back and leaves a result, so it isn't started again.
+DispatchQueue.global().asyncAfter(deadline: .now() + 60) { finish("DONE (TIMEOUT, incomplete)", 2) }
 func spin(_ s: Double) {
     let end = Date(timeIntervalSinceNow: s)
     while Date() < end {

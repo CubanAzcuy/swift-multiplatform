@@ -327,8 +327,14 @@ public final class Recomposer {
         return ObserverDisposal { [weak self, weak observer] in self?.registrationObservers.removeAll { $0 === observer } }
     }
 
+    /// Not nil while a batch of changes is handed out: the frame is asked for once, when every scope is marked.
+    private var heldRequest: Bool?
+
     func requestFrame() {
-        if Thread.isMainThread { wakeRunner(); onFrameRequested?() } else {
+        if Thread.isMainThread {
+            if heldRequest != nil { heldRequest = true; return }
+            wakeRunner(); onFrameRequested?()
+        } else {
             DispatchQueue.main.async { [weak self] in self?.wakeRunner(); self?.onFrameRequested?() }
         }
     }
@@ -388,8 +394,15 @@ public final class Recomposer {
 
     private func statesChanged(_ ids: Set<ObjectIdentifier>) {
         compositions.removeAll { $0.value == nil }
+        let holds = Thread.isMainThread && heldRequest == nil
+        if holds { heldRequest = false }
         for w in compositions { w.value?.onStatesChanged(ids) }
         movableStore.statesChanged(ids)
+        if holds {
+            let asked = heldRequest == true
+            heldRequest = nil
+            if asked { requestFrame() }         // a host may compose right here (an immediate Molecule)
+        }
     }
 
     public var hasPendingWork: Bool {

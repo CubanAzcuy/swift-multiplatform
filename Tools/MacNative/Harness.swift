@@ -21,6 +21,9 @@ let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/tmp"
 func setup() {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
+    // These change native colours, borders and motion, so every recording says what it was taken with.
+    let ws = NSWorkspace.shared
+    print("conditions: contrast \(ws.accessibilityDisplayShouldIncreaseContrast) transparency-reduced \(ws.accessibilityDisplayShouldReduceTransparency) motion-reduced \(ws.accessibilityDisplayShouldReduceMotion) accent \(NSColor.controlAccentColor)")
     DispatchQueue.global().asyncAfter(deadline: .now() + 55) { print("TIMEOUT"); exit(2) }
 }
 func spin(_ s: Double = 0.15) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
@@ -206,17 +209,19 @@ func strongest(_ s: Shot, in r: CGRect, ref: CGPoint) -> String {
 }
 /// Font size and weight of a label, found by matching its ink box against reference Text renders.
 var refInk: [String: [(String, Double, Double)]] = [:]
-func fontGuess(_ text: String, _ inkBox: Shape) -> String {
-    if refInk[text] == nil {
+/// `th`: the threshold `inkBox` was found with; the references are boxed with the same, or faint edges count on one side only.
+func fontGuess(_ text: String, _ inkBox: Shape, th: Int = 40) -> String {
+    let cached = "\(th) \(text)"
+    if refInk[cached] == nil {
         var table: [(String, Double, Double)] = []
         for size in [9.0, 10, 11, 12, 13, 14, 15, 16, 17] { for (wn, w) in [("regular", Font.Weight.regular), ("medium", .medium), ("semibold", .semibold)] {
             let h = host(Text(text).font(.system(size: size, weight: w)).fixedSize(), pad: 4)
-            let k = shape(shot(h.host), minA: 60)
+            let k = ink(shot(h.host), in: CGRect(origin: .zero, size: h.size), ref: CGPoint(x: 1, y: 1), th: th)
             table.append(("\(Int(size)) \(wn)", k.w, k.h))
         } }
-        refInk[text] = table
+        refInk[cached] = table
     }
-    return refInk[text]!.min { abs($0.1 - inkBox.w) * 2 + abs($0.2 - inkBox.h) < abs($1.1 - inkBox.w) * 2 + abs($1.2 - inkBox.h) }!.0
+    return refInk[cached]!.min { abs($0.1 - inkBox.w) * 2 + abs($0.2 - inkBox.h) < abs($1.1 - inkBox.w) * 2 + abs($1.2 - inkBox.h) }!.0
 }
 
 /// Scan along a horizontal (dx) or vertical line, in points: the runs of equal colour, "from-to r,g,b".

@@ -7,12 +7,14 @@ final class FrameStats {
     struct Sample { let at, recompose, layout, record, total, gpu: Double; let late: Bool; let turns: Int }
     private var samples: [Sample] = [], late = 0, scopes = 0
     private var held: [FrameTimings] = [], waiting = false
+    private var own = 0      // frames still to come that are the panel's own
     struct Shown { var bars: [Sample] = [], fps = 0, hz = 60, late = 0, scopes = 0, swift = 0.0, worst = 0.0, total = 0.0, gpu = 0.0, runs = "" }
     let shown = mutableStateOf(Shown(), policy: neverEqualPolicy())
 
     func add(_ t: FrameTimings) {
         // Showing new numbers takes a frame or two itself. Counting those would keep the panel, and the phone, awake
         // forever, so the first three after an update wait until more follow or one was late.
+        if own > 0 { own -= 1; return }
         held.append(t)
         guard held.count > 3 || t.isLate || waiting else { return }
         for h in held { count(h) }
@@ -56,6 +58,7 @@ final class FrameStats {
         n.total = run.map(\.total).reduce(0, +) / count; n.gpu = run.map(\.gpu).reduce(0, +) / count
         }
         n.runs = Recompositions.order.map { "\($0) ×\(Recompositions.counts[$0] ?? 0)" }.joined(separator: "   ")
+        own = 1          // the frame that shows these numbers is not one of them
         shown.value = n
     }
 

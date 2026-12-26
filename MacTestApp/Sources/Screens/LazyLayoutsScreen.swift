@@ -258,14 +258,18 @@ func BrickPosition(offset: MutableState<CGFloat>, composed: MutableState<Int>) {
     Text("LazyLayout · offset \(Int(offset.value)) · measured last pass: \(composed.value)", size: 13, role: .mono, color: .secondaryText)
 }
 
+/// How far the bricks scroll, as the last measure found it.
+private final class BrickEnd { var offset = CGFloat.greatestFiniteMagnitude }
+
 @Composable
 func CustomLazyDemo() {
     let offset = remember { mutableStateOf(CGFloat(0)) }
     let composed = remember { mutableStateOf(0) }
     let provider = remember { BrickProvider() }
+    let end = remember { BrickEnd() }
     let scroll = rememberScrollableState { d in
         let old = offset.value
-        offset.value = max(0, old + d)
+        offset.value = min(max(0, old + d), end.offset)
         return offset.value - old
     }
     BrickPosition(offset: offset, composed: composed)
@@ -273,6 +277,8 @@ func CustomLazyDemo() {
                 .scrollable(scroll, orientation: .vertical, reverseDirection: true)) { scope, c in
         let rowH: CGFloat = 64, gap: CGFloat = 8
         let w = c.maxW, h = c.maxH
+        // Five bricks make two rows; the last row ends the scroll.
+        end.offset = max(0, CGFloat(provider.itemCount / 5 * 2) * (rowH + gap) - gap - h)
         let first = Int(offset.value / (rowH + gap))
         let last = Int((offset.value + h) / (rowH + gap))
         var placed: [(Placeable, CGFloat, CGFloat)] = []

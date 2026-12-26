@@ -52,14 +52,34 @@ struct ComposableBody { let name: String; let returnsValue: Bool; let start: Int
 
 func strip(_ line: String) -> String {
     // Drop // comments and string contents (rough: enough for brace counting and pattern checks).
-    var out = ""; var inString = false; var prev: Character = " "
+    var out = ""; var inString = false; var escaped = false
     let chars = Array(line); var i = 0
     while i < chars.count {
         let c = chars[i]
         if !inString, c == "/", i + 1 < chars.count, chars[i + 1] == "/" { break }
-        if c == "\"", prev != "\\" { inString.toggle(); out.append("\""); prev = c; i += 1; continue }
+        if c == "\"", !escaped { inString.toggle(); out.append("\""); i += 1; continue }
+        escaped = inString && c == "\\" && !escaped
         out.append(inString ? "_" : c)
-        prev = c; i += 1
+        i += 1
+    }
+    return out
+}
+
+/// Block comments and multi-line strings as blanks, the lines kept: neither is code.
+func blanked(_ text: String) -> String {
+    var out = "", depth = 0, multiline = false, inString = false, escaped = false
+    let chars = Array(text); var i = 0
+    func at(_ s: String) -> Bool { i + s.count <= chars.count && String(chars[i..<(i + s.count)]) == s }
+    while i < chars.count {
+        let c = chars[i]
+        if depth == 0 && !inString && at("\"\"\"") { multiline.toggle(); out += "   "; i += 3; continue }
+        if !multiline && !inString && at("/*") { depth += 1; out += "  "; i += 2; continue }
+        if depth > 0 && at("*/") { depth -= 1; out += "  "; i += 2; continue }
+        if depth > 0 || multiline { out.append(c == "\n" ? c : " "); i += 1; continue }
+        if !inString && at("//") { while i < chars.count, chars[i] != "\n" { out.append(chars[i]); i += 1 }; continue }
+        if c == "\"" && !escaped { inString.toggle() } else if c == "\n" { inString = false }
+        escaped = inString && c == "\\" && !escaped
+        out.append(c); i += 1
     }
     return out
 }
@@ -123,9 +143,12 @@ func composables(_ lines: [String]) -> [ComposableBody] {
 
 var findings: [Finding] = []
 for root in roots {
+    if !FileManager.default.fileExists(atPath: root) {
+        FileHandle.standardError.write("ComposeLint: no such file or folder: \(root)\n".data(using: .utf8)!); exit(2)
+    }
     for file in swiftFiles(root) {
         guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
-        let lines = text.components(separatedBy: "\n")
+        let lines = blanked(text).components(separatedBy: "\n")
         for c in composables(lines) {
             // ComposableNaming
             let first = c.name.first!

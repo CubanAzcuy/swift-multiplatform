@@ -282,7 +282,7 @@ public extension Modifier {
 #endif
 #if os(Android) || os(Linux)
     static func pointerInteropFilter(requestDisallowInterceptTouchEvent: RequestDisallowInterceptTouchEvent? = nil, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(requestDisallowInterceptTouchEvent: requestDisallowInterceptTouchEvent, onTouchEvent) }
-    static func motionEventSpy(_ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier { empty.motionEventSpy(watcher) }
+    static func motionEventSpy(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier { empty.motionEventSpy(file: file, line: line, column: column, watcher) }
 #endif
     static func pointerInput(_ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier { empty.pointerInput(keys, file: file, line: line, column: column, block: block) }
     static func onRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onRotaryScrollEvent(file: file, line: line, column: column, onRotaryScrollEvent) }

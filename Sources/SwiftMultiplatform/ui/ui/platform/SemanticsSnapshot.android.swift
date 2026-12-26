@@ -275,8 +275,13 @@ final class SemanticsSnapshot {
         }
         put(Float(s.viewport < 0 ? -1 : s.viewport * scale))
         words.append(Int32(c.textSelectionRange?.lowerBound ?? -1)); words.append(Int32(c.textSelectionRange?.upperBound ?? -1))
-        var layout: Int32 = -1
+        var layout: Int32 = -1, textNode = n
         if case .text = n.kind, !c.isInsideField { layout = n.textLayout?.rendered?.id ?? -1 }
+        else if c.editableText != nil, let get = c.getOrNull(SemanticsActions.GetTextLayoutResult)?.action {
+            // A field's node is not the text's: its layout is asked for, and the box is that of the node that shows it.
+            var results: [TextLayoutResult] = []
+            if get(&results), let shown = results.first?.rendered?.id { layout = shown; textNode = holder(of: shown, under: n) ?? n }
+        }
         words.append(layout)
         words.append(s.nativeView)
         put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText); put(c.accessibilityClassName)
@@ -287,7 +292,7 @@ final class SemanticsSnapshot {
         put(c.hintText ?? (c.editableText != nil ? c.textPlaceholder : nil))
         words.append(Int32(c.maxTextLength ?? -1))
         // Where the text's own box starts (inside the node's paddings), for character locations.
-        let textBox = n.elementRect(n.modifier.elements.count)
+        let textBox = textNode.elementRect(textNode.modifier.elements.count)
         words.append(Int32((textBox.minX * scale).rounded())); words.append(Int32((textBox.minY * scale).rounded()))
         putExtras(c)
         putTextLook(n, c)
@@ -312,6 +317,12 @@ final class SemanticsSnapshot {
         let modal = overlays.lastIndex { $0.overlay?.focusable == true }
         if modal == nil { for ch in n.drawOrder { visit(ch, parent: id, clips: inner, tagsAreIds: tagsAreIds) } }
         for o in overlays[(modal ?? 0)...] { visit(o, parent: id, clips: [], tagsAreIds: tagsAreIds) }
+    }
+
+    private func holder(of layout: Int32, under n: LayoutNode) -> LayoutNode? {
+        if n.textLayout?.rendered?.id == layout { return n }
+        for child in n.children { if let found = holder(of: layout, under: child) { return found } }
+        return nil
     }
 
     /// Runs one of the node's actions. `action` is a SemanticsBit, or 1000 + n for the n-th custom action.
@@ -339,7 +350,7 @@ final class SemanticsSnapshot {
         case B.setText: return c.setText?.action?(text ?? "") ?? false
         case B.setProgress: return c.setProgress?.action?(x) ?? false
         case B.scrollBy: return c.scrollBy?.action?(CGFloat(x) / scale, CGFloat(y) / scale) ?? false
-        case B.setSelection: return c.setSelection?.action?(Int(x), Int(y), true) ?? false
+        case B.setSelection: return c.setSelection?.action?(Int(x), Int(y), text != nil) ?? false      // traversalMode
         case B.requestFocus: return c.requestFocus?.action?() ?? false
         case B.imeEnter: return c.onImeAction?.action?() ?? false
         case B.copy: return c.copyText?.action?() ?? false

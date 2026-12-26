@@ -13,4 +13,5 @@ cp "$(find swift/.build/out/Products -name libTrial.so | grep -i release | head 
 cp "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so app/src/main/jniLibs/arm64-v8a/
 "${GRADLE:-gradle}" -q :app:assembleDebug
 "$SDK/platform-tools/adb" install -r app/build/outputs/apk/debug/app-debug.apk
-"$SDK/platform-tools/adb" shell am instrument -w dev.swiftcompose.trial/.TrialChecks
+# am instrument exits 0 whatever the checks say.
+"$SDK/platform-tools/adb" shell am instrument -w dev.swiftcompose.trial/.TrialChecks | tee /dev/stderr | grep -q "ALL PASSED"

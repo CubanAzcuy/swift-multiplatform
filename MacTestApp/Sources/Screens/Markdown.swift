@@ -253,8 +253,10 @@ func MarkdownScreen() {
             Button("100 KB") { state.value = state.value.asking(for: .small) }
             Button("2 MB") { state.value = state.value.asking(for: .large) }
             Button("10 MB") { state.value = state.value.asking(for: .huge) }
-            Button("Open .md…") {
-                LabActions.openMarkdownFile? { name, text in state.value = state.value.asking(for: .file(name: name, text: text)) }
+            if LabActions.openMarkdownFile != nil {          // only the Mac app has a picker
+                Button("Open .md…") {
+                    LabActions.openMarkdownFile? { name, text in state.value = state.value.asking(for: .file(name: name, text: text)) }
+                }
             }
         }
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {

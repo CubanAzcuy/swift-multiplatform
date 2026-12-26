@@ -50,8 +50,11 @@ enum ProcessInfo {
 }
 func ScrollStress(_ state: LazyListState) {}
 
-// Not on Android yet, so the shared screens leave them out.
-func SymbolEffectsDemo() {}
+// SF Symbol effects are Apple's own; the page says so here instead of leaving the part out.
+@Composable
+func SymbolEffectsDemo() {
+    Text("AnimatedImageVector · SF Symbol effects: Apple only", size: 14, color: MaterialThemeValues.colorScheme.onSurfaceVariant)
+}
 
 // The little of Foundation that the shared screens use. The real one brings 34 MB of language data into the app.
 extension String {

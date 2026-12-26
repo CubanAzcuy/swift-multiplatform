@@ -36,7 +36,7 @@ let sizes: [(String, ControlSize)] = [("mini", .mini), ("small", .small), ("regu
             let filled = st == "automatic" || st == "borderedProminent"
             let inner = filled ? CGRect(x: k.x + max(3, k.r * 0.6), y: k.y + 3, width: k.w - 2 * max(3, k.r * 0.6), height: k.h - 6) : full
             let i = ink(s, in: inner, ref: filled ? CGPoint(x: k.x + 4, y: k.y + k.h / 2) : CGPoint(x: 1, y: 1), th: filled ? 60 : 100)
-            print("| \(st) | \(sn) | \(h.size.width - 16) x \(h.size.height - 16) | \(filled ? k.description : "no fill") | \(i.w) x \(i.h) | \(fontGuess(text, i)) |")
+            print("| \(st) | \(sn) | \(h.size.width - 16) x \(h.size.height - 16) | \(filled ? k.description : "no fill") | \(i.w) x \(i.h) | \(fontGuess(text, i, th: filled ? 60 : 100)) |")
         }
     }
     }

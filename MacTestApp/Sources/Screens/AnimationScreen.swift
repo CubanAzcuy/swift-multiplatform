@@ -176,6 +176,14 @@ func TransitionsDemo() {
         Text(t.isRunning ? "updateTransition running" : "updateTransition idle", color: .secondaryText)
     }
 
+    // Off at first: an endless animation asks for every frame, and the page would never come to rest.
+    let pulsing = remember { mutableStateOf(false) }
+    Button(pulsing.value ? "Stop pulse" : "Start pulse") { pulsing.value.toggle() }
+    if pulsing.value { PulseRow() }
+}
+
+@Composable
+func PulseRow() {
     let pulse = rememberInfiniteTransition(label: "pulse")
     let a = pulse.animateFloat(initialValue: 0.3, targetValue: 1,
                                animationSpec: infiniteRepeatable(.tween(durationMillis: 800), repeatMode: .reverse))

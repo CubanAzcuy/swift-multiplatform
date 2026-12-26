@@ -30,8 +30,9 @@ func PhoneServicesScreen() {
     let open = rememberPlatformLauncher(ActivityResultContracts.OpenDocument(), onError: failed) { uri in
         guard let uri else { result.value = "No document chosen"; return }
         Task { @MainActor in
-            if let document = try? await bridge.readDocument(uri, maxBytes: 200) {
-                result.value = "\(document.name): \(String(decoding: document.bytes.prefix(60), as: UTF8.self))"
+            result.value = await outcome("Document") {
+                let document = try await bridge.readDocument(uri, maxBytes: 200)
+                return "\(document.name): \(String(decoding: document.bytes.prefix(60), as: UTF8.self))"
             }
         }
     }

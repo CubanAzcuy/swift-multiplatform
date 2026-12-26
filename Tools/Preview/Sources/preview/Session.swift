@@ -13,6 +13,20 @@ final class Session {
         self.options = options; self.builder = builder; self.device = device
         folder = builder.directory.appendingPathComponent("session-\(device.id)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        sweep()
+    }
+
+    /// What a tool stopped with Control-C left behind: the requests, answers, libraries and source copies of processes that are gone.
+    private func sweep() {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            // `source-<pid>`, or a name with `SMPreview_<time>_<pid>_<count>` in it.
+            let owner: Substring?
+            if name.hasPrefix("source-") { owner = name.dropFirst("source-".count) }
+            else if let at = name.range(of: "SMPreview_") { owner = name[at.upperBound...].split(separator: "_").dropFirst().first }
+            else { continue }
+            guard let owner, let pid = pid_t(owner), kill(pid, 0) != 0, errno == ESRCH else { continue }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 
     private var hostFile: URL { folder.appendingPathComponent("host.json") }

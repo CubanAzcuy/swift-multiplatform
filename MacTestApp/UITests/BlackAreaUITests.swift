@@ -38,5 +38,8 @@ final class BlackAreaUITests: XCTestCase {
         c.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
         let black = stride(from: 0, to: px.count, by: 4).filter { max(px[$0], px[$0 + 1], px[$0 + 2]) < 8 }.count
         XCTAssertLessThan(Double(black) / Double(w * h), 0.06, "\(name): part of the screen is black")
+        let dark = { (x: Int, y: Int) in max(px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]) < 8 }
+        XCTAssertFalse((0 ..< h).contains { y in (0 ..< w).allSatisfy { dark($0, y) } }, "\(name): a black band across")
+        XCTAssertFalse((0 ..< w).contains { x in (0 ..< h).allSatisfy { dark(x, $0) } }, "\(name): a black band down")
     }
 }

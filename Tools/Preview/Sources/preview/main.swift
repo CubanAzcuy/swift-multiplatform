@@ -28,14 +28,17 @@ func run(_ arguments: [String]) throws {
     do { options = try Options.parse(arguments, environment: ProcessInfo.processInfo.environment) }
     catch let e as Options.Invalid { throw Failure(message: e.message + "\n\n" + usage) }
     let builder = try Builder(options)
+    // Neither of these needs a simulator: with none there is nothing to stop.
+    if options.command == .build || options.command == .stop {
+        if let device = try? Simulator.find(options.device) { try Session(options, builder: builder, device: device).stop() }
+        if options.command == .build { try builder.build() }
+        return
+    }
     let device = try Simulator.find(options.device)
     let session = try Session(options, builder: builder, device: device)
     switch options.command {
-    case .build:
-        session.stop()
-        try builder.build()
-    case .stop:
-        session.stop()
+    case .build, .stop:
+        break
     case .once:
         if !builder.isBuilt { try builder.build() }
         let response = try session.draw(reset: true)

@@ -20,6 +20,7 @@ final class PhoneServicesTVTests: XCTestCase {
         press(7)
         sleep(5)
         shot("camera")
+        expect(app, "Camera: (unsupported|denied|restricted).*")        // an Apple TV has none
         XCTAssertEqual(app.state, .runningForeground)
     }
     private func shot(_ name: String) {

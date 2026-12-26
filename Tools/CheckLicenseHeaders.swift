@@ -62,6 +62,7 @@ if let enum_ = FileManager.default.enumerator(at: sourcesDir, includingPropertie
     }
 }
 
+if scanned == 0 { print("ERROR: no files scanned; run from the package root"); exit(1) }
 print("Scanned \(scanned) files in \(scanRoots.joined(separator: ", "))")
 if missing.isEmpty {
     print("License headers: OK")

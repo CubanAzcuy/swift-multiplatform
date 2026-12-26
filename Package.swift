@@ -73,16 +73,22 @@ package.targets += [
 // Linux: the Skia player, when SKIA_DIR says where Skia is (swift-multiplatform-tools' Linux/get-skia.sh puts it in ~/dl/skia/current). Linked statically.
 // With SDL_DIR too (get-sdl.sh) it can open a window.
 #if os(Linux)
-if let skia = Context.environment["SKIA_DIR"] {
+#if arch(arm64)
+let skiaLibraries = "out/Release-linux-arm64"
+#else
+let skiaLibraries = "out/Release-linux-x64"
+#endif
+// Only with a Skia built for this processor there: without its libraries the link would end in a long list of missing symbols.
+if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(atPath: "\(skia)/\(skiaLibraries)/libskia.a") {
     let libraries = ["skparagraph", "skshaper", "skunicode_icu", "skunicode_core", "skia", "harfbuzz", "icu", "png", "jpeg", "webp", "webp_sse41", "zlib", "expat", "wuffs", "skcms"]
-    let found = libraries.filter { FileManager.default.fileExists(atPath: "\(skia)/out/Release-linux-arm64/lib\($0).a") }
+    let found = libraries.filter { FileManager.default.fileExists(atPath: "\(skia)/\(skiaLibraries)/lib\($0).a") }
     let sdl = Context.environment["SDL_DIR"].flatMap { FileManager.default.fileExists(atPath: "\($0)/lib/libSDL3.a") ? $0 : nil }
     let windowFlags = sdl.map { ["-I\($0)/include", "-DCOMPOSE_SDL=1", "-DSK_GANESH", "-DSK_GL"] } ?? []
     // Skia links EGL and OpenGL ES directly; everything else the window needs, SDL loads when it opens.
     let windowLibraries = sdl.map { ["-L\($0)/lib", "-lSDL3", "-lEGL", "-lGLESv2", "-lm", "-ldl", "-lpthread"] } ?? []
     package.targets += [
         .target(name: "SwiftMultiplatformSkia", exclude: [], cxxSettings: [.headerSearchPath("."), .unsafeFlags(["-I\(skia)", "-fno-rtti", "-DNDEBUG", "-DSK_RELEASE", "-D_GLIBCXX_USE_CXX11_ABI=0", "-DSK_UNICODE_AVAILABLE", "-DSK_UNICODE_ICU_IMPLEMENTATION"] + windowFlags)],
-                linkerSettings: [.unsafeFlags(["-L\(skia)/out/Release-linux-arm64", "-Xlinker", "--start-group"] + found.map { "-l\($0)" } + ["-Xlinker", "--end-group", "-lfontconfig", "-lfreetype"] + windowLibraries)]),
+                linkerSettings: [.unsafeFlags(["-L\(skia)/\(skiaLibraries)", "-Xlinker", "--start-group"] + found.map { "-l\($0)" } + ["-Xlinker", "--end-group", "-lfontconfig", "-lfreetype"] + windowLibraries)]),
         .executableTarget(name: "linux-shot", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"], path: "Platforms/Linux/linux-shot"),
     ]
     package.products.append(.executable(name: "linux-shot", targets: ["linux-shot"]))

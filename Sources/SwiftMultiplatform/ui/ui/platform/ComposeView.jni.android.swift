@@ -539,6 +539,8 @@ public func scrollCaptureConsumed(_ e: JNIEnvironment, _ cls: jclass) -> jfloat 
 public func contentCaptureEnabled(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { ContentCaptureManager.isEnabled ? 1 : 0 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_contentVersion")
 public func contentVersion(_ e: JNIEnvironment, _ cls: jclass) -> jint { host?.contentVersion ?? 0 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_semanticsVersion")
+public func semanticsVersion(_ e: JNIEnvironment, _ cls: jclass) -> jint { jint(truncatingIfNeeded: LayoutNode.semanticsChanges) }
 #if os(Android)   // Android only
 /// The request and the receiver of the node's `credentialRequest`.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_credentialRequest")
@@ -590,6 +592,18 @@ public func handwriting(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ gran
     if preview != 0 { return f.previewHandwritingGesture(g) ? 1 : 0 }
     return jint(f.performHandwritingGesture(g).rawValue)
 }
+/// `imeField(0)`'s UTF-16 units from `from` up to `to`, so that a keyboard's look at the cursor doesn't copy a long text.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_imeSlice")
+public func imeSlice(_ e: JNIEnvironment, _ cls: jclass, _ from: jint, _ to: jint) -> jstring? {
+    guard host != nil else { return nil }
+    let shown = host.textField.map { host.inputConnection?.text ?? $0.keyboardText } ?? host.inputConnection?.text ?? host.selectedInContainer
+    guard let units = shown?.utf16 else { return nil }
+    let count = units.count, a = min(max(Int(from), 0), count), b = min(max(Int(to), a), count)
+    let start = units.index(units.startIndex, offsetBy: a)
+    let part = Array(units[start..<units.index(start, offsetBy: b - a)])
+    return part.withUnsafeBufferPointer { jni.pointee.NewString!(e, $0.baseAddress, jsize($0.count)) }
+}
+
 /// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items.
 /// 4: EditorInfo's strings. 6: the toolbar's "min max<TAB>text" for other apps and the classifier. Null when no field is focused.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeField")

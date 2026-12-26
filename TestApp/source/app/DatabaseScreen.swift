@@ -7,7 +7,7 @@ import GRDB
 
 /// GRDBSq: SQLite through GRDB, queries from the `.sq` and `.sqm` files in the Database folder, and lists that
 /// follow the database. Rows are in the app's database folder, so they are still there after a restart.
-private final class Notes {
+private final class Notes: Sendable {
     let pool: DatabasePool
     let path: String
 
@@ -28,10 +28,10 @@ private final class Notes {
         try MigrationRunner.makeMigrator(migrations: steps).migrate(pool)
     }
 
-    func insert(_ count: Int) throws -> Int {
+    func insert(_ count: Int) async throws -> Int {
         let words = ["apple", "banana", "cherry", "date", "elder", "fig", "grape", "kiwi", "lemon", "mango"]
         let clock = ContinuousClock(), start = clock.now
-        try pool.write { db in
+        try await pool.write { db in
             let statement = try db.cachedStatement(sql: "INSERT INTO note (title) VALUES (?)")
             for i in 0..<count { try statement.execute(arguments: ["\(words[i % words.count]) \(words[(i / 10) % words.count]) \(i)"]) }
         }
@@ -55,10 +55,13 @@ private func notes<R>(_ query: SQLQuery<R>) -> SQLQuery<Note> { SQLQuery<Note>(s
 
 @Composable
 func DatabaseScreen() {
-    let opened = remember { Result { try Notes() } }
-    switch opened {
-    case .success(let db): NotesList(db)
-    case .failure(let error): SwiftMultiplatform.Text("The database did not open: \(error)", modifier: Modifier.empty.padding(pagePadding))
+    // Opened and migrated away from the main thread; nothing is shown until it is there.
+    let opened = remember { mutableStateOf(Result<Notes, Error>?.none) }
+    LaunchedEffect(true) { _ in opened.value = await Task.detached { Result { try Notes() } }.value }
+    switch opened.value {
+    case .success(let db)?: NotesList(db)
+    case .failure(let error)?: SwiftMultiplatform.Text("The database did not open: \(error)", modifier: Modifier.empty.padding(pagePadding))
+    case nil: SwiftMultiplatform.Text("Opening the database", modifier: Modifier.empty.padding(pagePadding))
     }
 }
 
@@ -81,8 +84,10 @@ private func NotesList(_ db: Notes) {
     let count = collectOneAsRetainedStateWithLifecycle(query: NoteQueries.count(), in: db.pool)
     let list = rows.value
     SideEffect { shown.value = list }
-    let attempt: (() throws -> Void) -> Void = { work in
-        do { try work() } catch { status.value = "\(error)" }
+    let scope = rememberCoroutineScope()
+    // Writes go through GRDB's asynchronous `write`: a tap never waits for the disk.
+    let attempt: (@escaping @MainActor () async throws -> Void) -> Void = { work in
+        _ = scope.launch { do { try await work() } catch { status.value = "\(error)" } }
     }
 
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(8)) {
@@ -92,15 +97,18 @@ private func NotesList(_ db: Notes) {
             SwiftMultiplatform.Button(onClick: {
                 attempt {
                     let title = text.value.isEmpty ? "note \((count.value?.count ?? 0) + 1)" : text.value
-                    try db.pool.write { try NoteQueries.add($0, title: title) }
+                    try await db.pool.write { try NoteQueries.add($0, title: title) }
                     text.value = ""
                 }
             }) { SwiftMultiplatform.Text("Add") }
             SwiftMultiplatform.FilledTonalButton(onClick: {
-                attempt { status.value = "10 000 rows in one transaction: \(try db.insert(10_000)) ms" }
+                attempt { status.value = "10 000 rows in one transaction: \(try await db.insert(10_000)) ms" }
             }) { SwiftMultiplatform.Text("Add 10 000") }
             SwiftMultiplatform.OutlinedButton(onClick: {
-                attempt { try db.migrate(to: 2); version.value = try db.version(); status.value = "Migrated: a star for every note" }
+                attempt {
+                    version.value = try await Task.detached { try db.migrate(to: 2); return try db.version() }.value
+                    status.value = "Migrated: a star for every note"
+                }
             }, enabled: !starred) { SwiftMultiplatform.Text("Migrate to 2") }
         }
         SwiftMultiplatform.TextButton(onClick: { formats.value = formats.value.isEmpty ? formatLines() : [] }) {
@@ -114,11 +122,11 @@ private func NotesList(_ db: Notes) {
                 Row(Modifier.empty.fillMaxWidth().padding(vertical: 4), verticalAlignment: .center) {
                     SwiftMultiplatform.Text(note.title, modifier: Modifier.empty.weight(1))
                     if starred {
-                        SwiftMultiplatform.TextButton(onClick: { attempt { try db.pool.write { try NoteQueries.toggleStar($0, id: note.id) } } }) {
+                        SwiftMultiplatform.TextButton(onClick: { attempt { let id = note.id; try await db.pool.write { try NoteQueries.toggleStar($0, id: id) } } }) {
                             SwiftMultiplatform.Text(note.starred != 0 ? "★" : "☆")
                         }
                     }
-                    SwiftMultiplatform.TextButton(onClick: { attempt { try db.pool.write { try NoteQueries.remove($0, id: note.id) } } }) {
+                    SwiftMultiplatform.TextButton(onClick: { attempt { let id = note.id; try await db.pool.write { try NoteQueries.remove($0, id: id) } } }) {
                         SwiftMultiplatform.Text("Delete")
                     }
                 }

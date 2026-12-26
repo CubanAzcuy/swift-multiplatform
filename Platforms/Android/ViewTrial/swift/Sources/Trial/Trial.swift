@@ -111,6 +111,9 @@ func hitTest(_ x: Float, _ y: Float, scroll: Float) -> Int32 {
         if Scene.plain.contains(cx, cy) { return ViewID.plain }
         return NodeID.list
     }
+    // Turned by 45 degrees: the point turned back, about its middle.
+    let dx = x - (Scene.rotated.x + Scene.rotated.w / 2), dy = y - (Scene.rotated.y + Scene.rotated.h / 2), k = Float(0.70710678)
+    if abs((dx + dy) * k) < Scene.rotated.w / 2 && abs((dy - dx) * k) < Scene.rotated.h / 2 { return ViewID.rotated }
     if Scene.button.contains(x, y) { return NodeID.button }
     if Scene.field.contains(x, y) { return ViewID.field }
     if Scene.glass.contains(x, y) { return ViewID.glass }

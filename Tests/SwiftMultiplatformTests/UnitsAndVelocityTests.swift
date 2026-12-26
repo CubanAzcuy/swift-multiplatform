@@ -29,6 +29,15 @@ final class VelocityTrackerTests: XCTestCase {
         }
     }
 
+    /// Speeding up tells the two strategies apart; the numbers are Google's for x = t² (milliseconds).
+    func testAcceleratingMotionMatchesGoogle() {
+        for (strategy, expected) in [(VelocityTracker1D.Strategy.lsq2, 60000.0), (.impulse, 51908.0)] {
+            let t = VelocityTracker1D(strategy: strategy)
+            for ms in [0.0, 10, 20, 30] { t.addDataPoint(timeMillis: ms, dataPoint: CGFloat(ms * ms)) }
+            XCTAssertEqual(Double(t.calculateVelocity()), expected, accuracy: 2, "\(strategy)")
+        }
+    }
+
     /// A pause longer than 40 ms means the pointer stopped: velocity is ~0.
     func testStopGapGivesZero() {
         let t = VelocityTracker()

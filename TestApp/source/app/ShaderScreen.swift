@@ -17,7 +17,7 @@ public func ShaderScreen() {
         half4 main(float2 p) { return half4(0, 0, 0, clamp(p.x / 700, 0, 1)); }
         """) }
     let blue = remember { mutableStateOf(false) }
-    halves.setFloatUniform("edge", blue.value ? 100 : 200)
+    halves.setFloatUniform("edge", blue.value ? 100 : 200)          // the text and the paint below
     let mesh = remember { MeshGradientPainter(rows: 1, columns: 1) { m in
         m.setVertex(row: 0, column: 0, position: CGPoint(x: 0, y: 0), color: Color(1, 0, 0))
         m.setVertex(row: 0, column: 1, position: CGPoint(x: 1, y: 0), color: Color(1, 1, 0))
@@ -28,7 +28,10 @@ public func ShaderScreen() {
         Surface(Modifier.empty.fillMaxSize()) {
             Column(Modifier.empty.padding(12), spacing: 6) {
                 SwiftMultiplatform.Text("1. Red up to 200 pixels, then blue; tapped: up to 100")
-                Box(Modifier.empty.fillMaxWidth().height(40).clickable { blue.value.toggle() }.drawBehind { d in d.drawRect(ShaderBrush(halves)) })
+                Box(Modifier.empty.fillMaxWidth().height(40).clickable { blue.value.toggle() }.drawBehind { d in
+                    halves.setFloatUniform("edge", blue.value ? 100 : 200)          // read where it is drawn, so a tap draws again
+                    d.drawRect(ShaderBrush(halves))
+                })
                 SwiftMultiplatform.Text("2. Words: red to blue at 200 pixels, then a gradient of green to violet, then plain")
                 BasicText(buildAnnotatedString { b in
                     b.withStyle(SpanStyle(brush: ShaderBrush(halves))) { $0.append("Shader words ") }

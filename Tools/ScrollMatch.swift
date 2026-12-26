@@ -18,6 +18,10 @@ for line in text.split(separator: "\n") {
 let names = ["edge", "edge", "fling", "fling", "pull", "pull"]
 // The log window can include earlier passes: keep the last complete set.
 if runs.count > names.count { runs = Array(runs.suffix(names.count)) }
+// Runs are told apart by their place alone: anything but the six in order would be labelled, and reckoned, wrong.
+guard runs.count == names.count, runs.enumerated().allSatisfy({ $0.element.0 == ($0.offset % 2 == 0 ? "compose" : "native") }) else {
+    fatalError("need edge, fling, pull (compose then native each); got \(runs.map(\.0))")
+}
 
 func at(_ s: [(Double, Double)], _ t: Double) -> Double {
     guard let i = s.firstIndex(where: { $0.0 >= t }) else { return s.last?.1 ?? 0 }
@@ -35,7 +39,8 @@ for (k, run) in runs.enumerated() {
     let s = Array(s0[max(0, firstMove - 1)...])
     // Velocities.
     var v: [(Double, Double)] = []
-    for i in 1..<s.count { v.append((s[i].0, (s[i].1 - s[i-1].1) / max(1e-4, s[i].0 - s[i-1].0))) }
+    // Over three frames: a late or doubled frame alone would be the peak.
+    for i in 1..<s.count { let j = max(0, i - 3); v.append((s[i].0, (s[i].1 - s[j].1) / max(1e-4, s[i].0 - s[j].0))) }
     let name = names[k]
     var out = "\(name.padding(toLength: 6, withPad: " ", startingAt: 0)) \(mode.padding(toLength: 8, withPad: " ", startingAt: 0))"
     if name == "fling" {

@@ -18,8 +18,8 @@ private struct PhoneNumber: VisualTransformation {
     }
     private struct Mapping: OffsetMapping {
         let count: Int, shown: Int
-        func originalToTransformed(_ offset: Int) -> Int { offset >= count ? shown : PhoneNumber.at[min(offset, 10)] }
-        func transformedToOriginal(_ offset: Int) -> Int { min(count, PhoneNumber.at.prefix(count).filter { $0 < offset }.count) }
+        func originalToTransformed(_ offset: Int) -> Int { offset >= count ? shown : offset <= 10 ? PhoneNumber.at[offset] : offset + 4 }
+        func transformedToOriginal(_ offset: Int) -> Int { min(count, offset <= 14 ? PhoneNumber.at.prefix(count).filter { $0 < offset }.count : offset - 4) }
     }
 }
 

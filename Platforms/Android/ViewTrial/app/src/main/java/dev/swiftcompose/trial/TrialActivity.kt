@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -38,5 +39,11 @@ class TrialActivity : Activity() {
         }
         host.host(SwiftHostView.WEB, web)
         setContentView(host)
+        state?.let { host.scrollTo(it.getFloat("scroll")) }
     }
+
+    // The list's place is ours to keep; the hosted views keep theirs by their ids.
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putFloat("scroll", host.scroll) }
+
+    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
 }

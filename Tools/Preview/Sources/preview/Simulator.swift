@@ -6,10 +6,12 @@ struct Simulator {
     let booted: Bool
 
     static func all() throws -> [Simulator] {
-        let json = try checked(["xcrun", "simctl", "list", "devices", "available", "-j"])
+        let json = try checked(["xcrun", "simctl", "list", "devices", "available", "-j"], errors: false)
         guard let data = json.data(using: .utf8), let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let runtimes = root["devices"] as? [String: [[String: Any]]] else { throw Failure(message: "Could not read the list of simulators") }
-        return runtimes.filter { $0.key.contains("SimRuntime.iOS") }.flatMap(\.value).compactMap { d in
+        // Newest system first: a dictionary's order changes from run to run, and so would the device a name picks.
+        return runtimes.filter { $0.key.contains("SimRuntime.iOS") }
+            .sorted { $0.key.compare($1.key, options: .numeric) == .orderedDescending }.flatMap(\.value).compactMap { d in
             guard let id = d["udid"] as? String, let name = d["name"] as? String else { return nil }
             return Simulator(id: id, name: name, booted: d["state"] as? String == "Booted")
         }

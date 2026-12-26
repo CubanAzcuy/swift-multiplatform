@@ -72,14 +72,15 @@ public final class CupertinoPageMotion {
 public func CupertinoPage(_ pages: CupertinoPages, key contentKey: String, previous: String?, motion: CupertinoPageMotion,
                           content: @escaping () -> Void) {
     let page = pages.page(contentKey), nav = pages.nav
+    nav.mirrored = LocalLayoutDirection.current == .rtl
     let backTitle = previous.map { pages.page($0).title.value ?? "Back" }
     // The back button appears with a page right above the first one.
     let first = previous != nil && nav.pages.value.first.map { $0 === page } ?? true
     page.hostedMotion = { [unowned motion] in
         guard let presence = motion.presence.map({ CGFloat($0()) }), presence < 1 else { return NavBarTransition() }
         return motion.isBelow
-            ? NavBarTransition(pageShift: -motion.width * CupertinoMotion.navigationParallax * (1 - presence), presence: presence, titleTravel: -1)
-            : NavBarTransition(pageShift: motion.width * (1 - presence), presence: presence, titleTravel: 1, backAppears: first)
+            ? NavBarTransition(pageShift: -motion.width * CupertinoMotion.navigationParallax * (1 - presence) * nav.forward, presence: presence, titleTravel: -1)
+            : NavBarTransition(pageShift: motion.width * (1 - presence) * nav.forward, presence: presence, titleTravel: 1, backAppears: first)
     }
     DisposableEffect(ObjectIdentifier(pages), contentKey) { { pages.left(contentKey) } }
     // The content runs again whenever this does, and not when only its bar changes.

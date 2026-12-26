@@ -43,7 +43,7 @@ struct Builder {
     }
 
     func sdk() throws -> String {
-        try checked(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        try checked(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], errors: false).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func build() throws {

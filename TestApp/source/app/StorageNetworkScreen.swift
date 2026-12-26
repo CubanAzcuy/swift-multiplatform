@@ -86,12 +86,12 @@ private func EncryptedFileCase() {
     let shown = remember { mutableStateOf("Not run") }
     SwiftMultiplatform.Text("3. An encrypted file of 1 MB: written, read from ten places, then one byte is changed. All lines should say OK")
     Button(onClick: { scope.launch {
-        do { shown.value = try await encryptedFileCheck() } catch { shown.value = "Failed: \(error)" }
+        do { shown.value = try await Task.detached { try await encryptedFileCheck() }.value } catch { shown.value = "Failed: \(error)" }
     } }) { SwiftMultiplatform.Text("Run") }
     SwiftMultiplatform.Text(shown.value)
 }
 
-@MainActor private func encryptedFileCheck() async throws -> String {
+private func encryptedFileCheck() async throws -> String {
     guard let secrets = Stored.shared.secrets, let folders = Stored.shared.folders else { return "No storage" }
     let store = try await EncryptedFileStore(secrets: secrets), path = folders.cache + "/lab-encrypted"
     let plain = (0 ..< fileSize).map(byte)

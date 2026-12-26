@@ -82,7 +82,8 @@ final class EntryTests: XCTestCase {
         let entry = PreviewEntry.source(for: source, path: "/x/F.swift", functions: PreviewScanner.scan(source), symbol: "e")
         XCTAssertTrue(entry.contains("extension S {"))
         XCTAssertTrue(entry.contains("if #available(iOS 18, *) { list.append(__preview_A()) }"))
-        XCTAssertTrue(entry.contains("#if (DEBUG)\nS.__sm_collect_0(&list)\n#endif"))
+        XCTAssertTrue(entry.contains("@available(iOS 18, *)\nextension S {"))       // the type may be newer than the target
+        XCTAssertTrue(entry.contains("#if (DEBUG)\nif #available(iOS 18, *) { S.__sm_collect_0(&list) }\n#endif"))
         XCTAssertFalse(Parser.parse(source: entry).hasError)
     }
 }
@@ -121,6 +122,24 @@ final class DiagnosticsTests: XCTestCase {
         // Without the macro's text the compiler's place stays.
         let kept = Diagnostics.report(output, file: "/x/Card.swift", source: source) { _ in nil }
         XCTAssertTrue(kept.hasPrefix("/t/@__swiftmacro_4Card.swift:3:13:"))
+    }
+
+    func testMovesToTheSecondOfTwoEqualLines() {
+        let source = "\n\n@Composable\nfunc Card() {\n    Txt(\"b\")\n    Txt(\"b\")\n}\n"
+        let expanded = "{\n    Txt(\"b\")\n    Txt(\"b\")\n}"
+        let output = """
+        /t/@__swiftmacro_4Card.swift:3:5: error: cannot find 'Txt' in scope
+        /x/Card.swift:3:1: note: in expansion of macro 'Composable' on global function 'Card' here
+        """
+        let report = Diagnostics.report(output, file: "/x/Card.swift", source: source) { _ in expanded }
+        XCTAssertTrue(report.hasPrefix("/x/Card.swift:6:5: error:"), report)
+    }
+
+    func testTheLongFormOfAvailabilityIsAskedForToo() {
+        let source = "@available(iOS, introduced: 18)\n@Preview @Composable private func A() {}"
+        let entry = PreviewEntry.source(for: source, path: "/x/F.swift", functions: PreviewScanner.scan(source), symbol: "e")
+        XCTAssertTrue(entry.contains("if #available(iOS 18, *) { list.append(__preview_A()) }"), entry)
+        XCTAssertFalse(Parser.parse(source: entry).hasError)
     }
 
     func testDropsTheRepeatOfASyntaxError() {
