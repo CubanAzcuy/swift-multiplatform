@@ -35,7 +35,7 @@ func recomposeScope(_ v: Any) -> RecomposeScope? {
 
 /// The type an `Any` was made with. `type(of:)` answers with the type of the value behind it, also where the `Any` holds a protocol's
 /// box (what generic code makes of an `(any P)?`): the value then isn't where a shortcut would read it.
-@inline(__always)
+@usableFromInline @inline(__always)
 func storedType(_ v: Any) -> Any.Type {
     withUnsafeBytes(of: v) { $0.load(fromByteOffset: 3 * MemoryLayout<Int>.size, as: Any.Type.self) }
 }

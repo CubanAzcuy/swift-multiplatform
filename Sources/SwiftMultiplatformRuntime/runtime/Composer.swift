@@ -267,6 +267,10 @@ public func areEqual(_ a: Any, _ b: Any) -> Bool {
             let x = inlineValue(a, Double.self), y = inlineValue(b, Double.self)
             return x == y || (x.isNaN && y.isNaN)
         }
+        // These answer only for what is equal; NaN goes on to the rules below.
+        if kind == String.self { return (a as! String) == (b as! String) }
+        if kind == Float.self, inlineValue(a, Float.self) == inlineValue(b, Float.self) { return true }
+        if kind == CGFloat.self, inlineValue(a, CGFloat.self) == inlineValue(b, CGFloat.self) { return true }
     }
     if let ea = a as? any Equatable { return ea.isEqualTo(b) }
     // Optionals of non-Equatable types (e.g. `SomeClass?`): compare like Kotlin, null == null,
@@ -962,7 +966,7 @@ public final class Composer {
         }
     }
 
-    func nextSlot() -> Any {
+    @usableFromInline func nextSlot() -> Any {
         let i = frames.count - 1
         precondition(!frames[i].childrenStarted, "slots must be read before child groups start")
         let index = frames[i].ownRead
@@ -1131,6 +1135,41 @@ public final class Composer {
             return true
         }
         return false
+    }
+
+    // The same for a value whose type is known: no protocol casts while it stays equal.
+    public func changed(_ value: Int) -> Bool { changedValue(value) }
+    public func changed(_ value: Float) -> Bool { changedValue(value) }
+    public func changed(_ value: Double) -> Bool { changedValue(value) }
+    public func changed(_ value: Bool) -> Bool { changedValue(value) }
+    public func changed(_ value: String) -> Bool { changedValue(value) }
+
+    private func changedValue<V: Equatable>(_ value: V) -> Bool {
+        let old = nextSlot()
+        if !reusing {
+            if storedType(old) == V.self, (old as! V) == value { return false }
+            // NaN, or another type was stored.
+            if !isEmptySlot(old), areEqual(old, value) { return false }
+        }
+        updateSlot(value)
+        return true
+    }
+
+    /// `changed` for a key of `remember`. Inlinable so that `==` is specialized where the key's type is known.
+    @inlinable func changedKey<K: Hashable>(_ key: K) -> Bool {
+        let old = nextSlot()
+        if !reusing, storedType(old) == K.self, (old as! K) == key { return false }
+        return replaceKey(old, AnyHashable(key), key)
+    }
+
+    /// What isn't simply equal is compared as the variadic `remember` does it, both as AnyHashable: NaN, another stored type.
+    @usableFromInline func replaceKey(_ old: Any, _ key: AnyHashable, _ value: Any) -> Bool {
+        if !reusing, !isEmptySlot(old) {
+            let erased: Any = (old as? AnyHashable).map { $0 as Any } ?? old
+            if areEqual(erased, key) { return false }
+        }
+        updateSlot(value)
+        return true
     }
 
     // MARK: Pausing and failure
@@ -1309,12 +1348,20 @@ public final class Composer {
     // MARK: remember / lambdas / locals
 
     public func rememberImpl<T>(_ key: Int, keys: [AnyHashable], _ calculation: () -> T) -> T {
-        startGroup(key, objectKey: nil, flags: [])
+        startRemember(key)
         var invalid = reusing
         for k in keys where changed(k) { invalid = true }
+        return endRemember(invalid, noKeys: keys.isEmpty, calculation)
+    }
+
+    /// The group of one `remember` call: then a slot per key, then `endRemember`.
+    @usableFromInline func startRemember(_ key: Int) { startGroup(key, objectKey: nil, flags: []) }
+
+    @usableFromInline func endRemember<T>(_ keysChanged: Bool, noKeys: Bool, _ calculation: () -> T) -> T {
+        var invalid = keysChanged
         let old = nextSlot()
         // Kept when its content is reused (Compose's ReusableRememberObserverHolder).
-        if invalid, reusing, keys.isEmpty, rememberedHolder(old)?.observer is ReusableRememberObserver { invalid = false }
+        if invalid, reusing, noKeys, rememberedHolder(old)?.observer is ReusableRememberObserver { invalid = false }
         if !invalid, !isEmptySlot(old) {
             let stored = (rememberedHolder(old))?.value ?? old
             if let v = stored as? T {

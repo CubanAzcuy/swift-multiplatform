@@ -183,7 +183,7 @@ final class UnfairLock: @unchecked Sendable {
 
 // MARK: - Restartable functions
 
-func composer(_ function: StaticString = #function) -> Composer {
+@usableFromInline func composer(_ function: StaticString = #function) -> Composer {
     guard let c = Composer.current else { preconditionFailure("\(function) must be called during composition") }
     return c
 }
@@ -230,6 +230,42 @@ public func remember<T>(file: StaticString = #fileID, line: UInt = #line, column
 public func remember<T>(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: StaticString = #fileID,
                         line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
     composer().rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys, calculation)
+}
+
+// One to three keys, the usual cases: each is compared as its own type, without an array of AnyHashable. The slots are the
+// same as above, but a key's slot holds the key itself.
+
+@inlinable
+public func remember<K1: Hashable, T>(_ key1: K1, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    return c.endRemember(invalid, noKeys: false, calculation)
+}
+
+@inlinable
+public func remember<K1: Hashable, K2: Hashable, T>(_ key1: K1, _ key2: K2, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    return c.endRemember(invalid, noKeys: false, calculation)
+}
+
+@inlinable
+public func remember<K1: Hashable, K2: Hashable, K3: Hashable, T>(_ key1: K1, _ key2: K2, _ key3: K3, file: StaticString = #fileID,
+    line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    let c = composer()
+    c.startRemember(siteKey(file, line, column))
+    var invalid = c.reusing
+    if c.changedKey(key1) { invalid = true }
+    if c.changedKey(key2) { invalid = true }
+    if c.changedKey(key3) { invalid = true }
+    return c.endRemember(invalid, noKeys: false, calculation)
 }
 
 public func rememberCallback(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
