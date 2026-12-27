@@ -227,7 +227,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public var layoutMs = 0.0, recordMs = 0.0, recomposeMs = 0.0
 
     /// `store`: the activity's number, or 0 outside an activity, where the view models end with the view.
-    public init(_ window: AndroidWindow, number: Int32 = 1, store: Int32 = 0, saved: [UInt8], content: @escaping () -> Void) {
+    /// `viewId`: the Android view's id, by which `retain` finds its values again; -1 is Android's NO_ID.
+    public init(_ window: AndroidWindow, number: Int32 = 1, store: Int32 = 0, viewId: Int32 = -1, saved: [UInt8], content: @escaping () -> Void) {
         self.number = number; storeNumber = store
         parameterSnapshotType = Modifier.self
         let parent = ComposeView.parentRecomposer ?? Recomposer()
@@ -237,7 +238,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if store != 0 { ComposeView.viewModelStores[store] = viewModelStore }
         let retaining = ComposeView.retainedValues[store] ?? LifecycleRetainedValuesStoreOwner()
         if store != 0 { ComposeView.retainedValues[store] = retaining }
-        retained = retaining.getOrCreateRetainedValuesStoreEntry()
+        retained = retaining.getOrCreateRetainedValuesStoreEntry(viewId: viewId)
         saveableStateRegistry = SaveableStateRegistry(propertyList: SavedState.decode(saved))
         platformState = mutableStateOf(window.values)
         apply(window)
@@ -557,12 +558,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     /// Focus search from an embedded view (AndroidComposeView.focusSearch): the next target in the content.
     /// `other`: an embedded view found by Android, and `focused` the view that has the focus, both in pixels of this view. Up,
-    /// down, left and right take the content's target only if it is the better of the two.
+    /// down, left and right take the content's target only if it is the better of the two. They start from `focused`, not from the whole
+    /// embedded view around it.
     public func moveFocusFromView(_ direction: Int32, focused: CGRect? = nil, other: CGRect? = nil) -> Bool {
         guard let d = FocusOwner.direction(android: direction) else { return false }
         defer { requestFrame() }
-        guard let focused, let other, !d.is1dFocusSearch else { return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false) }
         func points(_ r: CGRect) -> CGRect { CGRect(x: r.minX / scale, y: r.minY / scale, width: r.width / scale, height: r.height / scale) }
+        guard let focused, let other, !d.is1dFocusSearch else {
+            return focusOwner.moveFocus(d, wrapAroundForOneDimensionalFocus: false, from: d.is1dFocusSearch ? nil : focused.map(points))
+        }
         var taken = false
         _ = focusOwner.focusSearch(d, points(focused)) { target in
             // The other view wins: the search ends here and nothing moves.

@@ -49,6 +49,7 @@ ImageBitmapPrepareTests
 ImeTests
 IntIntervalTreeMapTests
 IntIntervalTreeTests
+EmbeddedViewFocusTests
 KeyboardFocusTests
 LayoutCoordinatesTests
 MovableContentTests

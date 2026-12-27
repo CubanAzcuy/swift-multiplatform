@@ -208,14 +208,15 @@ final class FocusOwner: FocusManager {
     // MARK: Moving
 
     @discardableResult func moveFocus(_ focusDirection: FocusDirection) -> Bool { moveFocus(focusDirection, wrapAroundForOneDimensionalFocus: true) }
-    func moveFocus(_ focusDirection: FocusDirection, wrapAroundForOneDimensionalFocus: Bool) -> Bool {
+    /// `from`: where the search starts, if not from the focused target's own rectangle.
+    func moveFocus(_ focusDirection: FocusDirection, wrapAroundForOneDimensionalFocus: Bool, from: CGRect? = nil) -> Bool {
         keepInFrontWindow()
         // This move comes from the keyboard: it shows the ring.
         armKeyboardFocus = true
         defer { armKeyboardFocus = false }
         var requested = false
         let before = focused
-        guard let found = focusSearch(focusDirection, nil, { requested = $0.requestFocus(focusDirection); return requested }) else { return false }
+        guard let found = focusSearch(focusDirection, from, { requested = $0.requestFocus(focusDirection); return requested }) else { return false }
         if found, before !== focused || requested { return true }
         guard focusDirection.is1dFocusSearch, wrapAroundForOneDimensionalFocus else { return false }
         return clearFocus(force: false, focusDirection: focusDirection) && takeFocus(focusDirection)

@@ -13,21 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. One for each activity's number, as the view models. Views take their entries in the order they are made; the view's id isn't asked.
+// Modified for SwiftMultiplatform: translated to Swift. One for each activity's number, as the view models.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// What `retain` keeps while Android makes the activity again, for each of its ComposeViews.
 final class LifecycleRetainedValuesStoreOwner {
-    private var entries: [RetainedValuesStoreEntry] = []
+    /// By the view's id: views with the same one, or none, take theirs in the order they are made.
+    private var scopes: [Int32: [RetainedValuesStoreEntry]] = [:]
 
-    func getOrCreateRetainedValuesStoreEntry() -> RetainedValuesStoreEntry {
-        let entry = entries.first { !$0.isInUse } ?? { let e = RetainedValuesStoreEntry(); entries.append(e); return e }()
+    func getOrCreateRetainedValuesStoreEntry(viewId: Int32) -> RetainedValuesStoreEntry {
+        if let entry = scopes[viewId]?.first(where: { !$0.isInUse }) { entry.isInUse = true; return entry }
+        let entry = RetainedValuesStoreEntry()
+        scopes[viewId, default: []].append(entry)
         entry.isInUse = true
         return entry
     }
-    func onCleared() { entries.forEach { $0.onCleared() }; entries = [] }
+    func onCleared() { scopes.values.forEach { $0.forEach { $0.onCleared() } }; scopes = [:] }
 
     final class RetainedValuesStoreEntry {
         private let store = LifecycleRetainedValuesStore()
