@@ -326,7 +326,9 @@ final class PointerTarget {
         case interop(Lambda<(PlatformTouchEvent) -> Bool>)
     }
     @WeakNode var layoutNode: LayoutNode?
-    let index: Int
+    /// Where the handler stands among the node's elements. A press can put another one before it, such as a shadow that was not there.
+    var index: Int { if !stands(at: place) { find() }; return place }
+    private var place: Int
     let kind: Kind
     var pressed = false
     /// Whether the mouse that is held was over it at the last event (HitPathTracker's `wasIn`).
@@ -336,7 +338,7 @@ final class PointerTarget {
     private var left = false
 
     init(_ node: LayoutNode, _ index: Int, _ kind: Kind) {
-        layoutNode = node; self.index = index; self.kind = kind
+        layoutNode = node; place = index; self.kind = kind
         switch kind {
         case .node(let n): key = TargetKey(object: ObjectIdentifier(n), index: -1)
         default: key = TargetKey(object: ObjectIdentifier(node), index: index)
@@ -346,7 +348,7 @@ final class PointerTarget {
     let key: TargetKey
     /// Stands at the root of the dispatcher's tree; it has no handler.
     static var none: PointerTarget { PointerTarget(root: ()) }
-    private init(root: Void) { index = -1; kind = .tap(Lambda { _ in }); key = TargetKey(object: ObjectIdentifier(PointerTarget.self), index: -1) }
+    private init(root: Void) { place = -1; kind = .tap(Lambda { _ in }); key = TargetKey(object: ObjectIdentifier(PointerTarget.self), index: -1) }
 
     var identity: ObjectIdentifier {
         if case .node(let n) = kind { return ObjectIdentifier(n) }
@@ -356,12 +358,22 @@ final class PointerTarget {
     /// Still in the content: what has left gets no more events.
     var isAttached: Bool {
         if case .node(let n) = kind { return n.isAttached }
-        guard let n = layoutNode, n.rootOwner != nil, n.modifier.elements.indices.contains(index) else { return false }
-        switch (kind, n.modifier.elements[index]) {
+        return layoutNode?.rootOwner != nil && stands(at: index)
+    }
+
+    private func stands(at k: Int) -> Bool {
+        guard let n = layoutNode, n.modifier.elements.indices.contains(k) else { return false }
+        switch (kind, n.modifier.elements[k]) {
         case let (.clickable(cb, _), .clickable(now, _, _, _)): return cb === now
         case (.tap, .onTap), (.interop, .pointerInteropFilter): return true
+        case let (.node(m), .node): return n.slots[k]?.custom?.anyFlattened { $0 === m } == true
         default: return false
         }
+    }
+    /// Stays where it was when the handler is gone.
+    private func find() {
+        guard let n = layoutNode, let k = n.modifier.elements.indices.first(where: stands) else { return }
+        place = k
     }
 
     func localPoint(_ p: CGPoint) -> CGPoint {
