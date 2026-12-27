@@ -45,6 +45,7 @@ CompareHtmlCasesTests
 FinishingTests
 GraphicsCanvasTests
 GraphicsLayerTests
+ImageBitmapPrepareTests
 ImeTests
 IntIntervalTreeMapTests
 IntIntervalTreeTests

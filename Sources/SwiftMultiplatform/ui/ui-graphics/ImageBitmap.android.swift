@@ -24,6 +24,7 @@ enum AndroidBitmaps {
     nonisolated(unsafe) static var create: (_ width: Int32, _ height: Int32, _ config: Int32, _ hasAlpha: Bool, _ pixels: [Int32]?) -> Int32 = { _, _, _, _, _ in 0 }
     nonisolated(unsafe) static var read: (_ id: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32) -> [Int32] = { _, _, _, _, _ in [] }
     nonisolated(unsafe) static var free: (Int32) -> Void = { _ in }
+    nonisolated(unsafe) static var prepare: (Int32) -> Void = { _ in }
     /// A picture of a layer; 0 where there is none (Linux).
     static var layer: (_ layer: Int32, _ width: Int32, _ height: Int32) -> Int32 = { _, _, _ in 0 }
     /// An encoded picture, or where it is. The answer comes on the main thread, to `decoded`.
@@ -110,8 +111,10 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
         guard r.count == 4, r[0] != 0 else { return nil }
         return ImageBitmap(id: r[0], width: r[1], height: r[2], look: r[3])
     }
-    /// Android does this for decoded pictures already.
-    public func prepareToDraw() async {}
+    /// Sends the picture to the graphics memory now, rather than in the middle of the frame that draws it first. A decoded picture is sent
+    /// already; Android lets go of one that has not been drawn for a while, so ask again before a kept one is shown anew. Costs next to
+    /// nothing when it is still there.
+    public func prepareToDraw() async { AndroidBitmaps.prepare(id) }
 
     /// A picture in the app's `res/drawable` folders, by its name without the ending.
     public static func imageResource(_ name: String) -> ImageBitmap? { AndroidResource(name).image }

@@ -446,6 +446,8 @@ private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
         onThisThread { e, f in image = f.CallStaticIntMethodA!(e, bridge, layerImage, [jvalue(i: id), jvalue(i: w), jvalue(i: h)]) }
         return image
     }
+    let prepare = f.GetStaticMethodID!(e, cls, "prepareImage", "(I)V")!
+    AndroidBitmaps.prepare = { id in onThisThread { e, f in f.CallStaticVoidMethodA!(e, bridge, prepare, [jvalue(i: id)]) } }
     AndroidBitmaps.free = { id in onThisThread { e, f in f.CallStaticVoidMethodA!(e, bridge, free, [jvalue(i: id)]) } }
     AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
         onThisThread { e, f in
