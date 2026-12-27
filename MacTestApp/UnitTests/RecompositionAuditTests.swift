@@ -23,6 +23,22 @@ final class RecompositionAuditTests: XCTestCase {
         t.mainClock.advanceTimeBy(3000)
     }
 
+    private func unanswered(_ t: ComposeUiTest) throws -> [String] {
+        try t.onAllNodesWithText("unknown", substring: true, useUnmergedTree: true).fetchSemanticsNodes().map { "\($0.config)" }
+    }
+    /// The phone's services answer by the real clock, the one for notifications from another process.
+    private func waitForThePhone(_ t: ComposeUiTest) throws {
+        let began = Date(), end = began.addingTimeInterval(20)
+        let first = try unanswered(t)
+        while try !unanswered(t).isEmpty, Date() < end {
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
+            t.mainClock.advanceTimeByFrame()
+        }
+        print("RECOMP-AUDIT phone: \(first.count) without an answer after 3 s of the test's clock, all there \(Int(Date().timeIntervalSince(began) * 1000)) ms later: \(first)")
+        XCTAssertEqual(try unanswered(t), [], "the phone never answered")
+        t.mainClock.advanceTimeBy(3000)
+    }
+
     private func audit(_ name: String, _ content: @escaping () -> Void) throws -> (idle: [String: Int], scroll: [String: Int]) {
         let counter = RecompositionCounter()
         var idle: [String: Int] = [:], scroll: [String: Int] = [:]
@@ -31,6 +47,7 @@ final class RecompositionAuditTests: XCTestCase {
             try t.setContent(content)
             t.mainClock.advanceTimeBy(3000)
             if name == LabScreen.markdown.rawValue { waitForDocument(t) }
+            if name == "phone" { try waitForThePhone(t) }
             if name == LabScreen.cupertino.rawValue {
                 // It prepares its other three tabs once, by the real clock: after 1 s, then 0.3 s apart.
                 for _ in 0..<25 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)); t.mainClock.advanceTimeByFrame() }
