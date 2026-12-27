@@ -37,12 +37,22 @@ final class SnapRowTests: XCTestCase {
         return (state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, speed)
     }
 
+    /// An iPhone's throw coasts as UIScrollView's, further than Android's: one card or more.
+    private func expect(_ cards: Int, _ wanted: Int, _ text: String) {
+        #if canImport(UIKit)
+        XCTAssertGreaterThanOrEqual(cards, wanted, text)
+        #else
+        XCTAssertEqual(cards, wanted, text)
+        #endif
+    }
+
     func testWideCards() throws {
         for (distance, ms) in [(140, 150), (140, 300), (240, 300)] as [(CGFloat, Int64)] {
             let on = try flick(card: 360, .center, by: distance, ms)
-            XCTAssertEqual(on.index, 1, "\(distance) in \(ms) ms: \(on)")
+            expect(on.index, 1, "\(distance) in \(ms) ms: \(on)")
             let back = try flick(card: 360, .center, by: -distance, ms, from: 5)
-            XCTAssertEqual(back.index, 4, "\(-distance) in \(ms) ms: \(back)")
+            expect(5 - back.index, 1, "\(-distance) in \(ms) ms: \(back)")
+            for r in [on, back] { XCTAssertLessThan(r.offset, 0.01, "on a card: \(r)") }
         }
     }
     func testASlowDragGoesBack() throws {
