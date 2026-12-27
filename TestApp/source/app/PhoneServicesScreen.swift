@@ -75,8 +75,8 @@ func PhoneServicesScreen() {
         ServiceButton("Location permission (\(location.status?.rawValue ?? "unknown"))") { location.launchPermissionRequest() }
         ServiceButton("Location always (\(always.status?.rawValue ?? "unknown"))") { always.launchPermissionRequest() }
         ServiceButton("Bluetooth permission (\(bluetooth.status?.rawValue ?? "unknown"))") { bluetooth.launchPermissionRequest() }
-        CallButton("Take a picture", "Camera", result) { taken.value = try await bridge.createFile("picture.jpg"); picture.launch(taken.value) }
-        CallButton("Record a film", "Camera", result) { taken.value = try await bridge.createFile("film.mov"); film.launch(taken.value) }
+        CameraButton("Take a picture", result) { taken.value = try await bridge.createFile("picture.jpg"); picture.launch(taken.value) }
+        CameraButton("Record a film", result) { taken.value = try await bridge.createFile("film.mov"); film.launch(taken.value) }
         ServiceButton("App settings") { camera.openAppSettings() }
         ServiceButton("Pick a photo") { photo.launch(.imageOnly) }
         ServiceButton("Pick up to five") { photos.launch(.imageAndVideo) }
@@ -114,6 +114,16 @@ private func CallButton(_ label: String, _ what: String, _ result: MutableState<
         Task { @MainActor in
             result.value = "\(what): …"
             result.value = await outcome(what) { try await call(); return "done" }
+        }
+    }
+}
+
+/// Opens the camera, whose own callback says what came of it: only a file that couldn't be made is told here.
+@Composable
+private func CameraButton(_ label: String, _ result: MutableState<String>, _ open: @escaping @MainActor () async throws -> Void) {
+    ServiceButton(label) {
+        Task { @MainActor in
+            do { try await open() } catch { result.value = "Camera: \(error)" }
         }
     }
 }
