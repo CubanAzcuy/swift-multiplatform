@@ -77,11 +77,16 @@ extension FocusTargetNode {
     }
 
     #if os(tvOS)
-    /// The nearest stop that way, whatever groups lie between. Not in Compose: Apple TV's focus engine knows no groups.
-    func nearestStop(_ direction: FocusDirection, from source: FocusTargetNode) -> FocusTargetNode? {
+    /// The nearest stop that way inside the groups that lie under `source`. Not in Compose: Apple TV's side menu stands over its page.
+    func nearestStopBeneath(_ source: FocusTargetNode, _ direction: FocusDirection) -> FocusTargetNode? {
         var stops: [FocusTargetNode] = []
-        collectAccessibleChildren(into: &stops)
-        return Self.findBestCandidate(stops.filter { $0 !== source }, source.focusRect, direction)
+        collectStopsBeneath(source, source.focusRect, into: &stops)
+        return Self.findBestCandidate(stops, source.focusRect, direction)
+    }
+    private func collectStopsBeneath(_ source: FocusTargetNode, _ rect: CGRect, into out: inout [FocusTargetNode]) {
+        for c in focusChildren where c.isAttached && !c.canFocus {
+            if c.isFocusAncestor(of: source) { c.collectStopsBeneath(source, rect, into: &out) } else if c.focusRect.intersects(rect) { c.collectAccessibleChildren(into: &out) }
+        }
     }
     #endif
 

@@ -217,10 +217,6 @@ final class FocusOwner: FocusManager {
         let before = focused
         guard let found = focusSearch(focusDirection, nil, { requested = $0.requestFocus(focusDirection); return requested }) else { return false }
         if found, before !== focused || requested { return true }
-        #if os(tvOS)
-        // A list may lie partly under what has the focus (the side menu): the list as a whole isn't further on then, its rows are.
-        if !found, !focusDirection.is1dFocusSearch, let source = focused, let next = rootFocusNode.nearestStop(focusDirection, from: source) { return next.requestFocus(focusDirection) }
-        #endif
         guard focusDirection.is1dFocusSearch, wrapAroundForOneDimensionalFocus else { return false }
         return clearFocus(force: false, focusDirection: focusDirection) && takeFocus(focusDirection)
     }
@@ -238,7 +234,18 @@ final class FocusOwner: FocusManager {
             case .to(let r): return r.findFocusTarget(onFound)
             }
         }
-        return rootFocusNode.focusSearch(focusDirection, source, focusedRect) { $0 === source ? false : onFound($0) }
+        var asked = false
+        let found = rootFocusNode.focusSearch(focusDirection, source, focusedRect) {
+            if $0 === source { return false }
+            asked = true
+            return onFound($0)
+        }
+        #if os(tvOS)
+        // A list may lie partly under what has the focus (the side menu): the list as a whole isn't further on then, its rows are.
+        // Not when something was found and refused.
+        if found == false, !asked, let source, [.left, .right, .up, .down].contains(focusDirection), let next = rootFocusNode.nearestStopBeneath(source, focusDirection) { return onFound(next) }
+        #endif
+        return found
     }
 
     /// The focused element scrolls into sight. Controls and text fields with rules of their own do it themselves.
