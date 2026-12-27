@@ -1229,7 +1229,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             isGrid ? inView.reduce(0) { $1.main == p.main ? max($0, itemSize($1)) : $0 } : itemSize(p)
         }
         let offset = state.offset + delta
-        guard offset >= 0, offset < size(first) + spacing else { return false }
+        guard offset >= 0, offset < size(first) + spacing - Self.hair else { return false }
         // The start padding shows items before the first one.
         if delta > 0 { guard shown.main + size(shown) + spacing > delta else { return false } } else {
             guard shown.index == 0 || shown.main - delta <= 0 else { return false }
@@ -1256,6 +1256,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         LazyListHost.skippedMeasures += 1
         return true
     }
+
+    private static let hair: CGFloat = 1e-6
 
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         let mainBound = vertical ? c.maxH : c.maxW
@@ -1347,7 +1349,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         offset = max(0, offset)
         while line < n - 1 {
             let h = advance(lineMain(line))
-            if offset >= h { offset -= h; line += 1 } else { break }
+            // Many small steps end a hair before the place they were meant for (359.9999999 of 360): that is the next line, as in whole pixels.
+            if offset >= h - Self.hair { offset = max(0, offset - h); line += 1 } else { break }
         }
 
         var lines: [(first: Int, size: CGFloat)] = []         // into `placed`, for the arrangement
