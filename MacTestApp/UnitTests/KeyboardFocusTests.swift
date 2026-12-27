@@ -43,6 +43,22 @@ final class KeyboardFocusTests: XCTestCase {
         }
     }
 
+    /// The app's own source hears of the focus, so that it can draw it; one without the focus, or replaced, hears that it is gone.
+    func testTheCallersSourceHearsOfTheFocus() throws {
+        let a = MutableInteractionSource(), b = MutableInteractionSource(), c = MutableInteractionSource(), swapped = mutableStateOf(false)
+        try page({
+            Box(Modifier.size(100, 40).clickable(interactionSource: swapped.value ? c : a, indication: nil) {})
+            Box(Modifier.size(100, 40).clickable(interactionSource: b, indication: LocalIndication.current) {})
+        }) { t in
+            func focus() -> [Bool] { [a, b, c].map(\.focusedState.untrackedValue) }
+            XCTAssertEqual(focus(), [false, false, false])
+            try self.press(t, .Tab); XCTAssertEqual(focus(), [true, false, false])
+            try self.press(t, .Tab); XCTAssertEqual(focus(), [false, true, false])
+            try self.press(t, .Tab, shift: true); XCTAssertEqual(focus(), [true, false, false])
+            swapped.value = true; try t.waitForIdle(); XCTAssertEqual(focus(), [false, false, true])
+        }
+    }
+
     func testArrowsRightToLeft() throws {
         let value = mutableStateOf(0.5), seg = mutableStateOf(0)
         try page({

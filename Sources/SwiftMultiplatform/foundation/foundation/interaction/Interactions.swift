@@ -481,14 +481,17 @@ struct LazyIndicationElement: ModifierNodeElement {
     let source: MutableInteractionSource?
     /// A `PressBridge` tells the caller's source of the presses: this node must not take them over.
     let pressIsBridged: Bool
-    init(callback: Callback, indication: any Indication, source: MutableInteractionSource? = nil, pressIsBridged: Bool = false) {
-        self.callback = callback; self.indication = indication; self.source = source; self.pressIsBridged = pressIsBridged
+    /// The caller's source where a `PressBridge` tells it of the presses: it hears of the focus from here.
+    let focusSource: MutableInteractionSource?
+    init(callback: Callback, indication: any Indication, source: MutableInteractionSource? = nil, pressIsBridged: Bool = false,
+         focusSource: MutableInteractionSource? = nil) {
+        self.callback = callback; self.indication = indication; self.source = source; self.pressIsBridged = pressIsBridged; self.focusSource = focusSource
     }
     static func == (a: Self, b: Self) -> Bool {
-        a.callback === b.callback && a.source === b.source && a.pressIsBridged == b.pressIsBridged
+        a.callback === b.callback && a.source === b.source && a.pressIsBridged == b.pressIsBridged && a.focusSource === b.focusSource
             && a.indication.indicationKey == b.indication.indicationKey
     }
-    func create() -> LazyIndicationNode { LazyIndicationNode(callback, indication, source, pressIsBridged) }
+    func create() -> LazyIndicationNode { LazyIndicationNode(callback, indication, source, pressIsBridged, focusSource) }
     func update(_ node: LazyIndicationNode) {
         if node.externalSource !== source { node.externalSource = source; node.reset(node.indication) }
         if node.indication.indicationKey != indication.indicationKey { node.reset(indication) }
@@ -497,6 +500,7 @@ struct LazyIndicationElement: ModifierNodeElement {
             node.callback = callback
         }
         node.pressIsBridged = pressIsBridged
+        node.focusSource = focusSource
         node.hook()
     }
 }
@@ -511,9 +515,15 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
     private var gate = ScrollPressGate()
     private var hoverEnter: HoverInteraction.Enter?
     private let focusEmitter = FocusEmitter()
+    /// Tells the caller's source; the other one is this node's own.
+    private let callerFocus = FocusEmitter()
+    var focusSource: MutableInteractionSource? {
+        didSet { if focusSource !== callerFocus.source { if let focusSource { callerFocus.move(to: focusSource) } else { callerFocus.update(false); callerFocus.source = nil } } }
+    }
     var pressIsBridged: Bool
-    init(_ cb: Callback, _ ind: any Indication, _ src: MutableInteractionSource? = nil, _ bridged: Bool = false) {
-        callback = cb; indication = ind; externalSource = src; pressIsBridged = bridged
+    init(_ cb: Callback, _ ind: any Indication, _ src: MutableInteractionSource? = nil, _ bridged: Bool = false, _ focus: MutableInteractionSource? = nil) {
+        callback = cb; indication = ind; externalSource = src; pressIsBridged = bridged; focusSource = focus
+        callerFocus.source = focus
     }
 
     override func onAttach() { hook() }
@@ -529,6 +539,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
     private func endInteractions() {
         if let source { bridge.forward(source, pressed: false, cancelled: true, at: .zero) }
         focusEmitter.update(false)
+        callerFocus.update(false)
         if let e = hoverEnter { hoverEnter = nil; source?.emit(HoverInteraction.Exit(enter: e)) }
     }
     func unhook() {
@@ -540,7 +551,9 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
     }
     func hook() {
         callback.onFocusChange = { [weak self] focused in
-            guard let self, let src = self.ensureSource() else { return }
+            guard let self else { return }
+            self.callerFocus.update(focused)
+            guard let src = self.ensureSource() else { return }
             self.focusEmitter.source = src
             self.focusEmitter.update(focused)
         }
@@ -570,7 +583,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
         source = src; inner = node
         return src
     }
-    func reset(_ ind: any Indication) { endInteractions(); inner?.onDetach(); inner = nil; source = nil; indication = ind; invalidateDraw() }
+    func reset(_ ind: any Indication) { let focused = callback.focusedState.untrackedValue; defer { callerFocus.update(focused) }; endInteractions(); inner?.onDetach(); inner = nil; source = nil; indication = ind; invalidateDraw() }
 
     // T12: hover (iPad pointer / Mac cursor) — enter/exit hover interactions drive the platter tint
     // in the draw phase, without recomposing.
@@ -731,7 +744,7 @@ public extension Modifier {
         let touched = (enabled ? shown.hoverable(source) : shown).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: cb, source: source)) : touched
         #else
-        return shown.clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role, pressIsBridged: true)
+        return shown.clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role, pressIsBridged: true, focusSource: source)
         #endif
     }
 
