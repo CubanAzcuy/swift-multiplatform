@@ -76,6 +76,15 @@ extension FocusTargetNode {
         }
     }
 
+    #if os(tvOS)
+    /// The nearest stop that way, whatever groups lie between. Not in Compose: Apple TV's focus engine knows no groups.
+    func nearestStop(_ direction: FocusDirection, from source: FocusTargetNode) -> FocusTargetNode? {
+        var stops: [FocusTargetNode] = []
+        collectAccessibleChildren(into: &stops)
+        return Self.findBestCandidate(stops.filter { $0 !== source }, source.focusRect, direction)
+    }
+    #endif
+
     private static func findBestCandidate(_ nodes: [FocusTargetNode], _ focused: CGRect, _ direction: FocusDirection) -> FocusTargetNode? {
         var best: CGRect
         switch direction {

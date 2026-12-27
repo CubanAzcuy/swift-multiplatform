@@ -217,6 +217,10 @@ final class FocusOwner: FocusManager {
         let before = focused
         guard let found = focusSearch(focusDirection, nil, { requested = $0.requestFocus(focusDirection); return requested }) else { return false }
         if found, before !== focused || requested { return true }
+        #if os(tvOS)
+        // A list may lie partly under what has the focus (the side menu): the list as a whole isn't further on then, its rows are.
+        if !found, !focusDirection.is1dFocusSearch, let source = focused, let next = rootFocusNode.nearestStop(focusDirection, from: source) { return next.requestFocus(focusDirection) }
+        #endif
         guard focusDirection.is1dFocusSearch, wrapAroundForOneDimensionalFocus else { return false }
         return clearFocus(force: false, focusDirection: focusDirection) && takeFocus(focusDirection)
     }
