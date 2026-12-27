@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The dialog is a layer over the app's own view rather than a window, so a
+// Modified for SwiftMultiplatform: translated to Swift. On Linux the dialog is a layer over the app's own view rather than a window, so a
 // secure one secures the whole window while it is open, and both system bars take the status bar's icon colour.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
@@ -36,6 +36,9 @@ func BasicEdgeToEdgeDialog(_ onDismissRequest: @escaping () -> Void, _ propertie
         CompositionLocalProvider(LocalBackDispatcher.provides(back)) {
             #if !os(Android)      // Android: the dialog's own window has them
             SystemBarIcons(dark: lightStatusBars)
+            #else
+            // The dialog's window has insets of its own.
+            if let view = LocalView.current { return CompositionLocalProvider(LocalWindowInsetsHolder.provides(view.dialogInsets), content: content) }
             #endif
             content()
         }

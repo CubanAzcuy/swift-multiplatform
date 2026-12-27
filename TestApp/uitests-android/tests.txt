@@ -57,6 +57,7 @@ NewPartsTests
 ObservationCostTests
 OverlayHostTests
 PressReentryTests
+SheetWindowTests
 PreviewHostTests
 RelayoutTests
 RenderEffectTests

@@ -74,7 +74,7 @@ extension ComposeView {
     func windowWords(_ o: LayoutNode, layer: Int32) -> [Int32] {
         guard let spec = o.overlay else { return [] }
         var dialog: Int32 = 0, flags: Int32 = 0
-        if case .dialog = spec.kind { dialog = 1 }
+        if spec.kind.hasDialogWindow { dialog = 1 }
         if spec.focusable { flags |= AndroidWindowFlag.focusable }
         if spec.notTouchModal { flags |= AndroidWindowFlag.notTouchModal }
         if spec.window.securePolicy == .secureOn { flags |= AndroidWindowFlag.secureOn }

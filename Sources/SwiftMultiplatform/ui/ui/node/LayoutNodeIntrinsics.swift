@@ -332,7 +332,11 @@ final class Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } 
 
 /// How the owner lays out an overlay node (Popup, Dialog).
 struct OverlaySpec: Equatable {
-    enum Kind: Equatable { case popup(Alignment, CGPoint), dialog(usePlatformDefaultWidth: Bool), fullscreen }
+    enum Kind: Equatable {
+        case popup(Alignment, CGPoint), dialog(usePlatformDefaultWidth: Bool), fullscreen
+        /// Android gives it a dialog's window: every kind but a popup.
+        var hasDialogWindow: Bool { if case .popup = self { false } else { true } }
+    }
     var kind: Kind
     var onDismissRequest: Callback?
     var dismissOnClickOutside: Bool

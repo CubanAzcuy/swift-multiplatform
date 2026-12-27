@@ -98,7 +98,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     let windowInsets = WindowInsetsHolder()
     /// What a dialog's window reports, for its content; the page keeps its own window's. The page's until there is one.
     let dialogInsets = WindowInsetsHolder()
-    private var dialogOpen: Bool { overlayNodes.contains { if case .dialog = $0.overlay?.kind { true } else { false } } }
+    private var dialogOpen: Bool { overlayNodes.contains { $0.overlay?.kind.hasDialogWindow == true } }
     /// The keyboard is over the window in front.
     var keyboardInsets: WindowInsetsHolder { windowsArea != nil && dialogOpen ? dialogInsets : windowInsets }
     /// The focused field, and how to reach Android's input method and clipboard.
