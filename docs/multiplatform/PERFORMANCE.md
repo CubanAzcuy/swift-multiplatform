@@ -64,6 +64,7 @@ They aren't all in the drawing code, and Android's drawing isn't safe either. On
 |---|---|---|---|
 | A frame is one list of numbers that Kotlin (Android) or C++ (Linux) replays | A call from Swift into Java for each thing drawn would cost far more than the drawing. What Google draws with a call on `Canvas` becomes a command here | `Recorder.android.swift` | speed only |
 | A frame in which nothing changed isn't drawn | The frame runs in Choreographer's callback, and Android is asked to draw the window only when something was recorded or moved. An animation that waits, or a state nobody shows, costs no drawing | `AndroidUiFrameClock`, `ComposeView.android.kt` | speed only |
+| A picture from the memory cache is sent to the graphics memory before it is drawn (`ImageBitmap.prepareToDraw`, called by Tile) | Android drops the texture of a picture that isn't on the screen. Sent again while drawing, one of 821x462 took 4 to 5 ms of a frame on a Galaxy S25. What the change gains isn't measured yet | `ImageBitmap.android.swift`, Tile's `AsyncImagePainter.swift`, `Bridge.prepareImage` in swift-multiplatform-android | `ImageBitmapPrepareTests` for the call only |
 
 A new command needs a reader on both sides: in the Android repository and in Linux's player.
 
