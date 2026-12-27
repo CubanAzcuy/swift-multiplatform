@@ -30,6 +30,8 @@ final class InteropContainerView: UIView {
     var viewFrame: CGRect = .zero
     /// `LocalInteropCover`: the root-space area drawn above this content (an incoming navigation page).
     var cover: (() -> CGRect?)?
+    var onWindow: (() -> Void)?
+    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { onWindow?() } }
     /// The container only clips: touches on it (not on the native view) fall through to Compose.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let v = super.hitTest(point, with: event)
@@ -61,11 +63,22 @@ final class UIKitViewHolder<V: UIView>: RememberObserver {
     /// The native view's own fitting size after `update` (AndroidView measures its view): used for any
     /// dimension the modifier leaves unconstrained (wrap content).
     let fit = mutableStateOf(CGSize.zero)
-    init() { container.clipsToBounds = true }
+    init() {
+        container.clipsToBounds = true
+        // Some controls want another size once they are in a window: the compact date picker 2 points more, or it shortens its date.
+        container.onWindow = { [weak self] in
+            guard let self, let view = self.view else { return }
+            view.layoutIfNeeded()
+            self.measureFit(view)
+        }
+    }
     /// `update` runs again when state it read changes, also when nothing recomposes (as AndroidView's).
     func runUpdate() {
         guard let view else { return }
         ModifierNodeObserver.shared.observer.observeReads(self, onValueChangedForScope: { $0.runUpdate() }) { update(view) }
+        measureFit(view)
+    }
+    private func measureFit(_ view: V) {
         let f = MainActor.assumeIsolated { nativeFittingSize(view) }
         if f != fit.value { fit.value = f }
     }
