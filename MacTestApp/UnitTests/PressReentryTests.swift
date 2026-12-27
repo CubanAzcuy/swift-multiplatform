@@ -87,6 +87,42 @@ final class PressReentryTests: XCTestCase {
         try checkGrowing { m, source, click in m.combinedClickable(interactionSource: source, indication: nil, onLongClick: {}, onClick: click) }
     }
 
+    /// A glass button that lifts, casts a shadow and changes its glass while it is held: short, longer and long presses all click.
+    private func checkGlass(shadowInLayer: Bool, scrolls: Bool) throws {
+        let source = MutableInteractionSource(), shape = Shape.rounded(14)
+        var clicks = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                let haze = rememberHazeState(), lit = source.collectIsPressedAsState().value, lift = animateFloatState(lit ? 1.03 : 1)
+                let style = GlassStyle.regularDark.then { $0.shape(shape); $0.blurRadius(lit ? 16 : 6) }
+                let held = Modifier.testTag("b").size(100, 40).graphicsLayer {
+                    $0.scaleX = CGFloat(lift.value); $0.scaleY = CGFloat(lift.value)
+                    if shadowInLayer { $0.shadowElevation = lit ? 6 : 0; $0.shape = shape; $0.clip = false }
+                }
+                let button = (shadowInLayer ? held : held.shadow(lit ? 6 : 0, shape: shape, clip: false)).clip(shape)
+                    .clickable(interactionSource: source, indication: nil, role: .button) { clicks += 1 }
+                    .hazeGlass(haze, style: style).background(Color(1, 1, 1, lit ? 0.4 : 0.2), in: shape).border(1, Color(1, 1, 1, lit ? 0.5 : 0.35), shape: shape)
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().hazeSource(haze).background(Color(1, 0, 0)))
+                    Column(scrolls ? Modifier.fillMaxSize().verticalScroll(rememberScrollState()) : Modifier.fillMaxSize()) {
+                        Box(button)
+                        Box(Modifier.size(10, 1000))
+                    }
+                }
+            }
+            for (n, millis) in [Int64(40), 90, 120, 300, 700].enumerated() {
+                try t.onNodeWithTag("b").performTouchInput { $0.down(CGPoint(x: 50, y: 20)) }
+                t.mainClock.advanceTimeBy(millis)
+                try t.waitForIdle()
+                try t.onNodeWithTag("b").performTouchInput { $0.advanceEventTime(millis); $0.moveBy(CGPoint(x: 0.5, y: 0)); $0.up() }
+                try t.waitForIdle()
+                XCTAssertEqual(clicks, n + 1, "held for \(millis) ms, shadow in the layer: \(shadowInLayer), in a scroll container: \(scrolls)")
+            }
+        }
+    }
+    func testAGlassButtonThatLightsUp() throws { for scrolls in [false, true] { try checkGlass(shadowInLayer: false, scrolls: scrolls) } }
+    func testAGlassButtonWithItsShadowInTheLayer() throws { for scrolls in [false, true] { try checkGlass(shadowInLayer: true, scrolls: scrolls) } }
+
     /// Once a list took it for a scroll it stays let go.
     func testAScrollEndsItForGood() throws {
         var clicks = 0
