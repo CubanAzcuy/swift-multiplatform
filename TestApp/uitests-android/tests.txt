@@ -58,6 +58,7 @@ ObservationCostTests
 OverlayHostTests
 PressReentryTests
 SheetWindowTests
+FoundationUrlTests
 PreviewHostTests
 RelayoutTests
 RenderEffectTests

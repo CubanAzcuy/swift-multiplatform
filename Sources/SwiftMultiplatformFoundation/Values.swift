@@ -87,6 +87,14 @@ public struct URL: Hashable, Sendable, CustomStringConvertible {
         if isDirectory && !p.hasSuffix("/") { p += "/" }
         return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p + rest)
     }
+    public func appendingPathExtension(_ pathExtension: String) -> URL {
+        let (authority, path, rest) = parts
+        var p = path
+        while p.hasSuffix("/") { p = p.dropLast() }
+        guard !p.isEmpty, !pathExtension.isEmpty, !pathExtension.contains("/") else { return self }
+        let end = p.count < path.count ? "/" : ""
+        return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p + "." + URL.encode(pathExtension, keeping: URL.pathBytes) + end + rest)
+    }
     public func deletingPathExtension() -> URL {
         let e = pathExtension
         guard !e.isEmpty else { return self }

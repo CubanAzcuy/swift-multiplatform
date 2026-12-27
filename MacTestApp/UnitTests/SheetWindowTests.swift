@@ -14,6 +14,11 @@ final class SheetWindowTests: XCTestCase {
                     if open.value { ModalBottomSheet(onDismissRequest: { open.value = false }) { Text("In the sheet", modifier: Modifier.empty.padding(24)) } }
                 }
             }
+            #if os(Android)
+            // The tests' view is not laid out by Android, which tells an app's view this. From here on the windows are real ones.
+            let host = try XCTUnwrap(t.view), w = Int32(360 * host.scale), h = Int32(640 * host.scale)
+            host.setOverlayArea(x: 0, y: 0, width: w, height: h, visibleWidth: w, visibleHeight: h, left: 0, top: 0, right: w, bottom: h)
+            #endif
             open.value = true
             try t.waitForIdle()
             try t.onNodeWithText("In the sheet").assertExists()
