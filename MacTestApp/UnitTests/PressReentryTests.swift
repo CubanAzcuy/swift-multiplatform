@@ -57,6 +57,36 @@ final class PressReentryTests: XCTestCase {
         }
     }
 
+    /// A held button whose press adds a modifier before it (`shadow(0)` adds none) still clicks, and only once.
+    private func checkGrowing(_ handler: @escaping (Modifier, MutableInteractionSource, @escaping () -> Void) -> Modifier) throws {
+        let source = MutableInteractionSource()
+        var clicks = 0, pressed: MutableState<Bool>?
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                let p = source.collectIsPressedAsState()
+                let _ = { pressed = p }()
+                Box(Modifier.fillMaxSize()) {
+                    Box(handler(Modifier.testTag("b").size(100, 40).shadow(p.value ? 6 : 0, clip: false).padding(p.value ? 1 : 0), source) { clicks += 1 })
+                }
+            }
+            for n in 1...2 {
+                try t.onNodeWithTag("b").performTouchInput { $0.down(CGPoint(x: 50, y: 20)) }
+                try t.waitForIdle()
+                XCTAssertEqual(pressed?.value, true)
+                try t.onNodeWithTag("b").performTouchInput { $0.advanceEventTime(120); $0.moveBy(CGPoint(x: 1, y: 0)); $0.advanceEventTime(120); $0.up() }
+                try t.waitForIdle()
+                XCTAssertEqual(pressed?.value, false)
+                XCTAssertEqual(clicks, n)
+            }
+        }
+    }
+    func testAModifierThatComesWithThePress() throws {
+        try checkGrowing { m, source, click in m.clickable(interactionSource: source, indication: nil, onClick: click) }
+    }
+    func testAModifierThatComesWithThePressOfCombinedClickable() throws {
+        try checkGrowing { m, source, click in m.combinedClickable(interactionSource: source, indication: nil, onLongClick: {}, onClick: click) }
+    }
+
     /// Once a list took it for a scroll it stays let go.
     func testAScrollEndsItForGood() throws {
         var clicks = 0
