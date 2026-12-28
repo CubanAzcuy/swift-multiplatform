@@ -583,7 +583,7 @@ int32_t sc_text_selection(int32_t id, int32_t start, int32_t end, float *out, in
         if (a >= b) continue;
         // Android's selection runs to the edge of the layout where it goes on to another line.
         // One rectangle for each run, so text between two of them in a mixed line stays unmarked.
-        auto put = [&](float from, float to) { if (n < capacity) { out[n * 3] = (float)i; out[n * 3 + 1] = from; out[n * 3 + 2] = to; n++; } };
+        auto put = [&](float from, float to) { if (to > from && n < capacity) { out[n * 3] = (float)i; out[n * 3 + 1] = from; out[n * 3 + 2] = to; n++; } };
         size_t shown = b > 0 && t.text[b - 1] == u'\n' ? b - 1 : b;
         auto found = boxes(t, a, shown);
         float left = 1e9f, right = -1e9f;

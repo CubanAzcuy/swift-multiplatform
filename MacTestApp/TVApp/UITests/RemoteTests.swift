@@ -89,6 +89,13 @@ final class RemoteTests: RemoteCase {
         XCTAssert(app.buttons["Audio page"].waitForExistence(timeout: 5), "the focus is on the row it came from")
     }
 
+    /// The keyboard's own button under the letters. Menu would take back what was typed, as in any field of the system.
+    private func finishTyping() {
+        for _ in 0..<6 { XCUIRemote.shared.press(.down); usleep(300_000) }
+        shot("done")
+        XCUIRemote.shared.press(.select)
+    }
+
     /// Select on a text field opens the TV's keyboard; what is typed there ends up in the field.
     func testTyping() {
         let app = open("ours"), remote = XCUIRemote.shared
@@ -97,7 +104,7 @@ final class RemoteTests: RemoteCase {
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is open")
         XCTAssert(app.staticTexts["Holds Text"].exists)
         remote.press(.select); sleep(1); shot("typing-2")
-        remote.press(.menu); sleep(2); shot("typing-3")
+        finishTyping(); sleep(2); shot("typing-3")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         let holds = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Holds '")).firstMatch.label
         XCTAssertEqual(holds.count, "Holds Text".count + 1, "one letter more: \(holds)"); XCTAssert(holds.hasPrefix("Holds Text"), holds)
@@ -151,7 +158,7 @@ final class RemoteTests: RemoteCase {
         remote.press(.down); usleep(500_000); remote.press(.select); sleep(3); shot("basic-1")
         XCTAssert(app.keyboards.firstMatch.exists || app.buttons["done"].exists || app.otherElements["UIKeyboardLayoutStar"].exists, "the keyboard is open")
         remote.press(.select); sleep(1)
-        remote.press(.menu); sleep(2); shot("basic-2")
+        finishTyping(); sleep(2); shot("basic-2")
         XCTAssert(app.buttons["First"].exists)
         let holds = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Field holds '")).firstMatch.label
         XCTAssertEqual(holds.count, "Field holds Plain".count + 1, "one letter more: \(holds)"); XCTAssert(holds.hasPrefix("Field holds Plain"), holds)

@@ -131,12 +131,25 @@ extension ComposeView {
                 DispatchQueue.main.async { [weak self] in _ = self?.backDispatcher.goBack(from: .remote) }      // the engine does not follow from inside a press
             }
             return menuTaken
-        default: return false
+        default:
+            // The buttons that are Android's media and channel keys go to what has the focus, and to the system when nobody takes them.
+            guard let key = remoteKey(p) else { return false }
+            return focusOwner.dispatchKey(KeyEvent(key: key, type: .keyDown))
+        }
+    }
+
+    private func remoteKey(_ p: UIPress) -> Key? {
+        switch p.type {
+        case .playPause: .MediaPlayPause
+        case .pageUp: .ChannelUp
+        case .pageDown: .ChannelDown
+        default: nil
         }
     }
 
     func remoteEnded(_ p: UIPress, cancelled: Bool) -> Bool {
         if p.type == .menu { defer { menuTaken = false }; return menuTaken }
+        if let key = remoteKey(p) { return focusOwner.dispatchKey(KeyEvent(key: key, type: .keyUp)) }
         guard p.type == .select else { return false }
         remoteHold?.cancel()
         remoteHold = nil

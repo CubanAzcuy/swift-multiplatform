@@ -765,7 +765,8 @@ public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); h
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_measure")
 public func measureContent(_ e: JNIEnvironment, _ cls: jclass, _ minW: jint, _ maxW: jint, _ minH: jint, _ maxH: jint) -> jlong {
     MainActor.assumeIsolated {
-        let size = host.measure(minW: minW, maxW: maxW, minH: minH, maxH: maxH)
+        // A view whose content was let go can still be laid out by Android.
+        let size = host?.measure(minW: minW, maxW: maxW, minH: minH, maxH: maxH) ?? (minW, minH)
         return jlong(size.0) << 32 | jlong(UInt32(bitPattern: size.1))
     }
 }
