@@ -27,7 +27,13 @@ public struct GlassStyle {
 
     /// Frosted glass, for light and dark surroundings.
     public static let regular = GlassStyle { s in (s.isDark ? regularDark : regularLight).replay(s) }
-    public static let regularLight = GlassStyle { s in s.resolved = ResolvedGlassStyle(shape: s.resolved.shape, tint: s.resolved.tint) }
+    public static let regularLight = GlassStyle { s in
+        // What isn't part of this look stays as earlier styles set it.
+        let old = s.resolved
+        var new = ResolvedGlassStyle(shape: old.shape, tint: old.tint)
+        new.backgroundColor = old.backgroundColor; new.fallbackColor = old.fallbackColor; new.alpha = old.alpha; new.lightPosition = old.lightPosition
+        s.resolved = new
+    }
     public static let regularDark = GlassStyle { s in
         regularLight.replay(s)
         s.specularIntensity(0.38); s.edgeShadow(Color(0, 0, 0, 0.32)); s.ambientResponse(0.08); s.contrast(-0.31); s.whitePoint(-0.23); s.chromaMultiplier(1.25)

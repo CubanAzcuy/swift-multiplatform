@@ -53,6 +53,28 @@ final class AccessibilitySettingsTests: XCTestCase {
         for (c, size) in want { XCTAssertEqual(BarText.size(c), size, c.rawValue) }
     }
 
+    /// The same glass as it comes out on the screen: the middle of a capsule, against the numbers the next test holds to the system's.
+    @MainActor func testNearlySolidGlassAsDrawn() throws {
+        func drawn(_ dark: Bool, _ contrast: Bool, _ ground: Color) throws -> [Int] {
+            var px = [UInt8](repeating: 0, count: 4)
+            try runComposeUiTest(size: CGSize(width: 200, height: 100)) { t in
+                var g = LiquidGlass.covered(Glass.regular.spec(rect: CGRect(x: 20, y: 20, width: 160, height: 60), shape: .capsule, dark: dark, contrast: 1), contrast: contrast)
+                g.adaptsToSetting = false
+                try t.setContent { Box(Modifier.size(200, 100).background(ground).testTag("box")) { Box(Modifier.size(200, 100).drawBehind { $0.recorder.addGlass(g) }) {} } }
+                try t.waitForIdle()
+                let img = try t.onNodeWithTag("box").captureToImage().cgImage!
+                let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                c.draw(img.cropping(to: CGRect(x: img.width / 2, y: img.height / 2, width: 1, height: 1))!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return px[0..<3].map { Int($0) }
+        }
+        for (dark, contrast, ground, want) in [(false, true, Color.white, [249, 249, 249]), (false, true, Color.black, [231, 232, 235]), (true, true, Color(red: 128 / 255, green: 128 / 255, blue: 128 / 255), [22, 22, 22]),
+                                               (false, false, .black, [242, 242, 242]), (true, false, .black, [20, 20, 20]), (false, true, Color(red: 1, green: 140 / 255, blue: 26 / 255), [255, 241, 223])] {
+            let got = try drawn(dark, contrast, ground)
+            for (a, e) in zip(got, want) { XCTAssertEqual(a, e, accuracy: 8, "dark \(dark), contrast \(contrast): \(got) for \(want)") }
+        }
+    }
+
     /// Glass over white, gray, black and orange under Increase Contrast and Reduce Transparency.
     func testNearlySolidGlass() {
         typealias RGB = (Float, Float, Float)

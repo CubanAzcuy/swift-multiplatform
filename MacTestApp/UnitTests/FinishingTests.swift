@@ -162,6 +162,19 @@ final class FinishingTests: XCTestCase {
             func item(_ n: String) -> SemanticsNodeInteraction { t.onNode(SemanticsMatcher(n) { $0.config.contentDescription == n }) }
             let a = try item("One").getBoundsInRoot(), b = try item("Two").getBoundsInRoot()
             XCTAssertEqual(a.size, CGSize(width: 36, height: 36)); XCTAssertEqual(b.minX, a.maxX, accuracy: 0.5)
+            // Near the top of the seam: inside one shared capsule, outside two circles, where the page would show.
+            let image = try XCTUnwrap(try t.onRoot().captureToImage().cgImage), scale = CGFloat(image.width) / 800
+            func pixel(_ x: CGFloat, _ y: CGFloat) throws -> [Int] {
+                var px = [UInt8](repeating: 0, count: 4)
+                let g = try XCTUnwrap(CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+                g.draw(try XCTUnwrap(image.cropping(to: CGRect(x: (x * scale).rounded(), y: (y * scale).rounded(), width: 1, height: 1))), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return px[0..<3].map { Int($0) }
+            }
+            // Down the seam and down the middle of an item the same is seen: the page above, then the glass.
+            for y in stride(from: a.minY - 4, to: a.minY + 6, by: 1) {
+                let seam = try pixel(a.maxX, y), middle = try pixel(a.midX, y)
+                for (s, m) in zip(seam, middle) { XCTAssertEqual(s, m, accuracy: 4, "\(y - a.minY) from the top: \(seam), \(middle)") }
+            }
             try item("One").performClick(); try item("Two").performClick(); XCTAssertEqual(done.value, ["one", "two"])
         }
     }
