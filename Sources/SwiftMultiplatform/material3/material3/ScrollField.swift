@@ -133,7 +133,7 @@ public enum ScrollFieldDefaults {
     public static func rollingFlingBehavior(_ state: ScrollFieldState) -> FlingBehavior {
         var f = PagerSnapFlingBehavior(state: state.pagerState)
         f.pagerSnapDistance = .atMost(infinitePageCount)
-        f.decay = splineBasedDecay(density: 2)      // twice the friction: about 0.6 of the way
+        f.decay = splineBasedDecay(density: 3.5)      // 3.5 times the friction: about 0.4 of the way a list goes
         return f
     }
     /// A flick goes one number further, as in Compose.
