@@ -60,11 +60,14 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         return id
     }
 
+    private func remove(_ id: Int) { lock.withLock { awaiters.removeAll { $0.id == id } } }
+    private var isCancelled: Bool { lock.withLock { failureCause != nil } }
+
     /// The next frame's time. In a cancelled task it returns without a frame, with the time of the last one: check `Task.isCancelled`
     /// (Kotlin throws there). A loop that doesn't check goes on at the pace of frames, it never spins.
     @MainActor
     public func awaitFrame() async -> Int64 {
-        if Task.isCancelled || failureCause != nil {
+        if Task.isCancelled || isCancelled {
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) { c.resume() }
             }
@@ -79,7 +82,7 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         } onCancel: {
             DispatchQueue.main.async { [weak self] in
                 guard let id = wait.id else { return }
-                self?.awaiters.removeAll { $0.id == id }
+                self?.remove(id)
                 wait.end(self?.lastFrameNanos ?? 0)
             }
         }
@@ -101,7 +104,7 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// and drawn in that same frame. Code after `awaitFrame()` runs once the frame is over. nil: the task was cancelled.
     @MainActor
     public func frames<R>(ending: FrameRunEnding? = nil, _ step: @escaping @MainActor (Int64) -> R?) async -> R? {
-        if Task.isCancelled || failureCause != nil { return nil }
+        if Task.isCancelled || isCancelled { return nil }
         let run = FrameRun<R>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<R?, Never>) in
@@ -116,14 +119,14 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
                 wait()
                 ending?.end = { [weak self] in
                     guard run.continuation != nil else { return }
-                    if let id = run.id { self?.awaiters.removeAll { $0.id == id } }
+                    if let id = run.id { self?.remove(id) }
                     run.end(nil)
                 }
             }
         } onCancel: {
             DispatchQueue.main.async { [weak self] in
                 guard let id = run.id else { return }
-                self?.awaiters.removeAll { $0.id == id }
+                self?.remove(id)
                 run.end(nil)
             }
         }
@@ -144,7 +147,7 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
             }
         } onCancel: {
             DispatchQueue.main.async { [weak self] in
-                if let id = wait.id, let self { self.lock.withLock { self.awaiters.removeAll { $0.id == id } } }
+                if let id = wait.id { self?.remove(id) }
                 wait.end(.failure(CancellationError()))
             }
         }

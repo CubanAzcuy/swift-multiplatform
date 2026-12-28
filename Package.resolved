@@ -1,6 +1,15 @@
 {
-  "originHash" : "2bd6364e73869919c1c0de7d25eaa5fea421dee1ccb3e5e60b4127c92b289170",
+  "originHash" : "a0a62ad7a76fa1e4453381aa120dd18447d98aeae6c4517648965820db23ad34",
   "pins" : [
+    {
+      "identity" : "swift-multiplatform-android",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-android.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "3275d89f335c67539d511724f63d770d413d6835"
+      }
+    },
     {
       "identity" : "swift-syntax",
       "kind" : "remoteSourceControl",

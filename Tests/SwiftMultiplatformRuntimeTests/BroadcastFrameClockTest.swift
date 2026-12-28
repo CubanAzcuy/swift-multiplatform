@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's BroadcastFrameClockTest.kt.
-// Left out: locklessCancellation. It sends a frame on another thread while cancelling; our FrameClock is for the main thread only.
 import XCTest
 @testable import SwiftMultiplatformRuntime
 
@@ -72,5 +71,36 @@ final class BroadcastFrameClockTest: XCTestCase {
 
         let lateAwaiter = await awaiter(clock)
         await assertAwaiterCancelled("lateAwaiter", lateAwaiter)
+    }
+
+    /// Google's locklessCancellation: while a frame runs on another thread nothing here waits for it. The blocks of our `awaitFrame`
+    /// belong to the main thread, so what runs over there is a plain `withFrameNanos`, and the one cancelled came after it.
+    func testLocklessCancellation() async {
+        let clock = BroadcastFrameClock(), started = DispatchSemaphore(value: 0), goOn = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0)
+        clock.withFrameNanos { _ in started.signal(); goOn.wait() }
+        DispatchQueue.global().async { clock.sendFrame(1); ended.signal() }
+        waitFor(started)
+        XCTAssertFalse(clock.hasAwaiters, "the frame has taken the one that waited")
+        let cancelling = await awaiter(clock)
+        XCTAssertTrue(clock.hasAwaiters, "a new one waits for the next frame, during this one")
+        cancelling.cancel()
+        await assertAwaiterCancelled("cancelled during the frame", cancelling)
+        XCTAssertFalse(clock.hasAwaiters)
+        clock.withFrameNanos { _ in }
+        XCTAssertTrue(clock.hasAwaiters)
+        clock.cancel()
+        goOn.signal(); waitFor(ended)
+    }
+    private func waitFor(_ s: DispatchSemaphore) { XCTAssertEqual(s.wait(timeout: .now() + 10), .success) }
+
+    /// Many threads that wait and cancel while frames are sent: every one runs at most once and none is left behind.
+    func testManyThreadsAddWhileFramesAreSent() {
+        final class Count: @unchecked Sendable { let lock = NSLock(); var n = 0; func add() { lock.withLock { n += 1 } } }
+        let clock = BroadcastFrameClock(), ran = Count(), group = DispatchGroup()
+        for _ in 0..<4 { DispatchQueue.global().async(group: group) { for _ in 0..<2000 { clock.withFrameNanos { _ in ran.add() } } } }
+        for i in 0..<500 { clock.sendFrame(Int64(i)) }
+        group.wait()
+        clock.sendFrame(1000)
+        XCTAssertEqual(ran.n, 8000); XCTAssertFalse(clock.hasAwaiters)
     }
 }
