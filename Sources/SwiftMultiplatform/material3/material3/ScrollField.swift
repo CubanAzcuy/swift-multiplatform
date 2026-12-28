@@ -130,8 +130,10 @@ public enum ScrollFieldDefaults {
     public static var shape: Shape { ShapeDefaults.Large }
 
     /// A flick rolls the wheel on until it slows down, then it rests on a number. Not in Compose.
-    @MainActor public static func rollingFlingBehavior(_ state: ScrollFieldState) -> FlingBehavior {
-        PagerDefaults.flingBehavior(state: state.pagerState, pagerSnapDistance: .atMost(infinitePageCount))
+    public static func rollingFlingBehavior(_ state: ScrollFieldState) -> FlingBehavior {
+        var f = PagerSnapFlingBehavior(state: state.pagerState)
+        f.pagerSnapDistance = .atMost(infinitePageCount)
+        return f
     }
 
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
