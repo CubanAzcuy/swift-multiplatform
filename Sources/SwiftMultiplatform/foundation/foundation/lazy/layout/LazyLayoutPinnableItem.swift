@@ -45,8 +45,8 @@ final class LazyListPinnableItem: PinnableContainer {
 public final class LazyLayoutPinnedItemList: RandomAccessCollection {
     private let items = SnapshotStateList<LazyLayoutPinnedItem>()
     public init() {}
-    #if os(Android)
-    deinit { ViewFactoryHolder.releaseKept(of: ObjectIdentifier(self)) }      // its layout left
+    #if os(Android) || canImport(UIKit)
+    deinit { releaseKeptViews(of: ObjectIdentifier(self)) }      // its layout left
     #endif
     public var startIndex: Int { 0 }
     public var endIndex: Int { items.count }
@@ -103,7 +103,7 @@ private final class PinnableItem: PinnableContainer, PinnedHandle, LazyLayoutPin
     private func unpin() { list.release(self); parentHandle?.release(); parentHandle = nil }
 }
 
-#if os(Android)
+#if os(Android) || canImport(UIKit)
 /// The lazy layout that reuses the content around `pinnable`: what it keeps for reuse goes when that leaves.
 func reuseOwner(_ pinnable: PinnableContainer?) -> AnyObject? {
     if let item = pinnable as? LazyListPinnableItem { return item.host }

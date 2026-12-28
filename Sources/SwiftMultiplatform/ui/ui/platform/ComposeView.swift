@@ -435,6 +435,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         (observers + windowObservers).forEach(NotificationCenter.default.removeObserver)
         lifecycle.moveTo(.destroyed)
         composition?.dispose()    // forgets remembered values, disposes lazy item compositions
+        KeptNativeViews.release(of: nil)
         viewModelStore.clear()
         // Its nodes can't reach this view any more to give back what they held.
         let held = keepScreenOnCount
@@ -469,6 +470,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public func disposeComposition() {
         lifecycle.moveTo(.destroyed)
         composition?.dispose()
+        KeptNativeViews.release(of: nil)
         composition = nil
         recomposer.finishMovableContent()      // what lazy items let go of has nowhere to arrive now
         detachRemovedNodes()                   // no frame follows in which they would hear it

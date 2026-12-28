@@ -88,8 +88,6 @@ public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticStri
 /// No-op Connection required by nested scroll modifier.
 private final class NoOpScrollConnection: NestedScrollConnection { nonisolated(unsafe) static let shared = NoOpScrollConnection() }
 
-struct KeptKey: Hashable { let site: Int; let owner: ObjectIdentifier? }
-
 final class ViewFactoryHolder: RememberObserver {
     /// By `id`, for the calls that come from the views.
     nonisolated(unsafe) static var all: [Int32: Weak<ViewFactoryHolder>] = [:]

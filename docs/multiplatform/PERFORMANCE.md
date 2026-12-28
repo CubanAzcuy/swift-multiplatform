@@ -55,6 +55,7 @@ They aren't all in the drawing code, and Android's drawing isn't safe either. On
 | Rows that scroll away are kept by content type and used again; the next ones are prepared ahead | Building a row takes far longer than a frame has left. On iPhone it is prepared in one go, on Android and Linux in pieces, as Google's | `LazyColumn.swift` | `NestedPrefetchTests`, `testAPrefetchGivenUpHoldsNothing` for what it does |
 | Each row draws into a layer of its own (`isolate`) | Scrolling moves the layer, nothing is recorded again | `LazyColumn.swift` | speed only |
 | Custom lazy layouts use rows again by content type, on Apple too | Building a row costs far more than filling one | `LazyLayout.swift` | `testACustomLazyLayoutReusesSlotsByContentType` |
+| A native view with `onReset` goes to the next row from the same place in the code: `AndroidView`, and `UIKitView` on Apple | Making a native view costs more than filling one. At most 7 wait for each place; they go when the list does | `AndroidView.android.swift`, `UIKitView.swift` | `NativeViewReuseTests` |
 | A plain text keeps its last layout **over** our shared store | As Google's. Only the height changes: 5.5 to 2.8 µs for a label, 11.7 to 2.8 for a paragraph | `ParagraphLayoutCache.swift`, `TextLayout.apple.swift`, `TextLayout.android.swift` | speed only |
 | A text's drawing data is read where it is, not copied | A large struct in a class is copied at each read, unless it is a `let` | `LayoutNode.swift` (`TextBox`) | speed only |
 

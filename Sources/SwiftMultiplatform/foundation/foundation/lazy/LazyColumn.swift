@@ -2384,8 +2384,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     // MARK: Teardown
 
     private func disposeAll() {
-        #if os(Android)
-        defer { ViewFactoryHolder.releaseKept(of: ObjectIdentifier(self)) }      // after the items have handed their views in
+        #if os(Android) || canImport(UIKit)
+        defer { releaseKeptViews(of: ObjectIdentifier(self)) }      // after the items have handed their views in
         #endif
         strategy?.window?.resetStrategy()
         cancelAllPrefetches()

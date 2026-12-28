@@ -55,22 +55,66 @@ struct InteropAnchorElement: ModifierNodeElement {
     func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(container)) }
 }
 
+/// Views with an `onReset` that wait for the next use (ViewFactoryHolder's on Android).
+enum KeptNativeViews {
+    nonisolated(unsafe) private static var kept: [KeptKey: [(view: UIView, release: () -> Void)]] = [:]
+    /// How many holders wait for a view from content that is being reused.
+    nonisolated(unsafe) private static var awaited: [KeptKey: Int] = [:]
+    private static let mostKept = 7
+
+    static func take<V: UIView>(_ key: KeptKey) -> V? {
+        guard let last = kept[key]?.popLast() else { return nil }
+        if let view = last.view as? V { return view }
+        last.release()
+        return nil
+    }
+    static func await(_ key: KeptKey) { awaited[key, default: 0] += 1 }
+    static func arrived(_ key: KeptKey) { awaited[key] = nil }
+    /// One that waited, or was handed a view, no longer does; whether there was one.
+    static func handOn(_ key: KeptKey) -> Bool {
+        guard let n = awaited[key], n > 0 else { return false }
+        awaited[key] = n > 1 ? n - 1 : nil
+        return true
+    }
+    static func hasRoom(_ key: KeptKey) -> Bool { (kept[key]?.count ?? 0) < mostKept }
+    static func keep(_ key: KeptKey, _ view: UIView, _ release: @escaping () -> Void) { kept[key, default: []].append((view, release)) }
+    /// The lazy layout left, or with nil the content outside of any: nothing of its is used again.
+    static func release(of owner: ObjectIdentifier?) {
+        guard !kept.isEmpty else { return }
+        for key in Array(kept.keys) where key.owner == owner { kept.removeValue(forKey: key)?.forEach { $0.release() } }
+    }
+}
+
 final class UIKitViewHolder<V: UIView>: RememberObserver {
-    var view: V?
+    /// Made with the holder; while content is reused, once the holders before it have handed theirs back.
+    private(set) var view: V?
+    private let key: KeptKey
+    private var make: (() -> V)?, gone = false
+    /// Only lazy layouts reuse (they are what gives a PinnableContainer).
+    var reusable = false
+    var onReset: ((V) -> Void)?
     let container = InteropContainerView()          // clips the native view to the visible part of the element
     var onRelease: ((V) -> Void)?
     var update: (V) -> Void = { _ in }
     /// The native view's own fitting size after `update` (AndroidView measures its view): used for any
     /// dimension the modifier leaves unconstrained (wrap content).
     let fit = mutableStateOf(CGSize.zero)
-    init() {
+    init(_ key: KeptKey, _ factory: @escaping () -> V, reusing: Bool) {
+        self.key = key
         container.clipsToBounds = true
+        if reusing { KeptNativeViews.await(key); make = factory } else { take(factory) }
         // Some controls want another size once they are in a window: the compact date picker 2 points more, or it shortens its date.
         container.onWindow = { [weak self] in
             guard let self, let view = self.view else { return }
             view.layoutIfNeeded()
             self.measureFit(view)
         }
+    }
+    private func take(_ factory: () -> V) {
+        // What `factory` reads does not recompose the caller.
+        let v: V = KeptNativeViews.take(key) ?? Snapshot.withoutReadObservation { factory() }
+        view = v
+        container.addSubview(v)
     }
     /// `update` runs again when state it read changes, also when nothing recomposes (as AndroidView's).
     func runUpdate() {
@@ -82,11 +126,25 @@ final class UIKitViewHolder<V: UIView>: RememberObserver {
         let f = MainActor.assumeIsolated { nativeFittingSize(view) }
         if f != fit.value { fit.value = f }
     }
-    func onRemembered() {}
+    func onRemembered() {
+        guard let make else { return }
+        self.make = nil
+        // Everything that leaves in this pass has been forgotten by now.
+        KeptNativeViews.arrived(key)
+        take(make)
+    }
     func onForgotten() {
+        guard !gone else { return }
+        gone = true
         ModifierNodeObserver.shared.observer.clear(self)
         container.removeFromSuperview()
-        if let v = view { onRelease?(v) }
+        let handedOn = KeptNativeViews.handOn(key)
+        guard let v = view else { return }      // never made: abandoned before it was remembered
+        if let onReset, handedOn || reusable && KeptNativeViews.hasRoom(key) {
+            v.removeFromSuperview()
+            onReset(v)
+            KeptNativeViews.keep(key, v) { [onRelease] in onRelease?(v) }
+        } else { onRelease?(v) }
     }
     func onAbandoned() { onForgotten() }
 }
@@ -101,7 +159,6 @@ public let LocalInteropVisible = compositionLocalOf { true }
 /// would otherwise float over it. Evaluated every frame (read state inside, not in composition).
 public let LocalInteropCover = staticCompositionLocalOf { Optional<() -> CGRect?>.none }
 
-/// Compose's `UIKitView(factory, modifier, update, onRelease, properties)`.
 /// The native view's own size within `available` (AndroidView's measure): its intrinsic size where it has one
 /// (controls, labels, the compact date picker), else `sizeThatFits` — which wraps text to the width.
 /// (`systemLayoutSizeFitting` is no use here: hosted views use autoresizing masks, so it returns the frame.)
@@ -119,22 +176,25 @@ public let LocalInteropCover = staticCompositionLocalOf { Optional<() -> CGRect?
     return CGSize(width: max(0, w), height: max(0, h))
 }
 
+/// Compose's `UIKitView(factory, modifier, update, onReset, onRelease, properties)`.
+///
+/// With `onReset`, a view that leaves with its row of a lazy list or its page of a pager, or whose `ReusableContent` changes its
+/// key, is kept for the next one from the same place in the code; anywhere else it is released. `onReset` has to put it back to
+/// how `factory` made it. `onRelease` runs when it isn't needed any more.
 public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier = .empty,
                                  update: @escaping (V) -> Void = { _ in },
+                                 onReset: ((V) -> Void)? = nil,
                                  onRelease: @escaping (V) -> Void = { _ in },
                                  properties: UIKitInteropProperties = UIKitInteropProperties(),
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let c = Composer.current else { return }
     let key = siteKey(file, line, column)
-    let holder = c.rememberImpl(key &+ 1, keys: []) { UIKitViewHolder<V>() }
-    holder.onRelease = onRelease
-    if holder.view == nil {
-        let v = Snapshot.withoutReadObservation { factory() }      // what it reads does not recompose the caller
-        holder.view = v
-        holder.container.addSubview(v)
-    }
+    // ReusableContent with a new key, or a reused row: a view from before may be handed on.
+    let reusing = c.reusing && onReset != nil, pinnable = LocalPinnableContainer.current
+    let owner = reuseOwner(pinnable).map { ObjectIdentifier($0) }
+    let holder = c.rememberImpl(key &+ 1, keys: []) { UIKitViewHolder<V>(KeptKey(site: key, owner: owner), factory, reusing: reusing) }
+    holder.onRelease = onRelease; holder.onReset = onReset
     let host = LocalView.current as? ComposeView
-    let view = holder.view!
     let container = holder.container
     let overlay = properties.placedAsOverlay
     let shown = LocalInteropVisible.current
@@ -148,6 +208,7 @@ public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier 
             host?.interopChanged()
         }
         if container.placedAsOverlay != overlay { container.placedAsOverlay = overlay; host?.interopChanged() }
+        holder.reusable = pinnable != nil
         holder.update = update
         holder.runUpdate()
     }
@@ -162,7 +223,7 @@ public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier 
     let wrap = Modifier.layout(file: file, line: line, column: column &+ 9) { m, c in
         _ = fit.value                                   // re-measure when update() changes the view
         let avail = CGSize(width: c.hasBoundedWidth ? c.maxW : 100_000, height: c.hasBoundedHeight ? c.maxH : 100_000)
-        let f = MainActor.assumeIsolated { nativeFittingSize(view, avail) }
+        let f = holder.view.map { view in MainActor.assumeIsolated { nativeFittingSize(view, avail) } } ?? .zero
         let w = c.hasFixedWidth ? c.minW : c.constrainWidth(ceil(f.width))
         let h = c.hasFixedHeight ? c.minH : c.constrainHeight(ceil(f.height))
         // The anchor/positioning modifiers after this one must see the wrapped size, not an empty Box's.
