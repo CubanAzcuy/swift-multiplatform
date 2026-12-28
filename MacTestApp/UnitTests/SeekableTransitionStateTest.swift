@@ -17,7 +17,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 private enum AnimStates { case From, To, Other }
 
 /// Kotlin's Deferred, as far as these tests ask. Our seekTo and animateTo do not throw a CancellationException when another call
@@ -243,7 +243,7 @@ final class SeekableTransitionStateTest: XCTestCase {
     }
 
     // In the middle of seeking from From to To, seek to Other
-    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
+    #if os(Android) || os(Linux)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testSeekThirdState() throws {
         let f = SeekableFixture()
         try runComposeUiTest { t in
@@ -296,7 +296,7 @@ final class SeekableTransitionStateTest: XCTestCase {
     #endif
 
     // In the middle of animating from From to To, seek to Other
-    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
+    #if os(Android) || os(Linux)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testInterruptAnimationWithSeekThirdState() throws {
         let f = SeekableFixture()
         try runComposeUiTest { t in
@@ -340,7 +340,7 @@ final class SeekableTransitionStateTest: XCTestCase {
     #endif
 
     // In the middle of animating from From to To, animate to Other
-    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
+    #if os(Android) || os(Linux)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testInterruptAnimationWithAnimateToThirdState() throws {
         let f = SeekableFixture()
         try runComposeUiTest { t in
@@ -373,7 +373,7 @@ final class SeekableTransitionStateTest: XCTestCase {
     }
     #endif
 
-    #if os(Android)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
+    #if os(Android) || os(Linux)      // Apple keeps its own seeking (tuned): what was cut off goes on up to three frames earlier or later than Google's
     func testCancelAnimationWithAnimateToThirdStateW() throws {
         let f = SeekableFixture()
         let targetState = mutableStateOf(AnimStates.To)

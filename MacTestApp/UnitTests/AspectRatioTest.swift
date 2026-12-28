@@ -19,7 +19,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 final class AspectRatioTest: XCTestCase {
     func testTestAspectRatioModifier_intrinsicDimensions() throws {
         var measured = false

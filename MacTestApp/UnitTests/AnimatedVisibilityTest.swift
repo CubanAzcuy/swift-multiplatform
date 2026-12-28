@@ -18,7 +18,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 private func mix(_ start: CGFloat, _ stop: CGFloat, _ fraction: Float) -> CGFloat { start + (stop - start) * CGFloat(fraction) }
 
 final class AnimatedVisibilityTest: XCTestCase {

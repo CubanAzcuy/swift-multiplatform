@@ -3,6 +3,8 @@
 # Android has no discovery. A test inside an `#if` that is false on Android is listed as skipped.
 import os, re, sys
 
+# `generate.py linux` lists them for the program that runs on Linux (run-linux.sh).
+SYSTEM = 'Linux' if sys.argv[1:] == ['linux'] else 'Android'
 here = os.path.dirname(os.path.abspath(__file__))
 unit = os.path.join(here, '../../MacTestApp/UnitTests')
 
@@ -67,7 +69,7 @@ def skip_string(text, j, opening):
 def holds(condition):
     """Whether an `#if` condition is true in this build."""
     c = re.sub(r'canImport\((\w+)\)', lambda m: str(m.group(1) not in ('UIKit', 'AppKit', 'SwiftUI', 'Metal', 'QuartzCore', 'CoreGraphics', 'CoreText', 'ImageIO')), condition)
-    c = re.sub(r'os\((\w+)\)', lambda m: str(m.group(1) == 'Android'), c)
+    c = re.sub(r'os\((\w+)\)', lambda m: str(m.group(1) == SYSTEM), c)
     c = re.sub(r'targetEnvironment\(\w+\)', 'False', c)
     c = c.replace('&&', ' and ').replace('||', ' or ').replace('!', ' not ').replace('DEBUG', 'True')
     return bool(eval(c, {'__builtins__': {}}, {}))
@@ -104,7 +106,7 @@ def tests(path):
                 if scopes and scopes[-1][1] == depth: scopes.pop()
                 depth -= 1
             elif kind == 'func' and scopes and depth == scopes[-1][1]:
-                found.append((scopes[-1][0], a, bool(b), None if not off else 'not on Android: #if ' + off[2]))
+                found.append((scopes[-1][0], a, bool(b), None if not off else f'not on {SYSTEM}: #if ' + off[2]))
         if off:
             continue
     return found

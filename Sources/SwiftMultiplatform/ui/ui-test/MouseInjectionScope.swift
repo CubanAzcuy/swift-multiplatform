@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; positions and scroll amounts are points, as a ComposeView gets them.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit

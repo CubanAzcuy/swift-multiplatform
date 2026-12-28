@@ -1,6 +1,10 @@
 // The part of XCTest the unit tests use, for the test app. The Swift SDK's own XCTest comes only for a dynamically linked
 // Foundation, which an app does not have, and its Foundation types would clash with SwiftMultiplatformFoundation's.
+#if os(Android)
 import Android
+#else
+import Glibc
+#endif
 // Apple's XCTest brings Foundation along, and the test files count on it.
 @_exported import struct SwiftMultiplatformFoundation.Locale
 @_exported import struct SwiftMultiplatformFoundation.URL

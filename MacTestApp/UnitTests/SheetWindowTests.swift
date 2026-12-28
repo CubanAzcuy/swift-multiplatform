@@ -16,7 +16,7 @@ final class SheetWindowTests: XCTestCase {
                     if open.value { content() }
                 }
             }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             // The tests' view is not laid out by Android, which tells an app's view this. From here on the windows are real ones.
             let host = try XCTUnwrap(t.view), w = Int32(360 * host.scale), h = Int32(640 * host.scale)
             host.setOverlayArea(x: 0, y: 0, width: w, height: h, visibleWidth: w, visibleHeight: h, left: 0, top: 0, right: w, bottom: h)
@@ -24,7 +24,7 @@ final class SheetWindowTests: XCTestCase {
             open.value = true
             try t.waitForIdle()
             try t.onNodeWithText(text).assertExists()
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let view = try XCTUnwrap(t.view), words = view.sentWindows
             XCTAssertNotNil(view.windowsArea, "without windows of its own this checks nothing", file: file, line: line)
             XCTAssertEqual(words.count, 11, "one window", file: file, line: line)

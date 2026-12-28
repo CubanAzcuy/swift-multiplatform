@@ -17,7 +17,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Google's recreates an Activity; here StateRestorationTester takes the content away, sends what was saved through bytes and back,
 /// and composes it anew. An `IntArray` changed in place is a box with its own saver.
 private final class IntBox {

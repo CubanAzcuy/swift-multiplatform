@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import XCTest
 import SwiftMultiplatformFoundation
 @testable import SwiftMultiplatform

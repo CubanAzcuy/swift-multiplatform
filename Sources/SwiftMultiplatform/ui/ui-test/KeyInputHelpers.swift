@@ -22,7 +22,6 @@ import UIKit
 #endif
 import SwiftMultiplatformRuntime
 
-#if !os(Linux)
 public extension SemanticsNodeInteraction {
     /// Sends one key event to the content's root; true if something handled it.
     @discardableResult
@@ -34,7 +33,6 @@ public extension SemanticsNodeInteraction {
         return handled
     }
 }
-#endif
 
 /// What a US keyboard types with `key`; empty for keys that type nothing.
 func typedCharacters(_ key: Key, shift: Bool, capsLock: Bool) -> String {

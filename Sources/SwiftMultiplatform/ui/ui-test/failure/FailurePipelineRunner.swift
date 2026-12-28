@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; the files go to the temporary directory and, under XCTest, are attached to the test.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit
@@ -34,7 +34,7 @@ final class FailurePipelineRunner {
         let policy = config.failurePolicy
         let screenshot = policy.screenshotCaptureMode.resolve("MC_TEST_SCREENSHOT_ON_FAILURE")
         let hierarchy = policy.uiHierarchyCaptureMode.resolve("MC_TEST_HIERARCHY_ON_FAILURE")
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // No files here: the hierarchy goes to logcat, and there is no picture without a view on screen.
         let artifacts: [FailureArtifact] = []
         if hierarchy { logTest("ComposeUiTest", (try? test.runWithoutImplicitWait { try test.onAllNodes(.isRoot()).printToString(maxDepth: .max) })
@@ -62,7 +62,7 @@ final class FailurePipelineRunner {
         for handler in policy.failureHandlers {
             do { try handler.onTestFailed(context) }
             catch let e {
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 logTest("ComposeUiTest", "failure handler \(type(of: handler)) threw: \(e)")
                 #else
                 NSLog("ComposeUiTest: failure handler %@ threw: %@", "\(type(of: handler))", "\(e)")

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift (with AndroidComposeUiTest.android.kt and AndroidOutput.android.kt): what
-// ui-test needs on Android: the main thread's queue, logcat, a host without an activity and keys as Android delivers them.
+// ui-test needs on Android: the main thread's queue, logcat, a host without an activity.
 #if os(Android)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -41,24 +41,5 @@ extension ComposeUiTest {
         return ComposeView(AndroidWindow(width: size.width, height: size.height, density: d, fontScale: 1), number: Self.hostNumber, saved: [], content: content)
     }
     nonisolated(unsafe) private static var hostNumber: Int32 = 0
-}
-
-extension ComposeView {
-    /// A key the way the view gets it from Android: KeyEvent's number, meta state and character.
-    @discardableResult
-    func injectKeyEvent(_ e: KeyEvent) -> Bool {
-        let meta: Int32 = (e.isShiftPressed ? 1 : 0) | (e.isAltPressed ? 2 : 0) | (e.isCtrlPressed ? 0x1000 : 0) | (e.isMetaPressed ? 0x10000 : 0)
-        let typed = e.characters.isEmpty ? typedCharacters(e.key, shift: e.isShiftPressed, capsLock: false) : e.characters
-        var unicode = typed.unicodeScalars.first?.value ?? 0
-        if unicode == 13 { unicode = 10 } else if unicode < 32 && unicode != 9 { unicode = 0 }       // KeyCharacterMap's
-        var handled = false
-        ComposeView.select(number) {
-            handled = key(Int32(e.key.nativeKeyCode), meta: meta, unicode: e.isCtrlPressed || e.isMetaPressed ? 0 : unicode, down: e.type == .keyDown)
-        }
-        return handled
-    }
-    func dismissPopupIfOutside(_ p: CGPoint) -> Bool { popupsTouched(outside: p) }
-    /// Scrollbars that show under a pointer are the Mac's.
-    func hoverScrollers(_ p: CGPoint?) {}
 }
 #endif

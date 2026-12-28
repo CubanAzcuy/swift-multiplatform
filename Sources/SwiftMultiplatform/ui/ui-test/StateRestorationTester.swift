@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 // Modified for SwiftMultiplatform: translated to Swift; the values go through a property list, as they do when the app saves them.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -50,7 +50,7 @@ public final class StateRestorationTester {
 
     /// Through bytes and back, as state goes to the system and returns; Compose's limit for what may be saved is 1 MB.
     private func roundTrip(_ saved: [String: Any]) throws -> [String: Any] {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let bytes = SavedState.encode(saved)
         #else
         let bytes = try PropertyListSerialization.data(fromPropertyList: saved, format: .binary, options: 0)
@@ -58,7 +58,7 @@ public final class StateRestorationTester {
         guard bytes.count <= 1024 * 1024 else {
             throw ComposeTestAssertionError("Saved state exceeds maximum size (1 MB): \(bytes.count) bytes.")
         }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         return SavedState.decode(bytes)
         #else
         return try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] ?? [:]

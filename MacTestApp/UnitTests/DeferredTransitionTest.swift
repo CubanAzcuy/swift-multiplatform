@@ -17,7 +17,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 private enum TestStates { case A, B, C }
 
 final class DeferredTransitionTest: XCTestCase {

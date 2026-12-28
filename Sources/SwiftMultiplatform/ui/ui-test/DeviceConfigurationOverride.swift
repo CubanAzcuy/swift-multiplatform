@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift (with DeviceConfigurationOverride.android.kt); the overrides change composition locals. A type and a function cannot share a name, so content goes to `override.Override { }`.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit
@@ -60,7 +60,7 @@ public struct DeviceConfigurationOverride {
                         $0.orientation = size.width <= size.height ? .portrait : .landscape
                         $0.horizontalSizeClass = size.width < 600 ? .compact : .regular
                         $0.verticalSizeClass = size.height < 480 ? .compact : .regular
-                        #if os(Android)
+                        #if os(Android) || os(Linux)
                         let short = Int(min(size.width, size.height).rounded()), long = Int(max(size.width, size.height).rounded())
                         $0.smallestScreenWidthDp = short
                         // Compose's calculateScreenLayout: the size (1 small to 4 extra large) and whether it is long (32) or not (16).
@@ -115,7 +115,7 @@ public struct DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in
             var configuration = LocalConfiguration.current
             configuration.isNightMode = isDarkMode
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let colors: ColorScheme = isDarkMode ? .dark : .light
             let contentColor = isDarkMode ? Color(1, 1, 1) : Color(0, 0, 0)     // what a ComposeView provides
             #else
@@ -169,7 +169,7 @@ public struct DeviceConfigurationOverride {
     }
 
     public static func RoundScreen(_ isScreenRound: Bool) -> DeviceConfigurationOverride {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // SCREENLAYOUT_ROUND_YES and _NO.
         DeviceConfigurationOverride { content in configured({ $0.screenLayout = ($0.screenLayout & ~0x300) | (isScreenRound ? 0x200 : 0x100) }, content) }
         #else

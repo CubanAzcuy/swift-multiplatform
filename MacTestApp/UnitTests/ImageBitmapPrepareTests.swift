@@ -1,7 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// A kept picture can be sent to the graphics memory again before it is shown.
 final class ImageBitmapPrepareTests: XCTestCase {
     func testPrepareAsksAndroid() async throws {

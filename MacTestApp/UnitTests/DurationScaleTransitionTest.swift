@@ -17,7 +17,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Google's gives the test a MotionDurationScale in `effectContext`; here it is the scale of the test's own frame clock, set once
 /// there is content. A `seekTo` is a Task whose end is seen by a flag, for Google's `Deferred.isCompleted`.
 final class DurationScaleTransitionTest: XCTestCase {
@@ -75,7 +75,7 @@ final class DurationScaleTransitionTest: XCTestCase {
         }
     }
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     // Apple keeps its own seeking (tuned): it starts a frame later than Google's, and a child added during a seek does not change its length.
     func testChildTransitionWithDurationScaleSeekableTransition() throws {
         try runComposeUiTest { t in

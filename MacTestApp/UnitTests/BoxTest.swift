@@ -18,7 +18,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 final class BoxTest: XCTestCase {
     func testTestBox() throws {
         let stackSize = LayoutRef<CGSize>()

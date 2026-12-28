@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit
@@ -34,7 +34,7 @@ public final class KeyInjectionScope: InjectionScope {
     public var visibleSize: CGSize { context.bounds.size }
     public var viewConfiguration: ViewConfiguration { context.viewConfiguration }
     public func advanceEventTime(_ millis: Int64 = TouchInjectionScope.eventPeriodMillis) {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // As Google's: a held key repeats after 400 ms, then every 50.
         let end = context.uptime + millis
         while let key = context.input.keys.repeatKey, context.input.keys.nextRepeat <= end {

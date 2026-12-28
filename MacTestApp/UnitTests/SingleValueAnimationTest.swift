@@ -17,7 +17,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 private func mix(_ start: Float, _ stop: Float, _ fraction: Float) -> Float { (1 - fraction) * start + fraction * stop }
 
 /// Kotlin's `do { withFrameNanos { } } while (...)`: `onFrame` with the time since the first frame, until that is past `nanos`.

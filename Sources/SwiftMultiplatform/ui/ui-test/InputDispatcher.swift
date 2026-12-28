@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; events go in through the ComposeView's own pointer, hover, wheel, key and rotary handling. A held key is repeated on Android only: on Apple a ComposeView gets no key repeats.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit
@@ -133,7 +133,7 @@ extension InjectionContext {
         guard !c.swallowed else { return }
         var buttons = c.buttons
         // A click with Control held is a right click.
-        #if !os(Android)      // Apple's Control-click; Android sends the primary button with Control held
+        #if !(os(Android) || os(Linux))      // Apple's Control-click; Android and Linux send the primary button with Control held
         if buttons.isPrimaryPressed, input.keys.isCtrlDown { buttons = PointerButtons(packedValue: 2) }
         #endif
         PointerTimeoutClock.advance(to: Double(test.mainClock.nanos) / 1e9)

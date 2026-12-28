@@ -113,6 +113,10 @@ package.targets += [
 // compose-android builds the macro once and passes it to the compiler ready-made, so apps don't compile swift-syntax.
 if Context.environment["SWIFT_MULTIPLATFORM_MACROS"] != nil {
     package.dependencies = [library("swift-multiplatform-android")]
+    #if os(Linux)
+    package.targets.removeAll { $0.type == .macro || $0.name == "SwiftMultiplatformMacrosTests" }        // the other tests run there without the macro's sources
+    #else
     package.targets.removeAll { $0.type == .macro || $0.type == .test }
+    #endif
     for t in package.targets { t.dependencies.removeAll { if case .byNameItem(name: "SwiftMultiplatformMacros", _) = $0 { true } else { false } } }
 }

@@ -110,7 +110,7 @@ final class TextFieldGestureTests: XCTestCase {
             try t.setContent { handler = LocalUriHandler.current; Box(Modifier.size(10)) {} }
             let h = try XCTUnwrap(handler)
             XCTAssertThrowsError(try h.openUri("no link at all")) { XCTAssertEqual(($0 as? UriNotOpened)?.uri, "no link at all") }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             XCTAssertThrowsError(try h.openUri("nothing-opens-this://here"))
             #endif
         }

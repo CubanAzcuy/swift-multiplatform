@@ -156,7 +156,7 @@ final class CompareUiTests: XCTestCase {
         c.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return Array(px[0..<3])
     }
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
     private func colour(_ t: ComposeUiTest, _ tag: String) throws -> [UInt8] {
         let image = try t.onNodeWithTag(tag).captureToImage()
         var px = [UInt32](repeating: 0, count: 1)
@@ -184,7 +184,7 @@ final class CompareUiTests: XCTestCase {
         }
     }
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
     // LayoutNode.zIndex adds up its coordinators': what a layout modifier gives in its own placement counts.
     func testAZIndexFromAModifiersOwnPlacement() throws {
         let front = mutableStateOf(CGFloat(1))
@@ -203,7 +203,7 @@ final class CompareUiTests: XCTestCase {
         }
     }
 #endif
-#if os(Android)
+#if os(Android) || os(Linux)
     // The same for what is inside the slots of a SubcomposeLayout, with nothing placed anew.
     func testAZIndexInsideASlotThatChanges() throws {
         let front = mutableStateOf(CGFloat(1))

@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift (XCTest); handles in place of TrackedRange, invalid ones answer nothing instead of throwing; seeded random numbers of our own; tests of our own for what iPhone answers.
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import XCTest
 @testable import SwiftMultiplatform
 

@@ -18,7 +18,7 @@ import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 private let MillisToNanos: Int64 = 1_000_000
 /// Compose's Color is packed into 16-bit floats, so there two ways to the same colour are equal; ours are Floats.
 /// A colour as text, without the last bits of a Float.

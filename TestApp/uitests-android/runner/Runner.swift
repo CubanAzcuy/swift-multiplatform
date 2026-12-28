@@ -1,6 +1,10 @@
 // Runs the tests that generate.py listed (Generated.swift), one for each call from TestActivity.java, and says in logcat
 // (tag MCTEST) how each one went. There is no discovery without an Objective-C runtime, and XCTest is our own (xctest/).
+#if os(Android)
 import Android
+#else
+import Glibc
+#endif
 import XCTest
 @testable import SwiftMultiplatform
 
@@ -49,6 +53,7 @@ private func around(_ test: XCTestCase, _ body: () throws -> Void) throws {
 func skipped(_ suite: String, _ name: String, _ why: String) -> UiTest { UiTest(suite: suite, name: name, skip: why) }
 
 @_silgen_name("_dispatch_main_queue_callback_4CF") private func drain(_ msg: UnsafeMutableRawPointer?)
+#if os(Android)
 @_silgen_name("__android_log_write") @discardableResult private func logWrite(_ priority: Int32, _ tag: UnsafePointer<CChar>, _ text: UnsafePointer<CChar>) -> Int32
 
 private func say(_ line: String) { logWrite(4, "MCTEST", String(line.split(separator: "\n", omittingEmptySubsequences: false).joined(separator: " | ").prefix(1500))) }
@@ -125,3 +130,4 @@ private func host(_ e: JNIEnvironment, _ activity: jobject) {
         return ComposeView.all[number]!
     }
 }
+#endif

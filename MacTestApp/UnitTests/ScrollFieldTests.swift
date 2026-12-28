@@ -105,7 +105,7 @@ final class ScrollFieldTests: XCTestCase {
         }
     }
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// A word longer than the field, held with a finger near its end: the field goes to its start, which moved, and stays there, so that
     /// one handle can be reached.
     @MainActor func testALongSelectedWordHasAHandle() throws {

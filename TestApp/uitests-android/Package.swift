@@ -5,17 +5,30 @@ import PackageDescription
 let local = Context.environment["SWIFT_MULTIPLATFORM_LOCAL"]
 let library: Package.Dependency = local.map { .package(path: "\($0)/swift-multiplatform") } ?? .package(path: "../..")
 
+#if os(Linux)
+// A program: `swift build` there makes what run-linux.sh starts.
+let product = Product.executable(name: "UiTests", targets: ["UiTests"])
+#else
+let product = Product.library(name: "UiTests", type: .dynamic, targets: ["UiTests"])
+#endif
+let runnerDependencies: [Target.Dependency] = ["XCTest"] + ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]
+    .map { .product(name: $0, package: "swift-multiplatform") }
+// As Xcode builds tests. The library stays optimized, as an app has it.
+let runnerSettings: [SwiftSetting] = [.unsafeFlags(["-Onone"]), .define("DEBUG")]
+#if os(Linux)
+let runner = Target.executableTarget(name: "UiTests", dependencies: runnerDependencies, path: "runner", swiftSettings: runnerSettings)
+#else
+let runner = Target.target(name: "UiTests", dependencies: runnerDependencies, path: "runner", swiftSettings: runnerSettings)
+#endif
+
 let package = Package(
     name: "UiTests",
-    products: [.library(name: "UiTests", type: .dynamic, targets: ["UiTests"])],
+    products: [product],
     dependencies: [library],
     targets: [
         // Named as the SDK's module, which the test files import: it has none for a static Foundation.
         .target(name: "XCTest", dependencies: [.product(name: "SwiftMultiplatformFoundation", package: "swift-multiplatform")], path: "xctest"),
-        .target(name: "UiTests", dependencies: ["XCTest"] + ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]
-            .map { .product(name: $0, package: "swift-multiplatform") }, path: "runner",
-                // As Xcode builds tests. The library stays optimized, as an app has it.
-                swiftSettings: [.unsafeFlags(["-Onone"]), .define("DEBUG")]),
+        runner,
     ],
     swiftLanguageModes: [.v5]
 )

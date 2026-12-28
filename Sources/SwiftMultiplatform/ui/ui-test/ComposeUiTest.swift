@@ -3,9 +3,8 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-// Not on Linux yet: its headless host draws frames but has no test host and no semantics finders.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit
@@ -54,7 +53,7 @@ extension ComposeNotIdleException: LocalizedError { public var errorDescription:
 
 /// One turn of the main thread's loop, `seconds` long at most: main-actor tasks that are waiting run.
 func testTurn(_ seconds: Double = 0) {
-    #if os(Android)
+    #if os(Android) || os(Linux)
     drainTestMainQueue(seconds)
     #else
     RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: seconds))
@@ -130,7 +129,7 @@ public final class ComposeUiTest {
     private var lastTree: [TestSemanticsNode] = []
     public private(set) var view: ComposeView?
     public let size: CGSize
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// Density of the host (dp to pixels); Compose's `density`.
     public var density: Density { Density(density: view?.scale ?? Self.hostDensity) }
     /// Where the content is put: given the size in dp and the content, a ComposeView with it. nil: a view of its own that no
@@ -138,6 +137,10 @@ public final class ComposeUiTest {
     nonisolated(unsafe) public static var makeHost: ((CGSize, @escaping () -> Void) -> ComposeView)?
     /// The density of the view made when there is no `makeHost`.
     nonisolated(unsafe) public static var hostDensity: CGFloat = 1
+    #if os(Linux)
+    /// By the view's number: what draws it for `captureToImage`.
+    var pictures: [Int32: TestPicture] = [:]
+    #endif
     #else
     private var window: UIWindow?
     /// Density of the host (points to pixels); Compose's `density`.
@@ -168,7 +171,7 @@ public final class ComposeUiTest {
     /// Sets the content under test (once per test, as Compose) and waits for it to settle.
     public func setContent(_ page: @escaping () -> Void) throws {
         guard view == nil else { throw ComposeTestAssertionError("setContent can only be called once per test") }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         setUpHost()
         let v = Self.makeHost?(size, page) ?? headlessHost(page)
         drive(v)
@@ -409,7 +412,7 @@ public final class ComposeUiTest {
             let clock = v.recomposer.frameClock
             clock.motionDurationScale = nil; clock.stopsInfiniteAnimations = nil; clock.virtualNanos = nil; clock.isVirtual = false
         }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         view?.dispose()
         #else
         view?.disposeComposition()
@@ -427,7 +430,7 @@ public final class ComposeUiTest {
     public func runOnIdle<T>(_ block: () throws -> T) throws -> T { try waitForIdle(); return try block() }
     /// Compose's runOnUiThread: runs `block` on the main thread and waits for it.
     public func runOnUiThread<T>(_ block: () throws -> T) rethrows -> T {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         return try block()       // tests run on the main thread: Views take calls from no other
         #else
         if Thread.isMainThread { return try block() }
@@ -692,7 +695,7 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public func or(_ o: SemanticsMatcher) -> SemanticsMatcher { self || o }
 
     static func strMatch(_ s: String, _ q: String, _ substring: Bool, _ ignoreCase: Bool) -> Bool {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let (a, b) = ignoreCase ? (s.lowercased(), q.lowercased()) : (s, q)
         return substring ? b.isEmpty || a.contains(b) : a == b
         #else
@@ -1279,6 +1282,13 @@ public final class SemanticsNodeInteraction {
         let bitmap = JavaObject.call("dev.swiftmultiplatform.Bridge", "captureRegion", .int(v.number), .int(px(r.minX)), .int(px(r.minY)),
                                      .int(px(r.maxX) - px(r.minX)), .int(px(r.maxY) - px(r.minY)), .int(only)).object
         guard let image = bitmap?.asImageBitmap(density: v.scale) else { throw ComposeTestAssertionError("Failed to capture a node to bitmap.") }
+        return image
+    }
+    #elseif os(Linux)
+    /// Compose's captureToImage: the node's pixels as Skia draws them, with what lies over them. No window is needed.
+    public func captureToImage() throws -> ImageBitmap {
+        let n = try fetchSemanticsNode("Failed to capture a node to bitmap.")
+        guard let v = test.host(of: n), let image = test.captureOnLinux(v, n.boundsInRoot) else { throw ComposeTestAssertionError("Failed to capture a node to bitmap.") }
         return image
     }
     #endif

@@ -18,7 +18,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's `Ref` (ours of that name takes a first value).
 final class LayoutRef<T> { var value: T? }
 

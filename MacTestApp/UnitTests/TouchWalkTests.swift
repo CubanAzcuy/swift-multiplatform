@@ -52,7 +52,7 @@ final class TouchWalkTests: XCTestCase {
         }
     }
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// A long press selects until the finger is up, also far outside the field: neither the field, which scrolls by itself, nor the page takes the
     /// finger away, however long its first move is.
     func testSelectingKeepsTheFingerOutsideTheField() throws {

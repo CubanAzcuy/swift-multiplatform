@@ -19,7 +19,7 @@
 import XCTest
 @testable import SwiftMultiplatform
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Google's TestModifier: the size it is laid out with.
 final class TestModifier {
     var width: CGFloat = 0, height: CGFloat = 0
