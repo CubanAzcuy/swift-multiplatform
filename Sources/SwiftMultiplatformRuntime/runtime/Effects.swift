@@ -780,7 +780,7 @@ public final class TaskScope: RememberObserver {
     private let lock = NSLock()
     /// The call left the composition: nothing starts here any more.
     private var hasLeft = false
-    weak var clock: FrameClock?
+    package weak var clock: FrameClock?
     /// The recomposer's, for a scope of a composition.
     weak var jobs: EffectJobs?
 

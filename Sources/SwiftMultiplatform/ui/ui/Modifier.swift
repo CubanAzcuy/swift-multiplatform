@@ -87,8 +87,12 @@ open class ModifierNode {
     open func onLayoutDirectionChange() {}
     var placementHandle: RegistrationHandle?
 
-    /// Compose's `Modifier.Node.coroutineScope`: tasks cancelled when the node detaches.
-    public private(set) lazy var coroutineScope = TaskScope()
+    /// Compose's `Modifier.Node.coroutineScope`: tasks cancelled when the node detaches, on the frame clock of the node's view.
+    public var coroutineScope: TaskScope {
+        tasks.clock = owner?.rootOwner?.frameClock
+        return tasks
+    }
+    private lazy var tasks = TaskScope()
 
     /// Re-record this node's drawing (draw phase only).
     public func invalidateDraw() { owner?.invalidateDraw(of: self) }

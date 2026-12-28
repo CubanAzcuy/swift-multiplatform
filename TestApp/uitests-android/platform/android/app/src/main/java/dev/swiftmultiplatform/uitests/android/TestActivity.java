@@ -47,9 +47,10 @@ public class TestActivity extends TestBase {         // generate.py writes TestB
             long end = android.os.SystemClock.uptimeMillis() + seconds * 1000;
             handler.post(new Runnable() {
                 @Override public void run() {
-                    boolean more = runNext(android.os.SystemClock.uptimeMillis() < end);
+                    int state = runNext(android.os.SystemClock.uptimeMillis() < end);
+                    if (state == 2) { handler.postDelayed(this, 1); return; }
                     removeHosts();
-                    if (more) handler.post(this);
+                    if (state == 1) handler.post(this);
                 }
             });
         }, 500);
@@ -81,6 +82,6 @@ public class TestActivity extends TestBase {         // generate.py writes TestB
     }
 
     private native void plan(String filter, String after);
-    /** Runs one test; false when there is none left, or when [time] is up. */
-    private native boolean runNext(boolean time);
+    /** Runs one test: 1. Or 0 when there is none left, or when [time] is up; 2 while an async one goes on. */
+    private native int runNext(boolean time);
 }

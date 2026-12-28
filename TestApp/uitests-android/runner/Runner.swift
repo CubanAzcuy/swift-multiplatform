@@ -13,6 +13,9 @@ struct UiTest {
     /// Why it is not in this build.
     var skip: String? = nil
     var run: (() throws -> Void)? = nil
+    /// An async test, begun: the answer is asked again and again until it is true. Between the questions the main thread is Android's,
+    /// so that what a test waits for can come from there.
+    var begin: (() throws -> () throws -> Bool)? = nil
     var id: String { "\(suite).\(name)" }
 }
 
@@ -35,19 +38,35 @@ func asyncTest<T: XCTestCase>(_ suite: String, _ name: String, _ body: @escaping
             guard let result else { task.cancel(); throw ComposeTestAssertionError("the async test did not end within 30 s") }
             try result.get()
         }
+    }, begin: {
+        let test = T()
+        do { try setUp(test) } catch { tearDown(test); throw error }
+        var result: Result<Void, Error>?
+        let task = Task { @MainActor in
+            do { try await body(test); result = .success(()) } catch { result = .failure(error) }
+        }
+        let end = time(nil) + 30
+        return {
+            if result == nil, time(nil) < end { return false }
+            defer { tearDown(test) }
+            guard let result else { task.cancel(); throw ComposeTestAssertionError("the async test did not end within 30 s") }
+            try result.get()
+            return true
+        }
     })
 }
 
 /// XCTest's order around a test.
 private func around(_ test: XCTestCase, _ body: () throws -> Void) throws {
-    defer {
-        for block in test.teardownBlocks.reversed() { do { try block() } catch { XCTFail("teardown block threw \(error)") } }
-        test.tearDown()
-        do { try test.tearDownWithError() } catch { XCTFail("tearDownWithError threw \(error)") }
-    }
-    try test.setUpWithError()
-    test.setUp()
+    defer { tearDown(test) }
+    try setUp(test)
     try body()
+}
+private func setUp(_ test: XCTestCase) throws { try test.setUpWithError(); test.setUp() }
+private func tearDown(_ test: XCTestCase) {
+    for block in test.teardownBlocks.reversed() { do { try block() } catch { XCTFail("teardown block threw \(error)") } }
+    test.tearDown()
+    do { try test.tearDownWithError() } catch { XCTFail("tearDownWithError threw \(error)") }
 }
 
 func skipped(_ suite: String, _ name: String, _ why: String) -> UiTest { UiTest(suite: suite, name: name, skip: why) }
@@ -83,8 +102,17 @@ public func plan(_ e: JNIEnvironment, _ activity: jobject, _ filter: jstring, _ 
     say("MCTEST PLAN bundle=\(allUiTests.count) selected=\(selected) now=\(queue.count)")
 }
 
+/// The async test that runs, and when it began.
+nonisolated(unsafe) private var running: (test: UiTest, isDone: () throws -> Bool, start: timespec)?
+
+/// 0: there is none left, or the time is up; 1: one ended; 2: an async one still runs.
 @_cdecl("Java_dev_swiftmultiplatform_uitests_android_TestActivity_runNext")
-public func runNext(_ e: JNIEnvironment, _ activity: jobject, _ time: jboolean) -> jboolean {
+public func runNext(_ e: JNIEnvironment, _ activity: jobject, _ time: jboolean) -> jint {
+    if let (t, isDone, start) = running {
+        do { if try !isDone() { return 2 }; ended(t, start, nil) } catch { ended(t, start, error) }
+        running = nil
+        return 1
+    }
     guard next < queue.count else { say("MCTEST DONE passed=\(passed) failed=\(failed) skipped=\(skips)"); return 0 }
     guard time != 0 else { say("MCTEST PAUSE"); return 0 }
     let t = queue[next]
@@ -97,12 +125,20 @@ public func runNext(_ e: JNIEnvironment, _ activity: jobject, _ time: jboolean) 
     say("MCTEST RUN \(t.id)")
     host(e, activity)
     XCTestFailures = []
-    var start = timespec(), end = timespec()
+    var start = timespec()
     clock_gettime(CLOCK_MONOTONIC, &start)
-    var skip: XCTSkip?
-    do { try t.run!() } catch let e as XCTSkip { skip = e } catch { XCTestFailures.append("threw \(error)") }
+    do {
+        if let begin = t.begin { running = (t, try begin(), start); return 2 }
+        try t.run!()
+        ended(t, start, nil)
+    } catch { ended(t, start, error) }
+    return 1
+}
+private func ended(_ t: UiTest, _ start: timespec, _ error: Error?) {
+    var end = timespec()
     clock_gettime(CLOCK_MONOTONIC, &end)
-    let ms = (end.tv_sec - start.tv_sec) * 1000 + (end.tv_nsec - start.tv_nsec) / 1_000_000
+    let ms = (end.tv_sec - start.tv_sec) * 1000 + (end.tv_nsec - start.tv_nsec) / 1_000_000, skip = error as? XCTSkip
+    if let error, skip == nil { XCTestFailures.append("threw \(error)") }
     ComposeUiTest.makeHost = nil
     if !XCTestFailures.isEmpty {
         failed += 1
@@ -115,7 +151,6 @@ public func runNext(_ e: JNIEnvironment, _ activity: jobject, _ time: jboolean) 
         passed += 1
         say("MCTEST PASS \(t.id) \(ms)ms")
     }
-    return 1
 }
 
 /// ui-test's host is a real ComposeView in the activity, made by Kotlin for the size and content of each test.

@@ -83,7 +83,7 @@ final class SkiaTextTests: XCTestCase {
         let m = measured("aaaa bbbb cccc", width: 100)
         XCTAssertEqual(m.lines.count, 3)
         // A line can have several rectangles, one beside the other.
-        let r = querySelection(m.id, 2, 12), lines = (0...2).map { i in r.filter { $0.line == i } }
+        let r = querySelection(m.id, 2, 12), lines = (0...2).map { i in r.filter { $0.line == i }.sorted { $0.left < $1.left } }
         XCTAssertEqual(Set(r.map(\.line)), [0, 1, 2])
         XCTAssertEqual(lines[0].map(\.right).max(), 100); XCTAssertEqual(lines[1].map(\.left).min(), 0)
         XCTAssertEqual(lines[1].map(\.right).max(), 100); XCTAssertEqual(lines[2].map(\.left).min(), 0)
