@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Lists the tests of the files in tests.txt: links the files into runner/tests and writes runner/Generated.swift (a folder called swift would stop swiftly). XCTest on
 # Android has no discovery. A test inside an `#if` that is false on Android is listed as skipped.
-import glob, os, re, sys
+import glob, os, re, shutil, sys
 
 # With UITESTS_PACKAGES="http storage" it lists the tests of those packages instead, from their folders in SWIFT_MULTIPLATFORM_LOCAL.
 # `generate.py linux` lists them for the program that runs on Linux (run-linux.sh).
@@ -122,6 +122,13 @@ def main():
     files = paths()
     linked = os.path.join(here, 'runner/tests')
     os.makedirs(linked, exist_ok=True)
+    # The media files of a package's tests: the app's assets.
+    assets = os.path.join(here, 'platform/android/app/src/main/assets')
+    shutil.rmtree(assets, ignore_errors=True)
+    for path in files:
+        folder = os.path.join(os.path.dirname(path), 'Media')
+        if os.environ.get('UITESTS_PACKAGES') and os.path.isdir(folder):
+            shutil.copytree(folder, os.path.join(assets, 'Media'), dirs_exist_ok=True)
     for f in os.listdir(linked):
         os.remove(os.path.join(linked, f))
     lines, total = [], 0

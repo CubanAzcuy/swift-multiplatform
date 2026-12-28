@@ -10,3 +10,4 @@ platform/android/local.properties
 platform/android/app/src/main/jniLibs/
 Package.resolved
 __pycache__/
+platform/android/app/src/main/assets/
