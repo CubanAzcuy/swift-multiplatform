@@ -22,15 +22,21 @@ import SwiftMultiplatformRuntime
 final class NavigationRailBackTests: XCTestCase {
     func testRailThatHidesFollowsTheBackGesture() { run(hideOnCollapse: true) }
     func testRailThatStaysFollowsTheBackGesture() { run(hideOnCollapse: false) }
+    // From the edge the rail doesn't stand at it gets narrower; in right-to-left the rail stands at the right.
+    func testRailFollowsTheBackGestureFromTheOtherEdge() { run(hideOnCollapse: true, edge: BackEventCompat.EDGE_RIGHT, grows: false) }
+    func testRailInRightToLeftFollowsTheBackGestureFromTheRight() { run(hideOnCollapse: true, direction: .rtl, edge: BackEventCompat.EDGE_RIGHT) }
+    func testRailInRightToLeftFollowsTheBackGestureFromTheLeft() { run(hideOnCollapse: true, direction: .rtl, edge: BackEventCompat.EDGE_LEFT, grows: false) }
 
-    private func run(hideOnCollapse: Bool) {
+    private func run(hideOnCollapse: Bool, direction: LayoutDirection = .ltr, edge: Int = BackEventCompat.EDGE_LEFT, grows: Bool = true) {
         MainActor.assumeIsolated {
             var state: WideNavigationRailState!
             let h = HeadlessHost(width: 411, height: 800, density: 2) {
                 let s = rememberWideNavigationRailState()
                 state = s
-                ModalWideNavigationRail(state: s, hideOnCollapse: hideOnCollapse) {
-                    WideNavigationRailItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatform.Text("Place") }, railExpanded: true)
+                CompositionLocalProvider(LocalLayoutDirection.provides(direction)) {
+                    ModalWideNavigationRail(state: s, hideOnCollapse: hideOnCollapse) {
+                        WideNavigationRailItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatform.Text("Place") }, railExpanded: true)
+                    }
                 }
             }
             @MainActor func frames() { for _ in 0..<4 { h.frame() } }
@@ -42,7 +48,7 @@ final class NavigationRailBackTests: XCTestCase {
                 }
                 return 1
             }
-            func event(_ p: Float) -> BackEventCompat { BackEventCompat(touchX: 0, touchY: 300, progress: p, swipeEdge: BackEventCompat.EDGE_LEFT) }
+            func event(_ p: Float) -> BackEventCompat { BackEventCompat(touchX: 0, touchY: 300, progress: p, swipeEdge: edge) }
             let opened = state!
             Task { await opened.expand() }
             frames(); h.advance(900); h.settle()
@@ -53,7 +59,7 @@ final class NavigationRailBackTests: XCTestCase {
             var last = 1.0
             for p in [Float(0.2), 0.5, 1] {
                 h.view.progressBack(event(p)); frames()
-                XCTAssertGreaterThan(scale(), last)
+                if grows { XCTAssertGreaterThan(scale(), last) } else { XCTAssertLessThan(scale(), last) }
                 last = scale()
             }
             h.view.cancelBack(); h.advance(900)

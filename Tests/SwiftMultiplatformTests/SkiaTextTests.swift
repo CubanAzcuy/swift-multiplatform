@@ -47,6 +47,38 @@ final class SkiaTextTests: XCTestCase {
         XCTAssertEqual(queryText(m.id, .wordStart, 8, 0), 6)
         XCTAssertEqual(queryText(m.id, .wordEnd, 8, 0), 11)
     }
+    /// A text whose colour alone changes takes the new one, plain or underlined, and its letters stay where they are.
+    func testAnotherColourShowsAtOnce() {
+        for underlined in [false, true] {
+            let color = mutableStateOf(Color.red)
+            let host = SkiaHost(width: 200, height: 60, density: 1) {
+                Box(Modifier.empty.size(200, 60).background(.white)) {
+                    SwiftMultiplatform.Text("HHHH HHHH", style: TextStyle(color: color.value, fontSize: 40, textDecoration: underlined ? .underline : nil))
+                }
+            }
+            defer { host.close() }
+            /// The pixels that aren't white, and how many of them are more red, green or blue than the rest.
+            func look() -> (places: Set<Int>, red: Int, blue: Int) {
+                var places: Set<Int> = [], red = 0, blue = 0
+                let page = host.rgba().bytes
+                for y in 0..<60 { for x in 0..<200 {
+                    let at = (y * 200 + x) * 4, r = page[at], g = page[at + 1], b = page[at + 2]
+                    if r == 255, g == 255, b == 255 { continue }
+                    places.insert(y * 200 + x)
+                    if r > b { red += 1 } else if b > r { blue += 1 }
+                } }
+                return (places, red, blue)
+            }
+            host.advance(100)
+            let first = look()
+            XCTAssertGreaterThan(first.red, 200); XCTAssertEqual(first.blue, 0)
+            color.value = .blue; host.advance(100)
+            let second = look()
+            XCTAssertEqual(second.red, 0, "underlined: \(underlined)"); XCTAssertEqual(second.places, first.places)
+            color.value = .red; host.advance(100)
+            XCTAssertEqual(look().blue, 0, "underlined: \(underlined)")
+        }
+    }
     func testSelectionOverWrappedLines() {
         let m = measured("aaaa bbbb cccc", width: 100)
         XCTAssertEqual(m.lines.count, 3)

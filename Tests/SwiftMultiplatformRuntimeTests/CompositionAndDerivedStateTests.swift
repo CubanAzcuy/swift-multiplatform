@@ -307,8 +307,7 @@ final class CompositionAndDerivedStateTests: CompositionTestCase {
         a.intValue += 1
         expectChanges()
         revalidate()
-        XCTExpectFailure(calculatedEarly)
-        XCTAssertTrue(dChanged, "Expected d to recalculate")
+        XCTExpectFailure(calculatedEarly) { XCTAssertTrue(dChanged, "Expected d to recalculate") }
     }
 
     func testWritingToADerivedStateDependencyTriggersAForwardInvalidate() {

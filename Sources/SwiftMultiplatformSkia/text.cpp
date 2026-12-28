@@ -618,7 +618,12 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
         plain = *look; plain.setShader(nullptr); with = &plain; textBlend = SkBlendMode::kSrcOver;
     }
     if (look) { canvas->translate(x, y); x = 0; y = 0; }      // the shader's places count from the text's corner
-    if (look || t.styled || t.color != color || t.blend != textBlend) {
+    if (!look && !t.styled && t.color != color && t.blend == textBlend && t.spans.empty() && (t.look & (32 | 64)) == 0) {
+        // Only the colour is another, and it is every letter's: the lines stay as they are.
+        SkPaint fg; fg.setAntiAlias(true); fg.setColor(color); fg.setBlendMode(textBlend);
+        t.color = color;
+        t.paragraph->updateForegroundPaint(0, t.text.size(), fg);
+    } else if (look || t.styled || t.color != color || t.blend != textBlend) {
         t.color = color; t.blend = textBlend; t.styled = look != nullptr;
         t.paragraph = build(t, with);
         t.paragraph->layout(t.layoutWidth);

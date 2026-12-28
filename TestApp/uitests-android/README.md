@@ -21,3 +21,14 @@ The library is built optimized, the tests are not and have `DEBUG` set (as Xcode
   reported as skipped, with the condition.
 - `xctest/` is a small module named XCTest: the Android SDK has no static XCTest.
 - `CompareMetricsTests` is left out: it needs SwiftMultiplatformLab.
+
+## On Linux
+
+The same tests run on a Linux computer, without a window: `runComposeUiTest` draws with Skia into memory.
+
+    export SWIFT_MULTIPLATFORM_LOCAL=/folder/with/the/repositories
+    ./run-linux.sh                                       # generate, build, run everything
+    ./run-linux.sh -n CompareTextTests                   # one class, without building
+
+A test for Android alone (`#if os(Android)`) is reported as skipped. A test that ends the program is marked crashed and the run
+goes on after it.
