@@ -48,6 +48,52 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
+    /// More lines than the field shows, limited by lines or by height: a finger, typing and a selection set elsewhere reach them all.
+    func testAFieldWithALimitScrollsToItsOtherLines() throws {
+        let text = (1...8).map { "Line \($0)" }.joined(separator: "\n")
+        for byHeight in [false, true] {
+            try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+                var state: TextFieldState?, scroll: ScrollState?, lines = 0
+                try t.setContent {
+                    let s = rememberTextFieldState(text), r = rememberScrollState()
+                    state = s; scroll = r
+                    Column {
+                        BasicTextField(state: s, modifier: byHeight ? Modifier.testTag("field").fillMaxWidth().height(62) : Modifier.testTag("field").fillMaxWidth(),
+                                       textStyle: TextStyle(size: 17), lineLimits: .multiLine(minHeightInLines: 1, maxHeightInLines: byHeight ? .max : 3),
+                                       onTextLayout: { lines = $0.lineCount }, scrollState: r)
+                        BasicText("Line 1\nLine 2\nLine 3", modifier: Modifier.testTag("three"), style: TextStyle(size: 17))
+                    }
+                }
+                let s = try XCTUnwrap(state), r = try XCTUnwrap(scroll), node = t.onNodeWithTag("field")
+                let height = try node.fetchSemanticsNode().boundsInRoot.height
+                if !byHeight { XCTAssertEqual(height, try t.onNodeWithTag("three").fetchSemanticsNode().boundsInRoot.height, accuracy: 1) }
+                XCTAssertEqual(lines, 8)
+                XCTAssertEqual(r.value, 0, "nothing moves before the field has focus")
+                try node.performTouchInput { $0.click(CGPoint(x: 60, y: 10)) }
+                t.mainClock.advanceTimeBy(1200)
+                XCTAssertEqual(s.selection, TextRange(6, 6))
+                XCTAssertEqual(r.value, 0, accuracy: 0.5)
+
+                try node.performTouchInput { $0.swipe(start: CGPoint(x: 150, y: 55), end: CGPoint(x: 150, y: 5), durationMillis: 400) }
+                t.mainClock.advanceTimeBy(2000)
+                XCTAssertGreaterThan(r.value, 20, "a finger scrolls it")
+                XCTAssertEqual(s.selection, TextRange(6, 6), "and leaves the cursor")
+
+                try node.performTextInput("0")
+                t.mainClock.advanceTimeBy(500)
+                XCTAssertLessThan(r.value, 5, "typing shows the cursor's line")
+
+                try node.performTextInputSelection(TextRange(s.text.utf16.count, s.text.utf16.count))
+                t.mainClock.advanceTimeBy(500)
+                XCTAssertGreaterThan(r.maxValue, 60)
+                XCTAssertEqual(r.value, r.maxValue, accuracy: 2, "the last line shows")
+                try node.performTouchInput { $0.click(CGPoint(x: 2, y: height - 8)) }
+                t.mainClock.advanceTimeBy(1200)
+                XCTAssertEqual(s.selection.start, (s.text as NSString).range(of: "Line 8").location, "a tap lands on the line that shows there")
+            }
+        }
+    }
+
     func testTripleTapSelectsEverything() throws {
         try field { t, s, node in
             try node.performTouchInput { i in for _ in 0..<3 { i.click(CGPoint(x: 65, y: i.centerY)); i.advanceEventTime(90) } }
