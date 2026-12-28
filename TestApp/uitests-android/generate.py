@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 # Lists the tests of the files in tests.txt: links the files into runner/tests and writes runner/Generated.swift (a folder called swift would stop swiftly). XCTest on
 # Android has no discovery. A test inside an `#if` that is false on Android is listed as skipped.
-import os, re, sys
+import glob, os, re, sys
 
+# With UITESTS_PACKAGES="http storage" it lists the tests of those packages instead, from their folders in SWIFT_MULTIPLATFORM_LOCAL.
 # `generate.py linux` lists them for the program that runs on Linux (run-linux.sh).
 SYSTEM = 'Linux' if sys.argv[1:] == ['linux'] else 'Android'
 here = os.path.dirname(os.path.abspath(__file__))
 unit = os.path.join(here, '../../MacTestApp/UnitTests')
 
 
-def names():
+def paths():
+    """The files with the tests, and the helpers that belong to them."""
+    if packages := os.environ.get('UITESTS_PACKAGES', '').split():
+        local = os.environ.get('SWIFT_MULTIPLATFORM_LOCAL') or sys.exit('UITESTS_PACKAGES needs SWIFT_MULTIPLATFORM_LOCAL')
+        out = [f for p in packages for f in sorted(glob.glob(f'{local}/swift-multiplatform-{p}/Tests/**/*.swift', recursive=True))]
+        return out or sys.exit(f'no tests in {packages}')
     out = []
     for line in open(os.path.join(here, 'tests.txt')):
         line = line.split('#')[0].strip()
         if line:
-            out.append(line)
+            out.append(os.path.join(unit, line + '.swift'))
     return out
 
 
@@ -113,16 +119,16 @@ def tests(path):
 
 
 def main():
-    files = names()
+    files = paths()
     linked = os.path.join(here, 'runner/tests')
     os.makedirs(linked, exist_ok=True)
     for f in os.listdir(linked):
         os.remove(os.path.join(linked, f))
     lines, total = [], 0
-    for name in files:
-        path = os.path.join(unit, name + '.swift')
+    for path in files:
+        name = os.path.splitext(os.path.basename(path))[0]
         os.symlink(os.path.relpath(path, linked), os.path.join(linked, name + '.swift'))
-        classes = set(re.findall(r'class\s+(\w+)\s*:\s*XCTestCase\b', code_only(open(path).read())))
+        classes = set(re.findall(r'class\s+(\w+)\s*:\s*(?:XCTestCase|\w+TestCase)\b', code_only(open(path).read())))
         for cls, func, is_async, why in tests(path):
             if cls not in classes:
                 sys.exit(f'{name}: {cls}.{func} is in a class this script does not know as a test case')

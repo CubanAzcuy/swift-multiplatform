@@ -9,6 +9,9 @@ import Glibc
 @_exported import struct SwiftMultiplatformFoundation.Locale
 @_exported import struct SwiftMultiplatformFoundation.URL
 @_exported import struct SwiftMultiplatformFoundation.Date
+@_exported import struct SwiftMultiplatformFoundation.Data
+@_exported import class SwiftMultiplatformFoundation.NSLock
+@_exported import Dispatch
 
 /// What failed in the test that is running, for the runner to read and clear.
 nonisolated(unsafe) public var XCTestFailures: [String] = []
@@ -137,5 +140,58 @@ open class XCTestCase {
         for e in expectations where e.isMet == e.isInverted {
             XCTFail("\(e.isInverted ? "Fulfilled inverted expectation" : "Exceeded timeout waiting for expectation"): \(e.description)", file: file, line: line)
         }
+    }
+}
+
+// MARK: - The rest of Foundation that the packages' tests use
+
+/// The app's own folder for what may go.
+public func NSTemporaryDirectory() -> String {
+    #if os(Android)
+    let name = (try? Data(contentsOf: URL(fileURLWithPath: "/proc/self/cmdline"))).map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) } ?? ""
+    return "/data/data/\(name)/cache/"
+    #else
+    return "/tmp/"
+    #endif
+}
+
+public struct FileError: Error { public let path: String, code: Int32 }
+
+public final class FileManager: Sendable {
+    public static let `default` = FileManager()
+    public func fileExists(atPath path: String) -> Bool { access(path, F_OK) == 0 }
+    /// A file, or a folder with all that is in it.
+    public func removeItem(atPath path: String) throws {
+        var s = stat()
+        guard lstat(path, &s) == 0 else { throw FileError(path: path, code: errno) }
+        if s.st_mode & S_IFMT == S_IFDIR { for name in names(in: path) { try removeItem(atPath: path + "/" + name) } }
+        guard remove(path) == 0 else { throw FileError(path: path, code: errno) }
+    }
+    public func createDirectory(atPath path: String, withIntermediateDirectories: Bool) throws {
+        if withIntermediateDirectories, let cut = path.lastIndex(of: "/"), cut != path.startIndex, !fileExists(atPath: String(path[..<cut])) {
+            try createDirectory(atPath: String(path[..<cut]), withIntermediateDirectories: true)
+        }
+        guard mkdir(path, 0o755) == 0 || withIntermediateDirectories && errno == EEXIST else { throw FileError(path: path, code: errno) }
+    }
+    private func names(in path: String) -> [String] {
+        guard let folder = opendir(path) else { return [] }
+        defer { closedir(folder) }
+        var out: [String] = []
+        while let entry = readdir(folder) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { $0.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) } }
+            if name != ".", name != ".." { out.append(name) }
+        }
+        return out
+    }
+}
+
+public extension Data {
+    init(contentsOf url: URL) throws {
+        let path = url.path, fd = open(path, O_RDONLY)
+        guard fd >= 0 else { throw FileError(path: path, code: errno) }
+        defer { close(fd) }
+        var all: [UInt8] = [], part = [UInt8](repeating: 0, count: 65536)
+        while case let n = read(fd, &part, part.count), n > 0 { all += part[..<n] }
+        self.init(all)
     }
 }
