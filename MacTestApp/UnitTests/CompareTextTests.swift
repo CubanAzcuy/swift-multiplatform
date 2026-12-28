@@ -474,7 +474,7 @@ extension CompareTextTests {
             let blur = mutableStateOf(CGFloat(0))
             try t.setContent {
                 Box(Modifier.fillMaxSize().background(.white), contentAlignment: .center) {
-                    Text("I", style: TextStyle(size: 80, color: .transparent, shadow: Shadow(color: .black, offset: CGPoint(x: 0, y: 1), blurRadius: blur.value)))
+                    Text("I", style: TextStyle(color: .transparent, fontSize: .sp(80), shadow: Shadow(color: .black, offset: CGPoint(x: 0, y: 1), blurRadius: blur.value)))
                 }
             }
             func ink() throws -> (all: Double, row: [Double]) {
