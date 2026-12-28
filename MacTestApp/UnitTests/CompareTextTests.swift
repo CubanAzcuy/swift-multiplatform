@@ -468,6 +468,42 @@ final class CompareTextTests: XCTestCase {
 extension CompareTextTests {
     // ClipboardUtils: the styles of a copied text come back, in the words of android.os.Parcel.
 #if canImport(UIKit)
+    /// Skia's blur: one soft shape with as much ink as the letters have, not several copies of them.
+    func testATextShadowIsBlurred() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            let blur = mutableStateOf(CGFloat(0))
+            try t.setContent {
+                Box(Modifier.fillMaxSize().background(.white), contentAlignment: .center) {
+                    Text("I", style: TextStyle(size: 80, color: .transparent, shadow: Shadow(color: .black, offset: CGPoint(x: 0, y: 1), blurRadius: blur.value)))
+                }
+            }
+            func ink() throws -> (all: Double, row: [Double]) {
+                try t.waitForIdle()
+                let image = try XCTUnwrap(try t.onRoot().captureToImage().cgImage), w = image.width, h = image.height
+                var p = [UInt8](repeating: 0, count: w * h * 4)
+                let c = try XCTUnwrap(CGContext(data: &p, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+                func dark(_ x: Int, _ y: Int) -> Double { Double(255 - Int(p[(y * w + x) * 4])) / 255 }
+                var all = 0.0
+                for y in 0..<h { for x in 0..<w { all += dark(x, y) } }
+                return (all, (0..<w).map { dark($0, h / 2) })
+            }
+            let sharp = try ink()
+            XCTAssertGreaterThan(sharp.row.max() ?? 0, 0.95)
+            for radius: CGFloat in [2, 24] {
+                blur.value = radius
+                let soft = try ink()
+                XCTAssertEqual(soft.all / sharp.all, 1, accuracy: 0.05, "ink at \(radius)")
+                // Up to its middle the row only gets darker, then only lighter: no second letter.
+                let top = try XCTUnwrap(soft.row.indices.max { soft.row[$0] < soft.row[$1] }), step = 1.5 / 255
+                XCTAssertTrue((1...top).allSatisfy { soft.row[$0] >= soft.row[$0 - 1] - step }, "left at \(radius)")
+                XCTAssertTrue((top + 1..<soft.row.count).allSatisfy { soft.row[$0] <= soft.row[$0 - 1] + step }, "right at \(radius)")
+            }
+            XCTAssertLessThan(try ink().row.max() ?? 1, 0.5, "a wide blur is faint")
+        }
+    }
+
     func testACopiedTextKeepsItsStyles() {
         XCTAssertEqual(AnnotatedString("a", spanStyles: [.init(SpanStyle(color: Color(1, 0, 0)), start: 0, end: 1)]).clipSpans,
                        [ClipSpan(start: 0, end: 1, value: "AQAAAAAAAAAAAP//")])

@@ -59,7 +59,7 @@ public struct TextDecoration: OptionSet, Hashable {
     public static func + (a: TextDecoration, b: TextDecoration) -> TextDecoration { a.union(b) }
 }
 
-/// Compose's text Shadow (`blurRadius` softens through a few offset passes).
+/// Compose's text Shadow (`blurRadius`: a Gaussian of Skia's sigma for it).
 public struct Shadow: Hashable {
     public var color: Color
     public var offset: CGPoint

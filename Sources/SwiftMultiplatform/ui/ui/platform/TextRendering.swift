@@ -167,14 +167,17 @@ extension Recorder {
         for (i, span) in spans.enumerated() { if let o = span.outlined(paint) { outlined[Int32(i)] = o } }
         if rt.hasShadow {
             for g in rt.glyphs {
-                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh != .None, sh.color.a > 0 else { continue }
+                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh != .None, sh.color.a > 0, !Self.isBlurred(sh) else { continue }
                 var c = sh.color
                 if alpha < 1 { c = c.copy(alpha: c.a * alpha) }
-                for (d, a) in Self.shadowTaps(sh) {
-                    let at = Float(origin.y + sh.offset.y + d.y) + g.baseline
-                    let baseline = animated ? at : (at * s).rounded() / s
-                    glyph(g.entry, x: ox + Float(sh.offset.x + d.x) + g.x, y: baseline - g.yOff, color: a == 1 ? c : c.copy(alpha: c.a * a))
-                }
+                let at = Float(origin.y + sh.offset.y) + g.baseline
+                let baseline = animated ? at : (at * s).rounded() / s
+                glyph(g.entry, x: ox + Float(sh.offset.x) + g.x, y: baseline - g.yOff, color: c)
+            }
+            for entry in rt.glyphSpans where outlined[entry.span] == nil {
+                guard let sh = spans[Int(entry.span)].shadow, sh.color.a > 0, Self.isBlurred(sh) else { continue }
+                addShadow(sh, of: glyphOutlines(layout, rt, entry), stroke: nil, alpha: alpha,
+                          origin: CGPoint(x: CGFloat(ox), y: animated ? origin.y : (origin.y * scale).rounded() / scale))
             }
         }
         addGlyphs(rt.glyphs, skips: { !outlined.isEmpty && outlined[$0] != nil }, color: spanColor) { g in
@@ -200,11 +203,23 @@ extension Recorder {
         }
     }
 
-    /// Where a shadow is drawn and how strong each time: once, or five times over its blur radius.
-    private static func shadowTaps(_ sh: Shadow) -> [(CGPoint, Float)] {
-        guard sh.blurRadius > 0.5 else { return [(.zero, 1)] }
-        let at: [(CGFloat, CGFloat)] = [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0, 0)]
-        return at.map { (CGPoint(x: $0.0 * sh.blurRadius, y: $0.1 * sh.blurRadius), 0.35) }
+    /// Below that a blur can't be seen, and the glyphs are drawn once more in the shadow's colour.
+    private static func isBlurred(_ sh: Shadow) -> Bool { sh.blurRadius > 0.5 }
+
+    private func glyphOutlines(_ layout: TextLayoutResult, _ rt: RenderedText, _ entry: RenderedText.LineSpan) -> CGPath {
+        let key = Int64(entry.line) << 32 | Int64(UInt32(bitPattern: entry.span))
+        if let p = rt.outlines.paths[key] { return p }
+        let path = layout.glyphOutlines(line: Int(entry.line), span: entry.span)
+        rt.outlines.paths[key] = path
+        return path
+    }
+
+    /// The outlines in the shadow's colour under a Gaussian of Skia's sigma for that radius (`SkBlurMask::ConvertRadiusToSigma`).
+    private func addShadow(_ sh: Shadow, of path: CGPath, stroke: StrokeStyle?, alpha: Float, origin: CGPoint) {
+        let t = transform, tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
+        let sigma = Self.isBlurred(sh) ? 0.57735 * sh.blurRadius + 0.5 / scale : 0
+        guard !path.isEmpty, let m = PathMasks.shared.mask(path, evenOdd: false, stroke: stroke, scale: scale * tScale, blur: sigma, device: atlas.device) else { return }
+        addMask(m.texture, rect: m.rect.offsetBy(dx: origin.x + sh.offset.x, dy: origin.y + sh.offset.y), brush: .solid(sh.color), alpha: alpha)
     }
 
     /// Fills or strokes the glyph outlines. A gradient spans the whole paragraph, as ShaderBrushSpan's does.
@@ -216,19 +231,14 @@ extension Recorder {
         let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
         for entry in rt.glyphSpans {
             guard let o = outlined[entry.span] else { continue }
-            let key = Int64(entry.line) << 32 | Int64(UInt32(bitPattern: entry.span))
-            let path = rt.outlines.paths[key] ?? layout.glyphOutlines(line: Int(entry.line), span: entry.span)
-            rt.outlines.paths[key] = path
+            let path = glyphOutlines(layout, rt, entry)
             var stroke = o.style.strokeStyle
             if stroke?.width == 0 { stroke?.width = 1 / scale }
             guard !path.isEmpty, let m = PathMasks.shared.mask(path, evenOdd: false, stroke: stroke, scale: scale * tScale,
                                                                device: atlas.device) else { continue }
             let rect = m.rect.offsetBy(dx: origin.x, dy: origin.y)
             if let sh = layout.spans[Int(entry.span)].shadow, sh != .None, sh.color.a > 0 {
-                for (d, a) in Self.shadowTaps(sh) {
-                    addMask(m.texture, rect: rect.offsetBy(dx: sh.offset.x + d.x, dy: sh.offset.y + d.y),
-                            brush: .solid(sh.color), alpha: alpha * a)
-                }
+                addShadow(sh, of: path, stroke: stroke, alpha: alpha, origin: origin)
             }
             if let brush = o.brush {
                 addMask(m.texture, rect: rect, brush: brush.placed(in: area.offsetBy(dx: origin.x, dy: origin.y)),
