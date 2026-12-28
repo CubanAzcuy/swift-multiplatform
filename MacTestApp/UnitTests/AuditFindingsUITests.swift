@@ -166,20 +166,49 @@ final class AuditFindingsUITests: XCTestCase {
         return stride(from: 0, to: data.count, by: 4).filter { data[$0] > 128 && data[$0 + 1] < 128 }.count
     }
 
+    /// What the next frame shows, stale recordings too: `captureToImage` draws everything again, so nothing could be stale in it.
+    private func shown(_ t: ComposeUiTest) throws -> Double {
+        Double(Self.red(UIImage(cgImage: try XCTUnwrap(try XCTUnwrap(t.view).captureImage(redrawAll: false)))))
+    }
+
     /// 031-17
     func testAnOffsetInsideItsOwnLayerIsDrawnAgain() throws {
         let x = mutableStateOf(CGFloat(0))
         try run { t in
-            try t.setContent {
-                Box(Modifier.size(100).testTag("box").clip(RectangleShape).offset { CGPoint(x: x.value, y: 0) }.background(Color(1, 0, 0)))
-            }
+            try t.setContent { Box(Modifier.size(100).clip(RectangleShape).offset { CGPoint(x: x.value, y: 0) }.background(Color(1, 0, 0))) }
             try t.waitForIdle()
-            let whole = Self.red(try t.onNodeWithTag("box").captureToImage())
+            let whole = try shown(t)
             XCTAssertGreaterThan(whole, 0)
             x.value = 50
             try t.waitForIdle()
-            let half = Self.red(try t.onNodeWithTag("box").captureToImage())
-            XCTAssertEqual(Double(half), Double(whole) / 2, accuracy: Double(whole) / 20, "half of it is outside the clip now")
+            XCTAssertEqual(try shown(t), whole / 2, accuracy: whole / 20, "half of it is outside the clip now")
+        }
+    }
+
+    /// 031-17: the same for a move that `animateBounds` makes. The offset changes once; from then on only the animation moves it.
+    func testAnimatedBoundsInsideTheirOwnLayerAreDrawnAgain() throws {
+        let moved = mutableStateOf(false)
+        try run { t in
+            try t.setContent {
+                LookaheadScope { scope in
+                    Box(Modifier.size(100).clip(RectangleShape).offset(x: moved.value ? 50 : 0, y: 0)
+                        .animateBounds(scope, boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 1000, easing: .linear) }).background(Color(1, 0, 0)))
+                }
+            }
+            try t.waitForIdle()
+            let whole = try shown(t)
+            XCTAssertGreaterThan(whole, 0)
+            t.mainClock.autoAdvance = false
+            moved.value = true
+            t.mainClock.advanceTimeBy(100)
+            // This picture takes the redraw that the new offset asked for; what follows is the animation alone.
+            XCTAssertGreaterThan(try shown(t), whole * 0.8, "it has hardly moved")
+            t.mainClock.advanceTimeBy(500)
+            let middle = try shown(t)
+            XCTAssertTrue(middle < whole * 0.8 && middle > whole * 0.6, "\(middle / whole) of it shows after 0.6 of the way")
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try shown(t), whole / 2, accuracy: whole / 20, "half of it is outside the clip now")
         }
     }
 

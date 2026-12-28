@@ -1883,6 +1883,7 @@ public final class LayoutNode: Linked {
             case .sharedBounds(let spec) where !ctx.lookahead:
                 let base = spec.state.scope.root?.frame.origin ?? .zero
                 let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y), inNode: o)
+                blockOffsets[k] = d
                 o.x += d.x; o.y += d.y
             case .animateBounds(let spec) where !ctx.lookahead:
                 // Positions in the scope's coordinates (Compose: lookaheadScopeCoordinates), so moving
@@ -1905,7 +1906,11 @@ public final class LayoutNode: Linked {
                 // Measure used last step's size: if the step changed it (including the final snap), measure
                 // once more.
                 if anim.step(spec, now: animationTime) || anim.size != chainSizes[k] { requestApproachFrame() }
-                if let p = anim.position { o.x += p.x - current.x; o.y += p.y - current.y }
+                if let p = anim.position {
+                    let d = CGPoint(x: p.x - current.x, y: p.y - current.y)
+                    blockOffsets[k] = d
+                    o.x += d.x; o.y += d.y
+                }
             default: break
             }
         }
@@ -2133,13 +2138,13 @@ public final class LayoutNode: Linked {
         lastOuterKey = outerKey
     }
 
-    /// What an `offset { }` moves lies in the recording of the layers outside it; a layer inside it only gets another matrix.
+    /// What an `offset { }`, `animateBounds` or a shared element moves lies in the recording of the layers outside it; a layer inside it only gets another matrix.
     private func offsetInsideLayersMoved() {
         var inside = false
         for k in modifier.elements.indices.reversed() {
             if inside, k < slots.count { slots[k]?.layer?.markDirty(); slots[k]?.inner?.markDirty() }
             switch modifier.elements[k] {
-            case .offsetBlock, .absoluteOffsetBlock: inside = true
+            case .offsetBlock, .absoluteOffsetBlock, .animateBounds, .sharedBounds: inside = true
             default: break
             }
         }
