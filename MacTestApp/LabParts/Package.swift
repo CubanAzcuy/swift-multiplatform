@@ -12,11 +12,11 @@ let package = Package(
     name: "LabParts",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     products: [.library(name: "LabParts", targets: ["LabParts"])],
-    dependencies: [local == nil ? .package(path: "../..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-player"),
+    dependencies: [local == nil ? .package(path: "../..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-video"),
                    library("swift-multiplatform-platform")],
     targets: [.target(name: "LabParts", dependencies: [
         .product(name: "SwiftMultiplatform", package: "swift-multiplatform"), .product(name: "SwiftMultiplatformRuntime", package: "swift-multiplatform"),
         .product(name: "SwiftMultiplatformNavigation", package: "swift-multiplatform-navigation"), .product(name: "SwiftMultiplatformNavigationUI", package: "swift-multiplatform-navigation"),
-        .product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"),
+        .product(name: "SwiftMultiplatformVideo", package: "swift-multiplatform-video"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"),
     ])]
 )

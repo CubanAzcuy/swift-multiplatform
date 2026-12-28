@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: the test page of video playback.
 import SwiftMultiplatformFoundation
-import SwiftMultiplatformPlayer
+import SwiftMultiplatformVideo
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 

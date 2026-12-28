@@ -1,18 +1,18 @@
-import SwiftMultiplatformPlayer
+import SwiftMultiplatformVideo
 import SwiftMultiplatform
 import UIKit
 
-/// SwiftMultiplatformPlayer's engine on Apple: background audio, the lock screen and Control Center, picture in picture, tracks.
+/// SwiftMultiplatformVideo's engine on Apple (AetherEngine): background audio, the lock screen and Control Center, picture in picture, tracks.
 /// Lock the phone or leave the app while it plays.
 @Composable
 func SystemPlayerScreen() {
     let engine = rememberVideoPlayer(options: PlayerOptions(mediaSession: true, backgroundPlayback: true, pictureInPicture: true))
     let s = engine.snapshot.value
-    func clip() { engine.open(MediaSource("asset:clip.mp4", title: "SwiftMultiplatformPlayer clip")) }
+    func clip() { engine.open(MediaSource("asset:clip.mp4", title: "SwiftMultiplatformVideo clip")) }
     LaunchedEffect("open") { _ in clip() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24), spacing: 16) {
-        ScreenHeader(title: "SwiftMultiplatformPlayer", subtitle: "Lock the phone or leave the app while it plays: sound, lock screen controls and picture in picture.")
-        SwiftMultiplatformPlayer.VideoSurface(engine: engine, modifier: Modifier.widthIn(max: 720).fillMaxWidth().aspectRatio(16.0 / 9.0).testTag("video"))
+        ScreenHeader(title: "SwiftMultiplatformVideo", subtitle: "Lock the phone or leave the app while it plays: sound, lock screen controls and picture in picture.")
+        SwiftMultiplatformVideo.VideoSurface(engine: engine, modifier: Modifier.widthIn(max: 720).fillMaxWidth().aspectRatio(16.0 / 9.0).testTag("video"))
         Text("\(state(s.state))   \(PlaybackTime.text(s.positionMs)) / \(PlaybackTime.text(s.durationMs))\(s.isPictureInPicture ? "   in picture" : "")", modifier: Modifier.testTag("state"))
         FlowRow(horizontalArrangement: .spacedBy(10), verticalArrangement: .spacedBy(10)) {
             Button(s.isPlayingOrBuffering ? "Pause" : "Play") { engine.togglePlayPause() }

@@ -4,7 +4,7 @@ import PreviewCore
 /// Builds the package once for the simulator, and the preview program around its object files. Compiles single files against that build.
 struct Builder {
     static let bundleID = "dev.swiftmultiplatform.preview"
-    static let modules = ["SwiftMultiplatformRuntime", "SwiftMultiplatform", "SwiftMultiplatformPlayer", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge"]
+    static let modules = ["SwiftMultiplatformRuntime", "SwiftMultiplatform", "SwiftMultiplatformVideo", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge"]
 
     let options: Options
     let package: URL

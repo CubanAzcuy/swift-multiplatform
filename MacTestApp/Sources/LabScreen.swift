@@ -34,7 +34,7 @@ enum LabScreen: String, CaseIterable {
         case .scrollmatch: return "Scroll vs UIScrollView"
         case .interop: return "UIKit interop layers"
         case .video: return "Video player"
-        case .systemplayer: return "SwiftMultiplatformPlayer"
+        case .systemplayer: return "SwiftMultiplatformVideo"
         case .videogrid: return "Video grid"
         case .cupertino: return "Cupertino components"
         case .compare: return "Compose vs UIKit"

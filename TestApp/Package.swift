@@ -30,7 +30,7 @@ let hasDatabase = platform == "android" || platform == "linux"
 let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime"]
     .map { .product(name: $0, package: "swift-multiplatform") }
     + ["SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI"].map { .product(name: $0, package: "swift-multiplatform-navigation") }
-    + [.product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformStorage", package: "swift-multiplatform-storage"),
+    + [.product(name: "SwiftMultiplatformVideo", package: "swift-multiplatform-video"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformStorage", package: "swift-multiplatform-storage"),
        .product(name: "SwiftMultiplatformHttp", package: "swift-multiplatform-http"), .product(name: "TileUI", package: "tile")]
     // The page "Linux styles" needs the module of the desktops' looks, which only Linux has.
     + (platform == "linux" ? [.product(name: "SwiftMultiplatformLinuxStyles", package: "swift-multiplatform")] : [])
@@ -40,7 +40,7 @@ let ui = Target.Dependency.product(name: "SwiftMultiplatform", package: "swift-m
 let package = Package(
     name: "TestApp",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
-    dependencies: [local == nil ? .package(path: "..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-player"), library("swift-multiplatform-platform"), library("swift-multiplatform-storage"),
+    dependencies: [local == nil ? .package(path: "..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-video"), library("swift-multiplatform-platform"), library("swift-multiplatform-storage"),
                    library("swift-multiplatform-http"), library("tile")] + (hasDatabase ? [library("grdb-sq")] : []),
     targets: [
         module("SharedApp", "source/app", parts + (hasDatabase ? ["GRDBSq", "GRDBSqState"].map { .product(name: $0, package: "grdb-sq") } : []),

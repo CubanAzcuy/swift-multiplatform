@@ -1,5 +1,5 @@
 import SwiftMultiplatformFoundation
-import SwiftMultiplatformPlayer
+import SwiftMultiplatformVideo
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 
