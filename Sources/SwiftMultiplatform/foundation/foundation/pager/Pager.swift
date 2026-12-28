@@ -435,7 +435,12 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
         // A fraction of a page asked for before a page had a size.
         state.listState.beforeMeasure = { [weak state] viewport in
             guard let state else { return }
-            if state.initialFraction != 0 { state.listState.offset = state.initialFraction * (main(viewport) + spacing) }
+            let page = main(viewport)
+            // The page starts at its snap position, not at the edge.
+            let snap = state.snapPosition is SnapPositionStart ? 0
+                : state.snapPosition.position(layoutSize: viewport, itemSize: page, beforeContentPadding: before, afterContentPadding: after,
+                                              itemIndex: state.listState.index, itemCount: state.pageCount)
+            if state.initialFraction != 0 || snap != 0 { state.listState.offset = state.initialFraction * (page + spacing) - snap }
             state.initialFraction = 0
             state.listState.beforeMeasure = nil
         }

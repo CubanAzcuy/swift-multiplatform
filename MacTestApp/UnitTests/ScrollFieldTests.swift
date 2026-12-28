@@ -69,8 +69,9 @@ final class ScrollFieldTests: XCTestCase {
     }
 
     #if os(Android)
-    /// A word longer than the field, held with a finger at its end: the end shows, and has its handle.
-    @MainActor func testTheEndOfALongSelectedWordHasItsHandle() throws {
+    /// A word longer than the field, held with a finger near its end: the field goes to its start, which moved, and stays there, so that
+    /// one handle can be reached.
+    @MainActor func testALongSelectedWordHasAHandle() throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             let state = TextFieldState(initialText: "")
             try t.setContent {
@@ -89,7 +90,18 @@ final class ScrollFieldTests: XCTestCase {
             try node.performTouchInput { $0.up() }; try t.waitForIdle()
             XCTAssertEqual(state.selection, TextRange(0, 52))
             let shown = f.ui.overlays(nanos: 0).handles
-            XCTAssertNotNil(shown[Int(TextHandleKind.end.rawValue)], "HANDLE scroll held \(before) after \(f.scroll) text \(f.textSize) seen \(f.visibleText) handles \(shown)")
+            XCTAssertEqual(before, 0); XCTAssertEqual(f.scroll, 0)
+            XCTAssertNotNil(shown[Int(TextHandleKind.start.rawValue)], "\(f.visibleText) \(shown)")
+            // By hand: the end moves, the field follows it, and only the end has a handle.
+            state.edit { $0.selection = TextRange(0, 51) }; try t.waitForIdle()
+            t.mainClock.advanceTimeBy(1000 as Int64); try t.waitForIdle()
+            XCTAssertGreaterThan(f.scroll, 100)
+            XCTAssertNotNil(f.ui.overlays(nanos: 0).handles[Int(TextHandleKind.end.rawValue)])
+            // The start moves next: back to it, all the way.
+            state.edit { $0.selection = TextRange(1, 51) }; try t.waitForIdle()
+            t.mainClock.advanceTimeBy(1000 as Int64); try t.waitForIdle()
+            XCTAssertLessThan(f.scroll, 12)
+            XCTAssertNotNil(f.ui.overlays(nanos: 0).handles[Int(TextHandleKind.start.rawValue)])
         }
     }
     #endif

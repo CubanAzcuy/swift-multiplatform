@@ -366,6 +366,14 @@ public final class AndroidTextField {
         let r = sel.collapsed ? cursorRect() : l.getPathForRange(Swift.min(d(sel.min), length), Swift.min(d(sel.max), length)).getBounds()
         return r.offsetBy(dx: textOrigin.x - outerOrigin.x, dy: textOrigin.y - outerOrigin.y)
     }
+    private var shownFor: TextRange?
+    /// The end of the selection that moved since the last call, as `follow` has it (calculateOffsetToFollow): asking for the other one
+    /// would scroll the text back from where `follow` put it.
+    func endToShow() -> Int {
+        let sel = state.selection, was = shownFor
+        shownFor = sel
+        return sel.end != was?.end ? sel.end : sel.start
+    }
     /// How far the text is scrolled so that the end of the selection that moved is visible.
     func follow(container: CGFloat, text: CGFloat, vertical: Bool) -> CGFloat {
         let sel = TextRange(d(state.selection.start), d(state.selection.end)), limit = Swift.max(0, text - container)
@@ -678,7 +686,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let keyboard = focused.value ? WindowInsets.imeAnimationTarget.bottom : 0
                 LaunchedEffect(focused.value, raw, state.selection, keyboard, file: file, line: line, column: column &+ 6) { _ in
                     guard focused.value, c.editable, let l = c.layout else { return }
-                    await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
+                    await bringer.bringIntoView(l.getCursorRect(min(c.d(c.endToShow()), l.layoutInput.text.length)))
                 }
                 SideEffect {
                     let restart = state.restartInputPending
