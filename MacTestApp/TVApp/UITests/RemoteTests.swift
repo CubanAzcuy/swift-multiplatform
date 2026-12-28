@@ -95,9 +95,12 @@ final class RemoteTests: RemoteCase {
         for _ in 0..<5 { remote.press(.down); usleep(300_000) }
         remote.press(.select); sleep(2); shot("typing-1")
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is open")
+        XCTAssert(app.staticTexts["Holds Text"].exists)
         remote.press(.select); sleep(1); shot("typing-2")
         remote.press(.menu); sleep(2); shot("typing-3")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let holds = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Holds '")).firstMatch.label
+        XCTAssertEqual(holds.count, "Holds Text".count + 1, "one letter more: \(holds)"); XCTAssert(holds.hasPrefix("Holds Text"), holds)
         remote.press(.select)
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the focus is on the field again")
     }
@@ -119,6 +122,9 @@ final class RemoteTests: RemoteCase {
         for _ in 0..<11 { remote.press(.down); usleep(350_000) }
         remote.press(.select); sleep(1); shot("away-1")
         XCTAssert(app.buttons["Row 10 chosen"].exists || app.buttons["Row 11 chosen"].exists)
+        XCTAssertFalse(app.buttons["Two"].exists && app.buttons["Two"].isHittable, "the tab bar left with the page")
+        let bar = app.buttons.matching(NSPredicate(format: "label == 'Listen'")).firstMatch
+        XCTAssertFalse(bar.exists && bar.frame.maxY > 0 && bar.isHittable, "the tab bar left with the page")
         for _ in 0..<12 { remote.press(.up); usleep(350_000) }
         sleep(1); shot("away-2")
         remote.press(.right)
@@ -143,9 +149,48 @@ final class RemoteTests: RemoteCase {
     func testBasicField() {
         let app = open("ours-basic"), remote = XCUIRemote.shared
         remote.press(.down); usleep(500_000); remote.press(.select); sleep(3); shot("basic-1")
-        XCTAssert(app.keyboards.firstMatch.exists || app.buttons["done"].exists || app.otherElements["UIKeyboardLayoutStar"].exists || !app.buttons["First"].isHittable, "the keyboard is open")
+        XCTAssert(app.keyboards.firstMatch.exists || app.buttons["done"].exists || app.otherElements["UIKeyboardLayoutStar"].exists, "the keyboard is open")
+        remote.press(.select); sleep(1)
         remote.press(.menu); sleep(2); shot("basic-2")
         XCTAssert(app.buttons["First"].exists)
+        let holds = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Field holds '")).firstMatch.label
+        XCTAssertEqual(holds.count, "Field holds Plain".count + 1, "one letter more: \(holds)"); XCTAssert(holds.hasPrefix("Field holds Plain"), holds)
+    }
+
+    /// The focused button goes: another has the focus, and the remote still works.
+    func testFocusAfterTheFocusedButtonIsGone() {
+        let app = open("ours-more"), remote = XCUIRemote.shared
+        XCTAssert(app.buttons["Gone 1"].waitForExistence(timeout: 5))
+        remote.press(.select); usleep(800_000)
+        XCTAssertFalse(app.buttons["Gone 1"].exists)
+        remote.press(.select); usleep(800_000)
+        XCTAssertEqual(["Gone 2", "Gone 3"].filter { app.buttons[$0].exists }.count, 1, "a neighbour had the focus and is gone too")
+        remote.press(.select); usleep(800_000)
+        XCTAssertFalse(app.buttons["Gone 2"].exists || app.buttons["Gone 3"].exists)
+        remote.press(.select); usleep(800_000)
+        XCTAssertFalse(app.staticTexts["Said Nothing"].exists, "the row below has it when the first is empty")
+    }
+    /// Read from the right, left goes on in the row.
+    func testLeftGoesOnInARowFromTheRight() {
+        let app = open("ours-more"), remote = XCUIRemote.shared
+        XCTAssert(app.buttons["First item"].waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(app.buttons["First item"].frame.minX, app.buttons["Second item"].frame.maxX)
+        remote.press(.down); usleep(500_000)
+        for _ in 0..<3 { remote.press(.right); usleep(500_000) }        // to the first, at the right end
+        remote.press(.select)
+        XCTAssert(app.staticTexts["Said First"].waitForExistence(timeout: 5))
+        remote.press(.left); usleep(500_000); remote.press(.select)
+        XCTAssert(app.staticTexts["Said Second"].waitForExistence(timeout: 5))
+        remote.press(.right); usleep(500_000); remote.press(.select)
+        XCTAssert(app.staticTexts["Said First"].waitForExistence(timeout: 5))
+    }
+    func testPlayPauseReachesTheFocusedPage() {
+        let app = open("ours-more"), remote = XCUIRemote.shared
+        XCTAssert(app.staticTexts["Played 0"].waitForExistence(timeout: 5))
+        remote.press(.playPause)
+        XCTAssert(app.staticTexts["Played 1"].waitForExistence(timeout: 5))
+        remote.press(.playPause)
+        XCTAssert(app.staticTexts["Played 2"].waitForExistence(timeout: 5))
     }
 }
 

@@ -54,7 +54,7 @@ final class HazeAppleTests: XCTestCase {
         try picture {
             let state = rememberHazeState()
             Box(Modifier.size(100).hazeSource(state).background(.white)) {}
-            Box(Modifier.size(100).hazeBlur(state, style: self.style(4) { $0.colorEffects([.tint(.red)]); more($0) })) {}
+            Box(Modifier.size(100).hazeBlur(state, style: self.style(4) { $0.colorEffects([.tint(Color(1, 0, 0, 1))]); more($0) })) {}
         }
     }
     func testMasksAndGradientsOverAPage() throws {

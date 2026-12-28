@@ -55,6 +55,7 @@ func OurPage() {
     case "ours-scroll": OurScrollTabs(false)
     case "ours-side": OurScrollTabs(true)
     case "ours-basic": OurBasicField()
+    case "ours-more": OurMore()
     default: TVScreen()
     }
 }
@@ -85,6 +86,7 @@ func OurControls() {
         TextField("Name", text: $name, modifier: .width(700))
         TextField("Name", text: $empty, modifier: .width(700))
         ProgressView(value: 0.6, modifier: .width(700))
+        Text("Holds \(name)")
     }
 }
 
@@ -196,6 +198,27 @@ func OurScrollTabs(_ side: Bool) {
     }
 }
 
+/// Buttons that go when they are pressed, a row read from the right, and the remote's play/pause.
+@Composable
+func OurMore() {
+    @Remembered var left = [1, 2, 3]
+    @Remembered var said = "Nothing"
+    @Remembered var plays = 0
+    Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(80)
+        .onPreviewKeyEvent { e in
+            guard e.key == .MediaPlayPause else { return false }
+            if e.type == .keyDown { plays += 1 }
+            return true
+        }, spacing: 40) {
+        Row(spacing: 40) { for i in left { key(i) { Button("Gone \(i)") { left.removeAll { $0 == i } } } } }
+        CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+            Row(Modifier.fillMaxWidth(), spacing: 40) { for n in ["First", "Second", "Third"] { key(n) { Button("\(n) item") { said = n } } } }
+        }
+        Text("Said \(said)")
+        Text("Played \(plays)")
+    }
+}
+
 @Composable
 func OurBasicField() {
     @Remembered var text = "Plain"
@@ -205,5 +228,6 @@ func OurBasicField() {
         BasicTextField(value: text, onValueChange: { text = $0 }, modifier: .width(700), textStyle: TextStyle(size: 38),
                        keyboardActions: KeyboardActions(onDone: { sent = "Sent \(text)" }), singleLine: true)
         Text(sent)
+        Text("Field holds \(text)")
     }
 }
