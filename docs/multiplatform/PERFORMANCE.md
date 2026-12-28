@@ -47,7 +47,7 @@ They aren't all in the drawing code, and Android's drawing isn't safe either. On
 | One closure hears all state reads of layout and drawing | One for each element was a new object each time | `LayoutNode.swift`, `OwnerSnapshotObserver.swift` | `testReadersOfAStateAreCountedOnceAndForgotten` |
 | Placement callbacks are looked for only where a modifier has one (`hasPlacementCallbacks`) | Most elements have none, and it is asked for each one that is placed | `LayoutNode.swift`, `ModifierSnapshot.swift` | speed only |
 | `rootOwner`, `depth` and the surrounding layer are remembered until the tree changes | Otherwise each question climbs to the top | `LayoutNode.swift` | speed only |
-| A touch asks the layers for the properties they were drawn with (`resolved`), and finds what scrolls in both directions in one walk (`scrollHit`) | Every level of the page searched its elements up to three times and ran the app's `graphicsLayer` blocks: on a grid of posters the first two events of a swipe took 3.4 and 8 to 10.6 ms on an S25 (Hour Glass's trace; not measured again since) | `LayoutNode.swift`, `Recorder.android.swift`, `PointerEvent.swift`, `ComposeView.android.swift` | `TouchWalkTests` |
+| A touch asks the layers for the properties they were drawn with (`resolved`), and finds what scrolls in both directions in one walk (`scrollHit`) | Every level of the page searched its elements up to three times and ran the app's `graphicsLayer` blocks: on a grid of posters the first two events of a swipe took 3.4 and 8 to 10.6 ms on an S25, now about 1 and 0.6 to 1.6 ms (Hour Glass's traces) | `LayoutNode.swift`, `Recorder.android.swift`, `PointerEvent.swift`, `ComposeView.android.swift` | `TouchWalkTests` |
 
 ## 3. Lists and text
 
