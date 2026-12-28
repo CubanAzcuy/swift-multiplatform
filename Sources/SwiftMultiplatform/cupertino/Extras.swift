@@ -358,23 +358,35 @@ public func ControlGroup(modifier: Modifier = .empty, items: [(title: String?, s
     }
 }
 
-/// SwiftUI's `ContentUnavailableView(_:systemImage:description:)` and `.search(text:)`.
+/// SwiftUI's `ContentUnavailableView(_:systemImage:description:)` and `.search(text:)`. The picture grows with the text; where
+/// both don't fit, the text stands alone at the top and scrolls.
 public func ContentUnavailableView(_ title: String, systemImage: String, description: String? = nil,
                                    modifier: Modifier = .empty, actions: (() -> Void)? = nil) {
-    let colors = LocalColorScheme.current
-    let typography = LocalTypography.current
-    Column(modifier.fillMaxSize().padding(32), verticalArrangement: .center, horizontalAlignment: .center) {
-        Icon(systemName: systemImage, contentDescription: nil, pointSize: 48 * min(1, typography.title2.size / 22), tint: colors.secondaryLabel)
-        Box(Modifier.height(15)) {}
-        Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.title2, fontWeight: .bold, textAlign: .center)
-        if let description {
-            Box(Modifier.height(3.33)) {}
-            Text(description, style: typography.subheadline, color: colors.secondaryLabel, textAlign: .center)
+    let category = LocalConfiguration.current.contentSizeCategory
+    ViewThatFits(in: .vertical, modifier: modifier.fillMaxSize(), {
+        Column(Modifier.fillMaxSize().padding(horizontal: 32, vertical: 20), verticalArrangement: .center, horizontalAlignment: .center) {
+            Icon(systemName: systemImage, contentDescription: nil, pointSize: scaledFontSize(48, category: category, textStyle: .title2),
+                 tint: LocalColorScheme.current.secondaryLabel)
+            ContentUnavailableText(title, description, actions)
         }
-        // SwiftUI keeps the space of the actions when there are none.
-        Box(Modifier.height(20)) {}
-        if let actions { actions() }
+    }, {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: 32), horizontalAlignment: .center) {
+            ContentUnavailableText(title, description, actions)
+        }
+    })
+}
+
+private func ContentUnavailableText(_ title: String, _ description: String?, _ actions: (() -> Void)?) {
+    let typography = LocalTypography.current
+    Box(Modifier.height(15)) {}
+    Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.title2, fontWeight: .bold, textAlign: .center)
+    if let description {
+        Box(Modifier.height(3.33)) {}
+        Text(description, style: typography.subheadline, color: LocalColorScheme.current.secondaryLabel, textAlign: .center)
     }
+    // SwiftUI keeps the space of the actions when there are none.
+    Box(Modifier.height(20)) {}
+    if let actions { actions() }
 }
 
 public extension ContentUnavailableView_ {
