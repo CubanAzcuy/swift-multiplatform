@@ -163,7 +163,11 @@ func rememberFindMarks(_ c: TextFieldController, _ bringer: BringIntoViewRequest
     host.show = { [weak c, weak bringer] r in
         _ = scope.launch { @MainActor in
             guard let c, let bringer, let field = bringer.frame, let l = c.layout, let q = l.getSelectionRects(c.d(r.location), c.d(NSMaxRange(r))).first else { return }
-            await bringer.bringIntoView(q.offsetBy(dx: c.textOrigin.x - field.minX, dy: c.textOrigin.y - field.minY).insetBy(dx: 0, dy: -24))
+            // The field's own lines first; they are laid out in the next frame.
+            let before = c.scrollState.valueState.untrackedValue
+            c.show(q)
+            let moved = c.scrollState.valueState.untrackedValue - before
+            await bringer.bringIntoView(q.offsetBy(dx: c.textOrigin.x - field.minX, dy: c.textOrigin.y - field.minY - moved).insetBy(dx: 0, dy: -24))
         }
     }
     DisposableEffect(ObjectIdentifier(host), file: file, line: line, column: column) { [weak view] in

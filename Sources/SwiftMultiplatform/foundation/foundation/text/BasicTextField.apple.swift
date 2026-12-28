@@ -55,8 +55,14 @@ final class TextFieldController: PlatformTextInputClient {
     func unshown(_ p: CGPoint) -> CGPoint { textCoordinates?.unshown(p) ?? p }
     /// A point of the text's own coordinates, on the screen.
     func onScreen(_ p: CGPoint) -> CGPoint { shown(CGPoint(x: textOrigin.x + p.x, y: textOrigin.y + p.y)) }
-    /// The field's `scrollState`: how far a one line field's text is pushed left.
+    /// The field's `scrollState`: how far a one line field's text is pushed left, any other's up.
     var scrollState = ScrollState()
+    /// More lines than the field shows: only then its edges cut the text and a finger scrolls it.
+    let overflows = mutableStateOf(false)
+    var viewportHeight: CGFloat = .infinity
+    private var textHeight: CGFloat = 0
+    /// The selection and the sizes the lines were last scrolled for.
+    private var followedLines: (selection: TextRange, text: CGFloat, viewport: CGFloat)?
     var viewportWidth: CGFloat = .infinity
     /// The selection the field last scrolled to: a cursor that moves without new text is followed too.
     var followedSelection: TextRange?
@@ -178,9 +184,43 @@ final class TextFieldController: PlatformTextInputClient {
 
     func bumpCaret() { caretEpoch.value &+= 1 }
 
-    /// Keeps the caret inside the visible width of a single-line field.
+    /// The lines of a field that is not a single line one were measured: `text` high, of which `viewport` shows.
+    func linesMeasured(text: CGFloat, viewport: CGFloat) {
+        textHeight = text; viewportHeight = viewport
+        scrollState.setMax(max(0, text - viewport), viewport: viewport)
+        let over = text - viewport > 0.5
+        if overflows.untrackedValue != over { overflows.value = over }
+        followLines()
+    }
+    /// Scrolls to the end of the selection that moved, as TextFieldCoreModifier's `calculateOffsetToFollow` has it: a finger may
+    /// scroll the cursor away, the next change brings it back.
+    private func followLines() {
+        guard focused, viewportHeight.isFinite, let l = layout else { return }
+        let sel = state.selection, was = followedLines
+        followedLines = (sel, textHeight, viewportHeight)
+        let end: Int
+        if was?.selection.end != sel.end { end = sel.end } else if was?.selection.start != sel.start || was?.text != textHeight || was?.viewport != viewportHeight { end = sel.start } else { return }
+        show(l.getCursorRect(d(end)))
+    }
+    /// Scrolls the lines as little as it takes to show `r`, in the text's coordinates.
+    func show(_ r: CGRect) {
+        guard !singleLine, viewportHeight.isFinite else { return }
+        var s = scrollState.valueState.untrackedValue
+        if r.maxY - s > viewportHeight { s = r.maxY - viewportHeight }
+        if r.minY < s { s = r.minY }
+        scrollState.set(s)
+    }
+    /// Whether some of a line at `r`, in the text's coordinates, shows in the field.
+    func isShown(_ r: CGRect) -> Bool {
+        guard !singleLine, overflows.untrackedValue else { return true }
+        let s = scrollState.valueState.untrackedValue
+        return r.maxY - 1 > s && r.minY + 1 < s + viewportHeight
+    }
+
+    /// Keeps the caret inside the visible width of a single-line field, or among the lines that show.
     func ensureCaretVisible() {
-        guard singleLine, let l = layout, viewportWidth.isFinite else { return }
+        guard singleLine else { followLines(); return }
+        guard let l = layout, viewportWidth.isFinite else { return }
         let x = l.getHorizontalPosition(d(state.selection.end))
         var s = scrollState.valueState.untrackedValue
         let maxScroll = max(0, l.size.width - viewportWidth + 2)
@@ -368,6 +408,12 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     c.focusManager = focusManager
     c.service = service
     c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
+    if c.scrollState.clock == nil { c.scrollState.clock = Composer.current?.composition.recomposer?.frameClock }
+    let overscroll = rememberOverscrollEffect(file: file, line: line, column: column &+ 43)
+    if let bounce = overscroll?.bounce {
+        bounce.viewport = { [weak c] in c?.scrollState.viewportSize ?? 0 }
+        bounce.canScroll = { [weak c] in c?.overflows.untrackedValue ?? false }
+    }
     c.interceptor = LocalChainedPlatformTextInputInterceptor.current
     c.dropTarget.host = c
     c.interactions = interactionSource
@@ -550,10 +596,19 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                 // The least width, ten letters, reaches the text too (`textFieldMinSize`, propagateMinConstraints).
                 let ten = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
                 let least = max(cons.minW, min(TextLayouter.shared.layout(ten).size.width, cons.maxW))
-                let p = m.measure(Constraints(minW: least, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: cons.maxH))
+                let p = m.measure(Constraints(minW: least, maxW: c.singleLine ? .infinity : cons.maxW, minH: cons.minH, maxH: c.singleLine ? cons.maxH : .infinity))
                 // TextFieldTextLayoutModifier: a state field is told at every measure; a value field (CoreTextField) only of a new layout.
                 if onValueChange == nil, let l = c.layout { onTextLayout?(l) }
                 c.viewportWidth = cons.maxW
+                if !c.singleLine {
+                    // All lines are laid out, whatever the limit: those that don't fit are scrolled to.
+                    var most = cons.maxH
+                    if let l = c.layout, l.lineCount > maxLines { most = min(most, max(cons.minH, l.getLineBottom(maxLines - 1).rounded(.up))) }
+                    let height = min(p.height, most)
+                    _ = c.state.selection
+                    c.linesMeasured(text: p.height, viewport: height)
+                    return MeasureResult(width: min(max(p.width, least), cons.maxW), height: height, contentOffset: CGPoint(x: 0, y: -scroll.value))
+                }
                 if c.followedSelection != c.state.selection { c.followedSelection = c.state.selection; c.ensureCaretVisible() }
                 return MeasureResult(width: min(max(p.width, least), cons.maxW), height: p.height,
                                      contentOffset: CGPoint(x: -scroll.value, y: 0))
@@ -648,11 +703,11 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             // Selection highlight + spell-check underlines behind the glyphs (own RenderNode).
             // A one line field's text is pushed left under it: cut at the box, the handles' knobs are not.
             let highlights = Modifier.matchParentSize()
-            Spacer((c.singleLine ? highlights.clipToBounds() : highlights).graphicsLayer { _ in }.drawBehind { s in
+            Spacer((c.singleLine ? highlights.clipToBounds() : highlights).graphicsLayer { $0.clip = c.overflows.value }.drawBehind { s in
                 marks?.draw(s, c, offset: CGPoint(x: c.textOrigin.x - c.innerOrigin.x, y: c.textOrigin.y - c.innerOrigin.y), light: page)
                 guard isFocused.value, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
-                _ = c.scrollState.value   // redraw when the field scrolls
+                _ = c.scrollState.value; _ = overscroll?.displacement   // redraw when the field scrolls
                 let sel = c.state.selection
                 if !sel.collapsed {
                     // A word offering replacements is highlighted red.
@@ -691,17 +746,18 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                     s.drawCircle(dotColor, radius: MacDots.diameter(textStyle.size) / 2, center: CGPoint(x: r.minX + MacDots.pitch(textStyle.size) * (CGFloat(i) + 0.5), y: r.midY + 0.5))
                 }
             } : textMod
-            BasicText(styled ?? AnnotatedString(display), modifier: c.singleLine ? Modifier.clipToBounds().then(textMod) : textMod, style: shown, onTextLayout: { l in
+            let edges = c.singleLine ? Modifier.clipToBounds() : Modifier.graphicsLayer { $0.clip = c.overflows.value }.overscroll(overscroll)
+            BasicText(styled ?? AnnotatedString(display), modifier: edges.then(textMod), style: shown, onTextLayout: { l in
                 c.layout = l
                 c.ensureCaretVisible()
                 if onValueChange != nil { onTextLayout?(l) }
-            }, softWrap: !c.singleLine, maxLines: c.singleLine ? 1 : maxLines, minLines: minLines, color: nil)
+            }, softWrap: !c.singleLine, maxLines: c.singleLine ? 1 : .max, minLines: minLines, color: nil)
             // Caret + handles above the glyphs (own RenderNode): blinks and drags re-record only this.
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
                 let dropping = c.dropHovering.value
                 guard isFocused.value || dropping, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
-                _ = c.scrollState.value
+                _ = c.scrollState.value; _ = overscroll?.displacement
                 let sel = c.state.selection
                 if sel.collapsed {
                     _ = c.caretEpoch.value
@@ -709,11 +765,14 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                     guard dropping || CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,
                                                                 frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
                     let r = l.getCursorRect(c.d(sel.start))
-                    s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height))
+                    guard c.isShown(r) else { return }
+                    // Half a line at the field's edge has half a caret.
+                    let over = c.overflows.value, top = over ? max(0, r.minY + dy) : r.minY + dy, bottom = over ? min(s.size.height, r.maxY + dy) : r.maxY + dy
+                    s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: top), size: CGSize(width: 2, height: max(0, bottom - top)))
                 } else if c.correction.value == nil, !isMac {
                     let a = l.getCursorRect(c.d(sel.min)), b = l.getCursorRect(c.d(sel.max))
-                    s.drawSelectionHandle(handleColor, caret: a.offsetBy(dx: dx, dy: dy), isStart: true)
-                    s.drawSelectionHandle(handleColor, caret: b.offsetBy(dx: dx, dy: dy), isStart: false)
+                    if c.isShown(a) { s.drawSelectionHandle(handleColor, caret: a.offsetBy(dx: dx, dy: dy), isStart: true) }
+                    if c.isShown(b) { s.drawSelectionHandle(handleColor, caret: b.offsetBy(dx: dx, dy: dy), isStart: false) }
                 }
             })
             // 44x44 hit targets on the handles' knobs. They share the touch with the text beneath, which takes the taps:
@@ -750,6 +809,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             }
         }
         .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column &+ 40)
+        .then(c.singleLine ? Modifier() : Modifier.scrollable(c.scrollState, orientation: .vertical, enabled: enabled && c.overflows.value, reverseDirection: true, overscrollEffect: overscroll))
         .then(textFieldPressGestureFilter(interactionSource))
         .then(FieldNodeElement(controller: c))
         .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
@@ -892,12 +952,14 @@ private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputSe
 private func knob(_ c: TextFieldController, isEnd: Bool) -> CGPoint? {
     guard let l = c.layout else { return nil }
     let r = l.getCursorRect(c.d(isEnd ? c.state.selection.max : c.state.selection.min))
+    guard c.isShown(r) else { return nil }
     return CGPoint(x: c.textOrigin.x + r.minX, y: c.textOrigin.y + (isEnd ? r.maxY + 8 : r.minY - 8))
 }
 
 /// true = the end handle.
 private func nearerHandle(_ c: TextFieldController, _ p: CGPoint) -> Bool {
-    guard let a = knob(c, isEnd: false), let b = knob(c, isEnd: true) else { return true }
+    guard let a = knob(c, isEnd: false) else { return true }
+    guard let b = knob(c, isEnd: true) else { return false }
     return hypot(p.x - b.x, p.y - b.y) <= hypot(p.x - a.x, p.y - a.y)
 }
 
