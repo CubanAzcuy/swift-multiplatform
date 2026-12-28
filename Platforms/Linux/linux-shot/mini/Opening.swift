@@ -1,0 +1,1 @@
+../../../Android/MiniApp/swift/Sources/Mini/Opening.swift

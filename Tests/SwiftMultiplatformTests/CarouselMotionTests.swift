@@ -117,8 +117,8 @@ final class CarouselMotionTests: XCTestCase {
                 CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
                     let s = rememberCarouselState { 6 }
                     state = s
-                    HorizontalUncontainedCarousel(state: s, itemWidth: 150, Modifier.empty.fillMaxWidth().height(160), itemSpacing: 8) { item, _ in
-                        Box(Modifier.empty.fillMaxWidth().height(160).maskClip(item, .rounded(28)).onGloballyPositioned { places[item] = Double($0.boundsInRoot.midX) }) {}
+                    HorizontalUncontainedCarousel(state: s, itemWidth: 150, Modifier.empty.fillMaxWidth().height(160), itemSpacing: 8) { scope, item in
+                        Box(Modifier.empty.fillMaxWidth().height(160).maskClip(scope, .rounded(28)).onGloballyPositioned { places[item] = Double($0.boundsInRoot.midX) }) {}
                     }
                 }
             }
