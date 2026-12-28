@@ -89,7 +89,7 @@ final class TextFieldGestureTests: XCTestCase {
                 XCTAssertEqual(r.value, r.maxValue, accuracy: 2, "the last line shows")
                 try node.performTouchInput { $0.click(CGPoint(x: 2, y: height - 8)) }
                 t.mainClock.advanceTimeBy(1200)
-                XCTAssertEqual(s.selection.start, (s.text as NSString).range(of: "Line 8").location, "a tap lands on the line that shows there")
+                XCTAssertEqual(s.selection.start, s.text.range(of: "Line 8").map { $0.lowerBound.utf16Offset(in: s.text) }, "a tap lands on the line that shows there")
             }
         }
     }
