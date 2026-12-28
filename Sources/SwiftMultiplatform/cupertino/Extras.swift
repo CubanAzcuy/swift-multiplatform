@@ -435,6 +435,7 @@ public func Gauge(value: Double, in range: ClosedRange<Double> = 0...1, style: G
 
 /// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style. `findNavigator`, `findDisabled` and `replaceDisabled` are SwiftUI's modifiers
 /// `.findNavigator(isPresented:)`, `.findDisabled()` and `.replaceDisabled()`; ⌘F opens the find bar too.
+/// It is as high as its text. With `.fillMaxSize()` or a height it stays that high and scrolls by itself, as SwiftUI's always does.
 public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier = .empty, keyboardOptions: KeyboardOptions = .Default,
                        findNavigator: Binding<Bool>? = nil, findDisabled: Bool = false, replaceDisabled: Bool = false,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {

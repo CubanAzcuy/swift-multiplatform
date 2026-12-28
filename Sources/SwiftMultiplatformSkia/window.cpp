@@ -185,6 +185,8 @@ void cw_get_metrics(cw_window *w, cw_metrics *out) {
     out->density = scale > 0 ? scale : 1;
     const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(w->window));
     out->refresh = mode && mode->refresh_rate > 1 ? mode->refresh_rate : 60;
+    SDL_WindowFlags is = SDL_GetWindowFlags(w->window);
+    out->placement = is & SDL_WINDOW_FULLSCREEN ? 2 : is & SDL_WINDOW_MAXIMIZED ? 1 : 0;
 }
 
 bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
@@ -199,7 +201,7 @@ bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
     switch (e.type) {
         case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: out->type = CW_CLOSE; break;
         case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-        case SDL_EVENT_WINDOW_DISPLAY_CHANGED: out->type = CW_METRICS; break;
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED: case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: out->type = CW_METRICS; break;
         case SDL_EVENT_WINDOW_EXPOSED: out->type = CW_EXPOSED; break;
         case SDL_EVENT_WINDOW_SHOWN: out->type = CW_SHOWN; break;
         case SDL_EVENT_WINDOW_HIDDEN: case SDL_EVENT_WINDOW_OCCLUDED: out->type = CW_HIDDEN; break;

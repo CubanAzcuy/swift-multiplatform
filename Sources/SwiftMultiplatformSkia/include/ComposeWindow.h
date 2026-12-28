@@ -38,6 +38,8 @@ typedef struct {
     int32_t width, height;      // pixels
     float density;              // pixels per dp
     float refresh;              // frames per second
+    // What the window is now, whoever asked for it: 0 floating, 1 maximised, 2 full screen.
+    int32_t placement;
 } cw_metrics;
 
 // `width` and `height` are dp. `software` keeps the GPU out.

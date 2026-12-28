@@ -18,6 +18,8 @@ final class LinuxWindow: WindowSystem {
     private var needsFrame = true, needsShow = false, running = true
     private var lastFrame = 0.0
     private var applied: (placement: WindowPlacement, minimized: Bool, size: CGSize)
+    /// What the desktop said last. Only a change of it is written to `state`: an answer from before a request of ours says nothing new.
+    private var told: (placement: WindowPlacement, size: CGSize)
     private let savedState: String?
     private let environment: (log: Bool, shot: String?, quitAfter: Int)
     private var frames = 0
@@ -29,7 +31,7 @@ final class LinuxWindow: WindowSystem {
         window = w
         self.state = state
         self.savedState = savedState
-        applied = (.Floating, false, state.size)
+        applied = (.Floating, false, state.size); told = (.Floating, state.size)
         environment = (env("COMPOSE_FRAME_LOG") == "1", env("COMPOSE_WINDOW_SHOT"), env("COMPOSE_QUIT_AFTER").flatMap { Int($0) } ?? 0)
         SkiaPlayer.connect()
         cw_get_metrics(w, &metrics)
@@ -120,8 +122,18 @@ final class LinuxWindow: WindowSystem {
     private func update() {
         cw_get_metrics(window, &metrics)
         sc_player_window(player, Float(metrics.width), metrics.density)
+        follow()
         view.update(describe())
         needsShow = true
+    }
+
+    /// What the user did to the window, by its title bar or its edges, into `state`.
+    private func follow() {
+        let placement: WindowPlacement = metrics.placement == 2 ? .Fullscreen : metrics.placement == 1 ? .Maximized : .Floating
+        if placement != told.placement { told.placement = placement; applied.placement = placement; state.placement = placement }
+        // Compose's size is the floating window's; the others go by the screen.
+        let size = CGSize(width: (CGFloat(metrics.width) / CGFloat(metrics.density)).rounded(), height: (CGFloat(metrics.height) / CGFloat(metrics.density)).rounded())
+        if placement == .Floating, size != told.size { told.size = size; applied.size = size; state.size = size }
     }
 
     private func handle(_ e: cw_event) {
