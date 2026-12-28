@@ -6,7 +6,7 @@ import XCTest
 final class ScrollFieldTests: XCTestCase {
     private var places: [Int: CGRect] = [:]
 
-    @MainActor private func onWheel(_ body: (ComposeUiTest, ScrollFieldState) throws -> Void) throws {
+    @MainActor private func onWheel(rolls: Bool = false, _ body: (ComposeUiTest, ScrollFieldState) throws -> Void) throws {
         var state: ScrollFieldState?
         places = [:]
         try runComposeUiTest(size: CGSize(width: 300, height: 600)) { t in
@@ -14,7 +14,7 @@ final class ScrollFieldTests: XCTestCase {
                 let s = rememberScrollFieldState(itemCount: 100, index: 7)
                 let _ = { state = s }()
                 Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(20)) {
-                    ScrollField(state: s, contentDescription: "wheel", modifier: Modifier.empty.size(100, 120)) { index, _, _ in
+                    ScrollField(state: s, contentDescription: "wheel", modifier: Modifier.empty.size(100, 120), flingBehavior: rolls ? ScrollFieldDefaults.rollingFlingBehavior(s) : nil) { index, _, _ in
                         Box(Modifier.empty.size(30, 20).onGloballyPositioned { self.places[index] = $0.boundsInRoot(clipBounds: false) })
                     }
                     Box(Modifier.empty.size(100, 900))
@@ -49,6 +49,21 @@ final class ScrollFieldTests: XCTestCase {
                 let r = try XCTUnwrap(places[s.selectedOption])
                 XCTAssertEqual(r.midY, 80, accuracy: 0.6, "\(distance), rest \(rest)")
                 XCTAssertEqual(try t.onNodeWithContentDescription("wheel").getBoundsInRoot().minY, 20, accuracy: 0.6, "the page stays")
+            }
+        }
+    }
+
+    /// A flick goes one number further, as in Compose; with the rolling fling it goes on for many, slows down and rests on one.
+    @MainActor func testAFlickRollsOnlyWhereAsked() throws {
+        for rolls in [false, true] {
+            try onWheel(rolls: rolls) { t, s in
+                let start = s.pagerState.currentPage
+                try t.onNodeWithContentDescription("wheel").performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 100), end: CGPoint(x: 50, y: 20), durationMillis: 50) }
+                try t.waitForIdle()
+                let moved = s.pagerState.currentPage - start
+                if rolls { XCTAssertGreaterThan(moved, 5) } else { XCTAssertTrue((1...3).contains(moved), "\(moved)") }
+                XCTAssertEqual(s.pagerState.currentPageOffsetFraction, 0, accuracy: 0.01)
+                XCTAssertEqual(try XCTUnwrap(places[s.selectedOption]).midY, 80, accuracy: 0.6)
             }
         }
     }

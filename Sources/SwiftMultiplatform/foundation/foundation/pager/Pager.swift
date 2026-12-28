@@ -292,6 +292,18 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
             let page = stride - state.listState.layoutInfoState.untrackedValue.mainAxisItemSpacing
             let to = CGFloat(pagerSnapDistance.calculateTargetPage(start, suggested, v, page, stride - page))
             target = v > 0 ? max(to, low + 1) : min(to, high - 1)
+            #if os(Android) || os(Linux)
+            // More than a page to go: the throw slows down by itself first and springs over the last page only (Compose's SnapFlingBehavior).
+            let approach = max(0, (abs(to - CGFloat(start)) - 1) * stride)
+            if approach > 0 {
+                target = min(max(0, target), CGFloat(max(0, state.pageCount - 1)))
+                let snap = snapFlingBehavior(snapLayoutInfoProvider: PagerThrow(state: state, target: target, approach: approach),
+                                             decayAnimationSpec: splineBasedDecay(), snapAnimationSpec: snapAnimationSpec)
+                let left = await snap.performFling(scope, initialVelocity: v, clock: clock)
+                if !Task.isCancelled { state.lastSettled = Int(state.pagePositionNow.rounded()) }
+                return left
+            }
+            #endif
         }
         target = min(max(0, target), CGFloat(max(0, state.pageCount - 1)))
         let distance = (target - p) * stride
@@ -306,6 +318,15 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
         return 0
     }
 }
+
+#if os(Android) || os(Linux)
+/// A throw over several pages: it coasts to the last page before its target.
+private struct PagerThrow: SnapLayoutInfoProvider {
+    let state: PagerState, target: CGFloat, approach: CGFloat
+    func calculateApproachOffset(velocity: CGFloat, decayOffset: CGFloat) -> CGFloat { velocity < 0 ? -approach : approach }
+    func calculateSnapOffset(velocity: CGFloat) -> CGFloat { (target - state.pagePositionNow) * state.pageStride }
+}
+#endif
 
 /// How many pages a throw may pass (Compose's PagerSnapDistance).
 public struct PagerSnapDistance {

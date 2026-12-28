@@ -53,18 +53,21 @@ public func rememberScrollFieldState(itemCount: Int, index: Int = 0, file: Stati
 }
 
 /// A field whose value is chosen by scrolling through it, such as the hours of a time.
+///
+/// - Parameter flingBehavior: how it goes on after a flick. Nil is Compose's: one number further. `ScrollFieldDefaults.rollingFlingBehavior`
+///   lets it roll and slow down, which Compose has no parameter for.
 public func ScrollField(state: ScrollFieldState, contentDescription: String?, modifier: Modifier = .empty, enabled: Bool = true, colors: ScrollFieldColors? = nil,
-                        fieldAccessibilityDescription: ((Int) -> String)? = nil, interactionSource: MutableInteractionSource? = nil,
+                        fieldAccessibilityDescription: ((Int) -> String)? = nil, interactionSource: MutableInteractionSource? = nil, flingBehavior: FlingBehavior? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, field: ((Int, Bool, Bool) -> Void)? = nil) {
-    restartable(siteKey(file, line, column), [state, contentDescription as Any, modifier, enabled, colors as Any, SameFunction(fieldAccessibilityDescription), interactionSource as Any, SameFunction(field)]) {
+    restartable(siteKey(file, line, column), [state, contentDescription as Any, modifier, enabled, colors as Any, SameFunction(fieldAccessibilityDescription), interactionSource as Any, SameFunction(field), flingBehavior != nil]) {
         ScrollFieldImpl(state: state, contentDescription: contentDescription, modifier: modifier, enabled: enabled, colors: colors ?? ScrollFieldDefaults.colors(),
                         fieldAccessibilityDescription: fieldAccessibilityDescription ?? { $0.toLocalString() }, itemHeight: ScrollFieldDefaults.ItemHeight, interactionSource: interactionSource,
-                        field: field, file: file, line: line, column: column)
+                        flingBehavior: flingBehavior, field: field, file: file, line: line, column: column)
     }
 }
 
 func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modifier: Modifier, enabled: Bool = true, colors: ScrollFieldColors,
-                     fieldAccessibilityDescription: @escaping (Int) -> String, itemHeight: CGFloat, interactionSource: MutableInteractionSource? = nil,
+                     fieldAccessibilityDescription: @escaping (Int) -> String, itemHeight: CGFloat, interactionSource: MutableInteractionSource? = nil, flingBehavior: FlingBehavior? = nil,
                      field: ((Int, Bool, Bool) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
     let source = interactionSource ?? own
@@ -95,7 +98,7 @@ func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modif
     BoxWithConstraints(surface, propagateMinConstraints: true, file: file, line: line, column: column) { constraints in
         let padding = max(0, PixelGrid.halved(constraints.maxH - itemHeight))
         VerticalPager(state: state.pagerState, Modifier.empty.fillMaxHeight(), contentPadding: EdgeInsets(left: 0, top: padding, right: 0, bottom: padding), pageSize: .fixed(itemHeight),
-                      horizontalAlignment: .center, userScrollEnabled: enabled) { page in
+                      horizontalAlignment: .center, flingBehavior: flingBehavior, userScrollEnabled: enabled) { page in
             let index = page % state.itemCount
             let isSelected = state.pagerState.currentPage == page
             Box(Modifier.empty.fillMaxHeight().focusProperties { $0.canFocus = false }.clickable(enabled: enabled) { scope.launch { await state.animateScrollToOption(index) } }
@@ -125,6 +128,11 @@ public enum ScrollFieldDefaults {
     public static let ScrollFieldHeight: CGFloat = 120
     static let ItemHeight: CGFloat = 52
     public static var shape: Shape { ShapeDefaults.Large }
+
+    /// A flick rolls the wheel on until it slows down, then it rests on a number. Not in Compose.
+    @MainActor public static func rollingFlingBehavior(_ state: ScrollFieldState) -> FlingBehavior {
+        PagerDefaults.flingBehavior(state: state.pagerState, pagerSnapDistance: .atMost(infinitePageCount))
+    }
 
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
                               disabledContentColor: Color? = nil, disabledSelectedContentColor: Color? = nil) -> ScrollFieldColors {

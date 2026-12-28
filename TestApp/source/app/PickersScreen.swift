@@ -13,6 +13,7 @@ func PickersScreen() {
     let time12 = rememberTimePickerState(initialHour: 9, initialMinute: 30, is24Hour: false)
     let time24 = rememberTimePickerState(initialHour: 21, initialMinute: 45, is24Hour: true)
     let field = rememberScrollFieldState(itemCount: 100, index: 7)
+    let rolls = rememberSaveable { mutableStateOf(true) }
     let disabledField = rememberScrollFieldState(itemCount: 100, index: 42)
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal: 8), spacing: 6) {
@@ -33,6 +34,12 @@ func PickersScreen() {
                 case 1: DateRangePicker(state: range, modifier: Modifier.empty.fillMaxSize())
                 default:
                     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(16), spacing: 24, horizontalAlignment: .center) {
+                        if shown.value >= 5 {
+                            Row(spacing: 12, verticalAlignment: .center) {
+                                Switch(checked: rolls.value, onCheckedChange: { rolls.value = $0 })
+                                SwiftMultiplatform.Text(rolls.value ? "A flick rolls on (ours)" : "A flick moves one number (Google's)")
+                            }
+                        }
                         switch shown.value {
                         case 2: TimePicker(state: time12)
                         case 3: TimePicker(state: time24)
@@ -40,10 +47,11 @@ func PickersScreen() {
                             TimeInput(state: time12)
                             TimeInput(state: time24)
                         case 5:
-                            TimeScroll(state: time12, shapes: TimePickerDefaults.shapes())
-                            TimeScroll(state: time24, shapes: TimePickerDefaults.shapes())
+                            TimeScroll(state: time12, shapes: TimePickerDefaults.shapes(), rolls: rolls.value)
+                            TimeScroll(state: time24, shapes: TimePickerDefaults.shapes(), rolls: rolls.value)
                         default:
-                            ScrollField(state: field, contentDescription: "Number", modifier: Modifier.empty.size(100, ScrollFieldDefaults.ScrollFieldHeight))
+                            ScrollField(state: field, contentDescription: "Number", modifier: Modifier.empty.size(100, ScrollFieldDefaults.ScrollFieldHeight),
+                                        flingBehavior: rolls.value ? ScrollFieldDefaults.rollingFlingBehavior(field) : nil)
                             ScrollField(state: disabledField, contentDescription: "Disabled number", modifier: Modifier.empty.size(100, ScrollFieldDefaults.ScrollFieldHeight), enabled: false)
                         }
                     }
