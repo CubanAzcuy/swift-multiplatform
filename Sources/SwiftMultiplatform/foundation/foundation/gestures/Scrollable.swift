@@ -192,6 +192,7 @@ public struct AndroidFlingBehavior: FlingBehavior {
         var start: Int64?, last: CGFloat = 0
         while !Task.isCancelled {
             let now = await clock.awaitFrame()
+            guard !Task.isCancelled else { return 0 }          // caught: not one more step
             if start == nil { start = now }
             let t = now - start!
             let x = CGFloat(spec.getValueFromNanos(t, initialValue: 0, initialVelocity: v0)) / d
@@ -388,6 +389,8 @@ public final class IOSOverscrollEffect: OverscrollEffect {
 
     /// Stops a bounce and settles (a new touch, or programmatic scroll).
     func stop() { token += 1; animating = false }
+    /// Back at the edge at once: nobody sees it.
+    func rest() { stop(); raw = 0; setAmount(0) }
 }
 
 /// A nested-scroll parent that moves with the rubber band of the list inside it (a large title).
@@ -702,6 +705,15 @@ final class ScrollChain: ScrollScope {
     }
 
     func cancel() { flingTask?.cancel(); flingTask = nil }
+
+    /// `node` left the page: what still glides on it ends, as Compose's does with the scope of its scrollable node.
+    static func left(_ node: LayoutNode) {
+        for case .scrollable(let s, _) in node.ownScrollEntries(vertical: nil) {
+            guard let chain = running[s.scrollKey] else { continue }
+            chain.cancel()
+            chain.overscroll?.bounce?.rest()
+        }
+    }
 
     private var mutex: MutatorMutex? { (target as? TakesTurns)?.scrollMutex }
     /// The target counts the other way: its fling behaviour gets the speed, and gives its distances, its own way.

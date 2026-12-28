@@ -478,11 +478,13 @@ public final class LayoutNode: Linked {
     func detachModifiers(from owner: LayoutOwner?) {
         LayoutNode.leaving = (self, owner)
         defer { LayoutNode.leaving = nil }
+        let flings = assumeMainActor { !ScrollChain.running.isEmpty }
         func visit(_ n: LayoutNode) {
             // Movable content may already live elsewhere while the list it left still names it.
             for c in n.children where c.parent === n { visit(c) }
             guard !n.modifiersDetached else { return }
             n.modifiersDetached = true
+            if flings { assumeMainActor { ScrollChain.left(n) } }
             for s in n.slots.reversed() { if let m = s?.custom, m.isAttached { m.detach() } }
             for case .sharedBounds(let spec) in n.modifier.elements { spec.state.scope.left(n, spec.state.entry) }
         }

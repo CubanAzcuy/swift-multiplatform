@@ -230,6 +230,35 @@ extension CompareGestureTests {
         wait(for: [done], timeout: 10)
     }
 
+    /// What still glides when it leaves the page stops there: its state stays where it was, and nothing waits for frames any more.
+    func testAFlingEndsWhenItsElementLeaves() throws {
+        for lazy in [false, true] {
+            let shown = mutableStateOf(true), column = ScrollState(), list = LazyListState()
+            try run({
+                Box(Modifier.size(300, 300).testTag("o")) {
+                    if shown.value, lazy { LazyColumn(Modifier.fillMaxSize(), state: list) { s in s.items(count: 500) { _ in Box(Modifier.size(100, 50)) {} } } }
+                    if shown.value, !lazy { Column(Modifier.fillMaxSize().verticalScroll(column)) { Box(Modifier.size(100, 25_000)) {} } }
+                }
+            }) { t in
+                func place() -> CGFloat { lazy ? CGFloat(list.firstVisibleItemIndex) * 50 + list.firstVisibleItemScrollOffset : column.value }
+                t.mainClock.autoAdvance = false
+                try t.onNodeWithTag("o").performTouchInput { $0.swipeUp(durationMillis: 80) }
+                t.mainClock.advanceTimeBy(80)
+                let gliding = place()
+                t.mainClock.advanceTimeBy(48)
+                XCTAssertGreaterThan(place(), gliding, "lazy \(lazy): it glides")
+                XCTAssertFalse(ScrollChain.running.isEmpty)
+                shown.value = false
+                t.mainClock.advanceTimeBy(32)
+                let left = place()
+                t.mainClock.advanceTimeBy(160)
+                XCTAssertEqual(place(), left, accuracy: 0.01, "lazy \(lazy)")
+                XCTAssertTrue(ScrollChain.running.isEmpty, "lazy \(lazy)")
+                XCTAssertFalse(lazy ? list.isScrollInProgress : column.isScrollInProgress, "lazy \(lazy)")
+            }
+        }
+    }
+
     /// An element that leaves in the middle of its drag ends the drag: the source is not left dragged.
     func testADragEndsWhenItsElementLeaves() throws {
         let shown = mutableStateOf(true), source = MutableInteractionSource()
