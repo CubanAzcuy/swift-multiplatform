@@ -2,7 +2,7 @@ name: SwiftMultiplatformTV
 options:
   bundleIdPrefix: dev.swiftmultiplatform
   deploymentTarget:
-    tvOS: "17.0"
+    tvOS: "17.4"
 packages:
   LabParts:
     path: ../LabParts
