@@ -13,8 +13,6 @@ import XCTest
 @testable import SwiftMultiplatformRuntime
 #if os(Android) || os(Linux)
 // XCTest brings Foundation in too; the library's types are the stand-ins.
-private typealias NSObject = SwiftMultiplatformFoundation.NSObject
-private typealias Data = SwiftMultiplatformFoundation.Data
 #endif
 
 /// A frame, as a recomposer that is told of every change runs it.
