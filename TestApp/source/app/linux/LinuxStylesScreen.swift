@@ -8,6 +8,7 @@ import SwiftMultiplatformRuntime
 @Composable
 func LinuxStylesScreen(look: LinuxStyle? = nil, dark: Bool? = nil, open: String = "") {
     let chosen = remember { mutableStateOf(look) }, night = remember { mutableStateOf(dark) }, page = remember { mutableStateOf(0) }
+    let said = remember { mutableStateOf("nothing yet") }
     LinuxTheme(style: chosen.value, dark: night.value) {
         let l = LocalLinuxLook.current
         BoxWithConstraints(Modifier.empty.fillMaxSize().background(l.window)) { size in
@@ -20,8 +21,8 @@ func LinuxStylesScreen(look: LinuxStyle? = nil, dark: Bool? = nil, open: String 
                 LinuxHeaderBar(middle: { if !narrow { looks() } }, start: {
                     // COSMIC's header has the pane's button and search at its start.
                     if l.style == .cosmic {
-                        LinuxIconButton("Side pane", draw: { LinuxSign.sidebar.draw($0, l.text) }) {}
-                        LinuxIconButton("Search", draw: { LinuxSign.search.draw($0, l.text) }) {}
+                        LinuxIconButton("Side pane", draw: { LinuxSign.sidebar.draw($0, l.text) }) { said.value = "Side pane" }
+                        LinuxIconButton("Search", draw: { LinuxSign.search.draw($0, l.text) }) { said.value = "Search" }
                     } else { LinuxLabel("Styles", heading: true) }
                 }, end: {
                     LinuxLabel("Dark")
@@ -31,9 +32,16 @@ func LinuxStylesScreen(look: LinuxStyle? = nil, dark: Bool? = nil, open: String 
                 Row(Modifier.empty.fillMaxWidth().weight(1)) {
                     LinuxStylesPane(compact: narrow, selected: page.value) { page.value = $0 }
                     Column(Modifier.empty.weight(1).fillMaxHeight()) {
-                        Box(Modifier.empty.fillMaxWidth().weight(1)) { LinuxStylesControls(open: open, narrow: narrow) }
+                        // What works and what is only there to be looked at.
+                        Box(Modifier.empty.fillMaxWidth().padding(horizontal: 12, vertical: 6)) {
+                            LinuxLabel(page.value == 0 ? "Every control on this page works. Last button: \(said.value)" : "Sample page: only its name in the side list is real", dim: true)
+                        }
+                        Box(Modifier.empty.fillMaxWidth().weight(1), contentAlignment: .center) {
+                            if page.value == 0 { LinuxStylesControls(open: open, narrow: narrow, said: said) }
+                            else { LinuxLabel("\(linuxPages[page.value].0): nothing here. Choose General for the controls.") }
+                        }
                         // Plasma's settings pages end in a bar with Reset and Apply.
-                        if l.style == .breeze { LinuxFooter(start: { LinuxButton("Reset") {} }, end: { LinuxButton("Apply") {} }) }
+                        if l.style == .breeze { LinuxFooter(start: { LinuxButton("Reset") { said.value = "Reset, below" } }, end: { LinuxButton("Apply") { said.value = "Apply, below" } }) }
                     }
                 }
             }
@@ -54,7 +62,9 @@ func LinuxStylesPane(compact: Bool, selected: Int, onSelect: @escaping (Int) -> 
             if l.style != .cosmic { LinuxSearchField(search, modifier: Modifier.empty.fillMaxWidth()) }
             Spacer(Modifier.empty.height(6))
         }
-        for n in linuxPages.indices {
+        // The search field finds pages by name.
+        let wanted = String(search.text).lowercased()
+        for n in linuxPages.indices where wanted.isEmpty || linuxPages[n].0.lowercased().contains(wanted) {
             key(n) {
                 if n == 3 && !compact { LinuxSideHeading("Input and output") }
                 LinuxSideRow(linuxPages[n].0, selected: selected == n, icon: linuxPages[n].1, compact: compact) { onSelect(n) }
@@ -64,10 +74,10 @@ func LinuxStylesPane(compact: Bool, selected: Int, onSelect: @escaping (Int) -> 
 }
 
 @Composable
-func LinuxStylesControls(open: String, narrow: Bool) {
+func LinuxStylesControls(open: String, narrow: Bool, said: MutableState<String>) {
     let l = LocalLinuxLook.current, scroll = rememberScrollState()
     let wifi = remember { mutableStateOf(true) }, quiet = remember { mutableStateOf(false) }, monday = remember { mutableStateOf(true) }, radio = remember { mutableStateOf(1) }
-    let volume = remember { mutableStateOf(0.6) }, copies = remember { mutableStateOf(2) }, calendar = remember { mutableStateOf(0) }, said = remember { mutableStateOf("Nothing yet") }
+    let volume = remember { mutableStateOf(0.6) }, copies = remember { mutableStateOf(2) }, calendar = remember { mutableStateOf(0) }
     let day = remember { mutableStateOf(LinuxDate(2026, 12, 23)) }, at = remember { mutableStateOf(LinuxTime(14, 30)) }, asking = remember { mutableStateOf(open == "dialog") }
     let name = remember { TextFieldState(initialText: "Alex") }, empty = remember { TextFieldState() }
     let more = remember { mutableStateOf(true) }, view = remember { mutableStateOf(0) }, updates = remember { mutableStateOf(Set([0, 1])) }, ring = remember { FocusRequester() }
@@ -89,7 +99,7 @@ func LinuxStylesControls(open: String, narrow: Bool) {
                 }
                 LinuxRow("Calendar") { LinuxDropDown(["Personal", "Work", "Family"], selected: calendar.value, label: "Calendar", width: narrow ? 120 : 160, open: open == "dropdown") { calendar.value = $0 } }
                 LinuxRow("Volume") { LinuxSlider(volume.value, label: "Volume", ticks: l.style == .breeze ? 10 : 0, modifier: Modifier.empty.width(wide)) { volume.value = $0 } }
-                LinuxRow("Download") { LinuxProgressBar(volume.value, modifier: Modifier.empty.width(wide)) }
+                LinuxRow("Download", subtitle: "Follows the volume") { LinuxProgressBar(volume.value, modifier: Modifier.empty.width(wide)) }
                 LinuxRow("Copies") { LinuxNumberField(copies.value, in: 1...99, label: "copies") { copies.value = $0 } }
             }
             LinuxGroup("Text", modifier: Modifier.empty.widthIn(max: 640)) {
@@ -97,25 +107,25 @@ func LinuxStylesControls(open: String, narrow: Bool) {
                 LinuxRow("Nickname") { LinuxTextField(empty, placeholder: "Optional", modifier: Modifier.empty.width(narrow ? 140 : 240)) }
             }
             LinuxGroup("Buttons", modifier: Modifier.empty.widthIn(max: 640)) {
-                LinuxRow(said.value, first: true) { LinuxMenu("Menu", items: ["New window", "Preferences", "About"], open: open == "menu") { said.value = "Menu item \($0 + 1)" } }
+                LinuxRow("Menu of actions", first: true) { LinuxMenu("Menu", items: ["New window", "Preferences", "About"], open: open == "menu") { said.value = "Menu item \($0 + 1)" } }
                 FlowRow(Modifier.empty.fillMaxWidth().padding(12), horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8), itemVerticalAlignment: .center) {
                     LinuxTooltip("Saves the settings") { LinuxButton("Apply", kind: .suggested) { said.value = "Applied" } }
                     LinuxButton("Reset") { said.value = "Reset" }
                     LinuxButton("Delete", kind: .destructive) { asking.value = true }
                     LinuxButton("Help", kind: .flat) { said.value = "Help" }
-                    LinuxButton("Off", enabled: false) {}
+                    LinuxButton("Switched off", enabled: false) {}
                 }
             }
             LinuxGroup("More rows", modifier: Modifier.empty.widthIn(max: 640)) {
                 LinuxExpanderRow("Network", subtitle: "Two connections", first: true, expanded: more.value, onToggle: { more.value = $0 }) {
-                    LinuxRow("Home") { LinuxIconButton("Settings for Home", draw: { LinuxSign.gear.draw($0, l.text) }) { said.value = "Gear" } }
-                    LinuxRow("Office") { LinuxIconButton("Settings for Office", draw: { LinuxSign.gear.draw($0, l.text) }) { said.value = "Gear" } }
+                    LinuxRow("Home") { LinuxIconButton("Settings for Home", draw: { LinuxSign.gear.draw($0, l.text) }) { said.value = "Settings for Home" } }
+                    LinuxRow("Office") { LinuxIconButton("Settings for Office", draw: { LinuxSign.gear.draw($0, l.text) }) { said.value = "Settings for Office" } }
                 }
                 LinuxRow("View") { LinuxTabs(["Details", "Sound", "Keys"], selected: view.value, icons: [.info, .sound, .keyboard], minWidth: narrow ? 40 : 80) { view.value = $0 } }
             }
             Column(Modifier.empty.widthIn(max: 640).fillMaxWidth(), spacing: 6) {
                 LinuxToolbar([LinuxToolbarItem("Clear", icon: .clear) { updates.value = [] }, LinuxToolbarItem("Select All", icon: .selectAll) { updates.value = [0, 1, 2] },
-                              LinuxToolbarItem("Refresh", icon: .refresh) {}, LinuxToolbarItem("Install", icon: .download) {}])
+                              LinuxToolbarItem("Refresh", icon: .refresh) { said.value = "Refresh" }, LinuxToolbarItem("Install", icon: .download) { said.value = "Install" }])
                 LinuxTable(["Name", "New Version"], count: 3, checked: { updates.value.contains($0) }, onCheck: { if $1 { updates.value.insert($0) } else { updates.value.remove($0) } }) { row, column in
                     column == 0 ? [("editor", "Writes text"), ("player", "Plays music"), ("viewer", "Shows pictures")].map { ($0.0, Optional($0.1)) }[row] : (["2.4.1", "1.9.0", "46.2"][row], nil)
                 }
