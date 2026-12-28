@@ -166,7 +166,7 @@ final class AuditFindingsUITests: XCTestCase {
         return stride(from: 0, to: data.count, by: 4).filter { data[$0] > 128 && data[$0 + 1] < 128 }.count
     }
 
-    /// What the next frame shows, stale recordings too: `captureToImage` draws everything again, so nothing could be stale in it.
+    /// How much red the next frame shows, stale recordings too.
     private func shown(_ t: ComposeUiTest) throws -> Double {
         Double(Self.red(UIImage(cgImage: try XCTUnwrap(try XCTUnwrap(t.view).captureImage(redrawAll: false)))))
     }

@@ -1257,10 +1257,11 @@ public final class SemanticsNodeInteraction {
 
     #if canImport(UIKit)
     // Capture and debug
-    /// Compose's captureToImage: the node's pixels as rendered by Metal (display scale).
+    /// Compose's captureToImage: the node's pixels as the next frame on screen has them (display scale). Nothing is drawn again for it, so
+    /// a part that wasn't told of a change shows its old picture, as it would in the app.
     public func captureToImage() throws -> UIImage {
         let n = try fetchSemanticsNode("Failed: captureToImage")
-        guard let v = test.host(of: n), let img = v.captureImage(rect: n.boundsInRoot) else { throw ComposeTestAssertionError("Failed to capture") }
+        guard let v = test.host(of: n), let img = v.captureImage(rect: n.boundsInRoot, redrawAll: false) else { throw ComposeTestAssertionError("Failed to capture") }
         return UIImage(cgImage: img, scale: v.contentScaleFactor, orientation: .up)
     }
     #elseif os(Android)
