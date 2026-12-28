@@ -39,5 +39,15 @@ struct ViewTreeHostDefaultProvider: HostDefaultProvider {
         return value
     }
 }
+#elseif os(Linux)
+/// Linux has no views with tags above the composition, so every key has nothing.
+struct ViewTreeHostDefaultProvider: HostDefaultProvider {
+    let view: Int32
+
+    func getHostDefault<K: HostDefaultKey>(_ key: K) -> K.Value {
+        guard let value = (Optional<AnyObject>.none as Any) as? K.Value else { fatalError("No host default for \(key)") }
+        return value
+    }
+}
 #endif
 #endif

@@ -139,12 +139,12 @@ public final class SkiaHost {
             if alpha < 0.05 { return }      // what isn't drawn hides nothing
             for (k, e) in node.modifier.elements.enumerated() {
                 if case let .background(brush, _) = e, brush.kind == .solid, brush.start.alpha >= 1 {
-                    let cover = place(node.elementRect(k), steps + SemanticsSnapshot.own(node, before: k))
+                    let cover = place(node.elementRect(k), steps + SemanticsGeometry.steps(node, before: k))
                     out.removeAll { let hidden = cover.intersection($0.frame); return !hidden.isNull && hidden.width * hidden.height > $0.frame.width * $0.frame.height / 2 }
                 }
             }
             let enabled = enabled && node.ownSemantics()?.isDisabled != true
-            let inner = steps + SemanticsSnapshot.own(node)
+            let inner = steps + SemanticsGeometry.steps(node)
             if case .text = node.kind, let t = node.text {
                 let r = place(node.elementRect(node.modifier.elements.count), inner)
                 if !r.isNull && r.width >= 1 && r.height >= 1 { out.append((t.string, r, enabled)) }

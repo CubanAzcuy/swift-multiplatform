@@ -20,6 +20,9 @@ import SwiftMultiplatformRuntime
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#if os(Linux)
+import Glibc
+#endif
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
@@ -46,7 +49,7 @@ final class AndroidFontLoader: PlatformFontLoader {
 #else
         // A file is read away from the main thread; a name is only looked up.
         if case .file(let url) = font.source {
-            let found = await Task.detached { FileManager.default.isReadableFile(atPath: url.path) }.value
+            let found = await Task.detached { isReadableFile(url.path) }.value
             guard found else { return nil }
         }
         return try loadBlocking(font)
@@ -57,7 +60,7 @@ final class AndroidFontLoader: PlatformFontLoader {
 #if os(Android)
         return androidString?("font:has:" + font.spec) != nil
 #elseif os(Linux)
-        if case .file(let url) = font.source { return FileManager.default.isReadableFile(atPath: url.path) }
+        if case .file(let url) = font.source { return isReadableFile(url.path) }
         if case .resource = font.source { return false }
         return true
 #else
@@ -121,5 +124,11 @@ enum AndroidFontRequests {
         else { w.continuation.resume() }
     }
 }
+#endif
+#if os(Linux)
+/// Without Foundation: its file manager would be all that is needed of it here.
+private func isReadableFile(_ path: String) -> Bool { access(path, R_OK) == 0 }
+#elseif canImport(UIKit)
+private func isReadableFile(_ path: String) -> Bool { FileManager.default.isReadableFile(atPath: path) }
 #endif
 #endif

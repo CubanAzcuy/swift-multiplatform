@@ -18,6 +18,7 @@
 // a thread of its own. Ripples aren't drawn yet; haze is in haze.cpp.
 #include "skia_common.h"
 
+#include "include/core/SkBlurTypes.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkVertices.h"

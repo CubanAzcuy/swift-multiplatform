@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; with what a ComposeView does with a key.
-#if canImport(UIKit) || os(Android)
-#if os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #else
 import UIKit
 #endif
 import SwiftMultiplatformRuntime
 
+#if !os(Linux)
 public extension SemanticsNodeInteraction {
     /// Sends one key event to the content's root; true if something handled it.
     @discardableResult
@@ -33,6 +34,7 @@ public extension SemanticsNodeInteraction {
         return handled
     }
 }
+#endif
 
 /// What a US keyboard types with `key`; empty for keys that type nothing.
 func typedCharacters(_ key: Key, shift: Bool, capsLock: Bool) -> String {
