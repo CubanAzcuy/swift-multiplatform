@@ -18,9 +18,9 @@ final class FrameRateVoteTests: XCTestCase {
         var rates: [Float] = []
         let host = HeadlessHost(width: 200, height: 200) {
             Column {
-                Box(Modifier.empty.preferredFrameRate(30).graphicsLayer { $0.alpha = slow.value }.size(50, 50)
+                Box(Modifier.empty.preferredFrameRate(30).graphicsLayer { $0.alpha = Double(slow.value) }.size(50, 50)
                     .drawBehind { $0.drawRect(ink.value ? Color(255, 0, 0) : Color(0, 0, 255)) })
-                Box(Modifier.empty.graphicsLayer { $0.alpha = other.value }.size(50, 50).background(Color(0, 255, 0)))
+                Box(Modifier.empty.graphicsLayer { $0.alpha = Double(other.value) }.size(50, 50).background(Color(0, 255, 0)))
             }
         }
         host.settle()
