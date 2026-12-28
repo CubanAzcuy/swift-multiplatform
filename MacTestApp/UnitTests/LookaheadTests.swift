@@ -39,6 +39,62 @@ final class LookaheadTests: XCTestCase {
         }
     }
 
+    /// The scope is no layout of its own: a Column has what is in it as its own children, with their weight and alignment.
+    func testAScopeInAColumnIsNoLayout() throws {
+        let tall = mutableStateOf(false)
+        try runComposeUiTest(size: CGSize(width: 100, height: 300)) { t in
+            try t.setContent {
+                Column(Modifier.size(100, 300)) {
+                    Box(Modifier.size(10, tall.value ? 60 : 20).testTag("above"))
+                    LookaheadScope { scope in
+                        Box(Modifier.size(30, 40).testTag("a"))
+                        Box(Modifier.size(30, 20).align(.end).testTag("b"))
+                        LookaheadScope { _ in Box(Modifier.animateBounds(scope).weight(1).width(10).testTag("c")) }
+                    }
+                    Box(Modifier.size(10, 50).testTag("below"))
+                }
+            }
+            XCTAssertEqual(try x(t, "a"), CGRect(x: 0, y: 20, width: 30, height: 40))
+            XCTAssertEqual(try x(t, "b"), CGRect(x: 70, y: 60, width: 30, height: 20))
+            XCTAssertEqual(try x(t, "c"), CGRect(x: 0, y: 80, width: 10, height: 170))
+            XCTAssertEqual(try x(t, "below").minY, 250, accuracy: 0.5)
+            // The bounds of the one that animates go from one to the other; the others are there at once.
+            t.mainClock.autoAdvance = false
+            tall.value = true
+            t.mainClock.advanceTimeBy(16)
+            t.mainClock.advanceTimeBy(64)
+            XCTAssertEqual(try x(t, "b").minY, 100, accuracy: 0.5)
+            let c = try x(t, "c")
+            XCTAssertGreaterThan(c.minY, 81); XCTAssertLessThan(c.minY, 119)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try x(t, "c"), CGRect(x: 0, y: 120, width: 10, height: 130))
+        }
+    }
+
+    /// Google's nestedVirtualNodeFromLookaheadScope.
+    func testNestedVirtualNodeFromLookaheadScope() throws {
+        let small = mutableStateOf(true)
+        try runComposeUiTest(size: CGSize(width: 400, height: 400)) { t in
+            try t.setContent {
+                Box {
+                    LookaheadScope { _ in
+                        LookaheadScope { _ in
+                            Box(Modifier.offset(x: small.value ? 0 : 80, y: small.value ? 0 : 30).size(small.value ? 20 : 50).testTag("1"))
+                        }
+                        Box(Modifier.offset(x: small.value ? 50 : 60, y: small.value ? 100 : 170).size(small.value ? 60 : 120).testTag("2"))
+                    }
+                }
+            }
+            XCTAssertEqual(try x(t, "1"), CGRect(x: 0, y: 0, width: 20, height: 20))
+            XCTAssertEqual(try x(t, "2"), CGRect(x: 50, y: 100, width: 60, height: 60))
+            small.value = false
+            try t.waitForIdle()
+            XCTAssertEqual(try x(t, "1"), CGRect(x: 80, y: 30, width: 50, height: 50))
+            XCTAssertEqual(try x(t, "2"), CGRect(x: 60, y: 170, width: 120, height: 120))
+        }
+    }
+
     func testApproachLayoutSeesLookaheadSize() throws {
         let big = mutableStateOf(false)
         var seen: [CGSize] = []

@@ -794,17 +794,21 @@ public class LookaheadScopeRef: Equatable {
 }
 public let LocalLookaheadScope = staticCompositionLocalOf { nil as LookaheadScopeRef? }
 
-/// Compose's `LookaheadScope { }`. Compose's root is a virtual node; here it is a pass-through box
-/// (min constraints propagated; several direct children stack like a Box).
+/// Compose's `LookaheadScope { }`. It is no layout of its own: the layout around measures and places what is in it.
 public func LookaheadScope(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            content: (LookaheadScopeRef) -> Void) {
     guard let c = Composer.current else { preconditionFailure("LookaheadScope outside composition") }
     let key = siteKey(file, line, column)
     let scope = c.rememberImpl(key, keys: []) { LookaheadScopeRef() }
-    emitLookaheadRoot(key &+ 1, scope, .empty) { content(scope) }
+    emitNode(key &+ 1, .layoutGroup, update: { n in
+        n.isVirtualScope = true
+        scope.root = n
+    }) {
+        CompositionLocalProvider(LocalLookaheadScope.provides(scope)) { content(scope) }
+    }
 }
 
-/// The node of a LookaheadScope / SharedTransitionLayout: a pass-through box that runs the lookahead pass.
+/// The node of a SharedTransitionLayout: a pass-through box that runs the lookahead pass.
 func emitLookaheadRoot(_ key: Int, _ scope: LookaheadScopeRef, _ modifier: Modifier, isolate: Bool = false,
                        propagateMin: Bool = true, content: () -> Void) {
     let modifier = modifier.materialized(key)

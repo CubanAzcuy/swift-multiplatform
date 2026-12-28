@@ -284,10 +284,10 @@ public final class LayoutNode: Linked {
     /// The subtree has an approach modifier (animateBounds / approachLayout): its lookahead and approach results differ.
     var approachInSubtree: Bool { look?.approachInSubtree ?? false }
     /// Lookahead size / position (relative to the scope root). In a scope where nothing approaches, where the node is.
-    public var lookaheadSize: CGSize? { look.flatMap { l in l.scope.map { $0.approachInSubtree ? l.size : measured } ?? nil } }
+    public var lookaheadSize: CGSize? { look.flatMap { l in l.top.map { $0.approachInSubtree ? l.size : measured } ?? nil } }
     public var lookaheadPosition: CGPoint? {
         guard let l = look, let root = l.scope else { return nil }
-        return root.approachInSubtree ? l.position : CGPoint(x: frame.minX - root.frame.minX, y: frame.minY - root.frame.minY)
+        return l.top?.approachInSubtree == true ? l.position : CGPoint(x: frame.minX - root.frame.minX, y: frame.minY - root.frame.minY)
     }
     var lookaheadElements: [Int: CGRect] { look?.elements ?? [:] }
     var lookaheadOffsets: [CGPoint] { look?.offsets ?? [] }
@@ -327,7 +327,21 @@ public final class LayoutNode: Linked {
     weak var sharedOverlayScope: SharedTransitionScope?
     /// Children that take part in layout (overlays are laid out by the owner).
     var layoutChildren: [LayoutNode] {
-        hasOverlayChild ? children.filter { !$0.isOverlay } : children
+        let list = hasOverlayChild ? children.filter { !$0.isOverlay } : children
+        return hasVirtualChild ? list.flatMap { $0.isVirtualScope ? $0.layoutChildren : [$0] } : list
+    }
+    /// A `LookaheadScope` (Compose's virtual node): the layout around it has its children as its own.
+    var isVirtualScope = false { didSet { if isVirtualScope { parent?.hasVirtualChild = true } } }
+    private var hasVirtualChild = false
+    /// A virtual node is where the content of the layout around it is.
+    private func frameVirtualScope() {
+        var around = parent
+        while let p = around, case .layoutGroup = p.kind { around = p.parent }
+        if let r = around?.contentRect, r != frame { placeAsGroup(r) }
+    }
+    private func shiftVirtualScope(_ dx: CGFloat, _ dy: CGFloat) {
+        frame.origin.x += dx; frame.origin.y += dy
+        if hasVirtualChild { for c in children where c.isVirtualScope { c.shiftVirtualScope(dx, dy) } }
     }
     /// Set when a child becomes a Popup/Dialog (cleared lazily: filtering is still correct).
     var hasOverlayChild = false
@@ -1027,6 +1041,7 @@ public final class LayoutNode: Linked {
         c.parent = self
         if !c.isPlaced { c.isPlaced = true; c.needsPlacement = true }   // left out by the parent before, not by this one
         if c.isOverlay { hasOverlayChild = true }
+        if c.isVirtualScope { hasVirtualChild = true }
         children.insert(c, at: i); layoutTreeVersion &+= 1
         if c.modifiersDetached { c.reattachModifiers() }
         childrenChanged()
@@ -1216,12 +1231,13 @@ public final class LayoutNode: Linked {
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         if var p = parent {
             // A group isn't measured itself: the runs that count are those of the layout around it.
-            if case .layoutGroup = p.kind, let around = p.parent { p = around }
+            while case .layoutGroup = p.kind, let around = p.parent { p = around }
             if askedInRun == p.measureRun, lastConstraints != c { measuredTwice = true }
             askedInRun = p.measureRun
         }
-        if isLookaheadRoot, !ctx.lookahead, lookaheadScopeNode.map({ $0 === self }) ?? true, look?.dirty ?? true || look?.constraints != c {
-            runLookahead(c, ctx)
+        if !ctx.lookahead, look?.dirty ?? true || look?.constraints != c {
+            if let v = outermostVirtualScope { runLookahead(c, ctx, in: v) }
+            else if isLookaheadRoot, lookaheadScopeNode.map({ $0 === self }) ?? true { runLookahead(c, ctx) }
         }
         if !needsMeasure, let last = lastConstraints, last == c { return measured }
         let n = modifier.elements.count
@@ -1260,23 +1276,30 @@ public final class LayoutNode: Linked {
     /// Compose's lookahead pass: measures and places the scope's subtree with approach modifiers
     /// transparent and records each node's target size and position (relative to this root). Each node that can be asked something
     /// else by the approach pass keeps the results of the two apart, so what didn't ask for layout isn't measured again.
-    func runLookahead(_ c: Constraints, _ ctx: MeasureContext) {
-        let l = lookaheadState()
+    /// The children of a `LookaheadScope`, whose node is virtual, each run their own when the layout around measures them (Compose's
+    /// `isOutMostLookaheadRoot`); it places them in the approach pass, and `followScope` moves the targets there.
+    private func runLookahead(_ c: Constraints, _ ctx: MeasureContext, in virtual: LayoutNode? = nil) {
+        let l = lookaheadState(), root = virtual ?? self
         l.dirty = false
         l.constraints = c
         var twoPass: [LayoutNode] = []
-        markScope(self, below: false, into: &twoPass)
+        markScope(root, top: self, below: false, into: &twoPass)
+        if let v = virtual {
+            let s = v.lookaheadState()
+            s.scope = v; s.top = v
+            s.approachInSubtree = v.layoutChildren.contains { $0.approachInSubtree }
+        }
         guard l.approachInSubtree else { return }       // nothing animates: lookahead == approach
         var lc = ctx
         lc.lookahead = true
-        l.isLookingAhead = true
-        defer { l.isLookingAhead = false }
-        let base = frame.origin
+        root.look?.isLookingAhead = true
+        defer { root.look?.isLookingAhead = false }
+        let base = root.frame.origin, at = frame.origin
         for n in twoPass { n.swapPass() }
         measure(c, lc)
         needsPlacement = true
-        place(at: base, lc)
-        recordLookahead(base, self)
+        place(at: at, lc)
+        recordLookahead(base, root, top: self)
         for n in twoPass {
             n.swapPass()
             // What was measured again for the lookahead is measured again for the approach, and placed in any case (the targets may
@@ -1285,6 +1308,35 @@ public final class LayoutNode: Linked {
             n.needsPlacement = true
         }
         for n in twoPass { n.look?.measuredInPass = false }
+    }
+
+    /// The outermost of the `LookaheadScope`s right around this node, when no other scope is around that.
+    private var outermostVirtualScope: LayoutNode? {
+        guard let v = parent, v.isVirtualScope else { return nil }
+        var scope = v, next: LayoutNode? = v
+        while let p = next, case .layoutGroup = p.kind {
+            if p.isVirtualScope { scope = p } else if p.look?.scope != nil { return nil }
+            next = p.parent
+        }
+        if let marked = scope.look?.scope, marked !== scope { return nil }
+        return scope
+    }
+    /// The layout around places this child of a `LookaheadScope`: that is where its lookahead pass has it too.
+    private func followScope(_ origin: CGPoint) {
+        var next = parent
+        while let p = next, case .layoutGroup = p.kind { if p.isVirtualScope { p.frameVirtualScope() }; next = p.parent }
+        guard let l = look, l.top === self, l.approachInSubtree, let scope = l.scope, let p = l.position else { return }
+        let dx = origin.x - scope.frame.minX - p.x, dy = origin.y - scope.frame.minY - p.y
+        guard abs(dx) > 1e-6 || abs(dy) > 1e-6 else { return }
+        moveLookahead(dx, dy)
+    }
+    private func moveLookahead(_ dx: CGFloat, _ dy: CGFloat) {
+        needsPlacement = true
+        if let l = look {
+            if let p = l.position { l.position = CGPoint(x: p.x + dx, y: p.y + dy) }
+            for k in l.elements.keys { l.elements[k] = l.elements[k]!.offsetBy(dx: dx, dy: dy) }
+        }
+        for c in children where !c.isOverlay { c.moveLookahead(dx, dy) }
     }
 
     private var hasApproachModifier: Bool {
@@ -1300,22 +1352,22 @@ public final class LayoutNode: Linked {
     /// Sets scope membership, `approachInSubtree` and `twoPass` (post-order). A LookaheadScope inside this one is part of it, as in
     /// Compose; a dialog or popup is not.
     @discardableResult
-    private func markScope(_ root: LayoutNode, below: Bool, into twoPass: inout [LayoutNode]) -> Bool {
+    private func markScope(_ root: LayoutNode, top: LayoutNode, below: Bool, into twoPass: inout [LayoutNode]) -> Bool {
         let l = lookaheadState()
-        l.scope = root
+        l.scope = root; l.top = top
         let own = hasApproachModifier
         var any = own
-        for ch in children where !ch.isOverlay { if ch.markScope(root, below: below || own, into: &twoPass) { any = true } }
+        for ch in children where !ch.isOverlay { if ch.markScope(root, top: top, below: below || own, into: &twoPass) { any = true } }
         l.approachInSubtree = any
         l.twoPass = any || below
         if l.twoPass { twoPass.append(self) }
         return any
     }
 
-    private func recordLookahead(_ base: CGPoint, _ root: LayoutNode) {
+    private func recordLookahead(_ base: CGPoint, _ root: LayoutNode, top: LayoutNode) {
         needsPlacement = true
         let l = lookaheadState()
-        l.scope = root      // also for what was composed during this pass
+        l.scope = root; l.top = top     // also for what was composed during this pass
         l.size = measured
         l.position = CGPoint(x: frame.minX - base.x, y: frame.minY - base.y)
         l.offsets = chainOffsets; l.sizes = chainSizes
@@ -1330,7 +1382,7 @@ public final class LayoutNode: Linked {
                 }
             }
         }
-        for ch in children where !ch.isOverlay { ch.recordLookahead(base, root) }
+        for ch in children where !ch.isOverlay { ch.recordLookahead(base, root, top: top) }
     }
 
     /// Asks for an approach-only layout on the next frame (running layout animations).
@@ -1828,6 +1880,8 @@ public final class LayoutNode: Linked {
         // Compose skips placement when nothing moved: same position, not re-measured since the last
         // place. Positions are absolute, so a moved parent still re-places its subtree.
         placeMark = true
+        // In its own lookahead pass the scope stays where it is; in that of a scope around, it moves along.
+        if let v = parent, v.isVirtualScope, !ctx.lookahead || look?.top !== self { followScope(origin) }
         if !needsPlacement, frame.size == measured {
             // Compose tells onPlaced every time the parent places it, moved or not.
             if frame.origin == origin { if !ctx.lookahead, modifier.hasPlacementCallbacks { reportPlacedAgain() }; return }
@@ -1970,7 +2024,8 @@ public final class LayoutNode: Linked {
                 if let l = s.inner { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
             }
         }
-        for c in children where !c.isOverlay && c.isPlaced {
+        if hasVirtualChild { for c in children where c.isVirtualScope { c.shiftVirtualScope(dx, dy) } }
+        for c in hasVirtualChild ? layoutChildren : children where !c.isOverlay && c.isPlaced {
             if !c.needsPlacement, c.canShift, !c.placesByPosition, c.rulerSources == nil, c.frame.size == c.measured { c.shift(dx, dy, ctx) }
             else { c.place(at: CGPoint(x: c.frame.minX + dx, y: c.frame.minY + dy), ctx) }
         }

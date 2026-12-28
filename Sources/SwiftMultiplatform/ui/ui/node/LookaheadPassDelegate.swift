@@ -43,6 +43,8 @@ final class LookaheadPassDelegate: Linked {
     @WeakNode var node: LayoutNode?
     /// The outermost LookaheadScope root this node belongs to (set by each lookahead pass).
     @WeakNode var scope: LayoutNode?
+    /// The node whose lookahead pass this one is in: the scope root, or in a `LookaheadScope`, whose node is virtual, the child of it.
+    @WeakNode var top: LayoutNode?
     /// The other pass's results; while `swapped`, those of the approach pass, and the node's fields are the lookahead's.
     var parked = PassResults()
     var swapped = false
@@ -51,7 +53,7 @@ final class LookaheadPassDelegate: Linked {
     /// The subtree has an approach modifier; or it or something above has one, so its two passes can ask different things of it
     /// and each keeps its own results. Otherwise both are asked the same, and it is measured once.
     var approachInSubtree = false, twoPass = false
-    // Of the scope's root: something asked for layout (not just an approach frame), the constraints of the last lookahead pass, and
+    // Of `top`: something asked for layout (not just an approach frame), the constraints of the last lookahead pass, and
     // whether one runs now.
     var dirty = true
     var constraints: Constraints?
