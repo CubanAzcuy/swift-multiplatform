@@ -60,15 +60,15 @@ public func TimeInput(state: TimePickerState, shapes: TimePickerShapes, toggle: 
     }
 }
 
-/// Hour and minute chosen by scrolling. `rolls`: a flick rolls a wheel on until it slows down; without it, as in Compose, one number further.
-public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, modifier: Modifier = .empty, colors: TimePickerColors? = nil, rolls: Bool = false,
+/// Hour and minute chosen by scrolling. `rolls`: a flick rolls a wheel on until it slows down; false, as in Compose, takes it one number further.
+public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, modifier: Modifier = .empty, colors: TimePickerColors? = nil, rolls: Bool = true,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [state, shapes, modifier, colors as Any, rolls]) {
         TimeScrollImpl(modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), state: state, shapes: shapes, toggle: nil, rolls: rolls, file: file, line: line, column: column)
     }
 }
 
-public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, toggle: @escaping () -> Void, modifier: Modifier = .empty, colors: TimePickerColors? = nil, rolls: Bool = false,
+public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, toggle: @escaping () -> Void, modifier: Modifier = .empty, colors: TimePickerColors? = nil, rolls: Bool = true,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [state, shapes, SameClosure(f: toggle), modifier, colors as Any, rolls]) {
         TimeScrollImpl(modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), state: state, shapes: shapes, toggle: toggle, rolls: rolls, file: file, line: line, column: column)
@@ -630,11 +630,11 @@ private func TimeScrollImpl(modifier: Modifier, colors: TimePickerColors, state:
         CompositionLocalProvider(LocalTextStyle.provides(textStyle), LocalLayoutDirection.provides(.ltr)) {
             let fieldColors = ScrollFieldDefaults.colors()
             ScrollFieldImpl(state: hourState, contentDescription: composeString("m3c_time_picker_hour_selection", "Select hour"), modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
-                            fieldAccessibilityDescription: { formatString(hourSuffix, state.is24hour ? $0 : $0 + 1) }, itemHeight: itemHeight, flingBehavior: rolls ? ScrollFieldDefaults.rollingFlingBehavior(hourState) : nil,
+                            fieldAccessibilityDescription: { formatString(hourSuffix, state.is24hour ? $0 : $0 + 1) }, itemHeight: itemHeight, flingBehavior: rolls ? nil : ScrollFieldDefaults.steppingFlingBehavior(hourState),
                             field: { index, selected, enabled in ScrollFieldDefaults.Item(index: state.is24hour ? index : index + 1, selected: selected, enabled: enabled) })
             DisplaySeparator(Modifier.empty.size(vibrantSeparatorWidth, fieldHeight))
             ScrollFieldImpl(state: minuteState, contentDescription: composeString("m3c_time_picker_minute_selection", "Select minutes"), modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
-                            fieldAccessibilityDescription: { formatString(composeString("m3c_time_picker_minute_suffix", "%1$d minutes"), $0) }, itemHeight: itemHeight, flingBehavior: rolls ? ScrollFieldDefaults.rollingFlingBehavior(minuteState) : nil)
+                            fieldAccessibilityDescription: { formatString(composeString("m3c_time_picker_minute_suffix", "%1$d minutes"), $0) }, itemHeight: itemHeight, flingBehavior: rolls ? nil : ScrollFieldDefaults.steppingFlingBehavior(minuteState))
         }
         PeriodColumn(state, inputColors, shapes, toggle)
     }

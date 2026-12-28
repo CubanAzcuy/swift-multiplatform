@@ -267,6 +267,11 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
     /// How much of a page a slow drag has to cross to leave the one it came from.
     public var snapPositionalThreshold: CGFloat = 0.5
 
+    #if os(Android) || os(Linux)
+    /// How a throw slows down; it also says how many pages it reaches.
+    var decay = splineBasedDecay()
+    #endif
+
     public init(state: PagerState) { self.state = state }
 
     @MainActor
@@ -285,7 +290,7 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
             let low = (p + 1e-6).rounded(.down), high = (p - 1e-6).rounded(.up)
             let start = Int(v > 0 ? low : low + 1)
             #if os(Android) || os(Linux)
-            let suggested = start + Int(CGFloat(splineBasedDecay().calculateTargetValue(initialValue: 0, initialVelocity: Float(v))) / stride)
+            let suggested = start + Int(CGFloat(decay.calculateTargetValue(initialValue: 0, initialVelocity: Float(v))) / stride)
             #else
             let suggested = Int((p + v / 2 / stride).rounded())
             #endif
@@ -298,7 +303,7 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
             if approach > 0 {
                 target = min(max(0, target), CGFloat(max(0, state.pageCount - 1)))
                 let snap = snapFlingBehavior(snapLayoutInfoProvider: PagerThrow(state: state, target: target, approach: approach),
-                                             decayAnimationSpec: splineBasedDecay(), snapAnimationSpec: snapAnimationSpec)
+                                             decayAnimationSpec: decay, snapAnimationSpec: snapAnimationSpec)
                 let left = await snap.performFling(scope, initialVelocity: v, clock: clock)
                 if !Task.isCancelled { state.lastSettled = Int(state.pagePositionNow.rounded()) }
                 return left

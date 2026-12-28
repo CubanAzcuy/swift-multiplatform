@@ -6,7 +6,7 @@ import XCTest
 final class ScrollFieldTests: XCTestCase {
     private var places: [Int: CGRect] = [:]
 
-    @MainActor private func onWheel(rolls: Bool = false, _ body: (ComposeUiTest, ScrollFieldState) throws -> Void) throws {
+    @MainActor private func onWheel(rolls: Bool = true, _ body: (ComposeUiTest, ScrollFieldState) throws -> Void) throws {
         var state: ScrollFieldState?
         places = [:]
         try runComposeUiTest(size: CGSize(width: 300, height: 600)) { t in
@@ -14,7 +14,7 @@ final class ScrollFieldTests: XCTestCase {
                 let s = rememberScrollFieldState(itemCount: 100, index: 7)
                 let _ = { state = s }()
                 Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(20)) {
-                    ScrollField(state: s, contentDescription: "wheel", modifier: Modifier.empty.size(100, 120), flingBehavior: rolls ? ScrollFieldDefaults.rollingFlingBehavior(s) : nil) { index, _, _ in
+                    ScrollField(state: s, contentDescription: "wheel", modifier: Modifier.empty.size(100, 120), flingBehavior: rolls ? nil : ScrollFieldDefaults.steppingFlingBehavior(s)) { index, _, _ in
                         Box(Modifier.empty.size(30, 20).onGloballyPositioned { self.places[index] = $0.boundsInRoot(clipBounds: false) })
                     }
                     Box(Modifier.empty.size(100, 900))
@@ -68,14 +68,14 @@ final class ScrollFieldTests: XCTestCase {
         }
     }
 
-    /// The hours roll on too, though every hour they pass is written to the state.
+    /// The hours roll on too, though every hour they pass is written to the state; they do so without being asked to.
     @MainActor func testTheHoursAndMinutesRoll() throws {
         var state: TimePickerState?
         try runComposeUiTest(size: CGSize(width: 400, height: 600)) { t in
             try t.setContent {
                 let s = rememberTimePickerState(initialHour: 2, initialMinute: 10, is24Hour: true)
                 let _ = { state = s }()
-                TimeScroll(state: s, shapes: TimePickerDefaults.shapes(), rolls: true)
+                TimeScroll(state: s, shapes: TimePickerDefaults.shapes())
             }
             let s = try XCTUnwrap(state)
             for wheel in ["Select hour", "Select minutes"] {

@@ -54,8 +54,8 @@ public func rememberScrollFieldState(itemCount: Int, index: Int = 0, file: Stati
 
 /// A field whose value is chosen by scrolling through it, such as the hours of a time.
 ///
-/// - Parameter flingBehavior: how it goes on after a flick. Nil is Compose's: one number further. `ScrollFieldDefaults.rollingFlingBehavior`
-///   lets it roll and slow down, which Compose has no parameter for.
+/// - Parameter flingBehavior: how it goes on after a flick. Without one it rolls on and slows down. Compose's wheel has no such parameter
+///   and goes one number further: `ScrollFieldDefaults.steppingFlingBehavior`.
 public func ScrollField(state: ScrollFieldState, contentDescription: String?, modifier: Modifier = .empty, enabled: Bool = true, colors: ScrollFieldColors? = nil,
                         fieldAccessibilityDescription: ((Int) -> String)? = nil, interactionSource: MutableInteractionSource? = nil, flingBehavior: FlingBehavior? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, field: ((Int, Bool, Bool) -> Void)? = nil) {
@@ -98,7 +98,7 @@ func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modif
     BoxWithConstraints(surface, propagateMinConstraints: true, file: file, line: line, column: column) { constraints in
         let padding = max(0, PixelGrid.halved(constraints.maxH - itemHeight))
         VerticalPager(state: state.pagerState, Modifier.empty.fillMaxHeight(), contentPadding: EdgeInsets(left: 0, top: padding, right: 0, bottom: padding), pageSize: .fixed(itemHeight),
-                      horizontalAlignment: .center, flingBehavior: flingBehavior, userScrollEnabled: enabled) { page in
+                      horizontalAlignment: .center, flingBehavior: flingBehavior ?? ScrollFieldDefaults.rollingFlingBehavior(state), userScrollEnabled: enabled) { page in
             let index = page % state.itemCount
             let isSelected = state.pagerState.currentPage == page
             Box(Modifier.empty.fillMaxHeight().focusProperties { $0.canFocus = false }.clickable(enabled: enabled) { scope.launch { await state.animateScrollToOption(index) } }
@@ -129,12 +129,15 @@ public enum ScrollFieldDefaults {
     static let ItemHeight: CGFloat = 52
     public static var shape: Shape { ShapeDefaults.Large }
 
-    /// A flick rolls the wheel on until it slows down, then it rests on a number. Not in Compose.
+    /// A flick rolls the wheel on until it slows down, then it rests on a number. It stops sooner than a list would. Not in Compose.
     public static func rollingFlingBehavior(_ state: ScrollFieldState) -> FlingBehavior {
         var f = PagerSnapFlingBehavior(state: state.pagerState)
         f.pagerSnapDistance = .atMost(infinitePageCount)
+        f.decay = splineBasedDecay(density: 2)      // twice the friction: about 0.6 of the way
         return f
     }
+    /// A flick goes one number further, as in Compose.
+    public static func steppingFlingBehavior(_ state: ScrollFieldState) -> FlingBehavior { PagerSnapFlingBehavior(state: state.pagerState) }
 
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
                               disabledContentColor: Color? = nil, disabledSelectedContentColor: Color? = nil) -> ScrollFieldColors {

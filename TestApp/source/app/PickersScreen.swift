@@ -51,7 +51,7 @@ func PickersScreen() {
                             TimeScroll(state: time24, shapes: TimePickerDefaults.shapes(), rolls: rolls.value)
                         default:
                             ScrollField(state: field, contentDescription: "Number", modifier: Modifier.empty.size(100, ScrollFieldDefaults.ScrollFieldHeight),
-                                        flingBehavior: rolls.value ? ScrollFieldDefaults.rollingFlingBehavior(field) : nil)
+                                        flingBehavior: rolls.value ? nil : ScrollFieldDefaults.steppingFlingBehavior(field))
                             ScrollField(state: disabledField, contentDescription: "Disabled number", modifier: Modifier.empty.size(100, ScrollFieldDefaults.ScrollFieldHeight), enabled: false)
                         }
                     }
