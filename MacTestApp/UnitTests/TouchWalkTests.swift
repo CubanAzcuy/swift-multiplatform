@@ -13,7 +13,7 @@ final class TouchWalkTests: XCTestCase {
             try t.setContent {
                 LazyColumn(Modifier.fillMaxSize(), state: list) { s in
                     s.items(count: 30) { i in
-                        Row(i == 1 ? Modifier.horizontalScroll(row) : Modifier) {
+                        Row(i == 1 ? Modifier.horizontalScroll(row) : Modifier()) {
                             for n in 0..<(i == 1 ? 9 : 3) {
                                 key(n) { Box(Modifier.size(100).graphicsLayer { $0.scaleX = 0.9; runs += 1 }.clickable {}) { Box(Modifier.size(20)) {} } }
                             }
