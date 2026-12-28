@@ -614,7 +614,9 @@ private func TimeScrollImpl(modifier: Modifier, colors: TimePickerColors, state:
     }
     LaunchedEffect(minuteState.selectedOption, file: file, line: line, column: column &+ 1) { _ in state.minute = minuteState.selectedOption }
     LaunchedEffect(state.hour, file: file, line: line, column: column &+ 2) { _ in
-        hourState.scrollToOption(state.is24hour ? state.hour : (state.hour % 12 == 0 ? 11 : state.hour % 12 - 1))
+        let option = state.is24hour ? state.hour : (state.hour % 12 == 0 ? 11 : state.hour % 12 - 1)
+        // Compose jumps there always, which would end a roll at the first hour it passes.
+        if !rolls || (hourState.selectedOption != option && !hourState.isScrollInProgress) { hourState.scrollToOption(option) }
     }
     LaunchedEffect(state.minute, file: file, line: line, column: column &+ 3) { _ in
         if minuteState.selectedOption != state.minute && !minuteState.isScrollInProgress { minuteState.scrollToOption(state.minute) }

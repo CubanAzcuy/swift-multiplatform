@@ -68,6 +68,28 @@ final class ScrollFieldTests: XCTestCase {
         }
     }
 
+    /// The hours roll on too, though every hour they pass is written to the state.
+    @MainActor func testTheHoursAndMinutesRoll() throws {
+        var state: TimePickerState?
+        try runComposeUiTest(size: CGSize(width: 400, height: 600)) { t in
+            try t.setContent {
+                let s = rememberTimePickerState(initialHour: 2, initialMinute: 10, is24Hour: true)
+                let _ = { state = s }()
+                TimeScroll(state: s, shapes: TimePickerDefaults.shapes(), rolls: true)
+            }
+            let s = try XCTUnwrap(state)
+            for wheel in ["Select hour", "Select minutes"] {
+                try t.onNodeWithContentDescription(wheel).performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 100), end: CGPoint(x: 50, y: 20), durationMillis: 50) }
+                try t.waitForIdle()
+            }
+            XCTAssertGreaterThan(s.hour, 7); XCTAssertGreaterThan(s.minute, 15)
+            // Set from outside, the wheel follows.
+            s.hour = 3; try t.waitForIdle()
+            XCTAssertEqual(s.hour, 3)
+            try t.onNodeWithContentDescription("Select hour").assert(hasStateDescription("3 hours"))
+        }
+    }
+
     /// A pager that snaps to the middle starts with its first page there (Compose's PagerState has the page, not a distance).
     @MainActor func testAPagerThatSnapsToTheMiddleStartsThere() throws {
         var state: PagerState?, at = CGRect.zero
