@@ -10,7 +10,7 @@ final class SkiaRippleTests: XCTestCase {
         MainActor.assumeIsolated {
             let host = SkiaHost(width: 200, height: 200, density: 1) {
                 MaterialTheme {
-                    Box(Modifier.empty.size(200, 200).background(.white)) { Box(Modifier.empty.size(100, 100).clickable(indication: ripple(color: .black)) {}) {} }
+                    Box(Modifier.empty.size(200, 200).background(.white)) { Box(Modifier.empty.size(100, 100).clickable(interactionSource: nil, indication: ripple(color: .black)) {}) {} }
                 }
             }
             defer { host.close() }
