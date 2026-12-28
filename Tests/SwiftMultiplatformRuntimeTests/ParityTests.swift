@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 #if canImport(Combine)
 import Combine

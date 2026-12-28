@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's SnapshotStateObserverTestsCommon.kt.
+import Foundation
 import XCTest
 @testable import SwiftMultiplatformRuntime
 

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's CompositionTests.kt.
+import Foundation
 import XCTest
 #if canImport(Combine)
 import Combine

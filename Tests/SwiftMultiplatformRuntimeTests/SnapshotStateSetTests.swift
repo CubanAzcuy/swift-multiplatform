@@ -15,6 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift (XCTest); no iterator that removes; concurrency with concurrentPerform; tests of our own at the end.
 
+import Foundation
 import XCTest
 @testable import SwiftMultiplatformRuntime
 

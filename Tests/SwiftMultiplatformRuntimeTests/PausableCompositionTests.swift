@@ -15,6 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's PausableCompositionTests.kt.
 // Compose's PausableComposition is a `Composition` here: it takes `setPausableContent` itself.
+import Foundation
 import XCTest
 @testable import SwiftMultiplatformRuntime
 

@@ -2,6 +2,7 @@
 import Combine
 #endif
 import Observation
+import Foundation
 import XCTest
 @testable import SwiftMultiplatformRuntime
 

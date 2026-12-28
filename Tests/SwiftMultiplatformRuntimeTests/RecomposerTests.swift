@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's RecomposerTests.kt.
+import Foundation
 import XCTest
 @testable import SwiftMultiplatformRuntime
 

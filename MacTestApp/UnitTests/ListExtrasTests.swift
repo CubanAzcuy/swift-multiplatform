@@ -1,4 +1,5 @@
 #if canImport(UIKit) && DEBUG
+import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 
