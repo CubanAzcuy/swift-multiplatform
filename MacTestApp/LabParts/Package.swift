@@ -10,7 +10,7 @@ func library(_ repo: String) -> Package.Dependency {
 }
 let package = Package(
     name: "LabParts",
-    platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
+    platforms: [.iOS("17.4"), .tvOS("17.4"), .macOS("14.4")],
     products: [.library(name: "LabParts", targets: ["LabParts"])],
     dependencies: [local == nil ? .package(path: "../..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-video"),
                    library("swift-multiplatform-platform")],
