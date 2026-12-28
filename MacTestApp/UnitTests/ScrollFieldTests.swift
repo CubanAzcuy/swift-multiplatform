@@ -15,7 +15,7 @@ final class ScrollFieldTests: XCTestCase {
                 let _ = { state = s }()
                 Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(20)) {
                     ScrollField(state: s, contentDescription: "wheel", modifier: Modifier.empty.size(100, 120)) { index, _, _ in
-                        Box(Modifier.empty.size(30, 20).onGloballyPositioned { self.places[index] = $0.boundsInRoot() })
+                        Box(Modifier.empty.size(30, 20).onGloballyPositioned { self.places[index] = $0.boundsInRoot(clipBounds: false) })
                     }
                     Box(Modifier.empty.size(100, 900))
                 }
@@ -52,5 +52,46 @@ final class ScrollFieldTests: XCTestCase {
             }
         }
     }
+
+    /// A pager that snaps to the middle starts with its first page there (Compose's PagerState has the page, not a distance).
+    @MainActor func testAPagerThatSnapsToTheMiddleStartsThere() throws {
+        var state: PagerState?, at = CGRect.zero
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let s = rememberPagerState(initialPage: 5, pageCount: { 10 })
+                let _ = { state = s }()
+                HorizontalPager(state: s, Modifier.empty.fillMaxSize(), pageSize: .fixed(60), snapPosition: .center) { i in
+                    Box(Modifier.empty.size(60, 60).onGloballyPositioned { if i == 5 { at = $0.boundsInRoot(clipBounds: false) } })
+                }
+            }
+            XCTAssertEqual(try XCTUnwrap(state).currentPage, 5); XCTAssertEqual(at.midX, 150, accuracy: 0.6)
+        }
+    }
+
+    #if os(Android)
+    /// A word longer than the field, held with a finger at its end: the end shows, and has its handle.
+    @MainActor func testTheEndOfALongSelectedWordHasItsHandle() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            let state = TextFieldState(initialText: "")
+            try t.setContent {
+                Box(Modifier.empty.padding(20)) {
+                    BasicTextField(state: state, modifier: Modifier.empty.fillMaxWidth().testTag("field"), textStyle: TextStyle(fontSize: 17.sp), lineLimits: .singleLine)
+                }
+            }
+            let node = t.onNodeWithTag("field")
+            try node.performClick()
+            state.setTextAndPlaceCursorAtEnd("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"); try t.waitForIdle()
+            var field: AndroidTextField?
+            try node.performTouchInput { $0.down(CGPoint(x: 200, y: 10)); $0.advanceEventTime(700) }
+            field = t.view?.selecting
+            let f = try XCTUnwrap(field)
+            let before = f.scroll
+            try node.performTouchInput { $0.up() }; try t.waitForIdle()
+            XCTAssertEqual(state.selection, TextRange(0, 52))
+            let shown = f.ui.overlays(nanos: 0).handles
+            XCTAssertNotNil(shown[Int(TextHandleKind.end.rawValue)], "HANDLE scroll held \(before) after \(f.scroll) text \(f.textSize) seen \(f.visibleText) handles \(shown)")
+        }
+    }
+    #endif
 }
 #endif

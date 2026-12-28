@@ -92,7 +92,7 @@ func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modif
             }
         }
     // The chosen page rests in the middle: Compose's SnapPosition.Center, made here with padding above and below.
-    BoxWithConstraints(surface, file: file, line: line, column: column) { constraints in
+    BoxWithConstraints(surface, propagateMinConstraints: true, file: file, line: line, column: column) { constraints in
         let padding = max(0, PixelGrid.halved(constraints.maxH - itemHeight))
         VerticalPager(state: state.pagerState, Modifier.empty.fillMaxHeight(), contentPadding: EdgeInsets(left: 0, top: padding, right: 0, bottom: padding), pageSize: .fixed(itemHeight),
                       horizontalAlignment: .center, userScrollEnabled: enabled) { page in
