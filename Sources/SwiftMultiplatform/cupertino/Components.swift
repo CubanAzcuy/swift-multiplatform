@@ -35,10 +35,18 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
     let local = LocalTextStyle.current
     var s = style ?? (local == .Default ? LocalTypography.current.body : local)
     // Explicit sizes follow Dynamic Type (as sp follows fontScale in Compose); theme styles already do.
-    let category = LocalConfiguration.current.contentSizeCategory
+    let configuration = LocalConfiguration.current, category = configuration.contentSizeCategory
+    // A scale the app gives with `LocalDensity` takes the setting's place, for the theme's styles too.
+    let own = LocalDensity.current.fontScale, isOwn = abs(own - configuration.fontScale) > 0.001
     let explicitSize = size != nil || fontSize.isSpecified
-    if let size { s.size = scaledFontSize(size, category: category) }
-    if case .sp(let v) = fontSize { s.size = scaledFontSize(v, category: category) }
+    if isOwn, !explicitSize, let l = s.styleLeading, l.size == s.size, s.size > 0 {
+        let to = TextUnit.sp(s.size / l.textScale).scaledSp(own).value, k = to / s.size
+        s.styleLeading = TextStyle.StyleLeading(size: to, leading: l.leading * k, textScale: own)
+        s.paragraph.lineHeight = s.paragraph.lineHeight.timesSp(k)
+        s.size = to
+    }
+    if let size { s.size = isOwn ? TextUnit.sp(size).scaledSp(own).value : scaledFontSize(size, category: category) }
+    if case .sp(let v) = fontSize { s.size = isOwn ? TextUnit.sp(v).scaledSp(own).value : scaledFontSize(v, category: category) }
     else if let v = fontSize.toPoints(fontSize: s.size) {
         let inSp = s.spSize
         s.size = v

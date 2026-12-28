@@ -224,7 +224,7 @@ enum TVLetters {
 }
 
 /// The top of a page with `Searchable`: the text, a row of letters and the suggestions. The page's own content, the results, stands below.
-func TVSearch(text: Binding<String>, prompt: String, suggestions: (() -> Void)?, onSubmit: (() -> Void)?, file: StaticString, line: UInt, column: UInt) {
+func TVSearch(text: Binding<String>, prompt: String, tokens: Binding<[String]>? = nil, scopes: ([String], Binding<Int>)? = nil, suggestions: (() -> Void)?, onSubmit: (() -> Void)?, file: StaticString, line: UInt, column: UInt) {
     let dark = LocalColorScheme.current.isDark, typography = LocalTypography.current, value = text.wrappedValue, gray = TV.ink(dark, 0.6)
     let rows = remember(file: file, line: line, column: column) { TVLetters.rows(Locale.preferredLanguages) }
     let page = remember(file: file, line: line, column: column) { mutableStateOf(0) }
@@ -250,6 +250,19 @@ func TVSearch(text: Binding<String>, prompt: String, suggestions: (() -> Void)?,
             if let onSubmit {
                 Spacer(Modifier.width(30))
                 TVKey("SEARCH", width: 110, boxed: true) { onSubmit() }
+            }
+        }
+        // tvOS has neither: the scopes stand under the letters, a token is a button that takes it away.
+        if let (titles, selection) = scopes, !titles.isEmpty {
+            Box(Modifier.fillMaxWidth().padding(top: 30), contentAlignment: .center) { SegmentedControl(selection: selection, segments: titles) }
+        }
+        if let tokens, !tokens.wrappedValue.isEmpty {
+            Row(Modifier.fillMaxWidth().padding(top: 30).height(66), spacing: 16, verticalAlignment: .center) {
+                CompositionLocalProvider(LocalTVSuggestions.provides(true)) {
+                    for (i, t) in tokens.wrappedValue.enumerated() {
+                        key(t) { Button("\(t)  \u{2715}") { if tokens.wrappedValue.indices.contains(i) { tokens.wrappedValue.remove(at: i) } } }
+                    }
+                }
             }
         }
         if let suggestions {

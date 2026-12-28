@@ -253,12 +253,15 @@ public enum UIAccessibility {
     public static let voiceOverStatusDidChangeNotification = Notification.Name("a11y.1"), switchControlStatusDidChangeNotification = Notification.Name("a11y.2")
 }
 
-// Path operations, stroking and dashing are not done here (what Compose draws goes to the platform's Path.op and path effects):
-// these return the first path unchanged.
+// Path operations, stroking and dashing are not done here: what Compose draws goes to the platform's Path.op and path effects.
 public extension CGPath {
+    @available(*, unavailable, message: "Not on Android or Linux: use Path.op or PathEffect")
     func union(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
+    @available(*, unavailable, message: "Not on Android or Linux: use Path.op or PathEffect")
     func intersection(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
+    @available(*, unavailable, message: "Not on Android or Linux: use Path.op or PathEffect")
     func subtracting(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
+    @available(*, unavailable, message: "Not on Android or Linux: use Path.op or PathEffect")
     func symmetricDifference(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
     /// Whether a point is inside: how often the outline goes around it, each open part closed first.
     func contains(_ q: CGPoint, using rule: CGPathFillRule = .winding, transform t: CGAffineTransform = .identity) -> Bool {
@@ -288,7 +291,9 @@ public extension CGPath {
         if at != start { line(start) }
         return rule == .evenOdd ? crossings % 2 != 0 : winding != 0
     }
+    @available(*, unavailable, message: "Not on Android or Linux: use Path.op or PathEffect")
     func copy(strokingWithWidth: CGFloat, lineCap: CGLineCap, lineJoin: CGLineJoin, miterLimit: CGFloat, transform: CGAffineTransform = .identity) -> CGPath { self }
+    @available(*, unavailable, message: "Not on Android or Linux: use Path.op or PathEffect")
     func copy(dashingWithPhase: CGFloat, lengths: [CGFloat], transform: CGAffineTransform = .identity) -> CGPath { self }
 }
 

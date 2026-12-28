@@ -301,6 +301,33 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         #endif
     }
 
+    /// `LocalDensity` with a font scale of the app's own: explicit sizes and the theme's styles grow with it, as sp do in Compose.
+    @MainActor func testTextFollowsTheAppsOwnFontScale() throws {
+        #if canImport(UIKit)
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            let scale = mutableStateOf(CGFloat(1))
+            var seen: [String: CGFloat] = [:]
+            try t.setContent {
+                let d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity.provides(Density(density: d.density, fontScale: d.fontScale * scale.value))) {
+                    Column {
+                        Text("a", size: 17, onTextLayout: { seen["size"] = $0.layoutInput.style.size })
+                        Text("a", fontSize: .sp(17), onTextLayout: { seen["sp"] = $0.layoutInput.style.size })
+                        Text("a", onTextLayout: { seen["body"] = $0.layoutInput.style.size })
+                    }
+                }
+            }
+            let before = seen
+            scale.value = 2
+            try t.waitForIdle()
+            for k in ["size", "sp", "body"] {
+                XCTAssertGreaterThan(try XCTUnwrap(seen[k]), try XCTUnwrap(before[k]) * 1.5, k)
+                XCTAssertEqual(try XCTUnwrap(seen[k]), try XCTUnwrap(seen["size"]), accuracy: 0.01, k)
+            }
+        }
+        #endif
+    }
+
     func testATypographySizeIsNotScaledTwice() {
         #if canImport(UIKit)
         let body = Typography.resolve(UITraitCollection(preferredContentSizeCategory: .extraExtraLarge)).body

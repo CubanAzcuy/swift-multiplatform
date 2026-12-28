@@ -251,12 +251,12 @@ func AccessibilityScreen() {
                 let themed = LocalColorScheme.current        // the contrast toggle's, not the page's
                 FeelCard("Sample") {
                     Column(Modifier.fillMaxWidth().semantics { $0.testTag = "sample" }, spacing: 14) {
-                        Text("A heading", modifier: Modifier.semantics { $0.heading() }, size: 20 * CGFloat(scale), fontWeight: .bold)
+                        Text("A heading", modifier: Modifier.semantics { $0.heading() }, size: 20, fontWeight: .bold)
                         // One stop: icon, title and value are read together.
                         Row(Modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }, spacing: 10, verticalAlignment: .center) {
                             Icon(systemName: "battery.75percent", contentDescription: nil, pointSize: 20 * CGFloat(scale), tint: themed.label)
-                            Text("Battery", modifier: Modifier.weight(1), size: 17 * CGFloat(scale))
-                            Text("75 %", size: 17 * CGFloat(scale), color: themed.secondaryLabel)
+                            Text("Battery", modifier: Modifier.weight(1), size: 17)
+                            Text("75 %", size: 17, color: themed.secondaryLabel)
                         }
                         Toggle("Wi-Fi", isOn: $wifi, style: .switch)
                         // Adjustable: swipe up or down with VoiceOver.
@@ -266,9 +266,9 @@ func AccessibilityScreen() {
                                 $0.contentDescription = "Message from Ada"
                                 $0.customActions = [CustomAccessibilityAction(label: "Delete") { spoken.value = ["Delete was chosen"]; return true },
                                                     CustomAccessibilityAction(label: "Archive") { spoken.value = ["Archive was chosen"]; return true }]
-                            }, spacing: 8) { Text("Ada", size: 17 * CGFloat(scale), fontWeight: .semiBold); Text("See you tomorrow", size: 17 * CGFloat(scale)) }
+                            }, spacing: 8) { Text("Ada", size: 17, fontWeight: .semiBold); Text("See you tomorrow", size: 17) }
                         // Read out by itself when it changes.
-                        Text("Liked \(liked) times", modifier: Modifier.semantics { $0.liveRegion = .polite }, size: 15 * CGFloat(scale), color: themed.secondaryLabel)
+                        Text("Liked \(liked) times", modifier: Modifier.semantics { $0.liveRegion = .polite }, size: 15, color: themed.secondaryLabel)
                         Text("Decoration, not read", modifier: Modifier.semantics { $0.hideFromAccessibility() }, size: 13, color: .gray)
                         Button("Delete", style: .bordered, enabled: false) {}
                     }

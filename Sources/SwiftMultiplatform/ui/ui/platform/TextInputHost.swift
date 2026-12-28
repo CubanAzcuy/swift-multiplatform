@@ -113,9 +113,15 @@ final class TextInputHostView: UIView, UITextInput {
     override var isAccessibilityElement: Bool { get { element != nil } set {} }
     override var accessibilityLabel: String? { get { element?.accessibilityLabel } set {} }
     override var accessibilityValue: String? { get { element?.accessibilityValue } set {} }
-    // Bit 21 is what UIKit's own field adds while it is edited (no public name): XCUITest takes it for keyboard focus.
+    // Bit 21 is what UIKit's own field adds while it is edited: XCUITest takes it for keyboard focus and only then types. It has no public
+    // name, so an app for the store goes without.
+    #if DEBUG
+    private static let keyboardFocus = UIAccessibilityTraits(rawValue: 1 << 21)
+    #else
+    private static let keyboardFocus: UIAccessibilityTraits = []
+    #endif
     override var accessibilityTraits: UIAccessibilityTraits {
-        get { element.map { $0.accessibilityTraits.union(UIAccessibilityTraits(rawValue: 1 << 21)) } ?? [] }
+        get { element.map { $0.accessibilityTraits.union(Self.keyboardFocus) } ?? [] }
         set {}
     }
     override var accessibilityIdentifier: String? { get { element?.accessibilityIdentifier } set {} }

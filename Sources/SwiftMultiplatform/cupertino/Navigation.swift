@@ -1095,7 +1095,7 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
     if TV.isOn {
         let b = text.binding
         SideEffect {
-            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, tokens: tokens.binding, scopes: scopes, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
             if !page.tvSearch.value { page.tvSearch.value = true }
         }
         return
@@ -1127,7 +1127,7 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     if TV.isOn {
         let b = text.binding
         SideEffect {
-            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, scopes: (scopes.0, scopes.1.binding), suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
             if !page.tvSearch.value { page.tvSearch.value = true }
         }
         return
