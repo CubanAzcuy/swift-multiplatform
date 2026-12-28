@@ -99,6 +99,16 @@ public struct GlassSpec: Equatable {
             self.rect = rect; self.radii = radii; self.cornerStyle = cornerStyle; self.tint = tint
         }
     }
+    /// How strongly the glass shows along a line or away from a point (Haze's masks), instead of `edgeFade`. At most two, multiplied. Not
+    /// together with `more`, whose place in the shader's values they take.
+    struct Fade: Equatable {
+        static let samples = 16
+        /// Fractions of `rect`. Of a radial one `to.x` is the radius in points.
+        var from: SIMD2<Float>, to: SIMD2<Float>, isRadial = false
+        /// At `samples` places from the first to the last, evenly apart.
+        var strengths: [Float]
+    }
+    var fades: [Fade] = []
     public static let maxShapes = 8
     public var more: [More] = []
     public var spacing: CGFloat = 0

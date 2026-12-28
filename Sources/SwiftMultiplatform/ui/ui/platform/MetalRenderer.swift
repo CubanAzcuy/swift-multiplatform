@@ -1228,19 +1228,27 @@ public final class MetalRenderer {
             SIMD4(s.saturation, s.highlight, s.dispersion, backdrop == nil ? 0 : 1),
             backdrop?.1 ?? SIMD4(0, 0, 1, 1),
             SIMD4(g.viewport.x, g.viewport.y, s.dark ? 1 : 0, k),
-            SIMD4(light.x, light.y, s.lightIntensity, Float(s.edgeFade)),
+            SIMD4(light.x, light.y, s.lightIntensity, s.fades.isEmpty ? Float(s.edgeFade) : 100 + Float(min(s.fades.count, 2))),
             SIMD4(Float(box.minX), Float(box.minY), Float(box.width), Float(box.height)),
             SIMD4(Float(g.more.count), s.shadow, Float(s.shadowRadius) * k, Float(s.shadowOffset) * k),
             SIMD4(Float(s.spacing) * k, s.highContrast, s.contentScale, s.rimWidth),
             SIMD4(s.tone, s.lift, s.rimLift, Float(s.feather) * k),
             g.clip?.row0 ?? .zero, g.clip?.row1 ?? .zero, g.clip?.rect ?? .zero, g.clip?.radii ?? .zero,
         ]
-        for i in 0..<(GlassSpec.maxShapes - 1) {
+        for f in s.fades.prefix(2) {
+            // glassFade: the line in target pixels from the glass's corner, its kind, the strengths.
+            let across = SIMD2(g.rectPx.z, g.rectPx.w), from = f.from * across, to = f.isRadial ? SIMD2(f.to.x * k, 0) : f.to * across
+            u += [SIMD4(from.x, from.y, to.x, to.y), SIMD4(f.isRadial ? 1 : 0, 0, 0, 0)]
+            for n in 0..<4 { u.append(SIMD4(f.strengths[4 * n], f.strengths[4 * n + 1], f.strengths[4 * n + 2], f.strengths[4 * n + 3])) }
+        }
+        let filled = u.count
+        for i in 0..<(GlassSpec.maxShapes - 1) where s.fades.isEmpty {
             guard i < g.more.count else { u += [.zero, .zero, .zero, .zero]; continue }
             let c = s.more[i].tint
             u += [g.more[i].rectPx, g.more[i].radiiPx, SIMD4(c.r * c.alpha, c.g * c.alpha, c.b * c.alpha, c.alpha),
                   SIMD4(s.more[i].cornerStyle, g.reach(of: i), 0, 0)]
         }
+        if !s.fades.isEmpty { u += Array(repeating: .zero, count: 16 + 4 * (GlassSpec.maxShapes - 1) - filled) }
         enc.setVertexBytes(&u, length: u.count * 16, index: 0)
         enc.setFragmentBytes(&u, length: u.count * 16, index: 0)
         if let tex = backdrop?.0 { enc.setFragmentTexture(tex, index: 0) }

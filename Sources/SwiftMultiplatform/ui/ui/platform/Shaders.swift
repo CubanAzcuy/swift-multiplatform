@@ -909,7 +909,7 @@ enum Shaders {
     // shape: bezel px, refraction px, cornerStyle (1 = continuous), alpha;
     // tint: premultiplied rgba; look: saturation, highlight, dispersion, hasBackdrop (1/0);
     // region: backdrop region x, y, w, h (px); viewport: vw, vh, isDark, pxPerPt;
-    // extra: lightX (px, < 0 off), lightY (px), lightIntensity, edgeFade;
+    // extra: lightX (px, < 0 off), lightY (px), lightIntensity, edgeFade (100 + n: n fades, see glassFade);
     // box: everything drawn on, shadow included (px); group: extra shape count, shadow opacity, shadow sigma (px), shadow
     // offset y (px); params: spacing k (px), highContrast (0/1), contentScale (> 0 = clear lens), rimWidth (pt).
     struct GlassShape { float4 rect; float4 radii; float4 tint; float4 style; };     // style.x: cornerStyle
@@ -953,6 +953,16 @@ enum Shaders {
         float near = 3.0 * u.viewport.w, far = 7.0 * u.viewport.w;
         for (int i = n; i >= 0; i--) c = mix(i == 0 ? u.tint : u.more[i - 1].tint, c, smoothstep(near, far, ds[i]));
         return c;
+    }
+
+    // GlassSpec.Fade number n, in the place of the further shapes: the line (px), its kind, sixteen strengths along it.
+    static float glassFade(float2 p, constant GlassU& u, int n) {
+        constant float4* f = &u.more[0].rect + 6 * n;
+        float2 along = f[0].zw - f[0].xy;
+        float t = f[1].x > 0.5 ? length(p - f[0].xy) / max(f[0].z, 1e-3) : dot(p - f[0].xy, along) / max(dot(along, along), 1e-3);
+        t = saturate(t) * 15.0;
+        int i = min(int(t), 14);
+        return mix(f[2 + (i >> 2)][i & 3], f[2 + ((i + 1) >> 2)][(i + 1) & 3], t - float(i));
     }
 
     // Brightness curves of iOS 26's two glass materials (UIButton `.glass()` over twenty-two shades, iOS 26.5).
@@ -1152,7 +1162,11 @@ enum Shaders {
             col += ambientLift + wideGlow + focalSpot + rimTouch * 0.05;
         }
         // Scroll-edge vertical fade (nav bar: fades out toward its bottom; bottom bar: toward its top).
-        if (abs(u.extra.w) > 0.001) {
+        if (u.extra.w > 100.5) {
+            float2 at = in.px - u.rect.xy;
+            cov *= glassFade(at, u, 0);
+            if (u.extra.w > 101.5) cov *= glassFade(at, u, 1);
+        } else if (abs(u.extra.w) > 0.001) {
             float vy = saturate((in.px.y - u.rect.y) / max(u.rect.w, 1.0));
             // 10 + start: solid up to `start`, then a smoothstep to nothing at the far end.
             if (abs(u.extra.w) >= 10.0) {
