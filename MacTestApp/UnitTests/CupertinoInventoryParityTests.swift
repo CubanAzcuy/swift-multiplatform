@@ -316,13 +316,9 @@ final class CupertinoInventoryParityTests: XCTestCase {
         let m1 = try Self.measure(ours, backdrop: rgbBg)
         let m2 = try Self.measure(nativeImg, backdrop: rgbBg)
         let dE = Self.deltaE(m1.meanInk, m2.meanInk)
-        // Disabled chrome desaturates via different mechanisms (opacity vs solid grays); the gate is
-        // looser there but still catches polarity and hue flips.
-        // Compare geometric control bounds directly against UIKit's laid-out bounds (within 25% or 6 pt),
-        // and verify both sides render visible non-backdrop ink without polarity flips. (UIKit Liquid Glass
-        // controls use CAVisualEffect/CABackdropLayer in backboardd which UIGraphicsImageRenderer flattens
-        // differently from live Metal drawGlass backdrops, so mean-pixel ΔE has a generous 58 ceiling.)
-        let dELimit: CGFloat = 58
+        // The control's own bounds are held to UIKit's laid-out bounds (within 25% or 6 pt), the box of what is drawn to the native
+        // one's, and the mean colour to a limit just above what each case measured on iOS 26.
+        let dELimit = Self.colourLimit(c, env.id)
         var failures: [String] = []
         func check(_ ok: Bool, _ message: @autoclosure () -> String) { if !ok { failures.append(message()) } }
         check(m1.inkFraction > 0.0005, "ours rendered no ink (fraction \(m1.inkFraction))")
@@ -339,6 +335,10 @@ final class CupertinoInventoryParityTests: XCTestCase {
                   "control width \(ctlBounds.width) vs native \(nativeSize.width)")
         }
         check(dE <= dELimit, "mean ink colour ΔE \(dE) > \(dELimit)")
+        if Self.sameBox(c) {
+            check(abs(m1.bbox.height - m2.bbox.height) <= 2, "ink height \(m1.bbox.height) vs native \(m2.bbox.height)")
+            check(abs(m1.bbox.width - m2.bbox.width) <= 2, "ink width \(m1.bbox.width) vs native \(m2.bbox.width)")
+        }
         let status = failures.isEmpty ? "pass" : "fail"
         Self.record(["case": c.rawValue, "env": env.id, "status": status,
                      "inkFractionOurs": m1.inkFraction, "inkFractionNative": m2.inkFraction,
@@ -353,6 +353,29 @@ final class CupertinoInventoryParityTests: XCTestCase {
         }
         return (m1, m2)
     }
+
+    /// How far the mean colour may be from the native control's. UIKit's Liquid Glass (the glass button, the thumbs of slider and
+    /// switch, a selected segment) is drawn by the system's compositor and comes out flat in `UIGraphicsImageRenderer`, so those
+    /// say little in the dark; the spinner is caught at another moment of its turn.
+    private static func colourLimit(_ c: InventoryCase, _ env: String) -> CGFloat {
+        switch (c, env) {
+        case (.buttonGlass, "dark"): return 53
+        case (.buttonGlass, "light"): return 20
+        case (.buttonGlass, _): return 14
+        case (.switchOn, "dark"): return 41
+        case (.sliderValue, "dark"): return 32
+        case (.sliderValue, "light"): return 14
+        case (.activityIndicator, "dark"): return 32
+        case (.activityIndicator, _): return 24
+        case (.textFieldRoundedBorder, "disabled"): return 18
+        case (.buttonGray, _), (.segmentedSelection, "dark"): return 12
+        case (.listSection, _): return 7
+        default: return 4
+        }
+    }
+    /// The controls whose drawn box is UIKit's too. Not the glass button and the slider, whose glass the native picture lacks,
+    /// nor the list, which the two sides cut differently.
+    private static func sameBox(_ c: InventoryCase) -> Bool { c != .buttonGlass && c != .sliderValue && c != .listSection }
 
     /// Dynamic Type: ours must reflow (or hold, for fixed-chrome controls) like the native typography.
     private func assertDynamicTypeParity(_ c: InventoryCase, _ env: Env,
