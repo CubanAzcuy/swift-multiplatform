@@ -51,9 +51,9 @@ public func App(_ first: String = "basics") {
 /// The bar, the page and the frame panel. `drawer` is nil when the list is always there.
 @Composable
 private func Page(screen: LabScreen, toggle: @escaping () -> Void, drawer: DrawerState?) {
-    // The number wheels scroll inside their page: a bar that hides with every scroll would take a part of theirs, their last step
-    // to a number too, and leave them between two. As in Compose.
-    let bar = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll: { screen != .pickers })
+    // Pages with something that scrolls inside them keep their bar: one that hides with every scroll takes a part of a wheel's or an
+    // Android list's, its last step to a number too, and moves the list away under the finger. As in Compose.
+    let bar = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll: { screen != .pickers && screen != .nativeviews })
     Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).windowInsetsPadding(.ime)) {
         let whole = videoFillsWindow.value
         if !whole { TopBar(title: screen.title, toggle: toggle, drawer: drawer, bar: bar) }
