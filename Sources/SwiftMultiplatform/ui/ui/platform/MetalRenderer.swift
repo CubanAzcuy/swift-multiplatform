@@ -70,6 +70,7 @@ final class MetalContext {
         if !wideColor, let c = narrowInstance { return c }
         guard let c = MetalContext(wideColor: wideColor) else { return nil }
         if wideColor { instance = c } else { narrowInstance = c }
+        c.effects.warmUp()
         return c
     }
 
@@ -1402,7 +1403,7 @@ final class StencilSupport {
 
 /// RenderEffect pass pipelines (offscreen format, no blending). RuntimeShaders compile on first use and
 /// are cached by source; a shader that fails to compile logs `MCSHADER` and its pass is skipped.
-final class EffectPipelines {
+final class EffectPipelines: @unchecked Sendable {
     private let device: MTLDevice
     private let library: MTLLibrary
     private let lock = NSLock()
@@ -1420,6 +1421,17 @@ final class EffectPipelines {
     }()
 
     init(device: MTLDevice, library: MTLLibrary) { self.device = device; self.library = library }
+
+    /// The passes a first blur, glass or colour filter asks for, built aside once the first frame is out, so that no frame waits for them.
+    static let common: [(name: String, format: MTLPixelFormat)] =
+        ["fxBlur", "fxDownsample", "fxProgressiveBlur", "fxColorMatrix", "fxShift"].map { ($0, .bgra8Unorm) } + ["fxCellCopy", "fxCellBlur"].map { ($0, .rgba16Float) }
+    func warmUp() {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            for (name, format) in Self.common { _ = self?.builtin(name, format) }
+        }
+    }
+    /// How many built-in passes are ready.
+    var ready: Int { lock.lock(); defer { lock.unlock() }; return builtins.count }
 
     private func make(_ lib: MTLLibrary, _ v: String, _ f: String, _ format: MTLPixelFormat) -> MTLRenderPipelineState? {
         let d = MTLRenderPipelineDescriptor()

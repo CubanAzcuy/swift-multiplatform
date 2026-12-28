@@ -140,5 +140,14 @@ final class RendererPoolTests: XCTestCase {
         let again = try XCTUnwrap(pool.make(64, 32))
         if pool.purged == purgedBefore { XCTAssertTrue(again === tex) } else { XCTAssertFalse(again === tex, "purged: replaced") }
     }
+
+    /// The first blur or glass finds its programs built, without anything having asked for them.
+    func testTheCommonEffectsAreBuiltAside() throws {
+        let context = try XCTUnwrap(MetalContext.shared(wideColor: false))
+        let built = expectation(for: NSPredicate { _, _ in context.effects.ready >= EffectPipelines.common.count }, evaluatedWith: nil)
+        wait(for: [built], timeout: 20)
+        for (name, format) in EffectPipelines.common { XCTAssertNotNil(context.effects.builtin(name, format), name) }
+    }
+
 }
 #endif
