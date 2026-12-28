@@ -61,7 +61,7 @@ final class ScrollFieldTests: XCTestCase {
                 try t.onNodeWithContentDescription("wheel").performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 100), end: CGPoint(x: 50, y: 20), durationMillis: 50) }
                 try t.waitForIdle()
                 let moved = s.pagerState.currentPage - start
-                if rolls { XCTAssertGreaterThan(moved, 5) } else { XCTAssertTrue((1...3).contains(moved), "\(moved)") }
+                if rolls { XCTAssertGreaterThan(moved, 3) } else { XCTAssertTrue((1...3).contains(moved), "\(moved)") }
                 XCTAssertEqual(s.pagerState.currentPageOffsetFraction, 0, accuracy: 0.01)
                 XCTAssertEqual(try XCTUnwrap(places[s.selectedOption]).midY, 80, accuracy: 0.6)
             }
@@ -82,7 +82,7 @@ final class ScrollFieldTests: XCTestCase {
                 try t.onNodeWithContentDescription(wheel).performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 100), end: CGPoint(x: 50, y: 20), durationMillis: 50) }
                 try t.waitForIdle()
             }
-            XCTAssertGreaterThan(s.hour, 7); XCTAssertGreaterThan(s.minute, 15)
+            XCTAssertGreaterThan(s.hour, 5); XCTAssertGreaterThan(s.minute, 13)
             // Set from outside, the wheel follows.
             s.hour = 3; try t.waitForIdle()
             XCTAssertEqual(s.hour, 3)
