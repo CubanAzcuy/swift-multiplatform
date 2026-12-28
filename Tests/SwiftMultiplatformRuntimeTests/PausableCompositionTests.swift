@@ -39,7 +39,7 @@ final class PausableCompositionTests: CompositionTestCase {
 
     // MARK: the mock composables as Google's are: each restartable, and so is each content lambda
 
-    private func PText(_ value: String) { Composable([value]) { Text(value) } }
+    private func PText(_ value: String) { Text(value) }        // Google's Text is @NonRestartableComposable
     private func PLinear(_ content: @escaping () -> Void) {
         Composable([content]) { Linear { Composable([content]) { content() } } }
     }

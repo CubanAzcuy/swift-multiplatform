@@ -74,7 +74,7 @@ def skip_string(text, j, opening):
 
 def holds(condition):
     """Whether an `#if` condition is true in this build."""
-    c = re.sub(r'canImport\((\w+)\)', lambda m: str(m.group(1) not in ('UIKit', 'AppKit', 'SwiftUI', 'Metal', 'QuartzCore', 'CoreGraphics', 'CoreText', 'ImageIO')), condition)
+    c = re.sub(r'canImport\((\w+)\)', lambda m: str(m.group(1) not in ('Darwin', 'UIKit', 'AppKit', 'SwiftUI', 'Metal', 'QuartzCore', 'CoreGraphics', 'CoreText', 'ImageIO')), condition)
     c = re.sub(r'os\((\w+)\)', lambda m: str(m.group(1) == SYSTEM), c)
     c = re.sub(r'targetEnvironment\(\w+\)', 'False', c)
     c = c.replace('&&', ' and ').replace('||', ' or ').replace('!', ' not ').replace('DEBUG', 'True')

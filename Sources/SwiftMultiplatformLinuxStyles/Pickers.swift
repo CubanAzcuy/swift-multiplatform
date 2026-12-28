@@ -133,7 +133,7 @@ func LinuxDay(_ date: LinuxDate, size: CGFloat, shape: Shape, inMonth: Bool, sel
     let fill: Color = selected ? l.accent : today && l.style == .cosmic ? l.button : .transparent
     var m = modifier.size(size, size).padding(2).clip(shape).background(fill).background(l.state(i))
     if today && !selected && l.style != .cosmic { m = m.border(1, l.accent, shape: shape) }
-    Box(m.ring(l, i.focused, shape).hoverable(i.source).selectable(selected: selected, interactionSource: i.source, indication: nil, role: .button, onClick: onClick)
+    Box(m.ring(l, i.focused, shape).focusOnClick(i).hoverable(i.source).selectable(selected: selected, interactionSource: i.source, indication: nil, role: .button, onClick: onClick)
         .semantics { $0.contentDescription = "\(LinuxDate.weekdays[date.weekday]) \(date.text)" }, contentAlignment: .center) {
         LinuxLabel(String(date.day), color: selected ? l.onAccent : inMonth ? l.text : l.dimText.copy(alpha: 0.5))
     }
@@ -195,7 +195,7 @@ func LinuxTimeColumn(_ value: Int, count: Int, label: String, step: Int, focus: 
         } else {
             LinuxIconButton("Later " + label, draw: { $0.drawChevron(l.text, .up) }) { onChange(round(value + 1)) }
         }
-        Box(m.ring(l, i.focused, .rounded(min(l.fieldRadius, 9))).focusable(true, interactionSource: i.source)
+        Box(m.ring(l, i.focused, .rounded(min(l.fieldRadius, 9))).focusOnClick(i).focusable(true, interactionSource: i.source)
             .semantics { $0.contentDescription = label + " " + two(value) }, contentAlignment: .center) {
             Text(two(value), size: l.font * (l.style == .mintY ? 1.8 : 1.3), fontWeight: l.style == .mintY ? .bold : .regular, color: l.text, fontFamily: l.family)
         }

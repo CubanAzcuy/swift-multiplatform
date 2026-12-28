@@ -180,9 +180,7 @@ final class RuntimeParityTests: XCTestCase {
         change()
         let plist = registry.performSavePropertyList()
         first.dispose()
-        let data = try! PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
-        let back = try! PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
-        let restored = SaveableStateRegistry(propertyList: back)
+        let restored = SaveableStateRegistry(propertyList: try! throughBytes(plist))
         let b = TNode("b"), second = Composition(rootNode: b, applier: TApplier(b), recomposer: nil)
         second.setContent { show(restored) }
         second.dispose()

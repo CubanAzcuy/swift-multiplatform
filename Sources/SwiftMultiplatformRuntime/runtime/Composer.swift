@@ -1210,11 +1210,12 @@ public final class Composer {
     }
 
     /// Android and Linux ask as Compose does: only for content being inserted or reused, and never for a body that was
-    /// put off before, so a slice runs all of those. Apple keeps its shorter slices, which hold a frame's time better.
+    /// put off before, so a slice runs all of those. The composition's own content is never put off either (`invokeComposable`
+    /// runs it with the flag of a restart). Apple keeps its shorter slices, which hold a frame's time better.
     func shouldDeferBody(_ scope: RecomposeScope) -> Bool {
         #if os(Android) || os(Linux)
         if failure != nil { return true }
-        guard let check = shouldPause, !scope.isPaused, reusing || frames[frames.count - 1].inserting else { return false }
+        guard let check = shouldPause, !scope.isPaused, frames.count > 2, reusing || frames[frames.count - 1].inserting else { return false }
         return check()
         #else
         return shouldDeferBody()

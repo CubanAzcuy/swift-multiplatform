@@ -20,6 +20,38 @@ import Foundation
 #endif
 @testable import SwiftMultiplatformRuntime
 
+/// Saved state as a property list's bytes and back. On Linux the library has its own `Data`, which Foundation's lists don't know.
+func throughBytes(_ saved: [String: Any]) throws -> [String: Any] {
+    let bytes = try PropertyListSerialization.data(fromPropertyList: foundationValue(saved), format: .binary, options: 0)
+    return ownValue(try PropertyListSerialization.propertyList(from: bytes, format: nil)) as? [String: Any] ?? [:]
+}
+
+private func foundationValue(_ value: Any) -> Any {
+    #if os(Linux)
+    switch value {
+    case let d as Data: return Foundation.Data([UInt8](d))
+    case let a as [Any]: return a.map(foundationValue)
+    case let o as [String: Any]: return o.mapValues(foundationValue)
+    default: return value
+    }
+    #else
+    return value
+    #endif
+}
+
+private func ownValue(_ value: Any) -> Any {
+    #if os(Linux)
+    switch value {
+    case let d as Foundation.Data: return Data([UInt8](d))
+    case let a as [Any]: return a.map(ownValue)
+    case let o as [String: Any]: return o.mapValues(ownValue)
+    default: return value
+    }
+    #else
+    return value
+    #endif
+}
+
 /// Google's `StateRestorationTester` for the mock composition: the values are saved, go through a property list as they would to the
 /// system, the content is taken down and made again.
 class SaveableCompositionTestCase: CompositionTestCase {
@@ -38,8 +70,7 @@ class SaveableCompositionTestCase: CompositionTestCase {
         advance()
         var saved: [String: Any] = [:]
         do {
-            let bytes = try PropertyListSerialization.data(fromPropertyList: registry.performSavePropertyList(), format: .binary, options: 0)
-            saved = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] ?? [:]
+            saved = try throughBytes(registry.performSavePropertyList())
         } catch { XCTFail("not a property list: \(error)", file: file, line: line) }
         shouldEmitChildren.value = false
         advance()

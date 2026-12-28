@@ -61,6 +61,8 @@ final class HeadlessFrame {
             case Op.freePicture: i += 2
             case Op.outline: let n = Int(w[i + 1]); free = Self.bounds(Array(w[(i + 2)..<(i + 2 + n)])); i += 2 + n
             case Op.effect: i += 3 + Int(w[i + 2])
+            case Op.depth: i += 13
+            case Op.freeShader, Op.freeMesh: i += 2
             case Op.roots: let n = Int(w[i + 1]); roots = Array(w[(i + 2)..<(i + 2 + n)]); i += 2 + n
             default: preconditionFailure("frame word \(w[i]) at \(i)")
             }

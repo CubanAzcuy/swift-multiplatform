@@ -22,13 +22,18 @@ public func LinuxLabel(_ text: String, modifier: Modifier = .empty, dim: Bool = 
 
 /// What every control that can be pressed shares: hover and press darken it, the keyboard's focus rings it.
 struct LinuxInteraction {
-    let source: MutableInteractionSource, hovered: Bool, pressed: Bool, focused: Bool
+    let source: MutableInteractionSource, hovered: Bool, pressed: Bool, focused: Bool, click: ClickFocus
+}
+/// The focus a click gives, as on every Linux desktop: the keys go on from what was clicked. The ring waits for the first key.
+final class ClickFocus {
+    let requester = FocusRequester()
+    let byMouse = mutableStateOf(false)
 }
 @Composable
 func rememberLinuxInteraction() -> LinuxInteraction {
-    let source = remember { MutableInteractionSource() }
+    let source = remember { MutableInteractionSource() }, click = remember { ClickFocus() }
     return LinuxInteraction(source: source, hovered: source.collectIsHoveredAsState().value, pressed: source.collectIsPressedAsState().value,
-                            focused: source.collectIsFocusedAsState().value)
+                            focused: source.collectIsFocusedAsState().value && !click.byMouse.value, click: click)
 }
 extension LinuxLook {
     func state(_ i: LinuxInteraction) -> Color {
@@ -44,6 +49,25 @@ extension LinuxLook {
     var fieldStyle: TextStyle { TextStyle(color: text, fontSize: Double(font).sp, fontFamily: family) }
 }
 extension Modifier {
+    /// Goes before what makes the control clickable or focusable.
+    __consuming func focusOnClick(_ i: LinuxInteraction) -> Modifier { focusRequester(i.click.requester).noticeMouse(i.click, focus: true) }
+    /// Tells the mouse's focus from the keyboard's; with `focus` a press of the mouse gives it.
+    __consuming func noticeMouse(_ c: ClickFocus, focus: Bool) -> Modifier {
+        onFocusChanged { if !$0.hasFocus { c.byMouse.value = false } }
+            .onPreviewKeyEvent { e in
+                if e.type == .keyDown { c.byMouse.value = false }
+                return false
+            }
+            .pointerInput(ObjectIdentifier(c)) { scope in
+                try await scope.awaitPointerEventScope { events in
+                    while true {
+                        // On the way down: a control inside this one has the last word.
+                        let e = try await events.awaitPointerEvent(.initial)
+                        if e.type == .press, e.changes.first?.type == .mouse, !focus || c.requester.requestFocus() { c.byMouse.value = true }
+                    }
+                }
+            }
+    }
     /// Each notch of the wheel over this element is one step: 1 for a notch away from the user, -1 toward.
     __consuming func wheelSteps(_ key: AnyHashable, _ step: @escaping (Int) -> Void) -> Modifier {
         pointerInput(key) { scope in
@@ -70,7 +94,7 @@ public func LinuxButton(_ text: String, kind: LinuxButtonKind = .normal, enabled
     var m = modifier.alpha(enabled ? 1 : 0.5).heightIn(min: l.controlHeight).widthIn(min: l.style == .breeze ? 80 : 64).clip(l.pill).background(fill).background(l.state(i))
     // Breeze outlines its buttons and takes the accent for the outline under the pointer.
     if l.border > 0 && kind != .flat { m = m.border(l.border, i.hovered || i.pressed ? l.accent : l.buttonBorder, shape: l.pill) }
-    Box(m.ring(l, i.focused, l.pill).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, enabled: enabled, role: .button, onClick: onClick)
+    Box(m.ring(l, i.focused, l.pill).focusOnClick(i).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, enabled: enabled, role: .button, onClick: onClick)
         .padding(horizontal: l.controlPadding, vertical: 4), contentAlignment: .center) {
         LinuxLabel(text, heading: l.style == .adwaita, color: ink)
     }
@@ -80,7 +104,7 @@ public func LinuxButton(_ text: String, kind: LinuxButtonKind = .normal, enabled
 @Composable
 public func LinuxIconButton(_ label: String, size: CGFloat? = nil, modifier: Modifier = .empty, enabled: Bool = true, draw: @escaping (DrawScope) -> Void, onClick: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction(), side = size ?? l.controlHeight
-    Box(modifier.size(side, side).alpha(enabled ? 1 : 0.4).clip(l.pill).background(l.state(i)).ring(l, i.focused, l.pill).hoverable(i.source)
+    Box(modifier.size(side, side).alpha(enabled ? 1 : 0.4).clip(l.pill).background(l.state(i)).ring(l, i.focused, l.pill).focusOnClick(i).hoverable(i.source)
         .clickable(interactionSource: i.source, indication: nil, enabled: enabled, role: .button, onClick: onClick).semantics { $0.contentDescription = label }, contentAlignment: .center) {
         Canvas(Modifier.empty.size(16, 16), onDraw: draw)
     }
@@ -94,7 +118,7 @@ public func LinuxSwitch(_ checked: Bool, enabled: Bool = true, modifier: Modifie
     let shape = Shape.rounded(height / 2)
     var m = modifier.size(width, height).alpha(enabled ? 1 : 0.5).clip(shape).background(checked ? l.accent : l.trough).background(l.state(i))
     if l.style == .breeze { m = m.border(1, checked ? l.accent : l.fieldBorder, shape: shape) }
-    Box(m.ring(l, i.focused, shape).hoverable(i.source)
+    Box(m.ring(l, i.focused, shape).focusOnClick(i).hoverable(i.source)
         .toggleable(value: checked, interactionSource: i.source, indication: nil, enabled: enabled, role: .switch) { onChange($0) }) {
         if l.style == .mintY {
             // A check mark when on and a cross when off, on the side the knob has left.
@@ -110,7 +134,7 @@ public func LinuxSwitch(_ checked: Bool, enabled: Bool = true, modifier: Modifie
 @Composable
 public func LinuxCheckbox(_ checked: Bool, _ text: String, enabled: Bool = true, modifier: Modifier = .empty, onChange: @escaping (Bool) -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction(), shape = Shape.rounded(l.checkRadius)
-    Row(modifier.alpha(enabled ? 1 : 0.5).heightIn(min: l.controlHeight).hoverable(i.source)
+    Row(modifier.alpha(enabled ? 1 : 0.5).heightIn(min: l.controlHeight).focusOnClick(i).hoverable(i.source)
         .toggleable(value: checked, interactionSource: i.source, indication: nil, enabled: enabled, role: .checkbox) { onChange($0) },
         spacing: 8, verticalAlignment: .center) {
         Box(Modifier.empty.size(l.checkSize, l.checkSize).clip(shape).background(checked ? l.accent : l.field).background(l.state(i))
@@ -125,7 +149,7 @@ public func LinuxCheckbox(_ checked: Bool, _ text: String, enabled: Bool = true,
 @Composable
 public func LinuxRadio(_ selected: Bool, _ text: String, enabled: Bool = true, modifier: Modifier = .empty, onClick: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
-    Row(modifier.alpha(enabled ? 1 : 0.5).heightIn(min: l.controlHeight).hoverable(i.source)
+    Row(modifier.alpha(enabled ? 1 : 0.5).heightIn(min: l.controlHeight).focusOnClick(i).hoverable(i.source)
         .selectable(selected: selected, interactionSource: i.source, indication: nil, enabled: enabled, role: .radioButton, onClick: onClick),
         spacing: 8, verticalAlignment: .center) {
         Box(Modifier.empty.size(l.checkSize, l.checkSize).clip(.circle).background(selected ? l.accent : l.field).background(l.state(i))
@@ -171,7 +195,7 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
             onChange(next)
             return true
         }
-        .hoverable(i.source).focusable(true, interactionSource: i.source)
+        .focusOnClick(i).hoverable(i.source).focusable(true, interactionSource: i.source)
         .pointerInput(range.lowerBound, range.upperBound) { scope in try await scope.detectTapGestures(onTap: { latest.value($0.x) }) }
         .pointerInput(range.lowerBound, range.upperBound, 1) { scope in
             try await scope.detectHorizontalDragGestures(onDragStart: { latest.value($0.x) }, onHorizontalDrag: { change, _ in latest.value(change.position.x) })
@@ -243,7 +267,7 @@ public func LinuxNumberField(_ value: Int, in range: ClosedRange<Int>, label: St
     let shape = Shape.rounded(min(l.fieldRadius, l.controlHeight / 2))
     var m = modifier.height(l.controlHeight).clip(shape).background(l.field)
     m = focused.value ? m.border(2, l.focusColor, shape: shape) : m.border(l.border, l.fieldBorder, shape: shape)
-    Row(m.wheelSteps(value) { n in onChange(min(max(value + n, range.lowerBound), range.upperBound)) }.onKeyEvent { e in
+    Row(m.wheelSteps(value) { n in onChange(min(max(value + n, range.lowerBound), range.upperBound)) }.onPreviewKeyEvent { e in      // before the field, which moves its caret with them
         guard e.type == .keyDown, e.key == .DirectionUp || e.key == .DirectionDown || e.key == .PageUp || e.key == .PageDown,
               let next = stepped(Double(value), e.key, Double(range.lowerBound)...Double(range.upperBound), step: 1, page: Double(page)) else { return false }
         onChange(Int(next))
@@ -286,7 +310,7 @@ public func LinuxMenuItem(_ text: String, checked: Bool? = nil, enabled: Bool = 
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
     let lit = l.style == .mintY && (i.hovered || i.focused), shape = Shape.rounded(l.style == .adwaita ? 9 : min(l.cardRadius, 8))
     Row(Modifier.empty.fillMaxWidth().alpha(enabled ? 1 : 0.5).heightIn(min: l.style == .adwaita ? 32 : l.controlHeight).clip(shape)
-        .background(lit ? l.accent : l.state(i)).ring(l, i.focused && l.style != .mintY, shape).hoverable(i.source)
+        .background(lit ? l.accent : l.state(i)).ring(l, i.focused && l.style != .mintY, shape).focusOnClick(i).hoverable(i.source)
         .clickable(interactionSource: i.source, indication: nil, enabled: enabled, role: .dropdownList, onClick: onClick)
         .semantics { if let checked { $0.selected = checked } }.padding(horizontal: 12), spacing: 8, verticalAlignment: .center) {
         LinuxLabel(text, modifier: Modifier.empty.weight(1), color: lit ? l.onAccent : nil)
@@ -314,7 +338,7 @@ public func LinuxDropDown(_ items: [String], selected: Int, label: String, width
     var m = Modifier.empty.width(width).height(l.controlHeight).clip(l.pill).background(l.button).background(l.state(i))
     if l.border > 0 { m = m.border(l.border, i.hovered ? l.accent : l.buttonBorder, shape: l.pill) }
     Box {
-        Row(m.ring(l, i.focused, l.pill).hoverable(i.source)
+        Row(m.ring(l, i.focused, l.pill).focusOnClick(i).hoverable(i.source)
             .clickable(interactionSource: i.source, indication: nil, role: .dropdownList, onClick: { shown.value.toggle() })
             .semantics { $0.contentDescription = label }.padding(horizontal: l.controlPadding), spacing: 6, verticalAlignment: .center) {
             LinuxLabel(items.indices.contains(selected) ? items[selected] : "", modifier: Modifier.empty.weight(1))
@@ -357,7 +381,7 @@ func LinuxTab(_ text: String, selected: Bool, icon: LinuxSign?, minWidth: CGFloa
     Box(Modifier.empty.height(l.controlHeight).widthIn(min: minWidth).drawWithContent { d in
             d.drawContent()
             if l.style == .breeze && selected { d.drawRect(l.accent, topLeft: CGPoint(x: 0, y: d.size.height - 3), size: CGSize(width: d.size.width, height: 3)) }
-        }.clip(shape).background(fill).background(l.state(i)).ring(l, i.focused, shape).hoverable(i.source)
+        }.clip(shape).background(fill).background(l.state(i)).ring(l, i.focused, shape).focusOnClick(i).hoverable(i.source)
         .selectable(selected: selected, interactionSource: i.source, indication: nil, role: .tab, onClick: onClick), contentAlignment: .center) {
         Row(Modifier.empty.padding(horizontal: minWidth < 80 ? 6 : 14), spacing: 6, verticalAlignment: .center) {
             if let icon { Canvas(Modifier.empty.size(14, 14)) { icon.draw($0, ink) } }
@@ -394,7 +418,7 @@ public func LinuxRow(_ title: String, subtitle: String? = nil, first: Bool = fal
     var m = modifier.fillMaxWidth().heightIn(min: l.rowHeight)
     if let onClick {
         let shape = Shape.rounded(l.style == .adwaita ? l.cardRadius : 0)
-        m = m.background(l.state(i)).ring(l, i.focused, shape).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, onClick: onClick)
+        m = m.background(l.state(i)).ring(l, i.focused, shape).focusOnClick(i).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, onClick: onClick)
     }
     Row(m.padding(horizontal: 12, vertical: 6), spacing: 12, verticalAlignment: .center) {
         Column(Modifier.empty.weight(1), spacing: 2) {
@@ -433,7 +457,7 @@ public func LinuxSideRow(_ title: String, selected: Bool, icon: LinuxSign? = nil
     let fill: Color = !selected ? .transparent : l.style == .breeze ? l.accent.copy(alpha: 0.3) : l.style == .mintY ? l.accent : l.button
     let ink: Color = selected && l.style == .mintY ? l.onAccent : selected && l.style == .cosmic ? l.accent : l.text
     Row(Modifier.empty.fillMaxWidth().heightIn(min: l.style == .cosmic ? l.controlHeight : l.controlHeight + 2).clip(shape).background(fill).background(l.state(i)).ring(l, i.focused, shape)
-        .hoverable(i.source).selectable(selected: selected, interactionSource: i.source, indication: nil, role: .tab, onClick: onClick)
+        .focusOnClick(i).hoverable(i.source).selectable(selected: selected, interactionSource: i.source, indication: nil, role: .tab, onClick: onClick)
         .semantics(mergeDescendants: true) { $0.contentDescription = title }.padding(horizontal: compact ? 9 : 10), spacing: 10, verticalAlignment: .center) {
         if let icon { Canvas(Modifier.empty.size(16, 16)) { icon.draw($0, ink) } }
         if !compact { LinuxLabel(title, color: ink) }
@@ -534,7 +558,7 @@ public func LinuxToolbar(_ items: [LinuxToolbarItem]) {
 @Composable
 func LinuxToolbarButton(_ item: LinuxToolbarItem) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
-    Column(Modifier.empty.clip(.rounded(min(l.buttonRadius, 9))).background(l.state(i)).ring(l, i.focused, .rounded(min(l.buttonRadius, 9))).hoverable(i.source)
+    Column(Modifier.empty.clip(.rounded(min(l.buttonRadius, 9))).background(l.state(i)).ring(l, i.focused, .rounded(min(l.buttonRadius, 9))).focusOnClick(i).hoverable(i.source)
         .clickable(interactionSource: i.source, indication: nil, role: .button, onClick: item.action).padding(horizontal: 8, vertical: 4), spacing: 4, horizontalAlignment: .center) {
         Canvas(Modifier.empty.size(16, 16)) { item.icon.draw($0, l.text) }
         LinuxLabel(item.title)
@@ -579,13 +603,13 @@ public func LinuxTable(_ columns: [String], count: Int, checked: @escaping (Int)
 @Composable
 public func LinuxTooltip(_ text: String, shown: Bool = false, content: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction(), after = remember { mutableStateOf(false) }, under = remember { BelowAnchor(6) }
-    let focused = remember { mutableStateOf(false) }
-    LaunchedEffect(i.hovered || focused.value) { _ in
-        if !(i.hovered || focused.value) { after.value = false; return }
+    let hasFocus = remember { mutableStateOf(false) }, on = i.hovered || hasFocus.value && !i.click.byMouse.value
+    LaunchedEffect(on) { _ in
+        if !on { after.value = false; return }
         try? await Task.sleep(nanoseconds: 500_000_000)
         if !Task.isCancelled { after.value = true }
     }
-    Box(Modifier.empty.hoverable(i.source).onFocusChanged { focused.value = $0.hasFocus }) {
+    Box(Modifier.empty.hoverable(i.source).onFocusChanged { hasFocus.value = $0.hasFocus }.noticeMouse(i.click, focus: false)) {
         content()
         if after.value || shown {
             Popup(popupPositionProvider: under) {
