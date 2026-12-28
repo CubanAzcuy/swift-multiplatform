@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; handles in place of TrackedRange, no immutable copies, and styles are saved as ranges of the text. iPhone, iPad, Mac and Apple TV keep empty ranges and answer a query with what meets it in the text; the gap grows enough for a long paste everywhere.
+// Modified for SwiftMultiplatform: translated to Swift; handles in place of TrackedRange, no immutable copies, and styles are saved as ranges of the text. iPhone, iPad, Mac and Apple TV keep empty ranges; the gap grows enough for a long paste everywhere.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -108,8 +108,8 @@ final class TextStyleBuffer<T: Equatable>: Equatable {
         return intervalTree.removeInterval(handle)
     }
 
-    /// The styles that meet `start..<end`, in the order they were added. Android and Linux answer as Compose does, which also counts a
-    /// range that only touches the query where the last edit was.
+    /// The styles that meet `start..<end`, in the order they were added. As Compose's, this also counts a range that only
+    /// touches the query where the last edit was, when it would grow there.
     func getStyles(_ start: Int, _ end: Int) -> [Entry] {
         if start > end { return [] }
         let (bufferStart, bufferEnd) = originalToGapBufferForGetStyle(start, end)
