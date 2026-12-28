@@ -386,6 +386,8 @@ public indirect enum PathEffect: Equatable {
         .stamped(shape: StampShape(path: shape), advance: advance, phase: phase, style: style)
     }
 
+    #if canImport(UIKit)
+    /// The path as the effect leaves it. Android and Linux give the effect to the platform's paint instead.
     func apply(_ path: CGPath) -> CGPath {
         switch self {
         case let .dash(intervals, phase):
@@ -399,6 +401,7 @@ public indirect enum PathEffect: Equatable {
             return stamp(path, shape.path.cgPath, advance, phase, style)
         }
     }
+    #endif
 }
 
 /// Compose's StampedPathEffectStyle.

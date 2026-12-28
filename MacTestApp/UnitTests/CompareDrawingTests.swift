@@ -294,6 +294,7 @@ final class CompareDrawingTests: XCTestCase {
         XCTAssertEqual(PathSegment(type: .line, points: [0, 0, 1, 1]).type, .line)
     }
 
+    #if canImport(UIKit)   // elsewhere the platform's paint does it
     // PathEffect: a morphed stamp is bent with the path, a rotated one stays straight.
     func testAMorphedStampBends() {
         let circle = Path(); circle.addOval(CGRect(x: -20, y: -20, width: 40, height: 40))
@@ -304,6 +305,7 @@ final class CompareDrawingTests: XCTestCase {
         XCTAssertEqual(stamped(.rotate).width + stamped(.rotate).height, 32, accuracy: 1)
         XCTAssertGreaterThan(min(stamped(.morph).width, stamped(.morph).height), 10, "round the circle")
     }
+    #endif
 
     // ColorFilterTest: the tints that mix hue and brightness, on a plain colour.
     func testNonSeparableTints() {
