@@ -11,11 +11,11 @@ final class TouchWalkTests: XCTestCase {
         let list = LazyListState(), row = ScrollState()
         try runComposeUiTest(size: CGSize(width: 300, height: 600)) { t in
             try t.setContent {
-                LazyColumn(Modifier.fillMaxSize(), state: list) {
-                    items(30) { i in
+                LazyColumn(Modifier.fillMaxSize(), state: list) { s in
+                    s.items(count: 30) { i in
                         Row(i == 1 ? Modifier.horizontalScroll(row) : Modifier) {
-                            ForEach(0..<(i == 1 ? 9 : 3), key: { $0 }) { _ in
-                                Box(Modifier.size(100).graphicsLayer { $0.scaleX = 0.9; runs += 1 }.clickable {}) { Box(Modifier.size(20)) }
+                            for n in 0..<(i == 1 ? 9 : 3) {
+                                key(n) { Box(Modifier.size(100).graphicsLayer { $0.scaleX = 0.9; runs += 1 }.clickable {}) { Box(Modifier.size(20)) {} } }
                             }
                         }
                     }
@@ -40,8 +40,8 @@ final class TouchWalkTests: XCTestCase {
         try runComposeUiTest(size: CGSize(width: 300, height: 600)) { t in
             try t.setContent {
                 Column(Modifier.fillMaxSize().verticalScroll(page)) {
-                    Row(Modifier.horizontalScroll(row)) { ForEach(0..<9, key: { $0 }) { _ in Box(Modifier.size(100)) } }
-                    Box(Modifier.size(300, 900))
+                    Row(Modifier.horizontalScroll(row)) { for n in 0..<9 { key(n) { Box(Modifier.size(100)) {} } } }
+                    Box(Modifier.size(300, 900)) {}
                 }
             }
             let root = try XCTUnwrap(t.view).rootNode
