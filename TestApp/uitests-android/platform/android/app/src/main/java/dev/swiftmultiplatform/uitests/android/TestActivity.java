@@ -76,6 +76,8 @@ public class TestActivity extends TestBase {         // generate.py writes TestB
         return view.getNumber();
     }
 
+    static void removeHost() { current.removeHosts(); }
+
     private void removeHosts() {
         for (ComposeView v : hosts) { v.disposeComposition(); root.removeView(v); }
         hosts.clear();

@@ -135,6 +135,8 @@ public final class ComposeUiTest {
     /// Where the content is put: given the size in dp and the content, a ComposeView with it. nil: a view of its own that no
     /// activity shows, which is enough for finders, assertions and input. A test app that shows the view gives its own here.
     nonisolated(unsafe) public static var makeHost: ((CGSize, @escaping () -> Void) -> ComposeView)?
+    /// Takes the view of `makeHost` out of its window when the test ends.
+    nonisolated(unsafe) public static var removeHost: (() -> Void)?
     /// The density of the view made when there is no `makeHost`.
     nonisolated(unsafe) public static var hostDensity: CGFloat = 1
     #if os(Linux)
@@ -414,6 +416,7 @@ public final class ComposeUiTest {
         }
         #if os(Android) || os(Linux)
         view?.dispose()
+        Self.removeHost?()
         #else
         view?.disposeComposition()
         #endif

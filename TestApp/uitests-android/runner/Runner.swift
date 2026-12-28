@@ -140,6 +140,7 @@ private func ended(_ t: UiTest, _ start: timespec, _ error: Error?) {
     let ms = (end.tv_sec - start.tv_sec) * 1000 + (end.tv_nsec - start.tv_nsec) / 1_000_000, skip = error as? XCTSkip
     if let error, skip == nil { XCTestFailures.append("threw \(error)") }
     ComposeUiTest.makeHost = nil
+    ComposeUiTest.removeHost = nil
     if !XCTestFailures.isEmpty {
         failed += 1
         for m in XCTestFailures.prefix(8) { say("MCTEST WHY \(t.id) \(m)") }
@@ -158,6 +159,9 @@ private func host(_ e: JNIEnvironment, _ activity: jobject) {
     let jni = e.pointee!.pointee
     let cls = jni.GetObjectClass!(e, activity)!
     let method = jni.GetStaticMethodID!(e, cls, "makeHost", "(FF)I")!
+    // Android goes on laying out and drawing what is in its window, also while the rest of an async test runs.
+    let remove = jni.GetStaticMethodID!(e, cls, "removeHost", "()V")!
+    ComposeUiTest.removeHost = { e.pointee!.pointee.CallStaticVoidMethodA!(e, cls, remove, []) }
     ComposeUiTest.makeHost = { size, page in
         ComposeApp.setContent("uitest", page)
         let jni = e.pointee!.pointee
