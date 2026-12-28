@@ -46,6 +46,36 @@ final class ComparePointerTests: XCTestCase {
         }
     }
 
+    private final class Work: @unchecked Sendable {
+        weak var node: SuspendingPointerInputNode?
+        var goOn: CheckedContinuation<Void, Never>?
+        var size: CGSize?, slop: CGFloat?
+    }
+
+    // Kotlin's scope keeps its node: a handler busy with work that cannot be cancelled may still ask for its size.
+    func testAHandlerThatOutlivesItsElementReadsItsScope() throws {
+        let shown = mutableStateOf(true), work = Work()
+        try run({
+            if shown.value {
+                Box(Modifier.size(100, 80).testTag("box").pointerInput(0) { scope in
+                    work.node = scope.node
+                    _ = try await scope.awaitPointerEventScope { try await $0.awaitPointerEvent() }
+                    await withCheckedContinuation { work.goOn = $0 }
+                    work.slop = scope.viewConfiguration.touchSlop + scope.density.fontScale
+                    work.size = scope.size
+                }) {}
+            }
+        }) { t in
+            try t.onNodeWithTag("box").performTouchInput { $0.down(CGPoint(x: 50, y: 50)); $0.up() }
+            try t.waitUntil { work.goOn != nil }
+            shown.value = false; try t.waitForIdle()
+            work.goOn?.resume()
+            try t.waitUntil { work.size != nil }
+            XCTAssertEqual(work.size, CGSize(width: 100, height: 80))
+            try t.waitUntil { work.node == nil }      // and lets go of it when it is done
+        }
+    }
+
     // NodeParent.dispatchMainEventPass: one branch after the other.
     func testTwoPointersHavePathsOfTheirOwn() throws {
         let log = Log()
