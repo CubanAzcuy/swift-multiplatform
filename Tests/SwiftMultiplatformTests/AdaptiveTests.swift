@@ -278,6 +278,16 @@ final class AdaptiveLayoutTests: XCTestCase {
         }
     }
 
+    /// Read from the right the list is the right pane.
+    func testTwoPanesReadFromTheRight() {
+        let list = Frame(), detail = Frame(), extra = Frame()
+        let page = listDetail(list, detail, extra)
+        host(width: 900, { CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) { page() } }) { _ in
+            XCTAssertEqual(list.list, [540, 0, 360, 800])
+            XCTAssertEqual(detail.list, [0, 0, 516, 800])
+        }
+    }
+
     func testThreePanesOnAnExtraLargeWindow() {
         let list = Frame(), detail = Frame(), extra = Frame()
         host(width: 1700, height: 1000, listDetail(list, detail, extra)) { _ in

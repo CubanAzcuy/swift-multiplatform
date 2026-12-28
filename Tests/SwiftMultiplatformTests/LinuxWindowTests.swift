@@ -261,5 +261,31 @@ final class LinuxWindowTests: XCTestCase {
         XCTAssertFalse(desktop.apply(.init(fontScale: 1.25)))
         XCTAssertNil(desktop.accentColor)
     }
+    /// A cancelled finger clicks nothing, and the next tap works.
+    func testACancelledFingerClicksNothing() {
+        var clicks = 0
+        window({ Box(Modifier.empty.size(400, 400).clickable { clicks += 1 }) {} }) { w in
+            w.host.touch(.down, 100, 100); w.host.frame()
+            w.host.touch(.cancel, 100, 100); w.host.settle()
+            XCTAssertEqual(clicks, 0)
+            w.host.tap(100, 100)
+            XCTAssertEqual(clicks, 1)
+        }
+    }
+    /// What was touched leaves while the finger is down: no click, and what took its place is free for the next tap.
+    func testAnElementThatLeavesUnderTheFinger() {
+        var first = 0, second = 0
+        let there = mutableStateOf(true)
+        window({
+            if there.value { Box(Modifier.empty.size(400, 400).clickable { first += 1 }) {} } else { Box(Modifier.empty.size(400, 400).clickable { second += 1 }) {} }
+        }) { w in
+            w.host.touch(.down, 100, 100); w.host.frame()
+            there.value = false; w.host.settle()
+            w.host.touch(.up, 100, 100); w.host.settle()
+            XCTAssertEqual(first, 0); XCTAssertEqual(second, 0)
+            w.host.tap(100, 100)
+            XCTAssertEqual(first, 0); XCTAssertEqual(second, 1)
+        }
+    }
 }
 #endif

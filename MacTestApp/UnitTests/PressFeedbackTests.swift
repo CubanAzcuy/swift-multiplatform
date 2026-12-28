@@ -1,6 +1,9 @@
 import XCTest
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
 @testable import SwiftMultiplatform
 
 /// T12: UIScrollView.delaysContentTouches parity for press highlights.
@@ -84,8 +87,11 @@ final class ScrollPressGateTests: XCTestCase {
         forward(false, false)                   // quick tap: the click fired
         XCTAssertEqual(events.count, 1, "the highlight appears at once on release")
         XCTAssertTrue(events[0].pressed)
-        advance(0.04)
-        XCTAssertEqual(events.count, 1, "the flash holds ~80 ms")
+        // Android and Linux have no flash of their own: the ripple shows itself long enough.
+        if ScrollPressGate.pulseDuration > 0 {
+            advance(ScrollPressGate.pulseDuration / 2)
+            XCTAssertEqual(events.count, 1, "the flash holds ~80 ms")
+        }
         advance(ScrollPressGate.pulseDuration + 0.01)
         XCTAssertEqual(events.count, 2)
         XCTAssertFalse(events[1].pressed, "the flash ends, fading out through the indication")

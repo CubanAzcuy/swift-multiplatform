@@ -92,5 +92,31 @@ final class ScrollTouchTests: XCTestCase {
             h.tap(50, 200); XCTAssertEqual(clicks, 1)
         }
     }
+    /// Read from the right, a row begins at its right end and a finger going right moves on in it.
+    func testARowReadFromTheRight() {
+        let row = ScrollState()
+        host({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Row(Modifier.empty.fillMaxWidth().horizontalScroll(row)) { for _ in 0..<20 { Box(Modifier.empty.size(100, 300)) {} } }
+            }
+        }) { h in
+            h.drag(from: (300, 100), to: (100, 100))
+            XCTAssertEqual(row.value, 0, "at its beginning already")
+            h.drag(from: (100, 100), to: (300, 100))
+            XCTAssertGreaterThan(row.value, 100)
+        }
+    }
+    /// A finger taken away by the system leaves the list where it is, however fast it went.
+    func testACancelledFingerDoesNotFling() {
+        let state = ScrollState()
+        host({ Column(Modifier.empty.fillMaxSize().verticalScroll(state)) { self.rows() } }) { h in
+            h.touch(.down, 50, 350); h.frame()
+            for i in 1...6 { h.touch(.move, 50, 350 - Double(i) * 25); h.frame() }
+            let at = Double(state.value)
+            XCTAssertGreaterThan(at, 60)
+            h.touch(.cancel, 50, 200); h.settle()
+            XCTAssertEqual(Double(state.value), at, accuracy: 0.5)
+        }
+    }
 }
 #endif

@@ -115,7 +115,8 @@ final class HeadlessTextHandleTests: XCTestCase {
                     h.tap(190, y); h.advance(600)
                     state.edit { $0.placeCursorAtEnd() }; h.settle()
                     h.tap(Double(pad) * 0.7 + 200, y); h.advance(600)
-                    if state.selection.start == state.text.utf16.count, shown.handle(0) == nil { missing.append("cursor \(density) \(pad)") }
+                    XCTAssertEqual(state.selection, TextRange(state.text.utf16.count), "the tap puts the cursor at the end, \(density) \(pad)")
+                    if shown.handle(0) == nil { missing.append("cursor \(density) \(pad)") }
                     // From a cursor at the start, so that the field follows the end.
                     state.edit { $0.selection = TextRange(0) }; h.settle()
                     h.view.menu(TextMenuItem.selectAll.rawValue); h.settle()
@@ -135,6 +136,20 @@ final class HeadlessTextHandleTests: XCTestCase {
             for x in stride(from: 140.0, through: 20, by: -10) { h.touch(.move, x, 10); h.frame() }
             h.touch(.up, 20, 10); h.settle()
             XCTAssertEqual(state.selection.min, 0); XCTAssertEqual(state.selection.max, 10)
+        }
+    }
+    /// Hebrew reads from the right: the start handle is right of the end handle, and dragging it left takes letters away from the start.
+    func testHandlesOfTextReadFromTheRight() {
+        let state = TextFieldState(initialText: "שלום עולם טוב")
+        field(state) { h, shown in
+            h.tap(100, 10)
+            h.view.menu(TextMenuItem.selectAll.rawValue); h.settle()
+            let n = state.text.utf16.count
+            XCTAssertEqual(state.selection, TextRange(0, n))
+            guard let start = shown.handle(1), let end = shown.handle(2) else { XCTFail("both handles are shown"); return }
+            XCTAssertGreaterThan(start.x, end.x + 40)
+            drag(h, shown, 1, dx: -24)
+            XCTAssertGreaterThan(state.selection.min, 0); XCTAssertEqual(state.selection.max, n)
         }
     }
 }

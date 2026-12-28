@@ -122,5 +122,36 @@ final class HeadlessLayoutCoordinatesTests: XCTestCase {
             }
         }) { _ in self.assertRect(a.c.boundsInRoot, [95, 80, 10, 10]) }
     }
+    /// Coordinates kept after their element left say so.
+    func testAnElementThatLeftIsNotAttached() {
+        let a = Seen(), there = mutableStateOf(true)
+        host({ if there.value { Box(a.modifier.size(10, 10)) {} } }) { h in
+            let kept = a.c
+            XCTAssertTrue(kept.isAttached)
+            there.value = false; h.settle()
+            XCTAssertFalse(kept.isAttached)
+        }
+    }
+    /// Only the parent moved: what is inside hears of its new place.
+    func testAnElementMovedWithItsParentReports() {
+        let a = Seen(), x = mutableStateOf(CGFloat(0))
+        host({ Box(Modifier.empty.offset(x: x.value, y: 0).size(100, 100)) { Box(a.modifier.size(10, 10)) {} } }) { h in
+            let before = a.count
+            x.value = 40; h.settle()
+            XCTAssertEqual(a.count, before + 1)
+            self.assertRect(a.c.boundsInRoot, [40, 0, 10, 10])
+        }
+    }
+    func testPlacesReadFromTheRight() {
+        let first = Seen(), second = Seen()
+        host({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Row(Modifier.empty.fillMaxWidth()) { Box(first.modifier.size(40, 10)) {}; Box(Modifier.empty.offset(x: 5, y: 0).then(second.modifier).size(20, 10)) {} }
+            }
+        }) { _ in
+            self.assertRect(first.c.boundsInRoot, [260, 0, 40, 10])
+            self.assertRect(second.c.boundsInRoot, [235, 0, 20, 10])
+        }
+    }
 }
 #endif

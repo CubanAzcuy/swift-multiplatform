@@ -91,6 +91,9 @@ final class LinuxTextMouseTests: XCTestCase {
             w.press(self.c, meta: self.ctrl); w.press(self.x, meta: self.ctrl)
             XCTAssertNil(w.window.board); XCTAssertNil(w.window.primary)
             XCTAssertEqual(f.text, "secret")
+            // The clicks and Ctrl+A did reach the field: what is typed replaces everything.
+            w.send(.text("new"))
+            XCTAssertEqual(f.text, "new")
         }
     }
     func testSelectableText() {
@@ -107,6 +110,33 @@ final class LinuxTextMouseTests: XCTestCase {
             let beside = w.window.cursor
             w.send(.move(x: 20, y: 10, buttons: 0, meta: 0, time: w.host.now))
             XCTAssertNotEqual(w.window.cursor, beside)
+        }
+    }
+    /// A word beside an emoji, which is two UTF-16 units, and a word of a script read from the right.
+    func testDoubleClickTakesWordsOfOtherKinds() {
+        single("😀 hello") { w, f in
+            w.click(40, 10); w.click(40, 10)
+            XCTAssertEqual(self.selected(f), "hello")
+            w.host.advance(600)
+            w.click(4, 10); w.click(4, 10)
+            XCTAssertEqual(self.selected(f), "😀", "never half of it")
+        }
+        single("שלום עולם") { w, f in
+            guard let at = w.host.find("שלום עולם") else { XCTFail("the text is there"); return }
+            // Left of the middle is the second word.
+            w.click(Float(at.x) - 12, 10); w.click(Float(at.x) - 12, 10)
+            XCTAssertEqual(self.selected(f), "עולם")
+        }
+    }
+    /// The second click held and moved on takes whole words.
+    func testDraggingAfterADoubleClickExtendsByWords() {
+        single("one two three four") { w, f in
+            w.click(4, 10)
+            w.send(.button(down: true, x: 4, y: 10, buttons: 1, meta: 0, time: w.host.now))
+            XCTAssertEqual(self.selected(f), "one")
+            for x in stride(from: Float(8), through: 48, by: 4) { w.send(.move(x: x, y: 10, buttons: 1, meta: 0, time: w.host.now)) }
+            w.send(.button(down: false, x: 48, y: 10, buttons: 0, meta: 0, time: w.host.now))
+            XCTAssertTrue(["one two", "one two three"].contains(self.selected(f)), self.selected(f))
         }
     }
 }

@@ -48,6 +48,46 @@ final class DrawerDragTests: XCTestCase {
         let r = furthest(.closed, from: 40, to: 250, steps: 5)
         XCTAssertEqual(r.furthest, 0, accuracy: 0.01); XCTAssertEqual(r.state.currentValue, .open); XCTAssertEqual(r.state.currentOffset, 0, accuracy: 0.01)
     }
+    /// Closing never goes past the closed place, thrown or let go by the system half way.
+    func testItClosesNoFurtherThanShut() {
+        for cancelled in [false, true] {
+            let state = DrawerState(initialValue: .open)
+            MainActor.assumeIsolated {
+                let h = HeadlessHost(width: 400, height: 400) {
+                    ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatform.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+                }
+                h.settle()
+                var least = CGFloat.infinity
+                h.touch(.down, 300, 200); h.frame()
+                for i in 1...5 { h.touch(.move, 300 - Double(i) * 48, 200); h.frame(); least = min(least, state.currentOffset) }
+                h.touch(cancelled ? .cancel : .up, 60, 200)
+                for _ in 0..<90 { h.frame(); least = min(least, state.currentOffset) }
+                let shut = -360.0
+                XCTAssertGreaterThanOrEqual(least, shut - 0.01, "cancelled: \(cancelled)")
+                XCTAssertTrue(state.currentOffset == 0 || abs(state.currentOffset - shut) < 0.01, "stays half open at \(state.currentOffset), cancelled: \(cancelled)")
+                XCTAssertFalse(state.isAnimationRunning)
+                h.close()
+            }
+        }
+    }
+    /// Read from the right the drawer hangs at the right edge and a finger going left opens it.
+    func testADrawerReadFromTheRight() {
+        let state = DrawerState(initialValue: .closed)
+        MainActor.assumeIsolated {
+            let h = HeadlessHost(width: 400, height: 400) {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatform.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+                }
+            }
+            h.settle()
+            h.drag(from: (360, 200), to: (60, 200))
+            XCTAssertEqual(state.currentValue, .open)
+            XCTAssertGreaterThan(h.find("Menu")?.x ?? 0, 200)
+            h.drag(from: (100, 200), to: (390, 200))
+            XCTAssertEqual(state.currentValue, .closed)
+            h.close()
+        }
+    }
     func testAThrowClosesIt() {
         let r = furthest(.open, from: 300, to: 60, steps: 5)
         XCTAssertEqual(r.state.currentValue, .closed); XCTAssertFalse(r.state.isAnimationRunning)

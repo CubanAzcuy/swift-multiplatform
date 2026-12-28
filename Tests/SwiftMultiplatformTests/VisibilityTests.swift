@@ -65,11 +65,48 @@ final class VisibilityTests: XCTestCase {
                 .onLayoutRectChanged(debounceMillis: 80) { rest.rects.append($0) }) {}
         }
         defer { h.close() }
+        h.advance(200)
         for v in [10, 20, 30] { y.value = CGFloat(v); h.frame() }
         XCTAssertEqual(every.rects.map { Double($0.positionInRoot.y) }, [0, 10, 20, 30])
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)); h.settle()
-        XCTAssertEqual(rest.rects.last.map { Double($0.positionInRoot.y) }, 30)
-        XCTAssertLessThan(rest.rects.count, 3)
+        XCTAssertEqual(rest.rects.map { Double($0.positionInRoot.y) }, [0], "the first place, told while it settled")
+        h.advance(64)
+        XCTAssertEqual(rest.rects.count, 1, "not at rest for 80 ms yet")
+        h.advance(48)
+        XCTAssertEqual(rest.rects.map { Double($0.positionInRoot.y) }, [0, 30], "only where it came to rest")
+    }
+
+    /// Told only after it was in view for the whole time, and never when it left before.
+    @MainActor func testInViewForAWhile() {
+        let seen = Seen(), y = mutableStateOf(CGFloat(300)), on = mutableStateOf(true)
+        let h = host {
+            Box(Modifier.fillMaxSize()) {
+                if on.value {
+                    Box(Modifier.offset(x: 0, y: y.value).size(40, 40).onVisibilityChanged(minDurationMs: 200) { seen.log.append("\($0)") }
+                        .onFirstVisible(minDurationMs: 200) { seen.log.append("first") }) {}
+                }
+            }
+        }
+        defer { h.close() }
+        y.value = 0; h.advance(100)
+        XCTAssertEqual(seen.log, [], "not long enough")
+        y.value = 300; h.advance(400)
+        XCTAssertEqual(seen.log, [], "it left before the time was up")
+        y.value = 0; h.advance(400)
+        XCTAssertEqual(seen.log.sorted(), ["first", "true"])
+        y.value = 300; h.advance(50); y.value = 0; h.advance(400)
+        XCTAssertEqual(seen.log.filter { $0 == "first" }.count, 1, "the first time only: \(seen.log)")
+        XCTAssertEqual(seen.log.filter { $0 != "first" }, ["true", "false", "true"])
+    }
+
+    /// Removed while the time runs: nothing is told afterwards.
+    @MainActor func testRemovedWhileTheTimeRuns() {
+        let seen = Seen(), on = mutableStateOf(true)
+        let h = host {
+            if on.value { Box(Modifier.size(40, 40).onVisibilityChanged(minDurationMs: 2000) { seen.log.append("\($0)") }.onFirstVisible(minDurationMs: 2000) { seen.log.append("first") }) {} }
+        }
+        defer { h.close() }
+        h.advance(100); on.value = false; h.advance(3000)
+        XCTAssertEqual(seen.log, [])
     }
 }
 #endif

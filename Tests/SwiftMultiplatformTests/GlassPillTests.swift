@@ -116,5 +116,33 @@ final class GlassPillTests: XCTestCase {
             }
         }
     }
+    /// Read from the right: the first tab is the right one, the pill is over it and goes left with the finger.
+    func testThePillReadFromTheRight() {
+        MainActor.assumeIsolated {
+            var chosen: [Int] = []
+            let selected = mutableStateOf(0)
+            let h = HeadlessHost(width: 411, height: 300, density: 2) {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    let haze = remember { HazeState() }
+                    GlassTabTray(["Home", "Films", "Series"], selected: selected.value, onSelect: { chosen.append($0); selected.value = $0 }, hazeState: haze)
+                }
+            }
+            @MainActor func pill() -> Double {
+                let line = h.dump().split(separator: "\n").first { $0.contains("rect ") && $0.contains("radius") && !$0.contains("stroke") } ?? "rect 0,0 0,0"
+                let w = line.split(separator: " ").drop { $0 != "rect" }.map { $0 }
+                return (Double(w[1].split(separator: ",")[0])! + Double(w[2].split(separator: ",")[0])!) / 2
+            }
+            h.settle()
+            let home = h.find("Home")!, series = h.find("Series")!
+            XCTAssertGreaterThan(home.x, series.x)
+            XCTAssertEqual(pill(), home.x * 2, accuracy: 12, "over the chosen tab")
+            h.touch(.down, home.x, home.y); h.frame()
+            for k in 1...10 { h.touch(.move, home.x + (series.x - home.x) * Double(k) / 10, home.y); h.advance(100) }
+            XCTAssertEqual(pill(), series.x * 2, accuracy: 12, "under the finger")
+            h.touch(.up, series.x, series.y); h.advance(1500); h.settle()
+            XCTAssertEqual(chosen, [2])
+            h.close()
+        }
+    }
 }
 #endif

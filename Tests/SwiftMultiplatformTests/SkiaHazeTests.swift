@@ -87,6 +87,41 @@ final class SkiaHazeTests: XCTestCase {
         XCTAssertEqual(p.outside, 0xFFFF0000)
         XCTAssertNotEqual(p.inside, 0xFFFF0000, "not as if there were nothing")
         XCTAssertNotEqual(p.inside, 0xFFFFFFFF, "and not empty")
+        // Left and right of the seam it shows what is behind each half: a plain panel would be the same everywhere.
+        let (left, right) = halves(under: { Modifier.empty.hazeGlass($0) }, colors: { (Color(0xFFFF0000), Color(0xFF0000FF)) })
+        XCTAssertGreaterThan(red(left), red(right) + 40, "\(String(left, radix: 16)) \(String(right, radix: 16))")
+        XCTAssertGreaterThan(blue(right), blue(left) + 40, "\(String(left, radix: 16)) \(String(right, radix: 16))")
+    }
+    private func red(_ argb: UInt32) -> Int { Int(argb >> 16 & 255) }
+    /// The pixels in the middle of each half of a 100 dp square with `effect`, over two colours; `change` runs before they are read.
+    private func halves(under effect: @escaping (HazeState) -> Modifier, colors: @escaping () -> (Color, Color), change: (() -> Void)? = nil) -> (UInt32, UInt32) {
+        MainActor.assumeIsolated {
+            let host = SkiaHost(width: 200, height: 200, density: 1) {
+                let state = rememberHazeState(), c = colors()
+                Box(Modifier.empty.size(200, 200)) {
+                    Row(Modifier.empty.fillMaxSize().hazeSource(state)) {
+                        Box(Modifier.empty.size(100, 200).background(c.0)) {}
+                        Box(Modifier.empty.size(100, 200).background(c.1)) {}
+                    }
+                    Box(Modifier.empty.align(.center).size(100, 100).then(effect(state))) {}
+                }
+            }
+            defer { host.close() }
+            host.advance(500)
+            if let change { change(); Snapshot.sendApplyNotifications(); host.advance(500) }
+            return (host.pixel(70, 100), host.pixel(130, 100))
+        }
+    }
+    /// What lies behind changes its colour: blur and glass show the new one.
+    func testTheEffectFollowsWhatLiesBehind() {
+        let effects: [(String, (HazeState) -> Modifier)] = [("blur", { Modifier.empty.hazeBlur($0, style: HazeBlurStyle { $0.blurRadius(5); $0.noiseFactor(0) }) }),
+                                                            ("glass", { Modifier.empty.hazeGlass($0) })]
+        for (name, effect) in effects {
+            let swapped = mutableStateOf(false)
+            let (left, right) = halves(under: effect, colors: { swapped.value ? (Color(0xFF0000FF), Color(0xFFFF0000)) : (Color(0xFFFF0000), Color(0xFF0000FF)) }, change: { swapped.value = true })
+            XCTAssertGreaterThan(blue(left), red(left) + 40, "\(name), \(String(left, radix: 16))")
+            XCTAssertGreaterThan(red(right), blue(right) + 40, "\(name), \(String(right, radix: 16))")
+        }
     }
 }
 #endif

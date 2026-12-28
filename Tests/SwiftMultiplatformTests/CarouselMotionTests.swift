@@ -108,5 +108,28 @@ final class CarouselMotionTests: XCTestCase {
             h.close()
         }
     }
+    /// Read from the right the first item is the right one, and going on in the list moves the items to the right.
+    func testACarouselReadFromTheRight() {
+        MainActor.assumeIsolated {
+            var places: [Int: Double] = [:]
+            var state: CarouselState!
+            let h = HeadlessHost(width: 411, height: 400, density: 2) {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    let s = rememberCarouselState { 6 }
+                    state = s
+                    HorizontalUncontainedCarousel(state: s, itemWidth: 150, Modifier.empty.fillMaxWidth().height(160), itemSpacing: 8) { item, _ in
+                        Box(Modifier.empty.fillMaxWidth().height(160).maskClip(item, .rounded(28)).onGloballyPositioned { places[item] = Double($0.boundsInRoot.midX) }) {}
+                    }
+                }
+            }
+            h.settle()
+            guard let first = places[0], let second = places[1] else { XCTFail("two items show"); return }
+            XCTAssertGreaterThan(first, second + 100)
+            for _ in 0..<10 { _ = state.dispatchRawDelta(4); h.frame() }
+            h.settle()
+            XCTAssertGreaterThan(places[1]!, second + 10, "on in the list is to the right")
+            h.close()
+        }
+    }
 }
 #endif

@@ -18,6 +18,9 @@ private func Reader(_ place: String) {
 }
 
 @Composable
+private func FixedReader(_ place: String) { SwiftMultiplatform.Text("\(place) \(LocalFixed.current)") }
+
+@Composable
 private func ListOfReaders(_ place: String) {
     LazyColumn(Modifier.empty.size(300, 100)) { list in
         list.items(count: 1) { _ in Reader(place) }
@@ -53,6 +56,30 @@ final class SubcompositionLocalsTests: XCTestCase {
                 let placeables = scope.subcompose(0) { Reader("sub") }.map { $0.measure(c.loosened) }
                 return scope.layout(c.maxWidth, 100) { _ in for p in placeables { p.place(x: 0, y: 0) } }
             }
+        }
+    }
+
+    /// Reads the static local alone, set from a value no one but the provider reads.
+    func testAStaticLocalAloneReachesThem() {
+        MainActor.assumeIsolated {
+            let second = mutableStateOf(false)
+            let h = HeadlessHost(width: 400, height: 600) {
+                CompositionLocalProvider(LocalFixed.provides(second.value ? "second" : "first")) {
+                    Column {
+                        LazyColumn(Modifier.empty.size(300, 100)) { list in list.items(count: 1) { _ in FixedReader("lazy") } }
+                        BoxWithConstraints { _ in FixedReader("box") }
+                        SubcomposeLayout { scope, c in
+                            let placeables = scope.subcompose(0) { FixedReader("sub") }.map { $0.measure(c.loosened) }
+                            return scope.layout(c.maxWidth, 100) { _ in for p in placeables { p.place(x: 0, y: 0) } }
+                        }
+                    }
+                }
+            }
+            for (value, name) in [(false, "first"), (true, "second"), (false, "first")] {
+                second.value = value; h.settle()
+                for place in ["lazy", "box", "sub"] { XCTAssertTrue(h.shows("\(place) \(name)"), "\(place) \(name)\n" + h.dump()) }
+            }
+            h.close()
         }
     }
 

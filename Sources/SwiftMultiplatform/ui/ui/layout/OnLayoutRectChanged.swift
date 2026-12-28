@@ -140,7 +140,7 @@ final class RectWatch {
     }
 
     /// `shown`: where a rectangle of the layout shows, layers counted in.
-    func dispatch(_ root: LayoutNode, window: RectWindow, now: Double = CACurrentMediaTime() * 1000, shown: (CGRect, LayoutNode, Int) -> CGRect) {
+    func dispatch(_ root: LayoutNode, window: RectWindow, now: Double = PointerTimeoutClock.now() * 1000, shown: (CGRect, LayoutNode, Int) -> CGRect) {
         for e in entries {
             guard let m = e.node, let n = m.owner, n.isInPlace(below: root) else {
                 if e.isPlaced { e.isPlaced = false; e.last = nil; e.waiting = nil; if e.placementOnly { (e.node as? UnplacedAwareModifierNode)?.onUnplaced() } }
@@ -175,9 +175,10 @@ final class RectWatch {
     private func wake(_ now: Double) {
         guard let next = entries.compactMap({ e in e.waiting.map { $0 + e.debounce } }).min(), wakeAt.map({ next < $0 }) ?? true else { return }
         wakeAt = next
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, next - now) / 1000) { [weak self] in
+        // The clock of the waits for touches: a test moves it by hand.
+        PointerTimeoutClock.schedule(next / 1000) { [weak self] in
             self?.wakeAt = nil
-            self?.fireRested(CACurrentMediaTime() * 1000)
+            self?.fireRested(PointerTimeoutClock.now() * 1000)
         }
     }
 }

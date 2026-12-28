@@ -60,5 +60,18 @@ final class SkiaTextTests: XCTestCase {
         XCTAssertTrue(m.exceeded)
         XCTAssertLessThanOrEqual(m.width, 120)
     }
+    /// The same questions of a text read from the right: positions fall as offsets grow, and each is found again.
+    func testCaretAndSelectionInTextReadFromTheRight() {
+        let m = measured("שלום עולם")
+        let x = (0...9).map { queryText(m.id, .horizontal, Int32($0), 0) }
+        XCTAssertEqual(x, x.sorted(by: >), "\(x)")
+        XCTAssertGreaterThan(x[0], x[9] + 60)
+        for i in 0...9 { XCTAssertEqual(queryText(m.id, .offsetAt, 0, x[i]), Float(i), "offset \(i)") }
+        XCTAssertEqual(queryText(m.id, .wordStart, 6, 0), 5)
+        XCTAssertEqual(queryText(m.id, .wordEnd, 6, 0), 9)
+        let r = querySelection(m.id, 1, 3)
+        XCTAssertEqual(r.count, 1)
+        XCTAssertEqual(Double(r[0].left), Double(x[3]), accuracy: 1); XCTAssertEqual(Double(r[0].right), Double(x[1]), accuracy: 1)
+    }
 }
 #endif
