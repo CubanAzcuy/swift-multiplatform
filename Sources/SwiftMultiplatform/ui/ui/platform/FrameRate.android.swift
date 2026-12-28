@@ -21,8 +21,9 @@ public enum FrameRateCategory: Equatable {
     }
 }
 
-/// Compose's `Modifier.preferredFrameRate`: while this element is in the composition, the view asks Android for this rate
-/// (`View.requestedFrameRate`, Android 15 on). The highest vote among attached elements wins; a view casts one.
+/// Compose's `Modifier.preferredFrameRate`: in a frame that draws this element, or moves or fades something in it, the view asks
+/// Android for this rate (`View.requestedFrameRate`, Android 15 on). The highest vote of the frame wins; a view casts one. An element
+/// that stands still asks for nothing, so it doesn't slow down an animation beside it.
 public extension Modifier {
     __consuming func preferredFrameRate(_ frameRate: Float) -> Modifier { then(FrameRateElement(fps: frameRate)) }
     __consuming func preferredFrameRate(_ category: FrameRateCategory) -> Modifier {
@@ -46,13 +47,14 @@ final class FrameRateNode: ModifierNode {
 
 enum FrameRateVotes {
     static var nodes: [Weak<FrameRateNode>] = []
-    /// The highest rate requested by elements attached under `root`, or nil.
-    static func vote(under root: LayoutNode, _ windows: @autoclosure () -> [LayoutNode]) -> Float? {
-        guard !nodes.isEmpty else { return nil }
+    /// The highest rate requested by the elements of a frame that recorded or changed the layers `changed`, or nil.
+    static func vote(_ changed: [RenderNode]) -> Float? {
+        guard !nodes.isEmpty, !changed.isEmpty else { return nil }
         var best: Float?
-        let over = windows()      // a popup's or dialog's votes count too
         for w in nodes {
-            guard let n = w.value, n.isAttached, let ln = n.owner, ln.isAttached(to: root) || over.contains(where: { ln.isAttached(to: $0) }) else { continue }
+            guard let n = w.value, n.isAttached, let ln = n.owner else { continue }
+            let holder = ln.containingLayer
+            guard changed.contains(where: { l in l === holder || l.node.map { $0.isAttached(to: ln) } ?? false }) else { continue }
             // The high category (-4) before any rate, a rate before the normal category (-3).
             if let b = best, b == -4 || n.fps != -4 && n.fps <= b { continue }
             best = n.fps

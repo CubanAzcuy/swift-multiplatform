@@ -742,14 +742,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         runLayout()
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
-        // -4: the high category, which also beats a rate that was asked for, as Compose's two votes do.
-        let rate = LayoutNode.movedSinceFrame ? -4 : FrameRateVotes.vote(under: rootNode, overlayNodes) ?? .nan
-        LayoutNode.movedSinceFrame = false
-        if rate.bitPattern != frameRate.bitPattern { frameRate = rate; preferFrameRate(rate) }
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         // With the window's clock, it asks for the next frame itself: one view's animation doesn't draw the others.
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork, sharing?.usesClock != true { requestFrame() }
+        writer.changed.removeAll(keepingCapacity: true)
         let new = record()
+        // -4: the high category, which also beats a rate that was asked for, as Compose's two votes do.
+        let rate = LayoutNode.movedSinceFrame ? -4 : FrameRateVotes.vote(writer.changed) ?? .nan
+        LayoutNode.movedSinceFrame = false
+        if rate.bitPattern != frameRate.bitPattern { frameRate = rate; preferFrameRate(rate) }
         if !untold.isEmpty { defer { untold = [] }; recordMs = (CACurrentMediaTime() - t2) * 1000; return untold + (new ?? []) }
         guard let words = new else { return nil }
         recordMs = (CACurrentMediaTime() - t2) * 1000

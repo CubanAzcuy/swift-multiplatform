@@ -683,8 +683,11 @@ final class FrameWriter {
         Freed.meshes.removeAll(keepingCapacity: true)
         Freed.edges.removeAll(keepingCapacity: true); Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
     }
+    /// Layers recorded or changed in this frame, while something votes for a frame rate.
+    var changed: [RenderNode] = []
     private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
         l.followSource()
+        let before = recorded + propsWritten
         let b = l.bounds, parentOrigin = l.isRecorded ? b.origin : parentOrigin       // a GraphicsLayer is placed where it is drawn
         @inline(__always) func f(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
         @inline(__always) func px(_ v: CGFloat) -> Int32 { f((v * s).rounded()) }
@@ -766,6 +769,7 @@ final class FrameWriter {
             l.isDirty = false; l.children = r.children; l.words = []; recorded += 1
             out.append(Op.record); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
         }
+        if !FrameRateVotes.nodes.isEmpty, recorded + propsWritten != before { changed.append(l) }
         for c in l.children { visit(c, parentOrigin: b.origin, scale: s) }
     }
 }
