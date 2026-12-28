@@ -147,6 +147,14 @@ final class RecompositionAuditTests: XCTestCase {
             try t.setContent(content)
             // Let async initial loads (e.g. MarkdownScreen's 2MB background parse) finish before measuring idle.
             if name == LabScreen.markdown.rawValue { waitForDocument(t) }
+            // It gets its other tabs ready (`preloadsTabs`) one after another, 1 to 1.6 s of real time after it opened.
+            if name == LabScreen.cupertino.rawValue {
+                for _ in 0..<5 {
+                    let until = Date(timeIntervalSinceNow: 0.5)
+                    while Date() < until { RunLoop.main.run(mode: .default, before: until) }
+                    t.mainClock.advanceTimeBy(100)
+                }
+            }
             for _ in 0..<60 { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02)) }
             t.mainClock.advanceTimeBy(3000)
             for _ in 0..<180 { t.view?.runTestFrame(nanos: t.mainClock.nanos, sendClock: true, draw: true) }
