@@ -422,9 +422,12 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     private func startIfNeeded() {
         guard job == nil else { return }
         let handler = self.handler
-        let run: @PointerInputActor () async -> Void = { [unowned self] in
+        // The node lives as long as its handler runs: one busy with work that cannot be cancelled may ask its scope for the size
+        // after the element is gone. Detaching cancels the handler, and with its end the node goes.
+        let run: @PointerInputActor () async -> Void = { [self] in
             let scope = PointerInputScope(node: self)
             do { try await handler(scope) } catch {}
+            withExtendedLifetime(self) {}
         }
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, *) {
             job = Task(executorPreference: PointerInputTaskExecutor.shared) { await run() }
