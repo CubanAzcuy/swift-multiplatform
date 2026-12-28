@@ -1007,7 +1007,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             }
             let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = platformState.untrackedValue.viewConfiguration.touchSlop + (sent ? 1 / scale : 0)      // Android's views count whole pixels, and more than the slop
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
-            if action == .move, f.type != .mouse, sent || !pointerDispatcher.consumedMovement {
+            // So does a field that a finger selects in since a long press: it hasn't consumed anything yet when the first move is a long one.
+            if action == .move, f.type != .mouse, selecting == nil, sent || !pointerDispatcher.consumedMovement {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
                 var under: ScrollHit?
                 // Each direction counts its own way against the slop, as in Draggable: a slanted drag scrolls a list too.

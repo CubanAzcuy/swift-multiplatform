@@ -52,6 +52,40 @@ final class TouchWalkTests: XCTestCase {
         }
     }
 
+    #if os(Android)
+    /// A long press selects until the finger is up, also far outside the field: neither the field, which scrolls by itself, nor the page takes the
+    /// finger away, however long its first move is.
+    func testSelectingKeepsTheFingerOutsideTheField() throws {
+        for steps in [[90, 180, 270], [4, 10, 60, 200, 270]] as [[CGFloat]] {
+            let page = ScrollState(), state = TextFieldState(initialText: (1...12).map { "Line \($0) of a note" }.joined(separator: "\n"))
+            try runComposeUiTest(size: CGSize(width: 300, height: 600)) { t in
+                try t.setContent {
+                    Column(Modifier.fillMaxSize().verticalScroll(page)) {
+                        BasicTextField(state: state, modifier: Modifier.fillMaxWidth().testTag("field"), textStyle: TextStyle(fontSize: 17.sp), lineLimits: .multiLine(minHeightInLines: 1, maxHeightInLines: 4))
+                        Box(Modifier.size(300, 1500)) {}
+                    }
+                }
+                let view = try XCTUnwrap(t.view)
+                var time: Int64 = 1000
+                func finger(_ action: AndroidTouch, _ dy: CGFloat) throws {
+                    view.touch(action, changed: 1, [AndroidFinger(id: 1, x: Float(60 * view.scale), y: Float((30 + dy) * view.scale), pressure: 1, type: .touch)], uptimeMs: time)
+                    time += 16; try t.waitForIdle()
+                }
+                try finger(.down, 0); time += 700
+                t.mainClock.advanceTimeBy(700 as Int64); try t.waitForIdle()
+                XCTAssertNotNil(view.selecting)
+                let first = state.selection
+                for dy in steps { try finger(.move, dy) }
+                XCTAssertNotNil(view.selecting, "still held, \(steps)")
+                XCTAssertGreaterThan(state.selection.max, first.max + 10, "\(steps)")
+                try finger(.up, 270)
+                XCTAssertEqual(page.value, 0)
+                XCTAssertGreaterThan(state.selection.max, first.max + 10, "\(steps)")
+            }
+        }
+    }
+    #endif
+
     /// The state of a layer block counts at once: a card that has moved is touched where it shows.
     func testATouchFollowsALayerThatMoved() throws {
         let moved = mutableStateOf(false)
