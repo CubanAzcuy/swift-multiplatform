@@ -64,8 +64,8 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
         let ground = colors.isDark ? Color(0, 0, 0) : enabled ? Color(1, 1, 1) : Color(0.98, 0.98, 0.98)
         m = m.heightIn(min: 34).background(ground, shape: .rounded(5))
             .border(1 / LocalDensity.current.density, colors.isDark ? Color(1, 1, 1, 0.2) : Color(0, 0, 0, 0.2), shape: .rounded(5))
-            // At the accessibility sizes an empty field is 1.7 pt shorter than one with text in it.
-            .padding(horizontal: 7, vertical: value.isEmpty && LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 4.17 : 5)
+            // Above the standard text size an empty field is 1.7 pt shorter than one with text in it.
+            .padding(horizontal: 7, vertical: value.isEmpty && LocalConfiguration.current.contentSizeCategory > .large ? 4.17 : 5)
     }
     // UITextField aligns by the writing direction of what it shows, not by the layout's: Latin text stands left in a right-to-left app.
     // Only inside the field: the caller's modifier keeps the layout's direction.
