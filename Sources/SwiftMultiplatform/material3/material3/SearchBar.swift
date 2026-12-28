@@ -488,7 +488,7 @@ public enum SearchBarDefaults {
     }
     /// The field's colours: no box of its own, the bar has one.
     public static func inputFieldColors(focusedTextColor: Color? = nil, unfocusedTextColor: Color? = nil, disabledTextColor: Color? = nil, cursorColor: Color? = nil,
-        textSelectionColors: TextSelectionColors? = nil, focusedLeadingIconColor: Color? = nil, unfocusedLeadingIconColor: Color? = nil, disabledLeadingIconColor: Color? = nil,
+        selectionColors: TextSelectionColors? = nil, focusedLeadingIconColor: Color? = nil, unfocusedLeadingIconColor: Color? = nil, disabledLeadingIconColor: Color? = nil,
         focusedTrailingIconColor: Color? = nil, unfocusedTrailingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, focusedPlaceholderColor: Color? = nil,
         unfocusedPlaceholderColor: Color? = nil, disabledPlaceholderColor: Color? = nil, focusedPrefixColor: Color? = nil, unfocusedPrefixColor: Color? = nil,
         disabledPrefixColor: Color? = nil, focusedSuffixColor: Color? = nil, unfocusedSuffixColor: Color? = nil, disabledSuffixColor: Color? = nil,
@@ -498,15 +498,14 @@ public enum SearchBarDefaults {
             focusedTextColor: focusedTextColor ?? SearchBarTokens.inputTextColor(c), unfocusedTextColor: unfocusedTextColor ?? SearchBarTokens.inputTextColor(c),
             disabledTextColor: disabledTextColor ?? FilledTextFieldTokens.disabledInputColor(c).copy(alpha: FilledTextFieldTokens.disabledInputOpacity), focusedContainerColor: focusedContainerColor ?? .clear,
             unfocusedContainerColor: unfocusedContainerColor ?? .clear, disabledContainerColor: disabledContainerColor ?? .clear,
-            cursorColor: cursorColor ?? FilledTextFieldTokens.caretColor(c), focusedLeadingIconColor: focusedLeadingIconColor ?? SearchBarTokens.leadingIconColor(c),
+            cursorColor: cursorColor ?? FilledTextFieldTokens.caretColor(c), selectionColors: selectionColors, focusedLeadingIconColor: focusedLeadingIconColor ?? SearchBarTokens.leadingIconColor(c),
             unfocusedLeadingIconColor: unfocusedLeadingIconColor ?? SearchBarTokens.leadingIconColor(c), disabledLeadingIconColor: disabledLeadingIconColor ?? FilledTextFieldTokens.disabledLeadingIconColor(c).copy(alpha: FilledTextFieldTokens.disabledLeadingIconOpacity),
             focusedTrailingIconColor: focusedTrailingIconColor ?? SearchBarTokens.trailingIconColor(c), unfocusedTrailingIconColor: unfocusedTrailingIconColor ?? SearchBarTokens.trailingIconColor(c),
             disabledTrailingIconColor: disabledTrailingIconColor ?? FilledTextFieldTokens.disabledTrailingIconColor(c).copy(alpha: FilledTextFieldTokens.disabledTrailingIconOpacity), focusedPlaceholderColor: focusedPlaceholderColor ?? SearchBarTokens.supportingTextColor(c),
             unfocusedPlaceholderColor: unfocusedPlaceholderColor ?? SearchBarTokens.supportingTextColor(c), disabledPlaceholderColor: disabledPlaceholderColor ?? FilledTextFieldTokens.disabledInputColor(c).copy(alpha: FilledTextFieldTokens.disabledInputOpacity),
             focusedPrefixColor: focusedPrefixColor ?? FilledTextFieldTokens.inputPrefixColor(c), unfocusedPrefixColor: unfocusedPrefixColor ?? FilledTextFieldTokens.inputPrefixColor(c),
             disabledPrefixColor: disabledPrefixColor ?? FilledTextFieldTokens.inputPrefixColor(c).copy(alpha: FilledTextFieldTokens.disabledInputOpacity), focusedSuffixColor: focusedSuffixColor ?? FilledTextFieldTokens.inputSuffixColor(c),
-            unfocusedSuffixColor: unfocusedSuffixColor ?? FilledTextFieldTokens.inputSuffixColor(c), disabledSuffixColor: disabledSuffixColor ?? FilledTextFieldTokens.inputSuffixColor(c).copy(alpha: FilledTextFieldTokens.disabledInputOpacity),
-            textSelectionColors: textSelectionColors)
+            unfocusedSuffixColor: unfocusedSuffixColor ?? FilledTextFieldTokens.inputSuffixColor(c), disabledSuffixColor: disabledSuffixColor ?? FilledTextFieldTokens.inputSuffixColor(c).copy(alpha: FilledTextFieldTokens.disabledInputOpacity))
     }
 
     /// The field for both the closed and the open bar. Use one `textFieldState` for both.

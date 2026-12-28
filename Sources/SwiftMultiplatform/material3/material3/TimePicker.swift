@@ -159,7 +159,7 @@ public enum TimeInputDefaults {
             timeTextFieldColors: timeTextFieldColors ?? OutlinedTextFieldDefaults.colors(
                 focusedTextColor: T.timeSelectorSelectedLabelTextColor(s), unfocusedTextColor: T.timeSelectorUnselectedLabelTextColor(s),
                 focusedContainerColor: T.timeSelectorSelectedContainerColor(s), unfocusedContainerColor: T.timeSelectorUnselectedContainerColor(s),
-                errorContainerColor: s.errorContainer, focusedIndicatorColor: s.outline, unfocusedIndicatorColor: s.outline, errorIndicatorColor: s.error))
+                errorContainerColor: s.errorContainer, focusedBorderColor: s.outline, unfocusedBorderColor: s.outline, errorBorderColor: s.error))
     }
 
     public static func vibrantColors(containerColor: Color? = nil, periodSelectorBorderColor: Color? = nil, periodSelectorSelectedContainerColor: Color? = nil,
@@ -171,8 +171,8 @@ public enum TimeInputDefaults {
                       periodSelectorSelectedContentColor: periodSelectorSelectedContentColor, periodSelectorContentColor: periodSelectorContentColor,
                       timeTextFieldColors: timeTextFieldColors ?? OutlinedTextFieldDefaults.colors(
                           focusedTextColor: s.primary, unfocusedTextColor: s.onSurface, focusedContainerColor: s.surfaceContainerLowest,
-                          unfocusedContainerColor: s.surfaceContainerLowest, errorContainerColor: s.errorContainer, focusedIndicatorColor: s.primary,
-                          unfocusedIndicatorColor: .clear, errorIndicatorColor: s.error))
+                          unfocusedContainerColor: s.surfaceContainerLowest, errorContainerColor: s.errorContainer, focusedBorderColor: s.primary,
+                          unfocusedBorderColor: .clear, errorBorderColor: s.error))
     }
 
     public static func shapes(timeFieldShape: Shape? = nil, periodSelectorShape: Shape? = nil) -> TimePickerShapes {

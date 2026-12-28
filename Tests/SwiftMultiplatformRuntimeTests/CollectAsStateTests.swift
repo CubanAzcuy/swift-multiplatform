@@ -42,6 +42,22 @@ private final class Emitted: @unchecked Sendable { var value = false }
 
 @MainActor
 final class CollectAsStateTests: CompositionTestCase {
+    /// Not Google's: an AsyncStream can't be told from another one, so the caller names what it depends on.
+    func testAKeyRestartsAStream() async {
+        let id = mutableStateOf(1)
+        compose {
+            let n = id.value
+            Text(collectAsState(AsyncStream<String> { $0.yield("stream \(n)") }, initial: "none", key: n))
+        }
+        await advanceTime(by: 100)
+        expectChanges()
+        validate { $0.Text("stream 1") }
+        id.value = 2
+        expectChanges()
+        await advanceTime(by: 100)
+        expectChanges()
+        validate { $0.Text("stream 2") }
+    }
 #if canImport(Combine)
     func testStateFlow_collectAsState() async {
         let stateFlow = CurrentValueSubject<String, Never>("initial")

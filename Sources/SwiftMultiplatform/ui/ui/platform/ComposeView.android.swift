@@ -506,7 +506,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func cancelBack() { backGesture?.cancelBack(); backGesture = nil; requestFrame() }
 
     // Things only Android can do. Set by the calls between Swift and Kotlin.
-    public var openUri: (String) -> Void = { _ in }
+    /// Opens a link, or answers that nothing does.
+    public var openUri: (String) -> Bool = { _ in true }
 
     /// Inside `frame` nothing is asked for: what it leaves dirty is asked for once, at its end.
     private var inFrame = false

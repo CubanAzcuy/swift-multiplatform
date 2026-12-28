@@ -94,6 +94,28 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
+    /// Semantics keep which end moves, as Compose's `TextSelectionRange`.
+    func testSemanticsKnowWhichWayTextIsSelected() throws {
+        try field { t, s, node in
+            s.edit { $0.selection = TextRange(11, 6) }
+            try t.waitForIdle()
+            XCTAssertEqual(try node.fetchSemanticsNode().config.textSelectionRange, TextRange(11, 6))
+        }
+    }
+
+    /// A link that is none, or that nothing opens, is an error for the app.
+    func testALinkNothingOpensThrows() throws {
+        var handler: (any UriHandler)?
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent { handler = LocalUriHandler.current; Box(Modifier.size(10)) {} }
+            let h = try XCTUnwrap(handler)
+            XCTAssertThrowsError(try h.openUri("no link at all")) { XCTAssertEqual(($0 as? UriNotOpened)?.uri, "no link at all") }
+            #if os(Android)
+            XCTAssertThrowsError(try h.openUri("nothing-opens-this://here"))
+            #endif
+        }
+    }
+
     func testTripleTapSelectsEverything() throws {
         try field { t, s, node in
             try node.performTouchInput { i in for _ in 0..<3 { i.click(CGPoint(x: 65, y: i.centerY)); i.advanceEventTime(90) } }

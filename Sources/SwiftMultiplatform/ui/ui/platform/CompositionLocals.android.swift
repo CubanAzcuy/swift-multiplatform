@@ -106,7 +106,10 @@ public struct AccessibilitySettings: Equatable {
 }
 
 /// Compose's UriHandler.
-public protocol UriHandler { func openUri(_ uri: String) }
+public protocol UriHandler {
+    /// Throws `UriNotOpened` when `uri` is invalid or nothing on the device opens it (Compose: IllegalArgumentException).
+    func openUri(_ uri: String) throws
+}
 
 public protocol HapticFeedback { func performHapticFeedback(_ type: HapticFeedbackType) }
 

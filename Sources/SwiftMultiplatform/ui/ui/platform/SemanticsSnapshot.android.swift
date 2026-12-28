@@ -279,7 +279,7 @@ final class SemanticsSnapshot {
             if let a { words.append(1); put(a.value() * Float(scale)); put(a.maxValue() * Float(scale)); words.append(a.reverseScrolling ? 1 : 0) } else { words += [0, 0, 0, 0] }
         }
         put(Float(s.viewport < 0 ? -1 : s.viewport * scale))
-        words.append(Int32(c.textSelectionRange?.lowerBound ?? -1)); words.append(Int32(c.textSelectionRange?.upperBound ?? -1))
+        words.append(Int32(c.textSelectionRange?.start ?? -1)); words.append(Int32(c.textSelectionRange?.end ?? -1))
         var layout: Int32 = -1, textNode = n
         if case .text = n.kind, !c.isInsideField { layout = n.textLayout?.rendered?.id ?? -1 }
         else if c.editableText != nil, let get = c.getOrNull(SemanticsActions.GetTextLayoutResult)?.action {

@@ -25,7 +25,8 @@ private func currentComposer(_ function: StaticString = #function) -> Composer {
 }
 
 /// Stable key for "restart collecting when this source changes": object identity, else Hashable value.
-private func sourceKey(_ v: Any) -> [AnyHashable] {
+private func sourceKey(_ v: Any, _ key: AnyHashable?) -> [AnyHashable] {
+    if let key { return [key] }
     if type(of: v) is AnyClass { return [ObjectIdentifier(v as AnyObject)] }
     if let h = v as? AnyHashable { return [h] }
     return []
@@ -104,21 +105,22 @@ final class SequenceCollector<S: AsyncSequence>: RememberObserver {
 }
 
 /// `collectAsState`: the latest element of `sequence` (starts with `initial`).
-/// Collection restarts when the sequence identity (object) or value (Hashable) changes.
-public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element,
+/// Collection restarts when the sequence identity (object) or value (Hashable) changes. An `AsyncStream` and most sequences made with `map` have
+/// neither: give `key` what they depend on, as for `remember`, or the first one goes on being collected.
+public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element, key: AnyHashable? = nil,
                                              file: StaticString = #fileID, line: UInt = #line,
                                              column: UInt = #column) -> S.Element {
-    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(sequence)) {
+    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(sequence, key)) {
         SequenceCollector(sequence, initial: initial, lifecycle: nil, minActive: .initialized)
     }
     return collector.state.value
 }
 
 /// With a policy that says when an element counts as a change (Compose's `mutationPolicy`).
-public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element, policy: SnapshotMutationPolicy<S.Element>,
+public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element, policy: SnapshotMutationPolicy<S.Element>, key: AnyHashable? = nil,
                                              file: StaticString = #fileID, line: UInt = #line,
                                              column: UInt = #column) -> S.Element {
-    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(sequence)) {
+    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(sequence, key)) {
         SequenceCollector(sequence, initial: initial, lifecycle: nil, minActive: .initialized, equivalent: policy.equivalent)
     }
     return collector.state.value
@@ -126,13 +128,13 @@ public func collectAsState<S: AsyncSequence>(_ sequence: S, initial: S.Element, 
 
 /// `collectAsStateWithLifecycle`: collects only while the host lifecycle is at least `minActiveState`
 /// (default: started, i.e. visible). In the background it waits: the next element is taken from the sequence when the app is back.
-public func collectAsStateWithLifecycle<S: AsyncSequence>(_ sequence: S, initial: S.Element,
+public func collectAsStateWithLifecycle<S: AsyncSequence>(_ sequence: S, initial: S.Element, key: AnyHashable? = nil,
                                                           minActiveState: Lifecycle.State = .started,
                                                           file: StaticString = #fileID, line: UInt = #line,
                                                           column: UInt = #column) -> S.Element {
     let lifecycle = LocalLifecycle.current
     let collector = currentComposer().rememberImpl(siteKey(file, line, column),
-                                                   keys: sourceKey(sequence) + [ObjectIdentifier(lifecycle)]) {
+                                                   keys: sourceKey(sequence, key) + [ObjectIdentifier(lifecycle)]) {
         SequenceCollector(sequence, initial: initial, lifecycle: lifecycle, minActive: minActiveState)
     }
     return collector.state.value
@@ -160,19 +162,19 @@ final class PublisherCollector<P: Publisher>: RememberObserver where P.Failure =
     func onForgotten() { cancellable?.cancel(); cancellable = nil }
 }
 
-public func collectAsState<P: Publisher>(_ publisher: P, initial: P.Output,
+public func collectAsState<P: Publisher>(_ publisher: P, initial: P.Output, key: AnyHashable? = nil,
                                          file: StaticString = #fileID, line: UInt = #line,
                                          column: UInt = #column) -> P.Output where P.Failure == Never {
-    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(publisher)) {
+    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(publisher, key)) {
         PublisherCollector(publisher, initial: initial)
     }
     return collector.state.value
 }
 
-public func collectAsState<P: Publisher>(_ publisher: P, initial: P.Output, policy: SnapshotMutationPolicy<P.Output>,
+public func collectAsState<P: Publisher>(_ publisher: P, initial: P.Output, policy: SnapshotMutationPolicy<P.Output>, key: AnyHashable? = nil,
                                          file: StaticString = #fileID, line: UInt = #line,
                                          column: UInt = #column) -> P.Output where P.Failure == Never {
-    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(publisher)) {
+    let collector = currentComposer().rememberImpl(siteKey(file, line, column), keys: sourceKey(publisher, key)) {
         PublisherCollector(publisher, initial: initial, equivalent: policy.equivalent)
     }
     return collector.state.value

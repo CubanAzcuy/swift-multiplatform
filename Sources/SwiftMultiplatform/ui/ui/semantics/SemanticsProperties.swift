@@ -187,7 +187,7 @@ public enum SemanticsProperties {
     public static let IsShowingTextSubstitution = SemanticsPropertyKey<Bool>(name: "IsShowingTextSubstitution")
     public static let InputText: SemanticsPropertyKey<AnnotatedString> = accessibilityKey("InputText")
     public static let EditableText: SemanticsPropertyKey<AnnotatedString> = accessibilityKey("EditableText")
-    public static let TextSelectionRange: SemanticsPropertyKey<Range<Int>> = accessibilityKey("TextSelectionRange")
+    public static let TextSelectionRange: SemanticsPropertyKey<TextRange> = accessibilityKey("TextSelectionRange")
     public static let TextCompositionRange: SemanticsPropertyKey<TextRange?> = accessibilityKey("TextCompositionRange")
     public static let ImeAction: SemanticsPropertyKey<ImeActionValue> = accessibilityKey("ImeAction")
     public static let Selected: SemanticsPropertyKey<Bool> = accessibilityKey("Selected")
@@ -290,7 +290,7 @@ public extension SemanticsConfiguration {
     var selected: Bool? { get { getOrNull(SemanticsProperties.Selected) } set { update(SemanticsProperties.Selected, newValue) } }
     var toggleableState: ToggleableState? { get { getOrNull(SemanticsProperties.ToggleableState) } set { update(SemanticsProperties.ToggleableState, newValue) } }
     var progressBarRangeInfo: ProgressBarRangeInfo? { get { getOrNull(SemanticsProperties.ProgressBarRangeInfo) } set { update(SemanticsProperties.ProgressBarRangeInfo, newValue) } }
-    var textSelectionRange: Range<Int>? { get { getOrNull(SemanticsProperties.TextSelectionRange) } set { update(SemanticsProperties.TextSelectionRange, newValue) } }
+    var textSelectionRange: TextRange? { get { getOrNull(SemanticsProperties.TextSelectionRange) } set { update(SemanticsProperties.TextSelectionRange, newValue) } }
     var paneTitle: String? { get { getOrNull(SemanticsProperties.PaneTitle) } set { update(SemanticsProperties.PaneTitle, newValue) } }
     var liveRegion: LiveRegionMode? { get { getOrNull(SemanticsProperties.LiveRegion) } set { update(SemanticsProperties.LiveRegion, newValue) } }
     var testTag: String? { get { getOrNull(SemanticsProperties.TestTag) } set { update(SemanticsProperties.TestTag, newValue) } }

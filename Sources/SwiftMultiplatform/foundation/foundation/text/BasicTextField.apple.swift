@@ -843,7 +843,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                 }
             }
             s.onImeAction(c.inputOptions.imeAction == .unspecified ? .default : c.inputOptions.imeAction) { c.inputImeAction(); return true }
-            s.textSelectionRange = c.d(c.state.selection.min)..<c.d(c.state.selection.max)
+            s.textSelectionRange = TextRange(c.d(c.state.selection.start), c.d(c.state.selection.end))
             s.textCompositionRange = c.state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
             s.isEditable = c.editable
             if enabled {

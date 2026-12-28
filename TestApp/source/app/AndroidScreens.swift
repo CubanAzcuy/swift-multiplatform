@@ -77,7 +77,7 @@ func DeviceScreen() {
         Text("Pinch, turn and drag the square with two fingers.", size: 14, color: c.onSurfaceVariant)
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button("Put it back") { zoom.value = 1; turn.value = 0; move.value = .zero }
-            Button("Open a link") { links.openUri("https://developer.android.com/compose") }
+            Button("Open a link") { try? links.openUri("https://developer.android.com/compose") }
         }
         Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().transformable(gesture), contentAlignment: .center) {
             Box(Modifier.empty.graphicsLayer { g in

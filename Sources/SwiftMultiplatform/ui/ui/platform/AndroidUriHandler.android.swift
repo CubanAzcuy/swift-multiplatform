@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Modified for SwiftMultiplatform: translated to Swift. A link nothing can open is logged; Swift has no exception to throw for it.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -22,6 +22,6 @@ import SwiftMultiplatformRuntime
 struct AndroidUriHandler: UriHandler, Equatable {
     weak var view: ComposeView?
     static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
-    func openUri(_ uri: String) { view?.openUri(uri) }
+    func openUri(_ uri: String) throws { if let view, !view.openUri(uri) { throw UriNotOpened(uri: uri) } }
 }
 #endif

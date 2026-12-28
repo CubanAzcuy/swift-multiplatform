@@ -133,7 +133,7 @@ public enum ExposedDropdownMenuDefaults {
     /// For a `TextField`.
     public static func textFieldColors(focusedTextColor: Color? = nil, unfocusedTextColor: Color? = nil, disabledTextColor: Color? = nil, errorTextColor: Color? = nil,
         focusedContainerColor: Color? = nil, unfocusedContainerColor: Color? = nil, disabledContainerColor: Color? = nil, errorContainerColor: Color? = nil,
-        cursorColor: Color? = nil, errorCursorColor: Color? = nil, textSelectionColors: TextSelectionColors? = nil, focusedIndicatorColor: Color? = nil,
+        cursorColor: Color? = nil, errorCursorColor: Color? = nil, selectionColors: TextSelectionColors? = nil, focusedIndicatorColor: Color? = nil,
         unfocusedIndicatorColor: Color? = nil, disabledIndicatorColor: Color? = nil, errorIndicatorColor: Color? = nil, focusedLeadingIconColor: Color? = nil,
         unfocusedLeadingIconColor: Color? = nil, disabledLeadingIconColor: Color? = nil, errorLeadingIconColor: Color? = nil, focusedTrailingIconColor: Color? = nil,
         unfocusedTrailingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, errorTrailingIconColor: Color? = nil, focusedLabelColor: Color? = nil,
@@ -147,7 +147,7 @@ public enum ExposedDropdownMenuDefaults {
             disabledTextColor: disabledTextColor ?? FilledAutocompleteTokens.fieldDisabledInputTextColor(c).copy(alpha: FilledAutocompleteTokens.fieldDisabledInputTextOpacity), errorTextColor: errorTextColor ?? FilledAutocompleteTokens.fieldErrorInputTextColor(c),
             focusedContainerColor: focusedContainerColor ?? FilledAutocompleteTokens.textFieldContainerColor(c), unfocusedContainerColor: unfocusedContainerColor ?? FilledAutocompleteTokens.textFieldContainerColor(c),
             disabledContainerColor: disabledContainerColor ?? FilledAutocompleteTokens.textFieldContainerColor(c), errorContainerColor: errorContainerColor ?? FilledAutocompleteTokens.textFieldContainerColor(c),
-            cursorColor: cursorColor ?? FilledAutocompleteTokens.textFieldCaretColor(c), errorCursorColor: errorCursorColor ?? FilledAutocompleteTokens.textFieldErrorFocusCaretColor(c),
+            cursorColor: cursorColor ?? FilledAutocompleteTokens.textFieldCaretColor(c), errorCursorColor: errorCursorColor ?? FilledAutocompleteTokens.textFieldErrorFocusCaretColor(c), selectionColors: selectionColors,
             focusedIndicatorColor: focusedIndicatorColor ?? FilledAutocompleteTokens.textFieldFocusActiveIndicatorColor(c), unfocusedIndicatorColor: unfocusedIndicatorColor ?? FilledAutocompleteTokens.textFieldActiveIndicatorColor(c),
             disabledIndicatorColor: disabledIndicatorColor ?? FilledAutocompleteTokens.textFieldDisabledActiveIndicatorColor(c).copy(alpha: FilledAutocompleteTokens.textFieldDisabledActiveIndicatorOpacity), errorIndicatorColor: errorIndicatorColor ?? FilledAutocompleteTokens.textFieldErrorActiveIndicatorColor(c),
             focusedLeadingIconColor: focusedLeadingIconColor ?? FilledAutocompleteTokens.textFieldFocusLeadingIconColor(c), unfocusedLeadingIconColor: unfocusedLeadingIconColor ?? FilledAutocompleteTokens.textFieldLeadingIconColor(c),
@@ -161,13 +161,12 @@ public enum ExposedDropdownMenuDefaults {
             focusedPrefixColor: focusedPrefixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c), unfocusedPrefixColor: unfocusedPrefixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c),
             disabledPrefixColor: disabledPrefixColor ?? FilledAutocompleteTokens.fieldDisabledSupportingTextColor(c).copy(alpha: FilledAutocompleteTokens.fieldDisabledSupportingTextOpacity), errorPrefixColor: errorPrefixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c),
             focusedSuffixColor: focusedSuffixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c), unfocusedSuffixColor: unfocusedSuffixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c),
-            disabledSuffixColor: disabledSuffixColor ?? FilledAutocompleteTokens.fieldDisabledSupportingTextColor(c).copy(alpha: FilledAutocompleteTokens.fieldDisabledSupportingTextOpacity), errorSuffixColor: errorSuffixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c),
-            textSelectionColors: textSelectionColors)
+            disabledSuffixColor: disabledSuffixColor ?? FilledAutocompleteTokens.fieldDisabledSupportingTextColor(c).copy(alpha: FilledAutocompleteTokens.fieldDisabledSupportingTextOpacity), errorSuffixColor: errorSuffixColor ?? FilledAutocompleteTokens.fieldSupportingTextColor(c))
     }
     /// For an `OutlinedTextField`.
     public static func outlinedTextFieldColors(focusedTextColor: Color? = nil, unfocusedTextColor: Color? = nil, disabledTextColor: Color? = nil, errorTextColor: Color? = nil,
         focusedContainerColor: Color? = nil, unfocusedContainerColor: Color? = nil, disabledContainerColor: Color? = nil, errorContainerColor: Color? = nil,
-        cursorColor: Color? = nil, errorCursorColor: Color? = nil, textSelectionColors: TextSelectionColors? = nil, focusedBorderColor: Color? = nil,
+        cursorColor: Color? = nil, errorCursorColor: Color? = nil, selectionColors: TextSelectionColors? = nil, focusedBorderColor: Color? = nil,
         unfocusedBorderColor: Color? = nil, disabledBorderColor: Color? = nil, errorBorderColor: Color? = nil, focusedLeadingIconColor: Color? = nil,
         unfocusedLeadingIconColor: Color? = nil, disabledLeadingIconColor: Color? = nil, errorLeadingIconColor: Color? = nil, focusedTrailingIconColor: Color? = nil,
         unfocusedTrailingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, errorTrailingIconColor: Color? = nil, focusedLabelColor: Color? = nil,
@@ -181,9 +180,9 @@ public enum ExposedDropdownMenuDefaults {
             disabledTextColor: disabledTextColor ?? OutlinedAutocompleteTokens.fieldDisabledInputTextColor(c).copy(alpha: OutlinedAutocompleteTokens.fieldDisabledInputTextOpacity), errorTextColor: errorTextColor ?? OutlinedAutocompleteTokens.fieldErrorInputTextColor(c),
             focusedContainerColor: focusedContainerColor ?? .clear, unfocusedContainerColor: unfocusedContainerColor ?? .clear,
             disabledContainerColor: disabledContainerColor ?? .clear, errorContainerColor: errorContainerColor ?? .clear,
-            cursorColor: cursorColor ?? OutlinedAutocompleteTokens.textFieldCaretColor(c), errorCursorColor: errorCursorColor ?? OutlinedAutocompleteTokens.textFieldErrorFocusCaretColor(c),
-            focusedIndicatorColor: focusedBorderColor ?? OutlinedAutocompleteTokens.textFieldFocusOutlineColor(c), unfocusedIndicatorColor: unfocusedBorderColor ?? OutlinedAutocompleteTokens.textFieldOutlineColor(c),
-            disabledIndicatorColor: disabledBorderColor ?? OutlinedAutocompleteTokens.textFieldDisabledOutlineColor(c).copy(alpha: OutlinedAutocompleteTokens.textFieldDisabledOutlineOpacity), errorIndicatorColor: errorBorderColor ?? OutlinedAutocompleteTokens.textFieldErrorOutlineColor(c),
+            cursorColor: cursorColor ?? OutlinedAutocompleteTokens.textFieldCaretColor(c), errorCursorColor: errorCursorColor ?? OutlinedAutocompleteTokens.textFieldErrorFocusCaretColor(c), selectionColors: selectionColors,
+            focusedBorderColor: focusedBorderColor ?? OutlinedAutocompleteTokens.textFieldFocusOutlineColor(c), unfocusedBorderColor: unfocusedBorderColor ?? OutlinedAutocompleteTokens.textFieldOutlineColor(c),
+            disabledBorderColor: disabledBorderColor ?? OutlinedAutocompleteTokens.textFieldDisabledOutlineColor(c).copy(alpha: OutlinedAutocompleteTokens.textFieldDisabledOutlineOpacity), errorBorderColor: errorBorderColor ?? OutlinedAutocompleteTokens.textFieldErrorOutlineColor(c),
             focusedLeadingIconColor: focusedLeadingIconColor ?? OutlinedAutocompleteTokens.textFieldFocusLeadingIconColor(c), unfocusedLeadingIconColor: unfocusedLeadingIconColor ?? OutlinedAutocompleteTokens.textFieldLeadingIconColor(c),
             disabledLeadingIconColor: disabledLeadingIconColor ?? OutlinedAutocompleteTokens.textFieldDisabledLeadingIconColor(c).copy(alpha: OutlinedAutocompleteTokens.textFieldDisabledLeadingIconOpacity), errorLeadingIconColor: errorLeadingIconColor ?? OutlinedAutocompleteTokens.textFieldErrorLeadingIconColor(c),
             focusedTrailingIconColor: focusedTrailingIconColor ?? OutlinedAutocompleteTokens.textFieldFocusTrailingIconColor(c), unfocusedTrailingIconColor: unfocusedTrailingIconColor ?? OutlinedAutocompleteTokens.textFieldTrailingIconColor(c),
@@ -195,8 +194,7 @@ public enum ExposedDropdownMenuDefaults {
             focusedPrefixColor: focusedPrefixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c), unfocusedPrefixColor: unfocusedPrefixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c),
             disabledPrefixColor: disabledPrefixColor ?? OutlinedAutocompleteTokens.fieldDisabledSupportingTextColor(c).copy(alpha: OutlinedAutocompleteTokens.fieldDisabledSupportingTextOpacity), errorPrefixColor: errorPrefixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c),
             focusedSuffixColor: focusedSuffixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c), unfocusedSuffixColor: unfocusedSuffixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c),
-            disabledSuffixColor: disabledSuffixColor ?? OutlinedAutocompleteTokens.fieldDisabledSupportingTextColor(c).copy(alpha: OutlinedAutocompleteTokens.fieldDisabledSupportingTextOpacity), errorSuffixColor: errorSuffixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c),
-            textSelectionColors: textSelectionColors)
+            disabledSuffixColor: disabledSuffixColor ?? OutlinedAutocompleteTokens.fieldDisabledSupportingTextColor(c).copy(alpha: OutlinedAutocompleteTokens.fieldDisabledSupportingTextOpacity), errorSuffixColor: errorSuffixColor ?? OutlinedAutocompleteTokens.fieldSupportingTextColor(c))
     }
 }
 

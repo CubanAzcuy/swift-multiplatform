@@ -55,7 +55,7 @@ final class LinuxInput {
             if let set { system.setClipboard(set, primary: false); return nil }
             return system.clipboard(primary: false)
         }
-        view.openUri = { [unowned system] in system.openUri($0) }
+        view.openUri = { [unowned system] in system.openUri($0); return true }
         view.callIme = { [unowned self] what, _, _, _, _ in
             switch ImeCall(rawValue: what) {
             case .start?, .showKeyboard?, .restart?: isTextInputOn = true; self.system.textInput(true); placeInput()

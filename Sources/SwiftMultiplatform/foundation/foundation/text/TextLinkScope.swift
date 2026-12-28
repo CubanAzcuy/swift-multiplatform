@@ -80,10 +80,10 @@ final class TextLinkScope {
         }
     }
 
-    /// The link's action: its listener, or else a URL is opened.
+    /// The link's action: its listener, or else a URL is opened. One that nothing opens does nothing (Google catches the same error here).
     static func handleLink(_ link: LinkAnnotation, _ uriHandler: any UriHandler) {
         if let listener = link.linkInteractionListener { listener.action(link) }
-        else if case .url(let url, _) = link { uriHandler.openUri(url) }
+        else if case .url(let url, _) = link { try? uriHandler.openUri(url) }
     }
 
     /// The box of a link's visible part, from the text's top left (Compose's Modifier.textRange).

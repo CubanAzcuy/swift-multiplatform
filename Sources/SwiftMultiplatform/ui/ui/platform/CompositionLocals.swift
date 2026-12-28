@@ -134,11 +134,15 @@ public struct AccessibilitySettings: Equatable {
 }
 
 /// Compose's UriHandler.
-public protocol UriHandler { func openUri(_ uri: String) }
+public protocol UriHandler {
+    /// Throws `UriNotOpened` when `uri` is invalid or nothing on the device opens it (Compose: IllegalArgumentException).
+    func openUri(_ uri: String) throws
+}
 struct PlatformUriHandler: UriHandler {
-    func openUri(_ uri: String) {
-        guard let url = URL(string: uri) else { return }
-        UIApplication.shared.open(url)
+    func openUri(_ uri: String) throws {
+        // Whether an app takes a link of its own kind is known only afterwards: that is logged.
+        guard let url = URL(string: uri), url.scheme != nil else { throw UriNotOpened(uri: uri) }
+        UIApplication.shared.open(url) { opened in if !opened { NSLog("Can't open %@.", uri) } }
     }
 }
 

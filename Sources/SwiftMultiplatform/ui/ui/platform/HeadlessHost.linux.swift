@@ -41,7 +41,7 @@ final class HeadlessHost {
         view = ComposeView(AndroidWindow(width: width, height: height, density: density, fontScale: 1), saved: saved, content: content)
         view.callIme = { [unowned self] what, _, _, _, _ in ime.append(what) }
         view.clipboard = { [unowned self] set in if let set { clipboard = set; return nil }; return clipboard }
-        view.openUri = { [unowned self] in opened.append($0) }
+        view.openUri = { [unowned self] in opened.append($0); return true }
         view.moveLifecycle(3)
         settle()
     }

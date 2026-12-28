@@ -57,7 +57,7 @@ public enum TextFieldDefaults {
     public static var roundedShape: Shape { LocalMaterialShapes.current.fromToken(.cornerMedium) }
     public static func colors(focusedTextColor: Color? = nil, unfocusedTextColor: Color? = nil, disabledTextColor: Color? = nil, errorTextColor: Color? = nil,
         focusedContainerColor: Color? = nil, unfocusedContainerColor: Color? = nil, disabledContainerColor: Color? = nil, errorContainerColor: Color? = nil,
-        cursorColor: Color? = nil, errorCursorColor: Color? = nil, focusedIndicatorColor: Color? = nil, unfocusedIndicatorColor: Color? = nil,
+        cursorColor: Color? = nil, errorCursorColor: Color? = nil, selectionColors: TextSelectionColors? = nil, focusedIndicatorColor: Color? = nil, unfocusedIndicatorColor: Color? = nil,
         disabledIndicatorColor: Color? = nil, errorIndicatorColor: Color? = nil, focusedLeadingIconColor: Color? = nil, unfocusedLeadingIconColor: Color? = nil,
         disabledLeadingIconColor: Color? = nil, errorLeadingIconColor: Color? = nil, focusedTrailingIconColor: Color? = nil, unfocusedTrailingIconColor: Color? = nil,
         disabledTrailingIconColor: Color? = nil, errorTrailingIconColor: Color? = nil, focusedLabelColor: Color? = nil, unfocusedLabelColor: Color? = nil,
@@ -65,8 +65,8 @@ public enum TextFieldDefaults {
         disabledPlaceholderColor: Color? = nil, errorPlaceholderColor: Color? = nil, focusedSupportingTextColor: Color? = nil, unfocusedSupportingTextColor: Color? = nil,
         disabledSupportingTextColor: Color? = nil, errorSupportingTextColor: Color? = nil, focusedPrefixColor: Color? = nil, unfocusedPrefixColor: Color? = nil,
         disabledPrefixColor: Color? = nil, errorPrefixColor: Color? = nil, focusedSuffixColor: Color? = nil, unfocusedSuffixColor: Color? = nil,
-        disabledSuffixColor: Color? = nil, errorSuffixColor: Color? = nil, textSelectionColors: TextSelectionColors? = nil) -> TextFieldColors {
-        let c = LocalMaterialColorScheme.current; var r = TextFieldColors(textSelectionColors ?? LocalTextSelectionColors.current)
+        disabledSuffixColor: Color? = nil, errorSuffixColor: Color? = nil) -> TextFieldColors {
+        let c = LocalMaterialColorScheme.current; var r = TextFieldColors(selectionColors ?? LocalTextSelectionColors.current)
         r.focusedTextColor = focusedTextColor ?? FilledTextFieldTokens.focusInputColor(c)
         r.unfocusedTextColor = unfocusedTextColor ?? FilledTextFieldTokens.inputColor(c)
         r.disabledTextColor = disabledTextColor ?? FilledTextFieldTokens.disabledInputColor(c).copy(alpha: FilledTextFieldTokens.disabledInputOpacity)
@@ -231,16 +231,16 @@ public enum OutlinedTextFieldDefaults {
     public static var shape: Shape { OutlinedTextFieldTokens.containerShape(LocalMaterialShapes.current) }
     public static func colors(focusedTextColor: Color? = nil, unfocusedTextColor: Color? = nil, disabledTextColor: Color? = nil, errorTextColor: Color? = nil,
         focusedContainerColor: Color? = nil, unfocusedContainerColor: Color? = nil, disabledContainerColor: Color? = nil, errorContainerColor: Color? = nil,
-        cursorColor: Color? = nil, errorCursorColor: Color? = nil, focusedIndicatorColor: Color? = nil, unfocusedIndicatorColor: Color? = nil,
-        disabledIndicatorColor: Color? = nil, errorIndicatorColor: Color? = nil, focusedLeadingIconColor: Color? = nil, unfocusedLeadingIconColor: Color? = nil,
+        cursorColor: Color? = nil, errorCursorColor: Color? = nil, selectionColors: TextSelectionColors? = nil, focusedBorderColor: Color? = nil, unfocusedBorderColor: Color? = nil,
+        disabledBorderColor: Color? = nil, errorBorderColor: Color? = nil, focusedLeadingIconColor: Color? = nil, unfocusedLeadingIconColor: Color? = nil,
         disabledLeadingIconColor: Color? = nil, errorLeadingIconColor: Color? = nil, focusedTrailingIconColor: Color? = nil, unfocusedTrailingIconColor: Color? = nil,
         disabledTrailingIconColor: Color? = nil, errorTrailingIconColor: Color? = nil, focusedLabelColor: Color? = nil, unfocusedLabelColor: Color? = nil,
         disabledLabelColor: Color? = nil, errorLabelColor: Color? = nil, focusedPlaceholderColor: Color? = nil, unfocusedPlaceholderColor: Color? = nil,
         disabledPlaceholderColor: Color? = nil, errorPlaceholderColor: Color? = nil, focusedSupportingTextColor: Color? = nil, unfocusedSupportingTextColor: Color? = nil,
         disabledSupportingTextColor: Color? = nil, errorSupportingTextColor: Color? = nil, focusedPrefixColor: Color? = nil, unfocusedPrefixColor: Color? = nil,
         disabledPrefixColor: Color? = nil, errorPrefixColor: Color? = nil, focusedSuffixColor: Color? = nil, unfocusedSuffixColor: Color? = nil,
-        disabledSuffixColor: Color? = nil, errorSuffixColor: Color? = nil, textSelectionColors: TextSelectionColors? = nil) -> TextFieldColors {
-        let c = LocalMaterialColorScheme.current; var r = TextFieldColors(textSelectionColors ?? LocalTextSelectionColors.current)
+        disabledSuffixColor: Color? = nil, errorSuffixColor: Color? = nil) -> TextFieldColors {
+        let c = LocalMaterialColorScheme.current; var r = TextFieldColors(selectionColors ?? LocalTextSelectionColors.current)
         r.focusedTextColor = focusedTextColor ?? OutlinedTextFieldTokens.focusInputColor(c)
         r.unfocusedTextColor = unfocusedTextColor ?? OutlinedTextFieldTokens.inputColor(c)
         r.disabledTextColor = disabledTextColor ?? OutlinedTextFieldTokens.disabledInputColor(c).copy(alpha: OutlinedTextFieldTokens.disabledInputOpacity)
@@ -251,10 +251,10 @@ public enum OutlinedTextFieldDefaults {
         r.errorContainerColor = errorContainerColor ?? .clear
         r.cursorColor = cursorColor ?? OutlinedTextFieldTokens.caretColor(c)
         r.errorCursorColor = errorCursorColor ?? OutlinedTextFieldTokens.errorFocusCaretColor(c)
-        r.focusedIndicatorColor = focusedIndicatorColor ?? OutlinedTextFieldTokens.focusOutlineColor(c)
-        r.unfocusedIndicatorColor = unfocusedIndicatorColor ?? OutlinedTextFieldTokens.outlineColor(c)
-        r.disabledIndicatorColor = disabledIndicatorColor ?? OutlinedTextFieldTokens.disabledOutlineColor(c).copy(alpha: OutlinedTextFieldTokens.disabledOutlineOpacity)
-        r.errorIndicatorColor = errorIndicatorColor ?? OutlinedTextFieldTokens.errorOutlineColor(c)
+        r.focusedIndicatorColor = focusedBorderColor ?? OutlinedTextFieldTokens.focusOutlineColor(c)
+        r.unfocusedIndicatorColor = unfocusedBorderColor ?? OutlinedTextFieldTokens.outlineColor(c)
+        r.disabledIndicatorColor = disabledBorderColor ?? OutlinedTextFieldTokens.disabledOutlineColor(c).copy(alpha: OutlinedTextFieldTokens.disabledOutlineOpacity)
+        r.errorIndicatorColor = errorBorderColor ?? OutlinedTextFieldTokens.errorOutlineColor(c)
         r.focusedLeadingIconColor = focusedLeadingIconColor ?? OutlinedTextFieldTokens.focusLeadingIconColor(c)
         r.unfocusedLeadingIconColor = unfocusedLeadingIconColor ?? OutlinedTextFieldTokens.leadingIconColor(c)
         r.disabledLeadingIconColor = disabledLeadingIconColor ?? OutlinedTextFieldTokens.disabledLeadingIconColor(c).copy(alpha: OutlinedTextFieldTokens.disabledLeadingIconOpacity)

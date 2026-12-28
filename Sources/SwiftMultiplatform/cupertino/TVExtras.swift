@@ -231,8 +231,8 @@ func TVSearch(text: Binding<String>, prompt: String, suggestions: (() -> Void)?,
     let now = rows[page.value % rows.count], next = rows[(page.value + 1) % rows.count], digits = now.name == "123"
     let first = remember(file: file, line: line, column: column) { FocusRequester() }
     LaunchedEffect(0, file: file, line: line, column: column) { _ in first.requestFocus() }        // the search starts at the letters
-    let keys = now.keys, width = digits ? 58 : min(54, max(38, 1404 / CGFloat(max(1, keys.count))))
-    Column(Modifier.fillMaxWidth().semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: keys.count + 3) }) {
+    let keys = now.keys, width = min(digits ? 58 : 54, max(34, (onSubmit == nil ? 1404 : 1264) / CGFloat(max(1, keys.count))))
+    Column(Modifier.fillMaxWidth().semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: keys.count + (onSubmit == nil ? 3 : 4)) }) {
         // Stands in the title's row.
         Row(Modifier.fillMaxWidth().height(66).padding(horizontal: 24).semantics(mergeDescendants: true) { $0.editableText = value; $0.contentDescription = prompt },
             spacing: 34, verticalAlignment: .center) {
@@ -247,6 +247,10 @@ func TVSearch(text: Binding<String>, prompt: String, suggestions: (() -> Void)?,
             for k in keys { key(k) { TVKey(k, width: width, modifier: k == keys[0] ? .focusRequester(first) : .empty) { text.wrappedValue += k } } }
             Spacer(Modifier.width(10))
             TVKey("Delete", symbol: "delete.left.fill", width: 60) { if !text.wrappedValue.isEmpty { text.wrappedValue.removeLast() } }
+            if let onSubmit {
+                Spacer(Modifier.width(30))
+                TVKey("SEARCH", width: 110, boxed: true) { onSubmit() }
+            }
         }
         if let suggestions {
             Row(Modifier.fillMaxWidth().padding(top: 36).height(66), spacing: 16, verticalAlignment: .center) { CompositionLocalProvider(LocalTVSuggestions.provides(true), content: suggestions) }

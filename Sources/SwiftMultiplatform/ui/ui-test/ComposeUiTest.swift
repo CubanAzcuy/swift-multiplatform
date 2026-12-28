@@ -1249,7 +1249,7 @@ public final class SemanticsNodeInteraction {
         switch link {
         case .url(let url, _):
             guard let locals = n.node.layoutNode?.compositionLocals else { return self }
-            LocalUriHandler.value(in: locals).openUri(url)
+            try LocalUriHandler.value(in: locals).openUri(url)
         case .clickable(_, _, let handler): handler?.action(link)
         }
         return self

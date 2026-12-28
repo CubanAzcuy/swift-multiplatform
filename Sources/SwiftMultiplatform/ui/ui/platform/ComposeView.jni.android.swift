@@ -299,10 +299,12 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
     let content = ComposeApp.content(named: swiftString(e, screen))
     let viewId = Int32(truncatingIfNeeded: JavaObject.call("dev.swiftmultiplatform.Bridge", "view", .int(view)).object?.call("getId").int ?? -1)
     let host = ComposeView(window, number: view, store: store, viewId: viewId, saved: bytes) { content() }
-    openUriID = jni.pointee.GetStaticMethodID!(e, cls, "openUri", "(Ljava/lang/String;)V")
+    openUriID = jni.pointee.GetStaticMethodID!(e, cls, "openUri", "(Ljava/lang/String;)Z")
     host.openUri = { s in
         let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
-        on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, openUriID, [jvalue(l: t)]) }
+        var opened = false
+        on(view) { opened = jni.pointee.CallStaticBooleanMethodA!(env, bridge, openUriID, [jvalue(l: t)]) != 0 }
+        return opened
     }
     imeID = jni.pointee.GetStaticMethodID!(e, cls, "ime", "(IIIII)V")
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")

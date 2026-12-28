@@ -777,7 +777,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value, reverseDirection: true, overscrollEffect: overscroll)
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
-                s.editableText = c.shownText; s.textSelectionRange = c.k(state.selection.min)..<c.k(state.selection.max)
+                s.editableText = c.shownText; s.textSelectionRange = TextRange(c.k(state.selection.start), c.k(state.selection.end))
                 // The text before any transformation, a password's too, as Compose gives it; and the layout.
                 s.inputText = AnnotatedString(state.text)
                 s.getTextLayoutResult { results in
