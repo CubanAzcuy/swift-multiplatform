@@ -67,7 +67,7 @@ final class TouchWalkTests: XCTestCase {
                 }
                 let view = try XCTUnwrap(t.view)
                 var time: Int64 = 1000
-                func finger(_ action: AndroidTouch, _ dy: CGFloat) throws {
+                @MainActor func finger(_ action: AndroidTouch, _ dy: CGFloat) throws {
                     view.touch(action, changed: 1, [AndroidFinger(id: 1, x: Float(60 * view.scale), y: Float((30 + dy) * view.scale), pressure: 1, type: .touch)], uptimeMs: time)
                     time += 16; try t.waitForIdle()
                 }
