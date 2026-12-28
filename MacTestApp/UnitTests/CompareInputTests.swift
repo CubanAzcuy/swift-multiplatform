@@ -181,7 +181,7 @@ final class CompareInputTests: XCTestCase {
                     }
                 }
                 func at(_ ms: Int64) throws -> [CGFloat] {
-                    t.mainClock.advanceTimeBy(ms); xs = []; _ = try t.onRoot().captureToImage(); return Array(Set(xs)).sorted()
+                    t.mainClock.advanceTimeBy(ms); xs = []; _ = t.view?.captureImage(redrawAll: true); return Array(Set(xs)).sorted()
                 }
                 let start = try at(100)
                 XCTAssertEqual(start, [0], "the delay")

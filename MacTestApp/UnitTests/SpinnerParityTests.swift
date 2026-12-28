@@ -120,7 +120,8 @@ final class SpinnerParityTests: XCTestCase {
             }
             shown.value = true
             try t.waitForIdle()
-            try body(t) { Bitmap(try XCTUnwrap(t.onNodeWithTag("host").captureToImage().cgImage)) }
+            // This spinner is drawn for tests only and asks for no frames of its own: drawn again for each picture.
+            try body(t) { Bitmap(try XCTUnwrap(t.view?.captureImage(redrawAll: true))) }
         }
     }
 

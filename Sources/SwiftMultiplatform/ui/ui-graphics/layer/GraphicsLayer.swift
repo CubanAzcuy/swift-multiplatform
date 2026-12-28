@@ -149,7 +149,8 @@ public final class GraphicsLayer {
 
     func draw(into scope: DrawScope) {
         if let block = waiting { record(scope, size: size, block) }
-        guard isRecorded else { return }
+        // Also while nothing is recorded: what is recorded later, in a layer that is drawn after this one, shows here too.
+        guard !isReleased else { return }
         scope.recorder.addRecorded(render, at: CGPoint(x: scope.origin.x + topLeft.x, y: scope.origin.y + topLeft.y))
     }
 

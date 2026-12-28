@@ -361,6 +361,7 @@ public final class LayoutNode: Linked {
         layoutDirection = d
         if hasSlots { for m in allModifierNodes { m.onLayoutDirectionChange() } }
         requestLayout()
+        invalidateAllDrawing()          // onDensityOrLayoutDirectionChanged: what draws may go by it with the same size
     }
 
     /// Every custom modifier node in chain order, delegates included.
@@ -650,9 +651,10 @@ public final class LayoutNode: Linked {
     func setLocals(_ new: LocalMap) {
         let old = compositionLocals
         compositionLocals = new
-        if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalDensity.value(in: old) != LocalDensity.value(in: new) {
+        if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil || $0?.cache != nil }), LocalDensity.value(in: old) != LocalDensity.value(in: new) {
             for m in allModifierNodes { m.onDensityChange() }
             requestLayout()
+            invalidateAllDrawing()
         }
         if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalViewConfiguration.value(in: old) != LocalViewConfiguration.value(in: new) {
             for case let m as PointerInputModifierNode in allModifierNodes { m.onViewConfigurationChange() }
