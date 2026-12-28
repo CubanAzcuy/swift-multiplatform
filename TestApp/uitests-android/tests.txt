@@ -59,6 +59,7 @@ NewPartsTests
 ObservationCostTests
 OverlayHostTests
 PressReentryTests
+TouchWalkTests
 ScrollFieldTests
 SheetWindowTests
 FoundationUrlTests

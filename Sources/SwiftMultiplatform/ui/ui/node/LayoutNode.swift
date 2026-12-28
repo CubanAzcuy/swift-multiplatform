@@ -2462,43 +2462,66 @@ public final class LayoutNode: Linked {
         return nil
     }
 
-#if os(Android) || os(Linux)
-    /// Whether something here is touched at `p`, and doesn't share it with its siblings.
-    private func takesTouch(_ p: CGPoint) -> Bool {
-        let path = pointerHitPath(p)
-        guard path.isEmpty else { return !path.contains { if case .node(let n) = $0.kind { n.sharePointerInputWithSiblings } else { false } } }
-        return scrollable(at: p, vertical: true) != nil || scrollable(at: p, vertical: false) != nil
+    func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? { scrollHit(at: p0, vertical: vertical)[vertical]?.target }
+
+    /// The innermost scroll containers under `p0`, both directions found in one walk; `vertical`: only this one is asked for.
+    func scrollHit(at p0: CGPoint, vertical: Bool? = nil) -> ScrollHit {
+        #if os(Android) || os(Linux)
+        // Scrolling follows the touch: what takes it keeps it from the siblings drawn below (HitTestResult.hitInMinimumTouchTarget).
+        // Who takes it is found once for all levels.
+        let memo = HitMemo()
+        _ = pointerHitPath(p0, memo: memo)
+        return scrollHit(at: p0, vertical: nil, memo)
+        #else
+        return scrollHit(at: p0, vertical: vertical, nil)
+        #endif
     }
-#endif
-    func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? {
-        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+    private func scrollHit(at p0: CGPoint, vertical: Bool?, _ touched: HitMemo?) -> ScrollHit {
+        var hit = ScrollHit()
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return hit }
         let p = transformLayer.map { $0.untransform(p0) } ?? p0
-        if transformLayer?.clipsOut(p) == true { return nil }
+        if transformLayer?.clipsOut(p) == true { return hit }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         if !clippedOut(p) {
             for ch in drawOrder.reversed() {
-                if let s = ch.scrollable(at: inner, vertical: vertical) { return s }
-            #if os(Android) || os(Linux)
-                // Scrolling follows the touch: what takes it keeps it from the siblings drawn below (HitTestResult.hitInMinimumTouchTarget).
-                if drawOrder.count > 1, ch.takesTouch(inner) { break }
-            #endif
+                let found = ch.scrollHit(at: inner, vertical: vertical, touched)
+                if hit.vertical == nil { hit.vertical = found.vertical }
+                if hit.horizontal == nil { hit.horizontal = found.horizontal }
+                if hit.has(vertical) { return hit }
+                if let touched {
+                    let any = found.vertical != nil || found.horizontal != nil
+                    if touched.shares[ObjectIdentifier(ch)].map({ !$0 }) ?? any { break }
+                }
             }
         }
-        if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state?.onScreen }
+        if case .lazyColumn = kind, unplacedAt == nil, let host = lazyHost, vertical == nil || vertical == host.vertical, hit[host.vertical] == nil,
+           frame.contains(p), host.userScrollEnabled, let target = host.state?.onScreen { hit[host.vertical] = (target, self) }
         // Modifier.scrollable nodes and verticalScroll/horizontalScroll elements, innermost first.
         let elems = modifier.elements
         for k in elems.indices.reversed() where k <= unplacedAt ?? .max {
             switch elems[k] {
             case let .scroll(state, v):
-                if v == vertical, state.scrollEnabled, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return state.onScreen }
+                if vertical == nil || v == vertical, hit[v] == nil, state.scrollEnabled, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { hit[v] = (state.onScreen, self) }
             case .node:
-                if let n = slots[k]?.custom?.firstNode(ScrollableModifierNode.self),
-                   n.enabled, n.vertical == vertical, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return n.target }
+                if let n = slots[k]?.custom?.firstNode(ScrollableModifierNode.self), n.enabled, vertical == nil || n.vertical == vertical, hit[n.vertical] == nil,
+                   elementRect(k).contains(mapThroughLayers(p, upTo: k)) { hit[n.vertical] = (n.target, self) }
             default: break
             }
         }
-        return nil
+        return hit
     }
+}
+
+/// The innermost scroll container of each direction under a point, and the node it belongs to.
+struct ScrollHit {
+    typealias Found = (target: Scrollable, owner: LayoutNode)
+    var vertical: Found?, horizontal: Found?
+    subscript(_ v: Bool) -> Found? {
+        get { v ? vertical : horizontal }
+        set { if v { vertical = newValue } else { horizontal = newValue } }
+    }
+    /// Nil: both.
+    func has(_ v: Bool?) -> Bool { v.map { self[$0] != nil } ?? (vertical != nil && horizontal != nil) }
 }
 
 /// Per-recording context: the observer for draw-phase reads and the layer being recorded.

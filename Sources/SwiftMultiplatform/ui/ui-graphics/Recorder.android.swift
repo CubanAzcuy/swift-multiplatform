@@ -83,8 +83,10 @@ final class RenderNode: Linked {
     /// What is inside may show elsewhere now: position callbacks have to hear of it.
     private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
     func markDirty() { guard !isDirty else { return }; isDirty = true; node?.requestDraw() }
+    /// What was drawn with last, while nothing it read has changed: a touch asks every layer, and must not run all the app's blocks.
     func resolvedProps() -> GraphicsLayerScope {
         guard let block = propsBlock else { return props }
+        if let resolved { return resolved }
         var p = GraphicsLayerScope(); p.size = bounds.size; block.fn(&p); return p
     }
     func dropOffscreen() {}

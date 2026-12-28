@@ -490,6 +490,9 @@ final class PointerTarget {
     }
 }
 
+/// The nodes below the start of a hit path that have handlers there, and whether these share the touch with their siblings.
+final class HitMemo { var shares: [ObjectIdentifier: Bool] = [:] }
+
 extension LayoutNode {
     /// Maps a root point into the space inside the graphics layers of elements before `k`
     /// (hit testing through translation, scale and rotation).
@@ -508,7 +511,8 @@ extension LayoutNode {
     }
 
     /// Pointer handlers hit at `p`, outermost first (the hit path).
-    func pointerHitPath(_ p: CGPoint, pen: Bool = false) -> [PointerTarget] {
+    /// `memo` takes down which nodes inside have some.
+    func pointerHitPath(_ p: CGPoint, pen: Bool = false, memo: HitMemo? = nil) -> [PointerTarget] {
         if transformLayer?.props.clip == true, !frame.contains(p) { return [] }
         let base = transformLayer.map { $0.untransform(p) } ?? p
         if transformLayer?.clipsOut(base) == true { return [] }
@@ -547,12 +551,12 @@ extension LayoutNode {
         let inner = mapThroughLayers(base, upTo: elems.count)
         var result = own
         for ch in drawOrder.reversed() {
-            let sub = ch.pointerHitPath(inner, pen: pen)
+            let sub = ch.pointerHitPath(inner, pen: pen, memo: memo)
             if !sub.isEmpty {
                 result += sub
-                if !shared && !sub.contains(where: { if case .node(let n) = $0.kind { return n.sharePointerInputWithSiblings } else { return false } }) {
-                    break
-                }
+                let subShares = sub.contains { if case .node(let n) = $0.kind { return n.sharePointerInputWithSiblings } else { return false } }
+                memo?.shares[ObjectIdentifier(ch)] = subShares
+                if !shared && !subShares { break }
             }
         }
         return Self.settled(result, speculative)
@@ -869,16 +873,17 @@ final class PointerInputDispatcher {
     @MainActor func claimsPan(at start: CGPoint, translation t: CGPoint, horizontal: Bool, touches: Int, root: LayoutNode) -> Bool {
         #if os(Android) || os(Linux)
         // The innermost one wins, as in Compose: a drag handler around a scroll container gets nothing of what it scrolls.
-        let scroller = root.scrollable(at: start, vertical: !horizontal).flatMap { root.owningNode(of: $0, at: start, vertical: !horizontal) }
+        let under = root.scrollHit(at: start)[!horizontal], scroller = under?.owner
         let strong = touches >= 2 ? gestureClaims(at: start) : gestureClaims(at: start, inside: scroller)
         #else
+        let under = root.scrollHit(at: start, vertical: !horizontal)[!horizontal]
         let strong = gestureClaims(at: start)
         #endif
         if touches >= 2, strong.contains(.multiTouch) { return true }
         let dir: GestureClaim = horizontal ? .horizontal : .vertical
         if strong.contains(dir) { return true }
         guard yieldingClaims(at: start).contains(dir) else { return false }
-        guard let s = root.scrollable(at: start, vertical: !horizontal) else { return true }
+        guard let s = under?.target else { return true }
         // Finger moving right/down shows earlier content: the container scrolls if it can go backward.
         let towardStart = (horizontal ? t.x : t.y) > 0
         return towardStart ? !s.canScrollBackward : !s.canScrollForward

@@ -908,8 +908,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private func listens(at p: CGPoint) -> Bool {
         if overlayNodes.contains(where: { $0.overlay?.kind != nil && $0.frame.contains(p) && $0.overlay?.touches?.contains(p) != false }) { return true }
         if !pointerDispatcher.targets(at: p, finger: true).isEmpty { return true }
-        let root = front(p)
-        return [true, false].contains { v in root.scrollChain(at: p, vertical: v).contains { if case .scrollable = $0 { return true } else { return false } } }
+        let hit = front(p).scrollHit(at: p)
+        return hit.vertical != nil || hit.horizontal != nil
     }
     /// Android's MotionEvent in numbers.
     private func platformEvent(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) -> PlatformTouchEvent {
@@ -961,10 +961,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             // A list that still moves stops under the finger and is dragged from there (startDragImmediately).
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
             // A mouse drag selects; it doesn't scroll (Scrollable's canDrag).
+            let hit = fingers[0].type == .mouse ? ScrollHit() : root.scrollHit(at: down)
             for v in [true, false] where chain == nil && fingers[0].type != .mouse {
-                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v), clock: recomposer.frameClock) {
+                if let held = ScrollChain.hold(LayoutNode.scrollChain(from: hit[v], vertical: v), clock: recomposer.frameClock) {
                     chain = held; vertical = v
-                    pointerDispatcher.takeDrag(by: root.owningNode(of: held.target, at: down, vertical: v), pointer: PointerId(value: Int(changed)), caught: true)
+                    pointerDispatcher.takeDrag(by: LayoutNode.owner(of: held.target, from: hit[v]?.owner, vertical: v), pointer: PointerId(value: Int(changed)), caught: true)
                 }
             }
         }
@@ -1008,15 +1009,18 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
             if action == .move, f.type != .mouse, sent || !pointerDispatcher.consumedMovement {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
+                var under: ScrollHit?
                 // Each direction counts its own way against the slop, as in Draggable: a slanted drag scrolls a list too.
                 for v in abs(d.y) >= abs(d.x) ? [true, false] : [false, true] where abs(v ? d.y : d.x) >= slop {
                     // A `draggable` leaves a drag steeper than 30 degrees to a vertical scroller there (as its slop detector does).
                     if !v, abs(d.y) > abs(d.x) * steepTangent, fingers.count == 1, pointerDispatcher.gestureClaims(at: down).contains(.connection),
-                       root.scrollable(at: down, vertical: true) != nil { continue }
+                       root.scrollHit(at: down).vertical != nil { continue }
                     if pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !v, touches: fingers.count, root: root) { break }
-                    guard let c = ScrollChain(entries: root.scrollChain(at: down, vertical: v), vertical: v, clock: recomposer.frameClock) else { continue }
+                    let hit = under ?? root.scrollHit(at: down)
+                    under = hit
+                    guard let c = ScrollChain(entries: LayoutNode.scrollChain(from: hit[v], vertical: v), vertical: v, clock: recomposer.frameClock) else { continue }
                     // The handlers hear of it as of any move, consumed; an Android view inside a filter is cancelled.
-                    pointerDispatcher.takeDrag(by: root.owningNode(of: c.target, at: down, vertical: v), pointer: PointerId(value: Int(f.id)))
+                    pointerDispatcher.takeDrag(by: LayoutNode.owner(of: c.target, from: hit[v]?.owner, vertical: v), pointer: PointerId(value: Int(f.id)))
                     PointerInteropFilterNode.active?.taken()
                     if !sent { send(); sent = true }
                     c.begin(); chain = c; vertical = v

@@ -260,7 +260,10 @@ extension LayoutNode {
     /// The chain for a gesture at `p0`: the innermost scrollable on `vertical` under the point, then
     /// every connection and same-axis scrollable above it. Empty if nothing scrolls on that axis.
     func scrollChain(at p0: CGPoint, vertical: Bool) -> [ScrollChainEntry] {
-        guard let s = scrollable(at: p0, vertical: vertical), let owner = owningNode(of: s, at: p0, vertical: vertical) else { return [] }
+        LayoutNode.scrollChain(from: scrollHit(at: p0, vertical: vertical)[vertical], vertical: vertical)
+    }
+    static func scrollChain(from found: ScrollHit.Found?, vertical: Bool) -> [ScrollChainEntry] {
+        guard let (s, owner) = found else { return [] }
         var chain: [ScrollChainEntry] = []
         var n: LayoutNode? = owner
         var started = false
@@ -279,6 +282,13 @@ extension LayoutNode {
             #endif
         }
         return chain
+    }
+
+    /// The node that holds `s`, from `node` outwards.
+    static func owner(of s: Scrollable, from node: LayoutNode?, vertical: Bool) -> LayoutNode? {
+        var n = node
+        while let cur = n, !cur.ownScrollEntries(vertical: vertical).contains(where: { $0.asScrollable === s }) { n = cur.parent }
+        return n
     }
 
     /// The layout node whose modifiers (or lazy host) hold `s`, on the hit path at `p0`.
