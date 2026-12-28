@@ -68,8 +68,8 @@ final class AccessibilitySettingsTests: XCTestCase {
             }
             return px[0..<3].map { Int($0) }
         }
-        for (dark, contrast, ground, want) in [(false, true, Color.white, [249, 249, 249]), (false, true, Color.black, [231, 232, 235]), (true, true, Color(red: 128 / 255, green: 128 / 255, blue: 128 / 255), [22, 22, 22]),
-                                               (false, false, .black, [242, 242, 242]), (true, false, .black, [20, 20, 20]), (false, true, Color(red: 1, green: 140 / 255, blue: 26 / 255), [255, 241, 223])] {
+        for (dark, contrast, ground, want) in [(false, true, Color.white, [249, 249, 249]), (false, true, Color.black, [231, 232, 235]), (true, true, Color(red: 128, green: 128, blue: 128), [22, 22, 22]),
+                                               (false, false, .black, [242, 242, 242]), (true, false, .black, [20, 20, 20]), (false, true, Color(red: 255, green: 140, blue: 26), [255, 241, 223])] {
             let got = try drawn(dark, contrast, ground)
             for (a, e) in zip(got, want) { XCTAssertEqual(a, e, accuracy: 8, "dark \(dark), contrast \(contrast): \(got) for \(want)") }
         }
