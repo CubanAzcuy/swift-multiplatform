@@ -49,6 +49,9 @@ public final class SkiaHost {
         self.density = density
         size = (width, height)
         view = ComposeView(AndroidWindow(width: width, height: height, density: density, fontScale: 1), saved: [], content: content)
+        // `delay` waits for the hand clock too.
+        view.recomposer.frameClock.isVirtual = true
+        view.recomposer.frameClock.virtualNanos = { [unowned self] in now * 1_000_000 }
         sc_player_window(player, Float(pixels.width), Float(density))
         view.moveLifecycle(3)
     }

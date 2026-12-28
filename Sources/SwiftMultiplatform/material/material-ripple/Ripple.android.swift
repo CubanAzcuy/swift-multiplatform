@@ -167,7 +167,7 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
 #if os(Linux)
         // play.cpp has no RippleDrawable: the circle is drawn here, as CommonRipple does.
         if let p = i as? PressInteraction.Press {
-            ripples.add(p, at: p.pressPosition, radius: endRadius, bounded: bounded) { [weak self] in self?.invalidateDraw() }
+            ripples.add(p, in: coroutineScope, at: p.pressPosition, radius: endRadius, bounded: bounded) { [weak self] in self?.invalidateDraw() }
         } else if let r = i as? PressInteraction.Release { ripples.remove(r.press) }
         else if let c = i as? PressInteraction.Cancel { ripples.remove(c.press) }
 #else

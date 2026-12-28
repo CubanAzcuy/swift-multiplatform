@@ -17,9 +17,16 @@
 #if os(Linux)
 import SwiftMultiplatformFoundation
 
+/// A paragraph that starts with a Hebrew or Arabic letter runs from the right, all of it.
 /// Every character is half an em wide, a line is the style's line height or 1.2 em, and lines break at spaces.
 enum HeadlessText {
-    struct Paragraph { var units: [UInt16]; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var char: Float, width: Float }
+    struct Paragraph { var units: [UInt16]; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var char: Float, width: Float, rtl = false
+        /// Where offset `a` of a line stands.
+        func x(_ l: (left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int), _ a: Int) -> Float {
+            let d = Float(a - l.start) * char
+            return rtl ? l.left + l.width - d : l.left + d
+        }
+    }
     nonisolated(unsafe) static var paragraphs: [Int32: Paragraph] = [:]
     nonisolated(unsafe) private static var next: Int32 = 1
 
@@ -33,7 +40,8 @@ enum HeadlessText {
         guard let p = paragraphs[id] else { return [] }
         return p.lines.enumerated().compactMap { i, l in
             let a = max(Int(start), l.start), b = min(Int(end), l.end)
-            return a < b ? (i, l.left + Float(a - l.start) * p.char, l.left + Float(b - l.start) * p.char) : nil
+            let from = p.x(l, a), to = p.x(l, b)
+            return a < b ? (i, min(from, to), max(from, to)) : nil
         }
     }
     private static func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
@@ -63,7 +71,9 @@ enum HeadlessText {
         if exceeded { breaks.removeLast(breaks.count - Int(maxLines)) }
         var widest = breaks.map { Float($0.shown) * char }.max() ?? 0
         if wrapped && width >= 0 { widest = Float(width) }
-        let align = look.bits >> 8 & 7
+        let rtl = u.first { $0 >= 0x41 && !(0x2000...0x2FFF).contains($0) }.map { (0x590...0x8FF).contains($0) } ?? false
+        var align = look.bits >> 8 & 7
+        if rtl && align < 2 { align = 3 }
         if align > 1 { widest = max(widest, Float(look.minWidth)); if width >= 0 { widest = min(widest, Float(width)) } }
         let lines = breaks.enumerated().map { i, b in
             let w = Float(b.shown) * char, top = Float(i) * height
@@ -71,7 +81,7 @@ enum HeadlessText {
             return (left: left, width: w, top: top, baseline: top + height * 0.8, bottom: top + height, start: b.start, end: b.end)
         }
         let id = next; next += 1
-        paragraphs[id] = Paragraph(units: u, lines: lines, char: char, width: widest)
+        paragraphs[id] = Paragraph(units: u, lines: lines, char: char, width: widest, rtl: rtl)
         return MeasuredText(id: id, width: widest, lines: lines, exceeded: exceeded)
     }
     private static func query(_ id: Int32, _ what: TextQuery, _ a: Int32, _ x: Float) -> Float {
@@ -81,11 +91,11 @@ enum HeadlessText {
         switch what {
         case .horizontal, .handle:
             guard let l = p.lines.last(where: { $0.start <= a }) else { return 0 }
-            return l.left + Float(a - l.start) * p.char
+            return p.x(l, a)
         case .offsetAt:
             guard p.lines.indices.contains(a) else { return 0 }
             let l = p.lines[a], end = l.end > l.start && p.units[l.end - 1] == 10 ? l.end - 1 : l.end
-            return Float(min(max(l.start + Int(((x - l.left) / p.char).rounded()), l.start), end))
+            return Float(min(max(l.start + Int(((p.rtl ? l.left + l.width - x : x - l.left) / p.char).rounded()), l.start), end))
         case .wordStart:
             var i = min(a, n)
             while i > 0 && letter(i - 1) { i -= 1 }
@@ -95,14 +105,14 @@ enum HeadlessText {
             while i < n && letter(i) { i += 1 }
             return Float(i)
         case .width: return p.width
-        case .rtl: return 0
+        case .rtl: return p.rtl ? 1 : 0
         case .longestWord:
             var most = 0, run = 0
             for u in p.units { run = u == 32 || u == 10 ? 0 : run + 1; most = max(most, run) }
             return Float(most) * p.char
         case .boxLeft, .boxRight:
             guard let l = p.lines.last(where: { $0.start <= a }) else { return 0 }
-            return l.left + Float(min(a - l.start + (what == .boxRight ? 1 : 0), l.end - l.start)) * p.char
+            return p.x(l, min(a + ((what == .boxRight) != p.rtl ? 1 : 0), l.end))
         }
     }
 }

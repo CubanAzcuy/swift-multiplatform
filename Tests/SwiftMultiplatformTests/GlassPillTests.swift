@@ -101,8 +101,10 @@ final class GlassPillTests: XCTestCase {
                 var box = (x: 0.0, y: 0.0)
                 let h = HeadlessHost(width: 411, height: 300, density: 2) {
                     let haze = remember { HazeState() }
-                    GlassSearchField(query: "", onQueryChange: { _ in }, hazeState: haze) {
-                        Box(Modifier.empty.size(size).onGloballyPositioned { box = ($0.boundsInRoot.midX, $0.boundsInRoot.midY) }) {}
+                    Box(Modifier.empty) {
+                        GlassSearchField(query: "", onQueryChange: { _ in }, hazeState: haze) {
+                            Box(Modifier.empty.size(size).onGloballyPositioned { box = ($0.boundsInRoot.midX, $0.boundsInRoot.midY) }) {}
+                        }
                     }
                 }
                 h.settle()

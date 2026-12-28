@@ -33,11 +33,12 @@ private final class Frame {
 }
 
 final class HeadlessLayoutTests: XCTestCase {
-    /// Runs the body with a host, from a synchronous test on the main thread.
+    /// Runs the body with a host, from a synchronous test on the main thread. The content stands in a Box: what is at the top of a
+    /// page fills the window.
     private func host(width: Double = 400, height: Double = 800, density: Double = 1, _ content: @escaping () -> Void,
                       _ body: @MainActor (HeadlessHost) -> Void) {
         MainActor.assumeIsolated {
-            let h = HeadlessHost(width: width, height: height, density: density, content: content)
+            let h = HeadlessHost(width: width, height: height, density: density) { Box(Modifier.empty) { content() } }
             body(h)
             h.close()
         }

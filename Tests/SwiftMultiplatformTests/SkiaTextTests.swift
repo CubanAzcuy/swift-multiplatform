@@ -82,9 +82,12 @@ final class SkiaTextTests: XCTestCase {
     func testSelectionOverWrappedLines() {
         let m = measured("aaaa bbbb cccc", width: 100)
         XCTAssertEqual(m.lines.count, 3)
-        let r = querySelection(m.id, 2, 12)
-        XCTAssertEqual(r.map(\.line), [0, 1, 2])
-        XCTAssertEqual(r[0].right, 100); XCTAssertEqual(r[1].left, 0); XCTAssertEqual(r[1].right, 100); XCTAssertEqual(r[2].left, 0)
+        // A line can have several rectangles, one beside the other.
+        let r = querySelection(m.id, 2, 12), lines = (0...2).map { i in r.filter { $0.line == i } }
+        XCTAssertEqual(Set(r.map(\.line)), [0, 1, 2])
+        XCTAssertEqual(lines[0].map(\.right).max(), 100); XCTAssertEqual(lines[1].map(\.left).min(), 0)
+        XCTAssertEqual(lines[1].map(\.right).max(), 100); XCTAssertEqual(lines[2].map(\.left).min(), 0)
+        for line in lines { for (a, b) in zip(line, line.dropFirst()) { XCTAssertEqual(a.right, b.left, accuracy: 0.5, "no gap") } }
     }
     func testEllipsisSaysSo() {
         let m = measured("one two three four five", width: 120, maxLines: 1, ellipsis: true)

@@ -28,11 +28,12 @@ final class CommonRipples {
     var isEmpty: Bool { ripples.isEmpty }
 
     /// `changed` is called when the element has to be drawn again because a ripple is gone.
-    func add(_ press: AnyObject, at position: CGPoint, radius: CGFloat, bounded: Bool, changed: @escaping () -> Void) {
+    func add(_ press: AnyObject, in scope: TaskScope, at position: CGPoint, radius: CGFloat, bounded: Bool, changed: @escaping () -> Void) {
         ripples.forEach { $0.animation.finish() }
         let animation = RippleAnimation(origin: bounded ? position : nil, radius: radius, bounded: bounded)
         ripples.append((ObjectIdentifier(press), animation))
-        Task { @MainActor [weak self] in
+        // In the element's own scope, so on the frames of its window.
+        scope.launch { [weak self] in
             await animation.animate()
             self?.ripples.removeAll { $0.animation === animation }
             changed()

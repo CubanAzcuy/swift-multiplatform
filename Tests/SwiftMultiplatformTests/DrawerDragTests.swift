@@ -62,7 +62,7 @@ final class DrawerDragTests: XCTestCase {
                 for i in 1...5 { h.touch(.move, 300 - Double(i) * 48, 200); h.frame(); least = min(least, state.currentOffset) }
                 h.touch(cancelled ? .cancel : .up, 60, 200)
                 for _ in 0..<90 { h.frame(); least = min(least, state.currentOffset) }
-                let shut = -360.0
+                let shut = -240.0           // the width of a sheet with little in it
                 XCTAssertGreaterThanOrEqual(least, shut - 0.01, "cancelled: \(cancelled)")
                 XCTAssertTrue(state.currentOffset == 0 || abs(state.currentOffset - shut) < 0.01, "stays half open at \(state.currentOffset), cancelled: \(cancelled)")
                 XCTAssertFalse(state.isAnimationRunning)

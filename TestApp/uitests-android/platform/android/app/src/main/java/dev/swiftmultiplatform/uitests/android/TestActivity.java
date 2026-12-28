@@ -1,6 +1,5 @@
 package dev.swiftmultiplatform.uitests.android;
 
-import android.app.Activity;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
@@ -17,7 +16,7 @@ import java.util.ArrayList;
  * Extras: "filter" (classes or Class.test, comma separated), "after" (start after this Class.test), "density" (dpi), "seconds"
  * (stop and say so after that long).
  */
-public class TestActivity extends Activity {
+public class TestActivity extends TestBase {         // generate.py writes TestBase
     private static TestActivity current;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<ComposeView> hosts = new ArrayList<>();
@@ -39,6 +38,7 @@ public class TestActivity extends Activity {
         // The first ComposeView starts Swift (compose_main and the calls into Kotlin).
         ComposeView first = new ComposeView(this);
         root.addView(first, new FrameLayout.LayoutParams(1, 1));
+        attachPlatform();
         String filter = getIntent().getStringExtra("filter"), after = getIntent().getStringExtra("after");
         dpi = getIntent().getIntExtra("density", 480);
         long seconds = getIntent().getIntExtra("seconds", 3600);

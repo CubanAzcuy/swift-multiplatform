@@ -148,8 +148,12 @@ open class XCTestCase {
 /// The app's own folder for what may go.
 public func NSTemporaryDirectory() -> String {
     #if os(Android)
-    let name = (try? Data(contentsOf: URL(fileURLWithPath: "/proc/self/cmdline"))).map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) } ?? ""
-    return "/data/data/\(name)/cache/"
+    // The process is called as the package.
+    let file = open("/proc/self/cmdline", O_RDONLY)
+    defer { close(file) }
+    var bytes = [UInt8](repeating: 0, count: 256)
+    let count = max(0, read(file, &bytes, bytes.count))
+    return "/data/data/\(String(decoding: bytes[..<count].prefix { $0 != 0 }, as: UTF8.self))/cache/"
     #else
     return "/tmp/"
     #endif

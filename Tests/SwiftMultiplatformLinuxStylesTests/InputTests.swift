@@ -28,7 +28,7 @@ private struct Windowed {
     init(_ look: LinuxStyle, width: Int = 400, _ content: @escaping () -> Void) {
         // A desktop is in keyboard mode from its start, before anything is composed.
         InputModeManager.shared.set(.keyboard)
-        host = HeadlessHost(width: Double(width), height: 600) { LinuxTheme(style: look, dark: false) { content() } }
+        host = HeadlessHost(width: Double(width), height: 600) { LinuxTheme(style: look, dark: false) { Box(Modifier.empty) { content() } } }
         desk = Desk()
         input = LinuxInput(view: host.view, system: desk)
         settle()

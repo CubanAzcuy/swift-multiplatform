@@ -23,7 +23,9 @@
 
 #include "include/core/SkFontArguments.h"
 
+#include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkMaskFilter.h"
 #include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkFontStyle.h"
@@ -34,6 +36,7 @@
 #include "modules/skparagraph/include/FontCollection.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "modules/skparagraph/include/ParagraphBuilder.h"
+#include "modules/skparagraph/include/ParagraphPainter.h"
 #include "modules/skparagraph/include/ParagraphStyle.h"
 #include "modules/skparagraph/include/TextStyle.h"
 #include "modules/skparagraph/include/TypefaceFontProvider.h"
@@ -593,6 +596,31 @@ int32_t sc_text_selection(int32_t id, int32_t start, int32_t end, float *out, in
     return n;
 }
 
+namespace {
+// Draws a paragraph with every letter in another colour: its lines keep the paint they were first drawn with.
+struct Recolored final : ParagraphPainter {
+    SkCanvas *canvas; SkColor color;
+    Recolored(SkCanvas *canvas, SkColor color) : canvas(canvas), color(color) {}
+    SkPaint paint(const SkPaintOrID &p) { return std::holds_alternative<SkPaint>(p) ? std::get<SkPaint>(p) : SkPaint(); }
+    void drawTextBlob(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y, const SkPaintOrID &p) override {
+        SkPaint mine = paint(p); mine.setColor(color); canvas->drawTextBlob(blob, x, y, mine);
+    }
+    void drawTextShadow(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y, SkColor shadow, SkScalar sigma) override {
+        SkPaint p; p.setColor(shadow);
+        if (sigma > 0) p.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, sigma, false));
+        canvas->drawTextBlob(blob, x, y, p);
+    }
+    void drawRect(const SkRect &r, const SkPaintOrID &p) override { canvas->drawRect(r, paint(p)); }
+    void drawFilledRect(const SkRect &r, const DecorationStyle &d) override { SkPaint p = d.skPaint(); p.setStroke(false); canvas->drawRect(r, p); }
+    void drawPath(const SkPath &path, const DecorationStyle &d) override { canvas->drawPath(path, d.skPaint()); }
+    void drawLine(SkScalar x0, SkScalar y0, SkScalar x1, SkScalar y1, const DecorationStyle &d) override { canvas->drawLine(x0, y0, x1, y1, d.skPaint()); }
+    void clipRect(const SkRect &r) override { canvas->clipRect(r); }
+    void translate(SkScalar dx, SkScalar dy) override { canvas->translate(dx, dy); }
+    void save() override { canvas->save(); }
+    void restore() override { canvas->restore(); }
+};
+}
+
 namespace sc {
 void freeText(int32_t id) { std::lock_guard<std::mutex> g(lock); texts.erase(id); }
 
@@ -618,11 +646,10 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
         plain = *look; plain.setShader(nullptr); with = &plain; textBlend = SkBlendMode::kSrcOver;
     }
     if (look) { canvas->translate(x, y); x = 0; y = 0; }      // the shader's places count from the text's corner
+    bool recolored = false;
     if (!look && !t.styled && t.color != color && t.blend == textBlend && t.spans.empty() && (t.look & (32 | 64)) == 0) {
         // Only the colour is another, and it is every letter's: the lines stay as they are.
-        SkPaint fg; fg.setAntiAlias(true); fg.setColor(color); fg.setBlendMode(textBlend);
-        t.color = color;
-        t.paragraph->updateForegroundPaint(0, t.text.size(), fg);
+        recolored = true;
     } else if (look || t.styled || t.color != color || t.blend != textBlend) {
         t.color = color; t.blend = textBlend; t.styled = look != nullptr;
         t.paragraph = build(t, with);
@@ -637,14 +664,16 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
         down.push_back(i < m.size() ? std::round(t.lines[i].baseline - (float)m[i].fBaseline) : shift);
         if (down[i] != down[0]) together = false;
     }
-    if (together) t.paragraph->paint(canvas, x, y + (down.empty() ? 0 : down[0]));
+    Recolored other(canvas, color);
+    auto draw = [&](float x, float y) { if (recolored) t.paragraph->paint(&other, x, y); else t.paragraph->paint(canvas, x, y); };
+    if (together) draw(x, y + (down.empty() ? 0 : down[0]));
     else for (size_t i = 0; i < m.size() && i < t.lines.size(); i++) {
         const Line &l = t.lines[i];
         canvas->save();
         canvas->translate(x, y + down[i]);
         float above = i == 0 ? 1000 : 0, below = i + 1 == t.lines.size() ? 1000 : 0;
         canvas->clipRect(SkRect::MakeLTRB(-1000, l.skTop - above, t.layoutWidth + 1000, l.skBottom + below));
-        t.paragraph->paint(canvas, 0, 0);
+        draw(0, 0);
         canvas->restore();
     }
     if (masked) {

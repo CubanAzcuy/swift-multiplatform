@@ -48,7 +48,7 @@ final class LookaheadTests: XCTestCase {
                     Box(Modifier.size(10, tall.value ? 60 : 20).testTag("above"))
                     LookaheadScope { scope in
                         Box(Modifier.size(30, 40).testTag("a"))
-                        Box(Modifier.size(30, 20).align(.end).testTag("b"))
+                        Box(Modifier.size(30, 20).align(.topEnd).testTag("b"))
                         LookaheadScope { _ in Box(Modifier.animateBounds(scope).weight(1).width(10).testTag("c")) }
                     }
                     Box(Modifier.size(10, 50).testTag("below"))

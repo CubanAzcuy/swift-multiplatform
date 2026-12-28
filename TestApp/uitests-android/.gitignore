@@ -11,3 +11,4 @@ platform/android/app/src/main/jniLibs/
 Package.resolved
 __pycache__/
 platform/android/app/src/main/assets/
+platform/android/app/src/main/java/dev/swiftmultiplatform/uitests/android/TestBase.java

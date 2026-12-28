@@ -122,6 +122,13 @@ def main():
     files = paths()
     linked = os.path.join(here, 'runner/tests')
     os.makedirs(linked, exist_ok=True)
+    # The activity's class: with the platform package it is one that the package's Kotlin half can be installed in.
+    bridge = 'platform' in os.environ.get('UITESTS_PACKAGES', '').split()
+    with open(os.path.join(here, 'platform/android/app/src/main/java/dev/swiftmultiplatform/uitests/android/TestBase.java'), 'w') as f:
+        f.write('// Written by generate.py.\npackage dev.swiftmultiplatform.uitests.android;\n\n' + (
+            'abstract class TestBase extends androidx.activity.ComponentActivity {\n'
+            '    void attachPlatform() { dev.swiftmultiplatform.platform.PlatformBridge.INSTANCE.install(this); }\n}\n' if bridge else
+            'abstract class TestBase extends android.app.Activity {\n    void attachPlatform() {}\n}\n'))
     # The media files of a package's tests: the app's assets.
     assets = os.path.join(here, 'platform/android/app/src/main/assets')
     shutil.rmtree(assets, ignore_errors=True)

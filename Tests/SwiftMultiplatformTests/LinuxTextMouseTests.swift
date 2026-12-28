@@ -9,7 +9,7 @@ import SwiftMultiplatformRuntime
 final class LinuxTextMouseTests: XCTestCase {
     private let ctrl: Int32 = 0x1000, delete: Int32 = 67, a: Int32 = 29, c: Int32 = 31, v: Int32 = 50, x: Int32 = 52
     private func window(_ content: @escaping () -> Void, _ body: @MainActor (Windowed) -> Void) {
-        MainActor.assumeIsolated { let w = Windowed(content); body(w); w.host.close() }
+        MainActor.assumeIsolated { let w = Windowed { Box(Modifier.empty) { content() } }; body(w); w.host.close() }
     }
     private func single(_ text: String, width: CGFloat = 400, _ body: @MainActor (Windowed, TextFieldState) -> Void) {
         let field = TextFieldState(initialText: text)

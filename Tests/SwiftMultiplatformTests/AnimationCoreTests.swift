@@ -47,7 +47,8 @@ final class AnimationCoreTests: XCTestCase {
                                             stiffness: Float.random(in: 100...3000, using: &rng), visibilityThreshold: 0.5)
             let i: [Float] = [Float.random(in: -400...400, using: &rng)], t: [Float] = [0], v: [Float] = [0]
             let d = spec.getDurationNanos(initialValue: i, targetValue: t, initialVelocity: v)
-            for extra in stride(from: Int64(0), through: 2_000_000_000, by: 50_000_000) {
+            // Compose cuts the time to whole milliseconds, so it may still be a millisecond short of it.
+            for extra in stride(from: Int64(1_000_000), through: 2_000_000_000, by: 50_000_000) {
                 XCTAssertLessThanOrEqual(abs(spec.getValueFromNanos(d + extra, initialValue: i, targetValue: t, initialVelocity: v)[0]), 0.5 + 1e-3)
             }
             if abs(i[0]) > 1 {

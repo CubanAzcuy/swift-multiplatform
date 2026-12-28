@@ -35,7 +35,7 @@ final class HeadlessTextHandleTests: XCTestCase {
     private func field(_ state: TextFieldState, _ limits: TextFieldLineLimits = .SingleLine, width: Double = 200, height: Double = 40, density: Double = 1,
                        _ body: @MainActor (HeadlessHost, Shown) -> Void) {
         MainActor.assumeIsolated {
-            let h = HeadlessHost(density: density) { BasicTextField(state: state, modifier: Modifier.empty.size(width, height), lineLimits: limits) }
+            let h = HeadlessHost(density: density) { Box(Modifier.empty) { BasicTextField(state: state, modifier: Modifier.empty.size(width, height), lineLimits: limits) } }
             let shown = Shown()
             h.view.showOverlays = { shown.words = $0 }
             body(h, shown)
@@ -107,7 +107,7 @@ final class HeadlessTextHandleTests: XCTestCase {
                 for pad in 0..<24 {
                     let state = TextFieldState(initialText: String(repeating: "abcde ", count: 8) + "end")
                     let h = HeadlessHost(density: density) {
-                        BasicTextField(state: state, modifier: Modifier.empty.padding(start: Double(pad) * 0.7, top: Double(pad) * 0.3, end: 0, bottom: 0).size(201.3, 40.7), lineLimits: .SingleLine)
+                        Box(Modifier.empty) { BasicTextField(state: state, modifier: Modifier.empty.padding(start: Double(pad) * 0.7, top: Double(pad) * 0.3, end: 0, bottom: 0).size(201.3, 40.7), lineLimits: .SingleLine) }
                     }
                     let shown = Shown()
                     h.view.showOverlays = { shown.words = $0 }
