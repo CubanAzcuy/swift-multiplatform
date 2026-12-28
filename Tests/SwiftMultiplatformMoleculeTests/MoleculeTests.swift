@@ -1,6 +1,5 @@
 import SwiftMultiplatformMolecule
 import SwiftMultiplatformRuntime
-import Foundation
 import XCTest
 
 private struct HeadlessCounterModel: Equatable {

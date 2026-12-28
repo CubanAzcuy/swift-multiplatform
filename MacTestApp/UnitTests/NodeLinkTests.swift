@@ -1,5 +1,4 @@
 #if DEBUG
-import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 

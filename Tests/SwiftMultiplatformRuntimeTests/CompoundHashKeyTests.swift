@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's CompoundHashKeyTests.kt.
-import Foundation
 import XCTest
 @testable import SwiftMultiplatformRuntime
 

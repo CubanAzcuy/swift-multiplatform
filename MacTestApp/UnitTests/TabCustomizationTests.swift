@@ -1,5 +1,4 @@
 @testable import SwiftMultiplatform
-import Foundation
 import XCTest
 
 final class TabCustomizationTests: XCTestCase {

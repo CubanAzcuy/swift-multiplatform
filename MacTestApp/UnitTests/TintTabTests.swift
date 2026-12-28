@@ -1,5 +1,4 @@
 #if DEBUG   // @testable needs a testable (Debug) build
-import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 @testable import SwiftMultiplatformLab

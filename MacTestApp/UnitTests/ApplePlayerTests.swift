@@ -1,5 +1,4 @@
 import AVFoundation
-import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 @testable import SwiftMultiplatformVideo

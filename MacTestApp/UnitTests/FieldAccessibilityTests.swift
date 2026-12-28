@@ -1,5 +1,4 @@
 #if canImport(UIKit) && DEBUG && !targetEnvironment(macCatalyst)
-import Foundation
 import XCTest
 @testable import SwiftMultiplatform
 

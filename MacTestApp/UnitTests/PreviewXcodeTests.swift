@@ -1,6 +1,5 @@
 import SwiftMultiplatform
 import SwiftUI
-import Foundation
 import XCTest
 
 // Previews in a file that imports SwiftUI too, as an app's do: `@Preview` is ours, `#Preview` is Xcode's.

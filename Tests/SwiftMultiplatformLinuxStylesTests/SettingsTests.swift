@@ -6,7 +6,6 @@
 // Modified for SwiftMultiplatform: the desktop's settings from their text, and the looks made of them.
 #if os(Linux)
 import Glibc
-import Foundation
 import XCTest
 @testable import SwiftMultiplatformLinuxStyles
 
