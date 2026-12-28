@@ -283,6 +283,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public let backDispatcher = BackDispatcher()
     lazy var pointerDispatcher = PointerInputDispatcher(root: rootNode)
     lazy var focusOwner = FocusOwner(root: rootNode)
+    /// `overlayNodes` as last collected.
+    var foundOverlays: (version: Int, nodes: [LayoutNode])?
     var accessibilityBridge: AccessibilityBridge?
     private var touchIds: [ObjectIdentifier: Int] = [:]
     private var nextTouchId = 0

@@ -5,6 +5,34 @@ import XCTest
 /// the native views, and touches on them go to Compose; without interop views nothing changes.
 @MainActor
 final class OverlayHostTests: XCTestCase {
+    @Composable private func popup(_ n: Int) { Popup { Box(Modifier.size(10).testTag("p\(n)")) {} } }
+    /// The list of popups is kept between changes; it is the one a search of the tree gives, whatever comes, goes, moves or scrolls.
+    func testTheKeptListOfPopupsIsTheTreesOwn() throws {
+        let order = mutableStateOf([1, 2, 3]), more = mutableStateOf(false), list = LazyListState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Column(Modifier.fillMaxSize()) {
+                    for n in order.value { key(n) { Box(Modifier.size(20)) { self.popup(n) } } }
+                    if more.value { Box { self.popup(9); Popup { Box(Modifier.size(30)) { self.popup(10) } } } }
+                    LazyColumn(Modifier.size(300, 100), state: list) { s in s.items(count: 40) { i in Box(Modifier.size(50)) { if i % 5 == 0 { self.popup(100 + i) } } } }
+                }
+            }
+            let view = try XCTUnwrap(t.view)
+            func check(_ what: String, _ atLeast: Int) {
+                var fresh: [LayoutNode] = []
+                view.rootNode.collectOverlays(into: &fresh)
+                XCTAssertEqual(view.overlayNodes.map(ObjectIdentifier.init), fresh.map(ObjectIdentifier.init), what)
+                XCTAssertGreaterThanOrEqual(fresh.count, atLeast, what)
+            }
+            check("start", 4)
+            order.value = [3, 1, 2]; try t.waitForIdle(); check("moved", 4)
+            more.value = true; try t.waitForIdle(); check("two more, one inside the other", 7)
+            list.requestScrollToItem(12); try t.waitForIdle(); check("scrolled", 6)
+            order.value = [2]; try t.waitForIdle(); check("two gone", 4)
+            more.value = false; order.value = []; try t.waitForIdle(); check("only the list's", 0)
+        }
+    }
+
 #if canImport(UIKit)
     func testPopupGoesAboveNativeView() throws {
         let show = mutableStateOf(false)

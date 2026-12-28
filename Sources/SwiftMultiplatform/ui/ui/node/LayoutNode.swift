@@ -1025,7 +1025,7 @@ public final class LayoutNode: Linked {
         c.parent = self
         if !c.isPlaced { c.isPlaced = true; c.needsPlacement = true }   // left out by the parent before, not by this one
         if c.isOverlay { hasOverlayChild = true }
-        children.insert(c, at: i)
+        children.insert(c, at: i); layoutTreeVersion &+= 1
         if c.modifiersDetached { c.reattachModifiers() }
         childrenChanged()
     }
@@ -1033,7 +1033,7 @@ public final class LayoutNode: Linked {
     func removeChildren(at i: Int, count: Int) {
         guard count > 0 else { return }
         let removed = children[i..<(i + count)]
-        children.removeSubrange(i..<(i + count))
+        children.removeSubrange(i..<(i + count)); layoutTreeVersion &+= 1
         // A node moved within this parent (movable content) is still a child: keep its parent link.
         var gone: [LayoutNode] = []
         for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil; gone.append(c) }
@@ -1044,7 +1044,7 @@ public final class LayoutNode: Linked {
     /// Children on their way to another composition: out of this list, without hearing that they left.
     func unlinkChildren(at i: Int, count: Int) {
         let removed = children[i..<(i + count)]
-        children.removeSubrange(i..<(i + count))
+        children.removeSubrange(i..<(i + count)); layoutTreeVersion &+= 1
         for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil }
         childrenChanged()
     }
@@ -1052,7 +1052,7 @@ public final class LayoutNode: Linked {
     func moveChildren(from: Int, to: Int, count: Int) {
         let chunk = Array(children[from..<(from + count)])
         children.removeSubrange(from..<(from + count))
-        children.insert(contentsOf: chunk, at: to <= from ? to : to - count)
+        children.insert(contentsOf: chunk, at: to <= from ? to : to - count); layoutTreeVersion &+= 1
         childrenChanged()
     }
 
@@ -1065,7 +1065,7 @@ public final class LayoutNode: Linked {
             if !n.isPlaced { n.isPlaced = true; n.needsPlacement = true }
             if n.modifiersDetached { n.reattachModifiers() }
         }
-        children = nodes
+        children = nodes; layoutTreeVersion &+= 1
         invalidateDrawContent()
     }
 

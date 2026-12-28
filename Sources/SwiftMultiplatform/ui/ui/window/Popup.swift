@@ -112,6 +112,8 @@ public struct DialogProperties: Equatable {
 
 /// Live overlay nodes (the owner looks for them only while there are any).
 var liveOverlayCount = 0
+/// Counts what is put into any tree of elements, taken out or moved in it, and what becomes an overlay.
+var layoutTreeVersion = 0
 #if os(Android) || os(Linux)
 /// The focus goes back to where it was.
 nonisolated(unsafe) var overlayClosed: () -> Void = {}
@@ -241,6 +243,7 @@ extension LayoutNode {
         let wasOverlay = overlay != nil
         if overlay != spec { overlay = spec; requestLayout() }
         if !wasOverlay {
+            layoutTreeVersion &+= 1
             isolate(clip: false)
             parent?.hasOverlayChild = true
             parent?.requestLayout()
@@ -258,9 +261,12 @@ extension LayoutNode {
 
 extension ComposeView {
     var overlayNodes: [LayoutNode] {
-        guard liveOverlayCount > 0 else { return [] }
+        guard liveOverlayCount > 0 else { foundOverlays = nil; return [] }
+        // Asked several times in a frame and for every touch: the tree is searched again only when it has changed.
+        if let f = foundOverlays, f.version == layoutTreeVersion { return f.nodes }
         var out: [LayoutNode] = []
         rootNode.collectOverlays(into: &out)
+        foundOverlays = (layoutTreeVersion, out)
         return out
     }
 

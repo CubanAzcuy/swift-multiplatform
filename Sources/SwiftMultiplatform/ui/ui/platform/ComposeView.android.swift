@@ -75,6 +75,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Compose's RootMeasurePolicy: what is at the top is measured with the window's constraints, the least size too.
     let rootNode = LayoutNode(kind: .box(.topStart, propagateMin: true))
     lazy var focusOwner = FocusOwner(root: rootNode)
+    /// `overlayNodes` as last collected.
+    var foundOverlays: (version: Int, nodes: [LayoutNode])?
     lazy var pointerDispatcher = PointerInputDispatcher(root: rootNode)
     private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
