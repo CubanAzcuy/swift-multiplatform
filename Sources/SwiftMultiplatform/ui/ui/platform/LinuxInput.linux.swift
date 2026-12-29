@@ -23,6 +23,8 @@ enum WindowEvent {
     /// The input method's composing text.
     case editing(String)
     case focus(Bool), minimized(Bool), hidden(Bool)
+    /// Let go here by another app: files' paths, or a text.
+    case dropped(files: [String], text: String?, x: Float, y: Float)
 }
 
 /// What the input asks of the window.
@@ -35,6 +37,9 @@ enum WindowEvent {
     func setClipboard(_ text: String, primary: Bool)
     /// False when it could not be handed on.
     func openUri(_ uri: String) -> Bool
+    /// The picture of a drag that begins; nil when it is over. It is read at once.
+    func dragPicture(_ image: Int32?)
+    func moveDragPicture(x: Float, y: Float)
     /// Focus, size or settings changed: the view wants to hear the window again.
     func describe() -> AndroidWindow
 }
@@ -48,6 +53,10 @@ final class LinuxInput {
     private var pressed = 0
     private var fingers: [AndroidFinger] = []
     private(set) var isTextInputOn = false
+    /// A drag of this app's own. SDL can't hand one to other apps, so it is carried here, from source to target in the same window.
+    private struct Drag { var clip: ClipData, begun = false, accepted = false }
+    private var drag: Drag?
+    var isDragging: Bool { drag != nil }
 
     init(view: ComposeView, system: WindowSystem) {
         self.view = view
@@ -55,6 +64,15 @@ final class LinuxInput {
         view.clipboard = { [unowned system] set in
             if let set { system.setClipboard(set, primary: false); return nil }
             return system.clipboard(primary: false)
+        }
+        view.startDrag = { [unowned self] shadow, clip, _ in
+            guard drag == nil, let clip = ClipData(encoded: clip) else { return false }
+            drag = Drag(clip: clip)
+            self.system.dragPicture(shadow)
+            self.system.moveDragPicture(x: pointer.x, y: pointer.y)
+            // After the event that started it: its handlers still run.
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.beginDrag() } }
+            return true
         }
         view.openUri = { [unowned system] in system.openUri($0) }
         view.callIme = { [unowned self] what, _, _, _, _ in
@@ -88,8 +106,73 @@ final class LinuxInput {
     /// Minimised or hidden: created. Without the focus: started. Else resumed, as Compose for desktop.
     private func lifecycle() { view.moveLifecycle(minimized || hidden ? 1 : focused ? 3 : 2) }
 
-    func handle(_ event: WindowEvent) {
+    // As Android: the gesture that started the drag is cancelled, then the view hears of the drag alone.
+    private func beginDrag() {
+        guard let d = drag, !d.begun else { return }
+        let time = Int64(CACurrentMediaTime() * 1000)
+        if pressed != 0 { send(.cancel, 0, [mouseFinger()], time, 0) }
+        if !fingers.isEmpty { send(.cancel, 0, fingers, time, 0) }
+        drag?.begun = true
+        let accepted = tellDrag(1, d.clip, local: true)
+        drag?.accepted = accepted
+        if accepted { tellDrag(5, d.clip, local: true); tellDrag(2, d.clip, local: true) }
+    }
+    @discardableResult private func tellDrag(_ action: Int32, _ clip: ClipData, local: Bool) -> Bool {
+        view.androidDragAndDropManager.onDrag(action, CGPoint(x: CGFloat(pointer.x) / view.scale, y: CGFloat(pointer.y) / view.scale), clip, local: local)
+    }
+    private func moveDrag(_ d: Drag) {
+        system.moveDragPicture(x: pointer.x, y: pointer.y)
+        if d.accepted { tellDrag(2, d.clip, local: true) }
+    }
+    private func endDrag(_ d: Drag, dropped: Bool) {
+        drag = nil; pressed = 0; fingers = []
+        system.dragPicture(nil)
+        guard d.accepted else { return }
+        if dropped { tellDrag(3, d.clip, local: true) } else { tellDrag(6, d.clip, local: true) }
+        tellDrag(4, d.clip, local: true)
+    }
+    /// True when the event belongs to the drag.
+    private func handleDrag(_ event: WindowEvent) -> Bool {
+        beginDrag()
+        guard let d = drag else { return false }
         switch event {
+        case let .move(x, y, _, _, _): pointer = (x, y); moveDrag(d); return true
+        case .leave: return true
+        case let .button(_, x, y, buttons, _, _):
+            pointer = (x, y); view.mouseButtons = buttons
+            if buttons == 0 { moveDrag(d); endDrag(d, dropped: true) }
+            return true
+        case let .finger(action, id, x, y, _, _):
+            // Other fingers have no part in it.
+            guard action == .cancel || fingers.first?.id == id else { return true }
+            if action != .cancel { pointer = (x, y); moveDrag(d) }
+            if action == .up || action == .cancel { endDrag(d, dropped: action == .up) }
+            return true
+        case let .key(down, code, _, _):
+            if code == 111, down { endDrag(d, dropped: false) }
+            return code == 111
+        case .focus(false), .hidden(true), .minimized(true): endDrag(d, dropped: false); return false
+        default: return false
+        }
+    }
+    /// SDL doesn't say what another app's drag carries before it is let go: targets hear of it only then, all at once.
+    private func drop(_ clip: ClipData) {
+        guard tellDrag(1, clip, local: false) else { return }
+        for action: Int32 in [5, 2, 3, 4] { tellDrag(action, clip, local: false) }
+    }
+    static func fileUri(_ path: String) -> String {
+        guard path.hasPrefix("/") else { return path }
+        let plain = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/!$&'()*+,;=:@".utf8), hex = Array("0123456789ABCDEF")
+        return "file://" + path.utf8.map { plain.contains($0) ? String(UnicodeScalar($0)) : "%\(hex[Int($0 >> 4)])\(hex[Int($0 & 15)])" }.joined()
+    }
+
+    func handle(_ event: WindowEvent) {
+        if drag != nil, handleDrag(event) { return }
+        switch event {
+        case let .dropped(files, text, x, y):
+            pointer = (x, y)
+            if !files.isEmpty { drop(ClipData(.init(label: "files", mimeTypes: ["text/uri-list"]), files.map { .init(uri: Self.fileUri($0)) })) }
+            else if let text { drop(.newPlainText("text", text)) }
         case let .move(x, y, buttons, meta, time):
             pointer = (x, y)
             view.mouseButtons = buttons
@@ -124,6 +207,7 @@ final class LinuxInput {
             view.scrollWheel(xPx: x, yPx: y, notchesX: notchesX, notchesY: notchesY, precise: precise, shift: meta & 1 != 0)
         case let .finger(action, id, x, y, pressure, time):
             let finger = AndroidFinger(id: id, x: x, y: y, pressure: pressure, type: .touch)
+            if fingers.isEmpty || fingers.first?.id == id { pointer = (x, y) }
             view.mouseButtons = 0
             switch action {
             case .down:

@@ -241,6 +241,10 @@ bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
             out->type = e.type == SDL_EVENT_FINGER_DOWN ? CW_FINGER_DOWN : e.type == SDL_EVENT_FINGER_UP ? CW_FINGER_UP
                 : e.type == SDL_EVENT_FINGER_MOTION ? CW_FINGER_MOVE : CW_FINGER_CANCEL;
             out->id = int64_t(e.tfinger.fingerID); out->x = e.tfinger.x * width; out->y = e.tfinger.y * height; out->pressure = e.tfinger.pressure; break;
+        case SDL_EVENT_DROP_FILE: case SDL_EVENT_DROP_TEXT:
+            w->text = e.drop.data ? e.drop.data : ""; out->type = e.type == SDL_EVENT_DROP_FILE ? CW_DROP_FILE : CW_DROP_TEXT;
+            out->text = w->text.c_str(); out->x = e.drop.x * pixel; out->y = e.drop.y * pixel; break;
+        case SDL_EVENT_DROP_COMPLETE: out->type = CW_DROP_END; break;
         default: break;
     }
     return true;

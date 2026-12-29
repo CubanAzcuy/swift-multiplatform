@@ -13,6 +13,9 @@ final class FakeWindow: WindowSystem {
     func textArea(_ caret: CGRect) { self.caret = caret }
     func clipboard(primary: Bool) -> String? { primary ? self.primary : board }
     func setClipboard(_ text: String, primary: Bool) { if primary { self.primary = text } else { board = text } }
+    var picture: Int32?, pictureAt: (x: Float, y: Float) = (0, 0)
+    func dragPicture(_ image: Int32?) { picture = image }
+    func moveDragPicture(x: Float, y: Float) { pictureAt = (x, y) }
     func openUri(_ uri: String) -> Bool { opened.append(uri); return true }
     func describe() -> AndroidWindow {
         var w = AndroidWindow(width: 400, height: 400, density: 1, fontScale: 1)

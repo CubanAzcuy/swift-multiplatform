@@ -28,6 +28,9 @@ void sc_player_free(sc_player *player);
 // The window's width in pixels and its density, for the light that casts the shadows.
 void sc_player_window(sc_player *player, float width, float density);
 void sc_play(sc_player *player, const int32_t *words, int32_t count);
+// The picture of a drag, over everything, with its middle at a place in pixels; 0 takes it away. It is kept until then.
+void sc_player_drag(sc_player *player, int32_t image);
+void sc_player_drag_at(sc_player *player, float x, float y);
 /// The same picture as red, green, blue, alpha bytes; `out` holds width * height * 4.
 bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *out);
 // Draws the roots of the last frame on a new white surface and writes it as a PNG; false when the file can't be written.

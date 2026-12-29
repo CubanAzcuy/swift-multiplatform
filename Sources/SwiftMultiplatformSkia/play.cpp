@@ -52,6 +52,7 @@ struct sc_player {
     std::map<int32_t, Layer> layers;
     std::map<int32_t, sk_sp<SkImage>> pictures;      // vector images, drawn once
     std::vector<int32_t> roots;
+    sk_sp<SkImage> dragged; float dragX = 0, dragY = 0;      // the picture of a drag, and where its middle is
     SkPath free;                                      // the free-form outline of the layer that comes next in the list
     float density = 1;
     bool live = false;                                // what is being recorded draws into surfaces of its own
@@ -455,11 +456,18 @@ void drawLayerAt(sc_player *player, SkCanvas *canvas, int32_t layer, float x, fl
     canvas->drawDrawable(found->second.node.get());
     canvas->restore();
 }
+void drawContent(sc_player *player, SkCanvas *canvas) {
+    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+    if (auto &p = player->dragged) canvas->drawImage(p, std::round(player->dragX - p->width() / 2.f), std::round(player->dragY - p->height() / 2.f));
+}
 void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background) {
     canvas->clear(background);
-    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+    drawContent(player, canvas);
 }
 }
+
+void sc_player_drag(sc_player *player, int32_t image) { player->dragged = image ? sc::image(image) : nullptr; }
+void sc_player_drag_at(sc_player *player, float x, float y) { player->dragX = x; player->dragY = y; }
 
 bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *out) {
     auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType);
@@ -474,7 +482,7 @@ static sk_sp<SkSurface> drawn(sc_player *player, int32_t width, int32_t height) 
     if (!surface) return nullptr;
     SkCanvas *canvas = surface->getCanvas();
     canvas->clear(SK_ColorWHITE);
-    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+    sc::drawContent(player, canvas);
     return surface;
 }
 

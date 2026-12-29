@@ -18,6 +18,8 @@ private final class Desk: WindowSystem {
     func textArea(_ caret: CGRect) {}
     func clipboard(primary: Bool) -> String? { nil }
     func setClipboard(_ text: String, primary: Bool) {}
+    func dragPicture(_ image: Int32?) {}
+    func moveDragPicture(x: Float, y: Float) {}
     func openUri(_ uri: String) -> Bool { true }
     func describe() -> AndroidWindow { AndroidWindow(width: 400, height: 600, density: 1, fontScale: 1) }
 }

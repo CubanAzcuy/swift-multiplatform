@@ -23,6 +23,7 @@ final class LinuxWindow: WindowSystem {
     private let savedState: String?
     private let environment: (log: Bool, shot: String?, quitAfter: Int)
     private var frames = 0
+    private var dropped: (files: [String], text: String?, x: Float, y: Float) = ([], nil, 0, 0)
 
     /// nil when no window can be opened; `cw_error` says why.
     init?(title: String, appId: String, state: WindowState, savedState: String?, content: @escaping () -> Void) {
@@ -70,6 +71,8 @@ final class LinuxWindow: WindowSystem {
         return String(cString: text)
     }
     func setClipboard(_ text: String, primary: Bool) { cw_clipboard_set(primary, text) }
+    func dragPicture(_ image: Int32?) { sc_player_drag(player, image ?? 0); needsShow = true }
+    func moveDragPicture(x: Float, y: Float) { sc_player_drag_at(player, x, y); needsShow = true }
     func openUri(_ uri: String) -> Bool { cw_open_url(uri) }
 
     func run() {
@@ -168,6 +171,12 @@ final class LinuxWindow: WindowSystem {
         case CW_KEY_DOWN, CW_KEY_UP: input.handle(.key(down: Int(e.type) == CW_KEY_DOWN, code: e.code, meta: e.mods, unicode: e.unicode))
         case CW_TEXT: input.handle(.text(text))
         case CW_EDITING: input.handle(.editing(text))
+        case CW_DROP_FILE: dropped.files.append(text); (dropped.x, dropped.y) = (e.x, e.y)
+        case CW_DROP_TEXT: dropped.text = (dropped.text.map { $0 + "\n" } ?? "") + text; (dropped.x, dropped.y) = (e.x, e.y)
+        case CW_DROP_END:
+            let d = dropped
+            dropped = ([], nil, 0, 0)
+            if !d.files.isEmpty || d.text != nil { input.handle(.dropped(files: d.files, text: d.text, x: d.x, y: d.y)) }
         default: break
         }
     }

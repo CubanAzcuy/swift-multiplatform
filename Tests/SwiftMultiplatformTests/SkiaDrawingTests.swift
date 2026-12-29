@@ -9,7 +9,7 @@ final class SkiaDrawingTests: XCTestCase {
     private typealias CGFloat = Double
 
     @MainActor private func picture(_ size: Int = 200, _ content: @escaping () -> Void) -> [[(r: Int, g: Int, b: Int)]] {
-        let host = SkiaHost(width: size, height: size, density: 1) { Box(Modifier.empty.fillMaxSize().background(.white)) { content() } }
+        let host = SkiaHost(width: Double(size), height: Double(size), density: 1) { Box(Modifier.empty.fillMaxSize().background(.white)) { content() } }
         defer { host.close() }
         host.advance(200)
         return (0 ..< size).map { y in (0 ..< size).map { x in let p = host.pixel(x, y); return (Int(p >> 16) & 255, Int(p >> 8) & 255, Int(p) & 255) } }

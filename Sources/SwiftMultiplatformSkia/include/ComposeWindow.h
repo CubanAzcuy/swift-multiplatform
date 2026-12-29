@@ -12,7 +12,9 @@ typedef struct cw_window cw_window;
 
 enum {
     CW_NONE = 0, CW_CLOSE, CW_WAKE, CW_METRICS, CW_EXPOSED, CW_SHOWN, CW_HIDDEN, CW_MINIMIZED, CW_RESTORED, CW_FOCUS, CW_BLUR, CW_THEME,
-    CW_MOTION, CW_DOWN, CW_UP, CW_LEAVE, CW_WHEEL, CW_KEY_DOWN, CW_KEY_UP, CW_TEXT, CW_EDITING, CW_FINGER_DOWN, CW_FINGER_UP, CW_FINGER_MOVE, CW_FINGER_CANCEL
+    CW_MOTION, CW_DOWN, CW_UP, CW_LEAVE, CW_WHEEL, CW_KEY_DOWN, CW_KEY_UP, CW_TEXT, CW_EDITING, CW_FINGER_DOWN, CW_FINGER_UP, CW_FINGER_MOVE, CW_FINGER_CANCEL,
+    // From another app: a file or a text let go here (`text`), and the end of what came together.
+    CW_DROP_FILE, CW_DROP_TEXT, CW_DROP_END
 };
 // Modifiers, as Android's meta state has them.
 enum { CW_SHIFT = 1, CW_ALT = 2, CW_CTRL = 0x1000, CW_META = 0x10000 };
