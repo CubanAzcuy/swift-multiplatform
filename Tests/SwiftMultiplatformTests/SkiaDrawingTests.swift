@@ -23,8 +23,8 @@ final class SkiaDrawingTests: XCTestCase {
                 let p = picture(100) {
                     let high = rememberGraphicsLayer(), low = rememberGraphicsLayer()
                     Box(Modifier.empty.fillMaxSize().drawBehind { s in
-                        high.record(s, size: CGSize(width: 100, height: 100)) { $0.drawRect(Color(255, 0, 0)) }
-                        low.record(s, size: CGSize(width: 100, height: 100)) { $0.drawRect(Color(0, 0, 255)) }
+                        high.record(s, size: CGSize(width: 100, height: 100)) { $0.drawRect(Color(1, 0, 0)) }
+                        low.record(s, size: CGSize(width: 100, height: 100)) { $0.drawRect(Color(0, 0, 1)) }
                         high.shadowElevation = 4
                         if ordered { s.drawContext.canvas.enableZ() }
                         s.drawLayer(high); s.drawLayer(low)
@@ -80,7 +80,7 @@ final class SkiaDrawingTests: XCTestCase {
     /// AndroidTextPaint: a brush over a whole text, and over one span of it.
     func testTextTakesABrush() {
         MainActor.assumeIsolated {
-            let across = Brush.horizontalGradient([Color(255, 0, 0), Color(0, 0, 255)])
+            let across = Brush.horizontalGradient([Color(1, 0, 0), Color(0, 0, 1)])
             let whole = ink { Text("HHHHHH", style: TextStyle(brush: across, fontSize: 40.sp)) }
             XCTAssertGreaterThan(whole.left.r, whole.left.b + 80, "starts red: \(whole)"); XCTAssertGreaterThan(whole.right.b, whole.right.r + 80, "ends blue: \(whole)")
 
@@ -103,7 +103,7 @@ final class SkiaDrawingTests: XCTestCase {
     /// A span's own shadow stands beside its letters.
     func testASpanHasAShadow() {
         MainActor.assumeIsolated {
-            let shadow = Shadow(color: Color(255, 0, 0), offset: CGPoint(x: 0, y: 70), blurRadius: 0)
+            let shadow = Shadow(color: Color(1, 0, 0), offset: CGPoint(x: 0, y: 70), blurRadius: 0)
             let p = picture { Text(buildAnnotatedString { b in b.withStyle(SpanStyle(shadow: shadow)) { $0.append("HHH") } }, style: TextStyle(fontSize: 40.sp)) }
             var red = 0
             for y in 75 ..< 130 { for x in 0 ..< 200 where p[y][x].r > 200 && p[y][x].g < 80 { red += 1 } }
@@ -133,7 +133,7 @@ final class SkiaDrawingTests: XCTestCase {
                 uniform shader under; layout(color) uniform half4 ink; uniform int2 from;
                 half4 main(float2 p) { return p.y < float(from.y) ? ink : under.eval(p); }
                 """)
-            mixed.setColorUniform("ink", Color(0, 255, 0)); mixed.setIntUniform("from", 0, 100); mixed.setInputShader("under", ShaderBrush(half))
+            mixed.setColorUniform("ink", Color(0, 1, 0)); mixed.setIntUniform("from", 0, 100); mixed.setInputShader("under", ShaderBrush(half))
             let q = picture { Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(ShaderBrush(mixed)) }) {} }
             XCTAssertEqual(q[50][20].g, 255); XCTAssertEqual(q[50][20].r, 0); XCTAssertEqual(q[150][20].r, 255); XCTAssertEqual(q[150][60].b, 255)
 
@@ -167,7 +167,7 @@ final class SkiaDrawingTests: XCTestCase {
             }
 
             let moved = RuntimeShader(agsl: "uniform shader content; half4 main(float2 p) { return content.eval(p).bgra; }")
-            let p = picture { Box(Modifier.empty.size(100, 100).graphicsLayer { $0.renderEffect = .createRuntimeShaderEffect(moved, "content") }.background(Color(255, 0, 0))) {} }
+            let p = picture { Box(Modifier.empty.size(100, 100).graphicsLayer { $0.renderEffect = .createRuntimeShaderEffect(moved, "content") }.background(Color(1, 0, 0))) {} }
             XCTAssertEqual(p[50][50].b, 255); XCTAssertEqual(p[50][50].r, 0)
 
             let mask = RuntimeShader(agsl: "half4 main(float2 p) { return half4(0, 0, 0, p.x < 100 ? 0 : 1); }")
@@ -187,7 +187,7 @@ final class SkiaDrawingTests: XCTestCase {
     func testADragHasThePictureOfItsSource() {
         MainActor.assumeIsolated {
             let host = SkiaHost(width: 200, height: 200, density: 1) {
-                Box(Modifier.empty.size(100, 50).dragAndDropSource { _ in .text("hello") }.background(Color(255, 0, 0)))
+                Box(Modifier.empty.size(100, 50).dragAndDropSource { _ in .text("hello") }.background(Color(1, 0, 0)))
             }
             defer { host.close() }
             var shadow: Int32 = 0

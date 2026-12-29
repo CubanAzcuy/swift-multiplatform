@@ -16,7 +16,7 @@ An `if` needs nothing: what is after it keeps its state when it turns on or off.
 
 **A class that changes inside looks unchanged.** Parameters are compared with `==` when they are `Equatable`, and objects by identity. A composable that is given the same object is skipped and shows the old value. Use a struct, or keep what changes in `mutableStateOf`. You don't need `@Stable` or `@Immutable`.
 
-**`Color(0x112233)` is invisible.** The first two digits are the alpha, as in Compose: write `Color(0xFF112233)`.
+**`Color(0x112233)` is invisible.** The first two digits are the alpha, as in Compose: write `Color(0xFF112233)`. A colour from three numbers without names takes parts from 0 to 1: Kotlin's `Color(255, 0, 0)` is `Color(red: 255, green: 0, blue: 0)`.
 
 **Two ways to give a text size.** `TextStyle(fontSize: 16.sp)` grows with the reader's text size setting. `TextStyle(size: 16)` is always 16 points.
 
