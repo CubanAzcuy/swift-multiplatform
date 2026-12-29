@@ -45,11 +45,11 @@ struct ListMetrics {
         }
         let glass = CupertinoMetrics.isGlass
         if LocalPadRole.current != nil, style == .plain || style == .sidebar {
-            return ListMetrics(margin: 16, pad: style == .plain ? 8 : 16, rowMin: listRowMinHeight(), rowExtra: 21, radius: 0, gap: style == .plain ? 22 : 18)
+            return ListMetrics(margin: 16, pad: style == .plain ? 8 : 16, rowMin: listRowMinHeight(), rowExtra: 30, radius: 0, gap: style == .plain ? 22 : 18)
         }
         return ListMetrics(margin: style == .insetGrouped ? CupertinoMetrics.listMargin : 0, pad: CupertinoMetrics.listPadding, rowMin: listRowMinHeight(),
-                           // At the accessibility sizes a row keeps 15 pt above and below its text.
-                           rowExtra: glass ? LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 30 : 21 : 22, radius: style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0, gap: style == .plain ? 22 : 18)
+                           // iOS 26 keeps 15 pt above and below whatever stands in a row, at every text size.
+                           rowExtra: glass ? 30 : 22, radius: style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0, gap: style == .plain ? 22 : 18)
     }
     /// The space above a list's first section on the Mac.
     static func macTop(_ style: ListStyle, header: Bool) -> CGFloat {
@@ -596,7 +596,7 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
     Row(m.semantics(mergeDescendants: true) {
             if selected { $0.selected = true }
             if isButton, !enabled { $0.disabled(); if let role { $0.role = role } }     // no `clickable` says so then
-        }.padding(horizontal: pad, vertical: stacked ? 15 : 11), spacing: 12,
+        }.padding(horizontal: pad, vertical: stacked || CupertinoMetrics.isGlass ? 15 : 11), spacing: 12,
         verticalAlignment: .center) {
         if let systemImage {
             Box(Modifier.size(28).background(iconColor ?? currentTint, shape: .continuous(7)), contentAlignment: .center) {
