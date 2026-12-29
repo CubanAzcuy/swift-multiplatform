@@ -103,17 +103,18 @@ public final class ZoomableState: @unchecked Sendable {
     }
 
     /// UIScrollView's zoom rubber band: outside the bounds the effective scale resists following
-    /// `rawScale` asymptotically (`d = 1`, `c = 0.55`).
+    /// `rawScale` asymptotically. Measured on UIScrollView (iOS 26.5, `testNativeZoomBand`): `d = 1`, `c = 1`, so past the
+    /// greatest scale it is `max · (2 − max / raw)`.
     func effectiveScale(_ raw: CGFloat) -> CGFloat {
         let minS = minScaleState.untrackedValue, maxS = maxScaleState.untrackedValue
         if raw > maxS {
             return bouncesZoomState.untrackedValue
-                ? maxS * (1 + IOSOverscrollEffect.rubberBand(raw / maxS - 1, 1))
+                ? maxS * (1 + IOSOverscrollEffect.rubberBand(raw / maxS - 1, 1, c: 1))
                 : maxS
         }
         if raw < minS {
             return bouncesZoomState.untrackedValue
-                ? minS * (1 - IOSOverscrollEffect.rubberBand(1 - raw / minS, 1))
+                ? minS * (1 - IOSOverscrollEffect.rubberBand(1 - raw / minS, 1, c: 1))
                 : minS
         }
         return raw

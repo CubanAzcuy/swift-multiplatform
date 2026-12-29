@@ -81,7 +81,7 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    decorationBox: { inner in
                        CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
                            // As tall as the field's inside, so a single line sits centred like UITextField's.
-                           Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? 31 : 0),
+                           Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? (CupertinoMetrics.isGlass ? 22.33 : 31) : 0),
                                contentAlignment: singleLine ? .centerStart : .topStart) {
                                if value.isEmpty {
                                    Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)

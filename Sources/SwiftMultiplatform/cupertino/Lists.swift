@@ -94,6 +94,8 @@ public struct ListRowInfo: Hashable {
     var insets: EdgeInsets? = nil
     /// `.listRowBackground`: the colour behind the whole row.
     var background: Color? = nil
+    /// The height of the switch or slider in it: a row no higher than that is the lowest row, as in SwiftUI's list.
+    var control: CGFloat = 0
     public init(fullBleed: Bool = false, separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) {
         self.fullBleed = fullBleed; self.separatorInset = separatorInset; self.hidesSeparator = hidesSeparator; self.hidesBackground = hidesBackground
     }
@@ -106,7 +108,8 @@ extension EdgeInsets: Hashable {
 /// Tag of a `Section` for its `List`: every other child is a row without a section.
 private struct ListSectionMark: Hashable { var hasHeader = false, hasFooter = false, spacing = ListSectionSpacing.default }
 
-/// The lowest row: the body text style's line spacing plus 30 (measured on iOS 26 from XS to AX3).
+/// The lowest row: the body text style's line spacing plus 30, at most 59 (measured on iOS 26 from XS to AX3; a line of
+/// larger text is higher by itself).
 func listRowMinHeight() -> CGFloat {
     guard CupertinoMetrics.isGlass else { return CupertinoMetrics.listRowHeight }
     let line: CGFloat = switch LocalConfiguration.current.contentSizeCategory {
@@ -123,7 +126,7 @@ func listRowMinHeight() -> CGFloat {
     case .accessibilityExtraExtraExtraLarge: 63.33
     default: 22
     }
-    return line + 30
+    return min(line + 30, 59)
 }
 
 public extension Modifier {
@@ -140,9 +143,14 @@ public extension Modifier {
     __consuming func listRowBackground(_ color: Color) -> Modifier { then(ListRowTrait(background: color)) }
 }
 
+extension Modifier {
+    /// A switch or a slider this high stands in the row.
+    __consuming func listRowControl(_ height: CGFloat) -> Modifier { then(ListRowTrait(control: height)) }
+}
+
 /// One `listRow…` modifier: it adds to what the others on the row said, whatever their order.
 private struct ListRowTrait: ModifierNodeElement {
-    var separatorInset: CGFloat?, hidesSeparator: Bool?, hidesBackground: Bool?, insets: EdgeInsets?, background: Color?
+    var separatorInset: CGFloat?, hidesSeparator: Bool?, hidesBackground: Bool?, insets: EdgeInsets?, background: Color?, control: CGFloat?
     func create() -> Node { Node(self) }
     func update(_ node: Node) { if node.trait != self { node.trait = self; node.invalidateParentData() } }
     private struct Data: LayoutIdParentData { let layoutId: AnyHashable }
@@ -156,6 +164,7 @@ private struct ListRowTrait: ModifierNodeElement {
             if let v = trait.hidesBackground { info.hidesBackground = v }
             if let v = trait.insets { info.insets = v }
             if let v = trait.background { info.background = v }
+            if let v = trait.control { info.control = v }
             return Data(layoutId: AnyHashable(info))
         }
     }
@@ -173,7 +182,7 @@ extension ListRowInfo {
         }
         let p = m.measure(fullBleed ? Constraints(minW: width, maxW: width, minH: 0, maxH: .infinity)
                                     : Constraints(minW: 0, maxW: max(0, width - 2 * pad), minH: 0, maxH: .infinity))
-        let h = fullBleed ? p.height : max(rowMin, p.height + extra)
+        let h = fullBleed ? p.height : max(rowMin, p.height <= control ? p.height : p.height + extra)
         return (p, fullBleed ? 0 : pad, (h - p.height) / 2, h)
     }
 }

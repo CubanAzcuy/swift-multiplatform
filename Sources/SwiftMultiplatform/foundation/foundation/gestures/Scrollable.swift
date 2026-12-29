@@ -300,8 +300,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
     public var displacement: CGFloat { displacementState.value }
     public var isInProgress: Bool { raw != 0 || animating }
 
-    static func rubberBand(_ x: CGFloat, _ d: CGFloat) -> CGFloat {
-        let c = rubberBandCoefficient
+    static func rubberBand(_ x: CGFloat, _ d: CGFloat, c: CGFloat = rubberBandCoefficient) -> CGFloat {
         return (1 - 1 / (abs(x) * c / d + 1)) * d * (x < 0 ? -1 : 1)
     }
     static func inverseRubberBand(_ a: CGFloat, _ d: CGFloat) -> CGFloat {

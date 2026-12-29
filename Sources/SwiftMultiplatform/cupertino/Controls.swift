@@ -83,7 +83,7 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
             CompositionLocalProvider(LocalContentColor.provides(on ? accent : colors.label), content: label)
         }
     default:
-        Row((mac && !form ? modifier : modifier.fillMaxWidth()).heightIn(min: mac ? 16 : CupertinoMetrics.isGlass ? 28 : 31)
+        Row((mac && !form ? modifier : mac || !CupertinoMetrics.isGlass ? modifier.fillMaxWidth() : modifier.listRowControl(28).fillMaxWidth()).heightIn(min: mac ? 16 : CupertinoMetrics.isGlass ? 28 : 31)
                 .semantics(mergeDescendants: true) {
                     $0.role = style == .checkbox ? .checkbox : .switch
                     $0.toggleableState = on ? .on : .off
@@ -357,7 +357,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
         if let step, step > 0 { x = range.lowerBound + ((x - range.lowerBound) / step).rounded() * step }
         return min(range.upperBound, x)
     }
-    Row(modifier.opacity(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
+    Row((mac || !CupertinoMetrics.isGlass ? modifier : modifier.listRowControl(34)).opacity(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
         if let minimumValueLabel { minimumValueLabel() }
         var bar = Modifier.weight(1).height(mac ? Mac.sliderHeight(macSize) : 34)
             .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in

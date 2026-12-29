@@ -69,8 +69,8 @@ final class ZoomableScrollTests: XCTestCase {
                 }
             }
             let raw = 6.0 as CGFloat
-            let resisted = 3 * (1 + (1 - 1 / ((raw / 3 - 1) * 0.55 + 1)))
-            XCTAssertEqual(state.zoomScale, resisted, accuracy: 0.25)     // ~4.06: strongly resisted
+            let resisted = 3 * (2 - 3 / raw)
+            XCTAssertEqual(state.zoomScale, resisted, accuracy: 0.25)     // 4.5, as UIScrollView gives
             XCTAssertGreaterThan(state.zoomScale, 3.3)
             XCTAssertLessThan(state.zoomScale, raw)
             try t.onNodeWithTag("zoom").performTouchInput { s in
@@ -80,6 +80,14 @@ final class ZoomableScrollTests: XCTestCase {
             XCTAssertEqual(state.zoomScale, 3.0, accuracy: 0.02)
             XCTAssertGreaterThanOrEqual(state.contentOffset.x, -0.01)
             XCTAssertLessThanOrEqual(state.contentOffset.x, state.zoomScale * 800 - 390 + 0.01)
+        }
+    }
+
+    /// What a UIScrollView with the scales 1 to 3 gave for a pinch (`ZoomUITests.testNativeZoomBand`, iOS 26.5).
+    func testTheBandIsUIScrollViews() {
+        let state = ZoomableState(minScale: 1, maxScale: 3)
+        for (asked, gave) in [(3.094, 3.091), (3.912, 3.699), (4.837, 4.139), (6.474, 4.610), (0.925, 0.930), (0.657, 0.745), (0.333, 0.600)] as [(CGFloat, CGFloat)] {
+            XCTAssertEqual(state.effectiveScale(asked), gave, accuracy: 0.002)
         }
     }
 
@@ -98,8 +106,8 @@ final class ZoomableScrollTests: XCTestCase {
                     s.moveTo(1, CGPoint(x: 150 - 25 * f, y: 170 - 25 * f), delayMillis: 0)
                 }
             }
-            let resisted = 1 - (1 - 1 / ((1 - 0.5) * 0.55 + 1))
-            XCTAssertEqual(state.zoomScale, resisted, accuracy: 0.1)      // ~0.78: resisted above raw
+            let resisted = 1 / (1 + (1 - 0.5))
+            XCTAssertEqual(state.zoomScale, resisted, accuracy: 0.1)      // 0.67, as UIScrollView gives
             XCTAssertGreaterThan(state.zoomScale, 0.5)
             XCTAssertLessThan(state.zoomScale, 0.95)
             try t.onNodeWithTag("zoom").performTouchInput { s in

@@ -9,6 +9,10 @@ final class ListRowHeightTests: XCTestCase {
     private struct Page: SwiftUI.View {
         @SwiftUI.State var value = 0.5
         @SwiftUI.State var picked = 0
+        @SwiftUI.State var on = true
+        @SwiftUI.State var name = ""
+        @SwiftUI.State var count = 1
+        @SwiftUI.State var date = Date(timeIntervalSince1970: 0)
         var body: some SwiftUI.View {
             SwiftUI.List {
                 SwiftUI.Text("one line")
@@ -20,10 +24,16 @@ final class ListRowHeightTests: XCTestCase {
                 SwiftUI.VStack(alignment: .leading) { SwiftUI.Text("Title"); SwiftUI.Text("Below").font(.subheadline) }
                 SwiftUI.Color.red.frame(width: 50, height: 20)
                 SwiftUI.Color.red.frame(width: 50, height: 60)
+                SwiftUI.Group {
+                    SwiftUI.Toggle("Wi-Fi", isOn: $on)
+                    SwiftUI.TextField("Name", text: $name)
+                    SwiftUI.Stepper("Count", value: $count)
+                    SwiftUI.DatePicker("Date", selection: $date, displayedComponents: .date)
+                }
             }
         }
     }
-    private static let names = ["one line", "two lines", "bordered", "large", "segmented", "slider", "title and subtitle", "20 high", "60 high"]
+    private static let names = ["one line", "two lines", "bordered", "large", "segmented", "slider", "title and subtitle", "20 high", "60 high", "toggle", "field", "stepper", "date"]
 
     private func theirs(_ window: UIWindow, plain: Bool) throws -> [CGFloat] {
         window.rootViewController = UIHostingController(rootView: plain ? AnyView(Page().listStyle(.plain)) : AnyView(Page()))
@@ -41,23 +51,27 @@ final class ListRowHeightTests: XCTestCase {
         window.layoutIfNeeded()
         var middle: [Int: CGFloat] = [:]
         let view = try XCTUnwrap(ComposeView(frame: window.bounds) {
-            let value = remember { mutableStateOf(0.5) }, picked = remember { mutableStateOf(0) }
+            let value = remember { mutableStateOf(0.5) }, picked = remember { mutableStateOf(0) }, count = remember { mutableStateOf(1) }
+            let date = remember { mutableStateOf(Date(timeIntervalSince1970: 0)) }
             SwiftMultiplatform.List(style: plain ? .plain : .insetGrouped) {
                 SwiftMultiplatform.Section {
                     for i in 0 ..< Self.names.count * 2 {
                         key(i) {
-                            Box(Modifier.onGloballyPositioned { middle[i] = $0.boundsInRoot(clipBounds: false).midY }) {
-                                switch i / 2 {
-                                case 0: SwiftMultiplatform.Text("one line")
-                                case 1: SwiftMultiplatform.Text("two\nlines")
-                                case 2: SwiftMultiplatform.Button("Bordered", style: .bordered) {}
-                                case 3: SwiftMultiplatform.Button("Large", style: .bordered, controlSize: .large) {}
-                                case 4: SegmentedControl(selection: picked, segments: ["One", "Two"])
-                                case 5: SwiftMultiplatform.Slider(value: value)
-                                case 6: ListRow(title: "Title", subtitle: "Below")
-                                case 7: Box(Modifier.size(50, 20))
-                                default: Box(Modifier.size(50, 60))
-                                }
+                            let m = Modifier.onGloballyPositioned { middle[i] = $0.boundsInRoot(clipBounds: false).midY }
+                            switch i / 2 {
+                            case 0: SwiftMultiplatform.Text("one line", modifier: m)
+                            case 1: SwiftMultiplatform.Text("two\nlines", modifier: m)
+                            case 2: SwiftMultiplatform.Button("Bordered", modifier: m, style: .bordered) {}
+                            case 3: SwiftMultiplatform.Button("Large", modifier: m, style: .bordered, controlSize: .large) {}
+                            case 4: SegmentedControl(selection: picked, segments: ["One", "Two"], modifier: m)
+                            case 5: SwiftMultiplatform.Slider(value: value, modifier: m)
+                            case 6: ListRow(title: "Title", subtitle: "Below", modifier: m)
+                            case 7: Box(m.size(50, 20))
+                            case 8: Box(m.size(50, 60))
+                            case 9: SwiftMultiplatform.Toggle("Wi-Fi", isOn: .constant(true), modifier: m)
+                            case 10: SwiftMultiplatform.TextField("Name", text: .constant(""), modifier: m)
+                            case 11: SwiftMultiplatform.Stepper("Count", value: count, modifier: m)
+                            default: SwiftMultiplatform.DatePicker("Date", selection: date, displayedComponents: .date, modifier: m)
                             }
                         }
                     }
@@ -74,7 +88,7 @@ final class ListRowHeightTests: XCTestCase {
     func testRowsAreAsHighAsSwiftUIs() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 2400)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 3600)
         window.isHidden = false
         defer { window.isHidden = true }
         for category in [UIContentSizeCategory.extraSmall, .large, .extraExtraExtraLarge, .accessibilityMedium, .accessibilityExtraLarge] {
