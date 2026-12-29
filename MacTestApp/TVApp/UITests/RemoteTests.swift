@@ -99,7 +99,7 @@ final class RemoteTests: RemoteCase {
     /// Select on a text field opens the TV's keyboard; what is typed there ends up in the field.
     func testTyping() {
         let app = open("ours"), remote = XCUIRemote.shared
-        for _ in 0..<5 { remote.press(.down); usleep(300_000) }
+        for _ in 0..<4 { remote.press(.down); usleep(300_000) }
         remote.press(.select); sleep(2); shot("typing-1")
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is open")
         XCTAssert(app.staticTexts["Holds Text"].exists)
