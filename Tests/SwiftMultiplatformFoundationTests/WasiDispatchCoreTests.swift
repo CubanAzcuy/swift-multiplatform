@@ -66,14 +66,26 @@ final class WasiMainQueueTests: XCTestCase {
         XCTAssertEqual(pageRanAfter, 8, "after 8 ms without a break")
     }
 
+    /// The pause is decided as each block is about to run, not when it is posted.
+    func testBlocksPostedAllAtOnceLetThePageHaveATurn() {
+        let e = FakeExecutor()
+        var blocks: [Int] = [], pageRanAfter = 0
+        e.pageTimer { pageRanAfter = blocks.count }
+        for i in 0..<100 { e.queue.async { blocks.append(i); e.time += 1 * ms } }
+        e.runAsABrowser()
+        XCTAssertEqual(pageRanAfter, 8)
+        XCTAssertEqual(blocks, Array(0..<100))
+    }
+
     /// `await` a block, then post the next one: the line is empty between them, the page has had no turn.
     func testAnEmptyLineDoesNotEndTheTurn() {
         let e = FakeExecutor()
         var blocks = 0, pageRanAfter = 0
         e.pageTimer { pageRanAfter = blocks }
         while blocks < 30 {
+            let before = blocks
             e.queue.async { blocks += 1; e.time += 1 * ms }
-            e.step()                    // the block; its `await` goes on in the same turn and posts the next
+            while blocks == before { e.step() }     // its `await` goes on in the same turn and posts the next
         }
         e.runAsABrowser()
         XCTAssertEqual(pageRanAfter, 8)

@@ -81,6 +81,8 @@ final class WasiMainQueue {
     private var turn: UInt64 = 0
     /// Whether one of this queue's tasks has run, which says that there is an executor to run them.
     private var hasRun = false
+    /// Whether the line waits for the page to have had its turn.
+    private var resting = false
 
     init(now: @escaping () -> UInt64, spawn: @escaping (UInt64, @escaping Work) -> Void) {
         self.now = now
@@ -108,10 +110,8 @@ final class WasiMainQueue {
     }
 
     private func post(through number: UInt64) {
-        let pause = turnStart.map { now() &- $0 >= Self.turnBudget } == true ? Self.turnBreak : 0
-        spawn(pause) { [self] in
+        spawn(0) { [self] in
             ran()
-            if pause > 0 { turnStart = nil }
             run(through: number)
         }
     }
@@ -161,8 +161,21 @@ final class WasiMainQueue {
         spawn(Self.turnBreak) { [self] in if turn == this { turnStart = nil } }
     }
 
+    /// One sleeping task for however many wait.
+    private func rest() {
+        guard !resting else { return }
+        resting = true
+        spawn(Self.turnBreak) { [self] in
+            resting = false
+            turnStart = nil
+            run(through: lastNumber)
+        }
+    }
+
     private func run(through last: UInt64) {
         while first < line.count, line[first].number <= last {
+            // Half a frame has gone by without the page having had a turn: the rest of the line waits for it.
+            if let start = turnStart, now() &- start >= Self.turnBudget { return rest() }
             startTurn()
             let work = line[first].work
             line[first].work = {}                               // lets go of what the block holds
