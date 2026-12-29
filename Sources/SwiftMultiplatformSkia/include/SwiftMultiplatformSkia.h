@@ -41,6 +41,8 @@ void sc_glass_shaders(const char *glass, const char *rim);
 // Ascent and descent in whole pixels of the default font that is really there, read from the font itself. For tests.
 float sc_font_line_height(float size);
 void sc_font_face(int32_t code, const char *spec);
+// Whether a family of this name is installed, or one that fontconfig puts in its place under the same name.
+bool sc_font_has(const char *family);
 // `spans` has nine words each, as Kotlin's styled(); `extra` is what Bridge.kt's Extra reads. Returns the paragraph's number.
 int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_t weight, bool italic, int32_t width, int32_t max_lines, bool ellipsis,
                         int32_t face, const int32_t *spans, int32_t span_count, int32_t min_width, float letter_spacing, float line_height, int32_t look, float font_scale,

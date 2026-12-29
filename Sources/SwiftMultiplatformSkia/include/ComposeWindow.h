@@ -79,7 +79,8 @@ void cw_free(char *text);
 void cw_text_input(cw_window *window, bool on);
 void cw_text_area(cw_window *window, int32_t x, int32_t y, int32_t width, int32_t height);
 bool cw_is_dark(void);
-void cw_open_url(const char *url);
+// False when the desktop could not be asked.
+bool cw_open_url(const char *url);
 
 #ifdef __cplusplus
 }

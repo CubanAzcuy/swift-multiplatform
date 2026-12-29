@@ -70,7 +70,7 @@ final class LinuxWindow: WindowSystem {
         return String(cString: text)
     }
     func setClipboard(_ text: String, primary: Bool) { cw_clipboard_set(primary, text) }
-    func openUri(_ uri: String) { cw_open_url(uri) }
+    func openUri(_ uri: String) -> Bool { cw_open_url(uri) }
 
     func run() {
         cw_watch(mainQueueDescriptor())

@@ -13,7 +13,7 @@ final class FakeWindow: WindowSystem {
     func textArea(_ caret: CGRect) { self.caret = caret }
     func clipboard(primary: Bool) -> String? { primary ? self.primary : board }
     func setClipboard(_ text: String, primary: Bool) { if primary { self.primary = text } else { board = text } }
-    func openUri(_ uri: String) { opened.append(uri) }
+    func openUri(_ uri: String) -> Bool { opened.append(uri); return true }
     func describe() -> AndroidWindow {
         var w = AndroidWindow(width: 400, height: 400, density: 1, fontScale: 1)
         w.isFocused = focused

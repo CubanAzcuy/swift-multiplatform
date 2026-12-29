@@ -387,6 +387,12 @@ float sc_font_line_height(float size) {
     return std::lround(-m.fAscent) + std::lround(m.fDescent);
 }
 
+bool sc_font_has(const char *family) {
+    std::lock_guard<std::mutex> g(lock);
+    auto found = fonts().manager->matchFamily(family);
+    return found && found->count() > 0;
+}
+
 void sc_font_face(int32_t code, const char *spec) {
     std::lock_guard<std::mutex> g(lock);
     Fonts &all = fonts();

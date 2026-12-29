@@ -347,7 +347,7 @@ void cw_text_area(cw_window *w, int32_t x, int32_t y, int32_t width, int32_t hei
     SDL_SetTextInputArea(w->window, &r, 0);
 }
 bool cw_is_dark(void) { return SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK; }
-void cw_open_url(const char *url) { SDL_OpenURL(url); }
+bool cw_open_url(const char *url) { return SDL_OpenURL(url); }
 
 #else
 cw_window *cw_create(const char *, const char *, int32_t, int32_t, bool) { return nullptr; }
@@ -373,5 +373,5 @@ void cw_free(char *) {}
 void cw_text_input(cw_window *, bool) {}
 void cw_text_area(cw_window *, int32_t, int32_t, int32_t, int32_t) {}
 bool cw_is_dark(void) { return false; }
-void cw_open_url(const char *) {}
+bool cw_open_url(const char *) { return false; }
 #endif

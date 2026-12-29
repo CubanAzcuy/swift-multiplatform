@@ -22,6 +22,19 @@ import SwiftMultiplatformRuntime
 struct AndroidUriHandler: UriHandler, Equatable {
     weak var view: ComposeView?
     static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
-    func openUri(_ uri: String) throws { if let view, !view.openUri(uri) { throw UriNotOpened(uri: uri) } }
+    func openUri(_ uri: String) throws {
+        #if os(Linux)
+        // Whether the desktop has an app for a link is known only afterwards; one without a scheme is none.
+        guard Self.hasScheme(uri) else { throw UriNotOpened(uri: uri) }
+        #endif
+        if let view, !view.openUri(uri) { throw UriNotOpened(uri: uri) }
+    }
+    #if os(Linux)
+    /// RFC 3986: a letter, then letters, digits, `+`, `-` and `.`, up to the colon; no spaces anywhere.
+    private static func hasScheme(_ uri: String) -> Bool {
+        guard let colon = uri.firstIndex(of: ":"), let first = uri.first, first.isASCII, first.isLetter, !uri.contains(where: \.isWhitespace) else { return false }
+        return uri[..<colon].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }
+    }
+    #endif
 }
 #endif

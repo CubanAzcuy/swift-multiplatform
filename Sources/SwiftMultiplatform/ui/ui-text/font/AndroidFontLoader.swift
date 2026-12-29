@@ -21,6 +21,9 @@ import SwiftMultiplatformRuntime
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 #if os(Linux)
+#if canImport(SwiftMultiplatformSkia)
+import SwiftMultiplatformSkia
+#endif
 import Glibc
 #endif
 #endif
@@ -61,8 +64,12 @@ final class AndroidFontLoader: PlatformFontLoader {
         return androidString?("font:has:" + font.spec) != nil
 #elseif os(Linux)
         if case .file(let url) = font.source { return isReadableFile(url.path) }
-        if case .resource = font.source { return false }
+        guard case .name(let name) = font.source else { return false }
+        #if canImport(SwiftMultiplatformSkia)
+        return sc_font_has(name)
+        #else
         return true
+        #endif
 #else
         switch font.source {
         case .name(let name): return !name.hasPrefix(".") && UIFont(name: name, size: 12) != nil

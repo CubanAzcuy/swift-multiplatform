@@ -33,7 +33,8 @@ enum WindowEvent {
     func textArea(_ caret: CGRect)
     func clipboard(primary: Bool) -> String?
     func setClipboard(_ text: String, primary: Bool)
-    func openUri(_ uri: String)
+    /// False when it could not be handed on.
+    func openUri(_ uri: String) -> Bool
     /// Focus, size or settings changed: the view wants to hear the window again.
     func describe() -> AndroidWindow
 }
@@ -55,7 +56,7 @@ final class LinuxInput {
             if let set { system.setClipboard(set, primary: false); return nil }
             return system.clipboard(primary: false)
         }
-        view.openUri = { [unowned system] in system.openUri($0); return true }
+        view.openUri = { [unowned system] in system.openUri($0) }
         view.callIme = { [unowned self] what, _, _, _, _ in
             switch ImeCall(rawValue: what) {
             case .start?, .showKeyboard?, .restart?: isTextInputOn = true; self.system.textInput(true); placeInput()

@@ -18,7 +18,7 @@ private final class Desk: WindowSystem {
     func textArea(_ caret: CGRect) {}
     func clipboard(primary: Bool) -> String? { nil }
     func setClipboard(_ text: String, primary: Bool) {}
-    func openUri(_ uri: String) {}
+    func openUri(_ uri: String) -> Bool { true }
     func describe() -> AndroidWindow { AndroidWindow(width: 400, height: 600, density: 1, fontScale: 1) }
 }
 
