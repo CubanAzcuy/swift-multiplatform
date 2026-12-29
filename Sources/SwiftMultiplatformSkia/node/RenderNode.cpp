@@ -129,6 +129,7 @@ RenderNode::RenderNode(const sk_sp<RenderNodeContext>& context)
       contentCache(),
       contentSnapshot(),
       contentTransformInvariant(true),
+      contentLive(false),
       observersNotified(false),
       dependencies(),
       observers(),
@@ -233,6 +234,17 @@ void RenderNode::setShadowElevation(float shadowElevation) {
         this->observersNotified = false;
     }
     // A shadow also lets the node draw outside its bounds, widening the cull rect.
+    this->invalidateSnapshot(kContent);
+}
+
+// Not Skiko's: content that needs the canvas it ends up on, such as a blur that draws its input into a smaller surface.
+void RenderNode::setContentLive(bool contentLive) {
+    if (this->contentLive == contentLive) return;
+    bool wasPreventingObserverSnapshot = this->preventsObserverSnapshot();
+    this->contentLive = contentLive;
+    if (this->preventsObserverSnapshot() != wasPreventingObserverSnapshot) {
+        this->observersNotified = false;
+    }
     this->invalidateSnapshot(kContent);
 }
 
@@ -513,7 +525,7 @@ void RenderNode::updateDependencies() {
 }
 
 void RenderNode::updateSnapshot() {
-    if (!this->context->shouldUseSnapshotCache() || !this->contentTransformInvariant ||
+    if (!this->context->shouldUseSnapshotCache() || !this->contentTransformInvariant || this->contentLive ||
         !this->contentCache || this->contentSnapshot) {
         return;
     }
@@ -531,7 +543,7 @@ bool RenderNode::drawsTransformDependentContent() const {
 }
 
 bool RenderNode::preventsObserverSnapshot() const {
-    return this->drawsTransformDependentContent() || !this->contentTransformInvariant;
+    return this->drawsTransformDependentContent() || !this->contentTransformInvariant || this->contentLive;
 }
 
 // Snapshots hold the recorded content only: the transform, clip, layer, alpha and

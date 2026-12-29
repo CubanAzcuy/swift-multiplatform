@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Blur and glass as the Skia player draws them: what lies behind is mixed where they are, and nowhere else.
 #if os(Linux) && canImport(SwiftMultiplatformSkia)
+import Dispatch
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
@@ -110,6 +111,44 @@ final class SkiaHazeTests: XCTestCase {
             host.advance(500)
             if let change { change(); Snapshot.sendApplyNotifications(); host.advance(500) }
             return (host.pixel(70, 100), host.pixel(130, 100))
+        }
+    }
+    /// A blur made from a smaller picture costs less than one made from every pixel, and looks nearly the same.
+    func testASmallerInputIsLessWork() {
+        MainActor.assumeIsolated {
+            // No blur, every pixel, a quarter of them.
+            let modes: [HazePerformanceMode?] = [nil, .Quality, .Performance]
+            let hosts = modes.map { mode in
+                SkiaHost(width: 1000, height: 800, density: 1) {
+                    let state = rememberHazeState()
+                    Box(Modifier.empty.size(1000, 800)) {
+                        Row(Modifier.empty.fillMaxSize().hazeSource(state)) {
+                            Box(Modifier.empty.size(500, 800).background(Color(0xFFFF0000))) {}
+                            Box(Modifier.empty.size(500, 800).background(Color(0xFF0000FF))) {}
+                        }
+                        if let mode {
+                            Box(Modifier.empty.fillMaxSize().hazeBlur(state, style: HazeBlurStyle { $0.blurRadius(20); $0.noiseFactor(0) }, performanceMode: mode)) {}
+                        }
+                    }
+                }
+            }
+            defer { hosts.forEach { $0.close() } }
+            hosts.forEach { $0.advance(100); _ = $0.rgba() }
+            var times: [[Double]] = [[], [], []]
+            for _ in 0..<25 {
+                for (i, host) in hosts.enumerated() {
+                    let start = DispatchTime.now().uptimeNanoseconds
+                    _ = host.rgba()
+                    times[i].append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+                }
+            }
+            // The quickest of each: other work on the machine only ever adds to a time. The processor draws here, and enlarging
+            // the result costs it about as much as the blur, so the saving is a quarter to a third.
+            let ms = times.map { $0.min()! }
+            print("BLUR none \(ms[0]) ms, full \(ms[1]) ms, a quarter of the pixels \(ms[2]) ms")
+            XCTAssertLessThan(ms[2] - ms[0], (ms[1] - ms[0]) * 0.95, "\(ms)")
+            let seams = hosts.dropFirst().map { host in [470, 490, 510, 530].map { blue(host.pixel($0, 400)) } }
+            for (a, b) in zip(seams[0], seams[1]) { XCTAssertLessThan(abs(a - b), 12, "\(seams)") }
         }
     }
     /// What lies behind changes its colour: blur and glass show the new one.

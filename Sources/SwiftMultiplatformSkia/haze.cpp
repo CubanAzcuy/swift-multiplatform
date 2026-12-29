@@ -8,6 +8,7 @@
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkDrawable.h"
 #include "include/core/SkShader.h"
+#include "include/core/SkSurface.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkPerlinNoiseShader.h"
@@ -455,6 +456,8 @@ public:
         filter = z.isGlass() ? glassFilter(z) : blurFilter(z);
     }
 
+    bool isSmall() const { return z.width() < z.r() - z.l(); }
+
 protected:
     SkRect onGetBounds() override {
         SkRect r = SkRect::MakeLTRB(z.l(), z.t(), z.r(), z.b());
@@ -471,21 +474,52 @@ protected:
         canvas->translate(z.l(), z.t());
         canvas->scale((z.r() - z.l()) / width, (z.b() - z.t()) / height);
         if (z.bounded() || z.isGlass()) canvas->clipRect(all);
+        if (isSmall() && drawSmall(canvas, width, height, all)) {
+            canvas->restore();
+            drawing = false;
+            return;
+        }
         SkPaint paint;
         paint.setAlphaf(z.f(10));
         paint.setImageFilter(filter);
         canvas->saveLayer(&all, &paint);
         canvas->clipRect(all);
-        canvas->scale(width / (z.r() - z.l()), height / (z.b() - z.t()));
-        canvas->translate(-z.l(), -z.t());
-        if (SkColorGetA((SkColor)z.c[12]) > 0) canvas->drawColor((SkColor)z.c[12]);
-        for (int i = 0; i < z.sources(); i++) sc::drawLayerAt(player, canvas, z.c[14 + 3 * i], z.f(15 + 3 * i), z.f(16 + 3 * i));
+        drawSources(canvas, width, height);
         canvas->restore();
         canvas->restore();
         drawing = false;
     }
 
 private:
+    void drawSources(SkCanvas *canvas, float width, float height) {
+        canvas->scale(width / (z.r() - z.l()), height / (z.b() - z.t()));
+        canvas->translate(-z.l(), -z.t());
+        if (SkColorGetA((SkColor)z.c[12]) > 0) canvas->drawColor((SkColor)z.c[12]);
+        for (int i = 0; i < z.sources(); i++) sc::drawLayerAt(player, canvas, z.c[14 + 3 * i], z.f(15 + 3 * i), z.f(16 + 3 * i));
+    }
+    // A smaller input is filtered at its own size and the result drawn larger, as Android's Haze does. Under a scaled matrix
+    // Skia would filter every pixel of the window. False where the canvas has no surfaces to give (a recording).
+    bool drawSmall(SkCanvas *canvas, float width, float height, const SkRect &all) {
+        SkImageInfo info = canvas->imageInfo().makeWH((int)std::ceil(width), (int)std::ceil(height)).makeAlphaType(kPremul_SkAlphaType);
+        if (info.isEmpty()) return false;
+        auto input = canvas->makeSurface(info), output = canvas->makeSurface(info);
+        if (!input || !output) return false;
+        input->getCanvas()->clear(SK_ColorTRANSPARENT);
+        input->getCanvas()->clipRect(all);
+        drawSources(input->getCanvas(), width, height);
+        output->getCanvas()->clear(SK_ColorTRANSPARENT);
+        SkPaint filtered;
+        filtered.setImageFilter(filter);
+        output->getCanvas()->clipRect(all);
+        output->getCanvas()->saveLayer(&all, &filtered);
+        output->getCanvas()->drawImage(input->makeImageSnapshot(), 0, 0);
+        output->getCanvas()->restore();
+        SkPaint paint;
+        paint.setAlphaf(z.f(10));
+        canvas->drawImageRect(output->makeImageSnapshot(), all, all, SkSamplingOptions(SkFilterMode::kLinear), &paint, SkCanvas::kStrict_SrcRectConstraint);
+        return true;
+    }
+
     sc_player *player;
     Words z;
     sk_sp<SkImageFilter> filter;
@@ -535,8 +569,10 @@ sk_sp<SkImageFilter> progressiveLayerBlur(const int32_t *c, sk_sp<SkImageFilter>
     return pass(down, pass(across, std::move(input)));
 }
 
-void drawHaze(sc_player *player, SkCanvas *canvas, const int32_t *words, size_t count) {
-    canvas->drawDrawable(sk_make_sp<Haze>(player, words, count).get());
+bool drawHaze(sc_player *player, SkCanvas *canvas, const int32_t *words, size_t count) {
+    auto haze = sk_make_sp<Haze>(player, words, count);
+    canvas->drawDrawable(haze.get());
+    return haze->isSmall();
 }
 // HazeGlass.drawRim: light and lines along the edge, over the content.
 void drawHazeRim(SkCanvas *canvas, const int32_t *c) {

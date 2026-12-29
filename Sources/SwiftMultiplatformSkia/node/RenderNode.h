@@ -61,6 +61,7 @@ public:
     float getShadowElevation() const { return this->shadowElevation; }
     void setShadowElevation(float shadowElevation);
     SkColor getAmbientShadowColor() const { return this->ambientShadowColor; }
+    void setContentLive(bool contentLive);
     void setAmbientShadowColor(SkColor ambientShadowColor);
     SkColor getSpotShadowColor() const { return this->spotShadowColor; }
     void setSpotShadowColor(SkColor spotShadowColor);
@@ -138,6 +139,8 @@ private:
     // position relative to a light fixed in device space, so replaying the recording
     // anywhere else yields a different shadow.
     bool contentTransformInvariant;
+    // Never snapshotted, and neither is what inlines it: see setContentLive.
+    bool contentLive;
     // Whether the observers have already been told, since this node was last drawn, that
     // their inlined copy of it is stale. Lets a node reached through several observer paths
     // propagate once instead of once per path. Cleared when the node is drawn (they inline

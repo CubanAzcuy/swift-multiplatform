@@ -54,6 +54,7 @@ struct sc_player {
     std::vector<int32_t> roots;
     SkPath free;                                      // the free-form outline of the layer that comes next in the list
     float density = 1;
+    bool live = false;                                // what is being recorded draws into surfaces of its own
 
     Layer &layer(int32_t id) {
         Layer &l = layers[id];
@@ -146,7 +147,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
         }
         case 11: canvas->drawDrawable(player.node(c[i + 1]).get()); i += 2; break;
         case 12: i += 4; break;                        // an Android view
-        case 26: if (i + 2 > n || c[i + 1] < 0 || 2 + (size_t)c[i + 1] > n - i) return; sc::drawHaze(&player, canvas, c + i + 2, c[i + 1]); i += 2 + c[i + 1]; break;
+        case 26: if (i + 2 > n || c[i + 1] < 0 || 2 + (size_t)c[i + 1] > n - i) return; if (sc::drawHaze(&player, canvas, c + i + 2, c[i + 1])) player.live = true; i += 2 + c[i + 1]; break;
         case 27: sc::drawHazeRim(canvas, c + i + 2); i += 2 + c[i + 1]; break;
         case 13: {
             if (textStyled) {       // command 30 came before it
@@ -381,7 +382,9 @@ void layerPaint(sc_player::Layer &l) {
 void record(sc_player &player, sc_player::Layer &l) {
     SkCanvas *canvas = l.node->beginRecording();
     canvas->translate(l.ol, l.ot);
+    player.live = false;
     play(player, canvas, l.commands.data(), l.commands.size());
+    l.node->setContentLive(player.live);
     l.node->endRecording();
 }
 }  // namespace
