@@ -53,6 +53,7 @@ final class ButtonTextSizeTests: XCTestCase {
     }
 
     /// TEMPORARY: numbers of UIKit's and SwiftUI's own views.
+    @available(iOS 26, *)
     func testProbe() {
         for category in [UIContentSizeCategory.extraSmall, .large, .accessibilityExtraLarge] {
             let n = category.rawValue.replacingOccurrences(of: "UICTContentSizeCategory", with: "")

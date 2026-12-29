@@ -26,10 +26,31 @@ final class BlackAreaUITests: XCTestCase {
         }
     }
 
-    private func check(_ app: XCUIApplication, _ name: String) {
+    /// The keyboard comes and goes: nothing black is left where it was.
+    func testTheKeyboard() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "input", "MC_LIGHT": "1", "MC_NOPANEL": "1"]
+        app.launch()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        check(app, "keyboard before", list: pad)
+        for i in 0..<2 {
+            field.tap()
+            try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator uses the Mac's keyboard")
+            sleep(1)
+            check(app, "keyboard \(i)", list: pad)
+            app.typeText("a\n")
+            if app.keyboards.firstMatch.exists { app.swipeDown(velocity: .fast) }
+            sleep(1)
+            check(app, "keyboard closed \(i)", list: pad)
+        }
+    }
+
+    private func check(_ app: XCUIApplication, _ name: String, list: Bool = true) {
         let shot = XCUIScreen.main.screenshot()
         let a = XCTAttachment(screenshot: shot); a.name = name.replacingOccurrences(of: " ", with: "-"); a.lifetime = .keepAlways; add(a)
-        XCTAssertTrue(app.staticTexts["Tests"].firstMatch.isHittable, "\(name): the list is gone")
+        if list { XCTAssertTrue(app.staticTexts["Tests"].firstMatch.isHittable, "\(name): the list is gone") }
         guard let img = shot.image.cgImage else { return XCTFail("no pixels") }
         let w = 160, h = 160
         var px = [UInt8](repeating: 0, count: w * h * 4)
