@@ -422,18 +422,18 @@ final class CompareRuntimeTests: XCTestCase {
     }
 
     func testTheSnapshotIdSetAgreesWithASet() {
-        var bits = SnapshotIdSet(), model = Set<Int>()
+        var bits = SnapshotIdSet(), model = Set<SnapshotId>()
         var seed: UInt64 = 7
         func random(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
-        var top = 0
+        var top: SnapshotId = 0
         for _ in 0..<20_000 {
-            top += random(3)
-            let id = max(0, top - (random(10) == 0 ? random(700) : random(60)))
+            top += SnapshotId(random(3))
+            let id = max(0, top - SnapshotId(random(10) == 0 ? random(700) : random(60)))
             if random(3) == 0 { bits.remove(id); model.remove(id) } else { bits.insert(id); model.insert(id) }
-            let probe = max(0, top - random(400))
+            let probe = max(0, top - SnapshotId(random(400)))
             XCTAssertEqual(bits.contains(probe), model.contains(probe))
         }
-        var all: [Int] = []
+        var all: [SnapshotId] = []
         bits.forEach { all.append($0) }
         XCTAssertEqual(all, model.sorted())
         XCTAssertEqual(bits.lowest(-1), model.min())

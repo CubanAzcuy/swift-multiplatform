@@ -19,10 +19,10 @@ import XCTest
 
 /// Kotlin's set returns a new set; ours is a value that changes in place.
 private extension SnapshotIdSet {
-    func set(_ id: Int) -> SnapshotIdSet { var s = self; s.insert(id); return s }
-    func clear(_ id: Int) -> SnapshotIdSet { var s = self; s.remove(id); return s }
+    func set(_ id: some BinaryInteger) -> SnapshotIdSet { var s = self; s.insert(SnapshotId(id)); return s }
+    func clear(_ id: some BinaryInteger) -> SnapshotIdSet { var s = self; s.remove(SnapshotId(id)); return s }
     func andNot(_ ids: SnapshotIdSet) -> SnapshotIdSet { var s = self; s.subtract(ids); return s }
-    var ids: [Int] { var out: [Int] = []; forEach { out.append($0) }; return out }
+    var ids: [Int] { var out: [Int] = []; forEach { out.append(Int($0)) }; return out }
 }
 
 private struct Random: RandomNumberGenerator {
@@ -39,7 +39,7 @@ private struct Random: RandomNumberGenerator {
 
 final class SnapshotIdSetTests: XCTestCase {
     private func check(_ set: SnapshotIdSet, _ index: Int, _ value: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        if set.contains(index) != value { XCTFail("Bit \(index) should be \(value)", file: file, line: line) }
+        if set.contains(SnapshotId(index)) != value { XCTFail("Bit \(index) should be \(value)", file: file, line: line) }
     }
     private let times = 10000
 
@@ -179,21 +179,21 @@ final class SnapshotIdSetTests: XCTestCase {
     }
 
     func testShouldReportTheCorrectLowest() {
-        for number in 0..<64 { XCTAssertEqual(number, SnapshotIdSet.empty.set(number).lowest(-1)) }
+        for number in 0..<64 { XCTAssertEqual(SnapshotId(number), SnapshotIdSet.empty.set(number).lowest(-1)) }
     }
 
     func testShouldOverflowGracefully() {
-        let s = SnapshotIdSet.empty.set(0).set(Int.max)
+        let s = SnapshotIdSet.empty.set(0).set(SnapshotId.max)
         XCTAssertTrue(s.contains(0))
-        XCTAssertTrue(s.contains(Int.max))
+        XCTAssertTrue(s.contains(SnapshotId.max))
         XCTAssertFalse(s.contains(1))
     }
 
     func testIteratingASetThatHoldsAnIdNearTheTop() throws {
         // A trap ends the whole run, so the check is skipped until the library adds without overflow.
-        var ids: [Int] = []
-        SnapshotIdSet.empty.set(0).set(Int.max).forEach { ids.append($0) }
-        XCTAssertEqual(ids, [0, Int.max])
+        var ids: [SnapshotId] = []
+        SnapshotIdSet.empty.set(0).set(SnapshotId.max).forEach { ids.append($0) }
+        XCTAssertEqual(ids, [0, SnapshotId.max])
     }
 
     func testLowestAndUnionsInEveryPartOfTheSet() {
@@ -202,7 +202,7 @@ final class SnapshotIdSetTests: XCTestCase {
         XCTAssertEqual(SnapshotIdSet.empty.set(1000).set(5).lowest(-1), 5)          // below the bound
         var union = SnapshotIdSet.empty.set(1000).set(5)
         union.formUnion(SnapshotIdSet.empty.set(3000))                              // no array, another bound
-        for id in [5, 1000, 3000] { XCTAssertTrue(union.contains(id), "\(id)") }
+        for id: SnapshotId in [5, 1000, 3000] { XCTAssertTrue(union.contains(id), "\(id)") }
         XCTAssertFalse(union.contains(4))
         union.subtract(SnapshotIdSet.empty.set(2000).set(5))                        // across bounds
         XCTAssertFalse(union.contains(5))
@@ -212,7 +212,7 @@ final class SnapshotIdSetTests: XCTestCase {
     func testShouldValidWhenSetIsLarge() {
         let operations = Self.data.replacingOccurrences(of: "\n", with: "").split(separator: ",").map {
             let parts = $0.split(separator: ":")
-            return (Int(parts[0])!, parts[1] == "true")
+            return (SnapshotId(parts[0])!, parts[1] == "true")
         }
         var set = SnapshotIdSet.empty
         for (value, op) in operations {

@@ -29,28 +29,28 @@ public protocol StateObject: AnyObject {}
 
 /// One version of a state object's value.
 class StateRecord {
-    var snapshotId: Int
+    var snapshotId: SnapshotId
     var next: StateRecord?
     /// Counts the writes into this record: a snapshot writes a state again and again in one record.
     var writes = 0
-    init(_ snapshotId: Int) { self.snapshotId = snapshotId }
+    init(_ snapshotId: SnapshotId) { self.snapshotId = snapshotId }
     /// Copies the value of `other` (same concrete type) into this record.
     func assign(from other: StateRecord) { fatalError("override") }
     /// A new record of the same type holding this record's value.
-    func cloned(_ snapshotId: Int) -> StateRecord { fatalError("override") }
+    func cloned(_ snapshotId: SnapshotId) -> StateRecord { fatalError("override") }
 }
 
 final class ValueRecord<T>: StateRecord {
     var value: T
     /// How often a state list was changed in size (Compose's structuralChange): what its iterators and views check.
     var structure = 0
-    init(_ snapshotId: Int, _ value: T) { self.value = value; super.init(snapshotId) }
+    init(_ snapshotId: SnapshotId, _ value: T) { self.value = value; super.init(snapshotId) }
     override func assign(from other: StateRecord) {
         let other = other as! ValueRecord<T>
         value = other.value
         structure = other.structure
     }
-    override func cloned(_ snapshotId: Int) -> StateRecord {
+    override func cloned(_ snapshotId: SnapshotId) -> StateRecord {
         let copy = ValueRecord(snapshotId, value)
         copy.structure = structure
         return copy
@@ -71,8 +71,16 @@ protocol SnapshotTokenProvider: AnyObject {
     func snapshotToken(in snapshot: Snapshot) -> Int
 }
 
-let INVALID_SNAPSHOT = 0
-let PREEXISTING_SNAPSHOT = 1
+/// Compose's snapshot ids are Long: a new one for every apply would use up an `Int` of 32 bits (WebAssembly). Where `Int` has
+/// 64 bits this is `Int`.
+#if _pointerBitWidth(_64)
+public typealias SnapshotId = Int
+#else
+public typealias SnapshotId = Int64
+#endif
+
+let INVALID_SNAPSHOT: SnapshotId = 0
+let PREEXISTING_SNAPSHOT: SnapshotId = 1
 
 // MARK: - Thread-local snapshot state
 
@@ -118,7 +126,7 @@ enum SnapshotEngine {
     /// Recursive so engine helpers can nest. User code runs under it in merge policies, in derived states' equality, and in the
     /// deinit of values that a write or record recycling lets go of.
     static let lock = NSRecursiveLock()
-    static var nextId = 2
+    static var nextId: SnapshotId = 2
     static var open = SnapshotIdSet()
     /// What every open snapshot keeps readable (Compose's pinningTable). A snapshot's place is taken as it is made and given up as it
     /// closes; it holds no reference to the snapshot.
@@ -158,7 +166,7 @@ enum SnapshotEngine {
         return try body()
     }
 
-    static func lowestPinned() -> Int { pinningTable.lowestOrDefault(Int.max) }
+    static func lowestPinned() -> SnapshotId { pinningTable.lowestOrDefault(.max) }
 
     // MARK: Records no snapshot can read (Compose's overwriteUnusedRecordsLocked)
 
@@ -210,7 +218,7 @@ enum SnapshotEngine {
     }
 
     /// The first record at or after `limit`, or the youngest there is.
-    private static func youngest(_ head: StateRecord, from limit: Int) -> StateRecord {
+    private static func youngest(_ head: StateRecord, from limit: SnapshotId) -> StateRecord {
         var current: StateRecord? = head
         var best = head
         while let record = current {
@@ -224,11 +232,11 @@ enum SnapshotEngine {
     // MARK: Records
 
     @inline(__always)
-    static func valid(_ rid: Int, _ sid: Int, _ invalid: SnapshotIdSet) -> Bool {
+    static func valid(_ rid: SnapshotId, _ sid: SnapshotId, _ invalid: SnapshotIdSet) -> Bool {
         rid != INVALID_SNAPSHOT && rid <= sid && !invalid.contains(rid)
     }
 
-    static func readable(_ head: StateRecord, _ sid: Int, _ invalid: SnapshotIdSet) -> StateRecord? {
+    static func readable(_ head: StateRecord, _ sid: SnapshotId, _ invalid: SnapshotIdSet) -> StateRecord? {
         var best: StateRecord?
         var r: StateRecord? = head
         while let x = r {
@@ -258,7 +266,7 @@ enum SnapshotEngine {
     }
 
     /// Writes `source`'s value into a recycled or new record tagged `sid`.
-    static func newRecord(_ head: StateRecord, _ sid: Int, from source: StateRecord) -> StateRecord {
+    static func newRecord(_ head: StateRecord, _ sid: SnapshotId, from source: StateRecord) -> StateRecord {
         if let rec = overwritableRecord(head) {
             rec.assign(from: source)
             rec.snapshotId = sid
@@ -309,7 +317,7 @@ enum SnapshotEngine {
         return changed
     }
 
-    static func openBut(_ id: Int) -> SnapshotIdSet {
+    static func openBut(_ id: SnapshotId) -> SnapshotIdSet {
         var ids = open
         ids.remove(id)
         return ids
@@ -423,7 +431,7 @@ enum SnapshotEngine {
 
     enum Action { case take, drop, merged(StateRecord) }
 
-    static func conflicts(_ snap: MutableSnapshot, _ targetId: Int, _ targetInvalid: SnapshotIdSet)
+    static func conflicts(_ snap: MutableSnapshot, _ targetId: SnapshotId, _ targetInvalid: SnapshotIdSet)
         -> [(RecordStateObject, Action, StateRecord)]? {
         let own = ownIds(snap)
         var actions: [(RecordStateObject, Action, StateRecord)] = []
@@ -709,7 +717,7 @@ enum SnapshotEngine {
         if let t = obj as? SnapshotTokenProvider { return t.snapshotToken(in: snap) }
         return withLock {
             if let r = obj as? RecordStateObject, let rec = readable(r.firstRecord, snap.snapshotId, snap.invalid) {
-                return (ObjectIdentifier(rec).hashValue &* 31 &+ rec.snapshotId) &* 31 &+ rec.writes
+                return (ObjectIdentifier(rec).hashValue &* 31 &+ Int(truncatingIfNeeded: rec.snapshotId)) &* 31 &+ rec.writes
             }
             return (plainVersions[ObjectIdentifier(obj)]?.version ?? 0) &* 31 &+ 7
         }
@@ -737,7 +745,7 @@ public struct SnapshotApplyConflictError: Error {
 /// An isolated, consistent view of every state object (Compose's Snapshot). Read-only unless it is a
 /// `MutableSnapshot`. Dispose snapshots you take (or apply mutable ones), or they pin old records.
 public class Snapshot {
-    public internal(set) var snapshotId: Int
+    public internal(set) var snapshotId: SnapshotId
     var invalid: SnapshotIdSet
     var previousIds = SnapshotIdSet()
     let parent: Snapshot?
@@ -746,7 +754,7 @@ public class Snapshot {
     /// For a read-only one: the taken snapshot whose records it reads, which waits for it (`openNested`).
     var keptParent: MutableSnapshot?
 
-    init(id: Int, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?) {
+    init(id: SnapshotId, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?) {
         snapshotId = id
         self.invalid = invalid
         self.parent = parent
@@ -809,7 +817,7 @@ public class MutableSnapshot: Snapshot {
     var openNested = 0, recordsLeft = false
     let writeObserver: ((StateObject) -> Void)?
 
-    init(id: Int, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?,
+    init(id: SnapshotId, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?,
          writeObserver: ((StateObject) -> Void)?) {
         self.writeObserver = writeObserver
         super.init(id: id, invalid: invalid, parent: parent, readObserver: readObserver)
@@ -838,7 +846,7 @@ final class NestedMutableSnapshot: MutableSnapshot {
 }
 
 final class GlobalSnapshot: MutableSnapshot {
-    init(id: Int, invalid: SnapshotIdSet) {
+    init(id: SnapshotId, invalid: SnapshotIdSet) {
         super.init(id: id, invalid: invalid, parent: nil, readObserver: nil, writeObserver: nil)
     }
     override var isGlobal: Bool { true }
