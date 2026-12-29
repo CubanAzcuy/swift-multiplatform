@@ -507,8 +507,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     let horizontal = ordered.count == 2
     // UIAlertController's (iOS 27): a title without a message is in regular weight, and in the middle when it fits on one line.
     let message = message?.isEmpty == true ? nil : message, alone = glass && message == nil
-    var titleStyle = typography.headline
-    titleStyle.fontWeight = alone ? .regular : .semiBold
+    let titleStyle = typography.headline.copy(fontWeight: alone ? .regular : .semiBold)
     let measurer = rememberTextMeasurer(file: file, line: line, column: column)
     let left = glass && !(alone && measurer.measure(title, style: titleStyle, constraints: Constraints(minW: 0, maxW: width - 60, minH: 0, maxH: .infinity)).lineCount == 1)
     let insets = LocalWindowInsetsHolder.current
