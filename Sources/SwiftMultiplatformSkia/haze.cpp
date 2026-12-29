@@ -292,19 +292,6 @@ sk_sp<SkShader> noiseShader() {
     return shader;
 }
 // A gradient as Swift writes it, from its command word.
-sk_sp<SkShader> gradient(const int32_t *c, const SkMatrix &m) {
-    auto g = [&](int k) { return sc::f(c[k]); };
-    int kind = c[1], count = c[3];
-    auto tile = (SkTileMode)c[2];
-    std::vector<SkColor> colors(count);
-    std::vector<float> stops(count);
-    for (int k = 0; k < count; k++) { colors[k] = (SkColor)c[8 + k]; stops[k] = g(8 + count + k); }
-    SkPoint pts[2] = {{g(4), g(5)}, {g(6), g(7)}};
-    if (kind == 0) return SkGradientShader::MakeLinear(pts, colors.data(), stops.data(), count, tile, 0, &m);
-    if (kind == 1) return SkGradientShader::MakeRadial(pts[0], std::max(g(6), 0.01f), colors.data(), stops.data(), count, tile, 0, &m);
-    return SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), stops.data(), count, 0, &m);
-}
-
 // The places of the values: see HazeBlur.android.swift.
 struct Words {
     std::vector<int32_t> c;
@@ -335,7 +322,7 @@ sk_sp<SkImageFilter> blurFilter(const Words &z) {
     auto brush = [&](const SkMatrix &m) -> sk_sp<SkShader> {
         int n = c[i], at = i + 1;
         i = at + n;
-        return n == 0 ? nullptr : gradient(c + at, m);
+        return n == 0 ? nullptr : sc::brushShader(c + at, m);
     };
     struct Tint { int kind; SkBlendMode mode; SkColor color; sk_sp<SkShader> brush; sk_sp<SkColorFilter> filter; };
     std::vector<Tint> tints;
@@ -552,8 +539,8 @@ sk_sp<SkImageFilter> progressiveLayerBlur(const int32_t *c, sk_sp<SkImageFilter>
         SkPoint pts[2] = {{g(5), g(6)}, {g(7), g(8)}};
         mask = kind == 1 ? SkGradientShader::MakeLinear(pts, colors, stops, 16, SkTileMode::kClamp)
                          : SkGradientShader::MakeRadial(pts[0], std::max(g(7), 0.01f), colors, stops, 16, SkTileMode::kClamp);
-    } else if (c[7] != 3) {     // a gradient as drawn; a picture as mask blurs everywhere
-        mask = gradient(c + 6, SkMatrix::I());
+    } else {                    // any brush
+        mask = sc::brushShader(c + 6, SkMatrix::I());
     }
     if (!mask) mask = SkShaders::Color(SK_ColorBLACK);
     float out = decal ? radius : 0;       // beyond a decal edge there is nothing, which fades what is near it

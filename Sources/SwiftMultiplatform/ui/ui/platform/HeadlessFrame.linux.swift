@@ -125,6 +125,7 @@ final class HeadlessFrame {
                 case Op.project: put("save perspective \(num(f(18))),\(num(f(19)))"); origins.append(at); depth += 1; i += 23
                 case Op.z: put("z \(c[i + 1])"); i += 2
                 case Op.shaderMatrix: put("shader matrix"); i += 7
+                case Op.runtimeShader: put("shader \(c[i + 2])"); i += 2 + Int(c[i + 1])
                 case Op.haze, Op.hazeRim: put(c[i] == Op.haze ? "haze" : "hazeRim"); i += 2 + Int(c[i + 1])
                 default: preconditionFailure("command \(c[i]) at \(i)")
                 }

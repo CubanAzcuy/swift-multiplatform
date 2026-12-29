@@ -209,12 +209,10 @@ final class Recorder {
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
         let b = b.placed(in: r), kind: Int32
-        #if os(Android)
         if b.kind == .shader, let s = b.shader {
             if s.runs { putShader(s, apply: true, from: CGPoint(x: CGFloat(b.from.x), y: CGFloat(b.from.y)), local: b.extra?.local, by: CGPoint(x: dx, y: dy)) }
             return
         }
-        #endif
         if let t = b.extra?.local, b.kind != .solid {
             // The shader's matrix, in pixels: a place q is where `t` puts (q / scale - d), d later.
             put(Op.shaderMatrix)
@@ -256,7 +254,6 @@ final class Recorder {
             put(Int32(bitPattern: (c.a * alphaMultiplier).bitPattern))
         }
     }
-    #if os(Android)
     /// The words of a text: how many, then its UTF-16 units.
     func putString(_ s: String) {
         put(Int32(s.utf16.count))
@@ -288,7 +285,6 @@ final class Recorder {
         }
         words[start] = Int32(words.count - start - 1)
     }
-    #endif
     /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one, a composite is
     /// Android's ComposeShader. Nothing for one that android.graphics has no shader for.
     func putBrushShader(_ b: Brush, _ size: CGSize) {
@@ -580,12 +576,10 @@ final class Recorder {
             alphaMultiplier = was
             return
         }
-        #if os(Android)
         // The spans' runtime shaders, with their uniforms of now: ShaderBrushSpan finds them by number while the text is drawn.
         for brush in h.shaders {
             if let s = brush.shader, s.runs { putShader(s, apply: false, from: .zero, local: brush.extra?.transform, by: area.origin) }
         }
-        #endif
         with { dx, dy in
             var fill = argb(l.spans.first?.color ?? color, alpha)
             // AndroidTextPaint.setBrush and setDrawStyle: the shader and stroke of the text that follows. Its places count

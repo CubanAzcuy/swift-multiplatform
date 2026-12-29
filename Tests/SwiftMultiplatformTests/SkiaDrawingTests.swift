@@ -109,5 +109,77 @@ final class SkiaDrawingTests: XCTestCase {
             XCTAssertGreaterThan(red, 100)
         }
     }
+
+    /// ShaderScreen's: red up to `edge` pixels, then blue.
+    private func halves(_ edge: Float) -> RuntimeShader {
+        let s = RuntimeShader(agsl: """
+            uniform float edge;
+            half4 main(float2 p) { return p.x < edge ? half4(1, 0, 0, 1) : half4(0, 0, 1, 1); }
+            """)
+        s.setFloatUniform("edge", edge)
+        return s
+    }
+
+    /// RuntimeShader with Android's source: a shape, a colour and a picture given to it, one that does not compile.
+    func testAnAppsOwnShader() {
+        MainActor.assumeIsolated {
+            XCTAssertTrue(RuntimeShader.isSupported)
+            let half = halves(40)
+            let p = picture { Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(ShaderBrush(half)) }) {} }
+            XCTAssertEqual(p[20][38].r, 255); XCTAssertEqual(p[20][38].b, 0); XCTAssertEqual(p[20][42].b, 255); XCTAssertEqual(p[20][42].r, 0)
+
+            let mixed = RuntimeShader(agsl: """
+                uniform shader under; layout(color) uniform half4 ink; uniform int2 from;
+                half4 main(float2 p) { return p.y < float(from.y) ? ink : under.eval(p); }
+                """)
+            mixed.setColorUniform("ink", Color(0, 255, 0)); mixed.setIntUniform("from", 0, 100); mixed.setInputShader("under", ShaderBrush(half))
+            let q = picture { Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(ShaderBrush(mixed)) }) {} }
+            XCTAssertEqual(q[50][20].g, 255); XCTAssertEqual(q[50][20].r, 0); XCTAssertEqual(q[150][20].r, 255); XCTAssertEqual(q[150][60].b, 255)
+
+            let broken = RuntimeShader(agsl: "half4 main(float2 p) { return nothing; }")
+            let none = picture { Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(ShaderBrush(broken)) }) {} }
+            XCTAssertEqual(none[50][50].r, 255); XCTAssertEqual(none[50][50].b, 255)
+        }
+    }
+
+    /// The same shader in words, over what a layer draws, and as the mask of a blur.
+    func testAnAppsOwnShaderInTextLayersAndBlurs() {
+        MainActor.assumeIsolated {
+            let half = halves(60)
+            let words = ink { Text(buildAnnotatedString { b in b.withStyle(SpanStyle(brush: ShaderBrush(half))) { $0.append("HHHHHH") } }, style: TextStyle(fontSize: 40.sp)) }
+            XCTAssertGreaterThan(words.left.r, 200, "\(words)"); XCTAssertGreaterThan(words.right.b, 200, "\(words)")
+
+            // The words are not laid out again when only a uniform changes.
+            let blue = mutableStateOf(false), host = SkiaHost(width: 200, height: 100, density: 1) {
+                Box(Modifier.empty.fillMaxSize().background(.white)) {
+                    Text(buildAnnotatedString { b in b.withStyle(SpanStyle(brush: ShaderBrush(half))) { $0.append("HHHHHH") } },
+                         modifier: Modifier.empty.drawBehind { _ in half.setFloatUniform("edge", blue.value ? 0 : 500) }, style: TextStyle(fontSize: 40.sp, fontWeight: .black))
+                }
+            }
+            defer { host.close() }
+            for later in [false, true] {
+                blue.value = later
+                host.advance(100)
+                let line = (0 ..< 150).map { host.pixel($0, 25) }
+                let red = line.filter { $0 >> 16 & 255 > 200 && $0 & 255 < 80 }.count, ink = line.filter { $0 & 255 > 200 && $0 >> 16 & 255 < 80 }.count
+                XCTAssertGreaterThan(later ? ink : red, 5); XCTAssertEqual(later ? red : ink, 0)
+            }
+
+            let moved = RuntimeShader(agsl: "uniform shader content; half4 main(float2 p) { return content.eval(p).bgra; }")
+            let p = picture { Box(Modifier.empty.size(100, 100).graphicsLayer { $0.renderEffect = .createRuntimeShaderEffect(moved, "content") }.background(Color(255, 0, 0))) {} }
+            XCTAssertEqual(p[50][50].b, 255); XCTAssertEqual(p[50][50].r, 0)
+
+            let mask = RuntimeShader(agsl: "half4 main(float2 p) { return half4(0, 0, 0, p.x < 100 ? 0 : 1); }")
+            let both = Brush.composite(ShaderBrush(mask), .solid(Color(0, 0, 0)), .srcIn)
+            for brush in [ShaderBrush(mask), both] {
+                let b = picture {
+                    Box(Modifier.empty.size(200, 200).blur(.shader(maxRadius: 16) { _, _ in brush }).drawBehind { s in
+                        for i in 0 ..< 20 { s.drawRect(Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 10, y: 0), size: CGSize(width: 5, height: 200)) }
+                    }) {}
+                }
+                XCTAssertGreaterThan(b[100][47].r - b[100][42].r, 200, "sharp at the left"); XCTAssertLessThan(abs(b[100][157].r - b[100][152].r), 40, "blurred at the right")
+            }
+        }
+    }
 }
 #endif

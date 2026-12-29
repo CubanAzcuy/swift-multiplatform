@@ -197,7 +197,34 @@ std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
                 out.resetShadows();
                 out.addShadow(TextShadow((SkColor)v[0], SkPoint::Make(f(v[1]), f(v[2])), r > 0 ? 0.57735f * r + 0.5f : 0));
             } else if (kind == 4) { out.resetFontFeatures(); addFeatures(out, v); }
-            else if (kind == 5) {
+            else if (kind == 8 || kind == 11) {      // ShaderBrushSpan: under a shader only the colour's alpha counts
+                float alpha = f(kind == 8 ? v[3] : v[2]);
+                sk_sp<SkShader> shader;
+                if (kind == 11) shader = sc::madeShader(v[1]);
+                else {      // the same words as a command 20, but in another order
+                    std::vector<int32_t> w = {20, v[1] | (v[0] > 8 + 2 * v[8] ? 16 : 0), v[2], v[8], v[4], v[5], v[6], v[7]};
+                    if (v[1] == 3) w[4] = v[9], w[5] = v[4], w[6] = v[5], w[7] = v[6];
+                    else w.insert(w.end(), v + 9, v + 1 + v[0]);
+                    shader = sc::gradientShader(w.data());
+                }
+                if (!shader) return;
+                fg.setShader(std::move(shader));
+                if (!std::isnan(alpha)) fg.setAlphaf(std::clamp(alpha, 0.0f, 1.0f));
+                out.setForegroundColor(fg);
+            } else if (kind == 9) {     // DrawStyleSpan
+                float width = f(v[1]);
+                fg.setStyle(width >= 0 ? SkPaint::kStroke_Style : SkPaint::kFill_Style);
+                fg.setPathEffect(nullptr);
+                if (width >= 0) {
+                    fg.setStrokeWidth(width);
+                    fg.setStrokeCap(v[2] == 1 ? SkPaint::kRound_Cap : v[2] == 2 ? SkPaint::kSquare_Cap : SkPaint::kButt_Cap);
+                    fg.setStrokeJoin(v[3] == 1 ? SkPaint::kRound_Join : v[3] == 2 ? SkPaint::kBevel_Join : SkPaint::kMiter_Join);
+                    fg.setStrokeMiter(f(v[4]));
+                    size_t at = 5;
+                    if (v[0] > 4) fg.setPathEffect(sc::readPathEffect(v, at));
+                }
+                out.setForegroundColor(fg);
+            } else if (kind == 5) {
                 std::string tag;
                 for (int32_t i = 0; i < v[0] && v[1 + i] != ','; i++) tag.push_back((char)v[1 + i]);
                 out.setLocale(SkString(tag.c_str()));
@@ -653,11 +680,15 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
         plain = *look; plain.setShader(nullptr); with = &plain; textBlend = SkBlendMode::kSrcOver;
     }
     if (look) { canvas->translate(x, y); x = 0; y = 0; }      // the shader's places count from the text's corner
+    // The places of a span's shader count from the text's corner too, and an app's own shader may have other uniforms now.
+    bool shaded = false, live = false;
+    records(t.extra, [&](int32_t kind, int32_t, int32_t, const int32_t *) { if (kind == 8 || kind == 11) shaded = true; if (kind == 11) live = true; });
+    if (shaded) { canvas->translate(x, y); x = 0; y = 0; }
     bool recolored = false;
-    if (!look && !t.styled && t.color != color && t.blend == textBlend && t.spans.empty() && (t.look & (32 | 64)) == 0) {
+    if (!live && !look && !t.styled && t.color != color && t.blend == textBlend && t.spans.empty() && (t.look & (32 | 64)) == 0) {
         // Only the colour is another, and it is every letter's: the lines stay as they are.
         recolored = true;
-    } else if (look || t.styled || t.color != color || t.blend != textBlend) {
+    } else if (live || look || t.styled || t.color != color || t.blend != textBlend) {
         t.color = color; t.blend = textBlend; t.styled = look != nullptr;
         t.paragraph = build(t, with);
         t.paragraph->layout(t.layoutWidth);

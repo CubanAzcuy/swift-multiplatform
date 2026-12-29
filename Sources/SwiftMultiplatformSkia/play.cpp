@@ -86,6 +86,9 @@ size_t readPath(const int32_t *c, size_t at, SkPathBuilder &path) {
     return end;
 }
 
+}  // namespace
+
+namespace sc {
 // Reads a path effect at `at` and leaves it after its words.
 sk_sp<SkPathEffect> readPathEffect(const int32_t *c, size_t &at) {
     size_t i = at;
@@ -96,7 +99,7 @@ sk_sp<SkPathEffect> readPathEffect(const int32_t *c, size_t &at) {
             at = i + 3 + n; return SkDashPathEffect::Make(SkSpan<const SkScalar>(v.data(), v.size()), f(c[i + 2]));
         }
         case 2: at = i + 2; return SkCornerPathEffect::Make(f(c[i + 1]));
-        case 3: { at = i + 1; auto outer = readPathEffect(c, at); auto inner = readPathEffect(c, at); return SkPathEffect::MakeCompose(outer, inner); }
+        case 3: { at = i + 1; auto outer = sc::readPathEffect(c, at); auto inner = sc::readPathEffect(c, at); return SkPathEffect::MakeCompose(outer, inner); }
         default: {
             SkPathBuilder p; at = readPath(c, i + 4, p);
             auto style = c[i + 3] == 0 ? SkPath1DPathEffect::kTranslate_Style : c[i + 3] == 1 ? SkPath1DPathEffect::kRotate_Style : SkPath1DPathEffect::kMorph_Style;
@@ -104,7 +107,9 @@ sk_sp<SkPathEffect> readPathEffect(const int32_t *c, size_t &at) {
         }
     }
 }
+}
 
+namespace {
 // A rectangle with four radii from the list; a negative one cuts the corner off.
 SkPath corners(float w, float h, const int32_t *r) {
     float a = f(r[0]), b = f(r[1]), d = f(r[2]), e = f(r[3]);
@@ -243,34 +248,17 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i += 7; break;
         }
         case 20: {
-            // Bit 16: a colour outside sRGB, so each stop also has its colour as four floats (Recorder.putGradient).
-            int kind = c[i + 1] & 15, count = c[i + 3];
-            bool parts = (c[i + 1] & 16) != 0;
-            if (kind == 3) {
-                if (auto img = sc::image(c[i + 4])) {
-                    SkMatrix m = SkMatrix::MakeAll(g(i + 7), 0, g(i + 5), 0, g(i + 7), g(i + 6), 0, 0, 1);
-                    m.postConcat(shaderMatrix);
-                    paint.setShader(img->makeShader((SkTileMode)(c[i + 2] & 255), (SkTileMode)(c[i + 2] >> 8), SkSamplingOptions(SkFilterMode::kLinear), &m));
-                }
-            } else {
-                std::vector<SkColor4f> colors(count); std::vector<SkScalar> stops(count);
-                for (int k = 0; k < count; k++) {
-                    size_t at = i + 8 + 2 * count + 4 * k;
-                    colors[k] = parts ? SkColor4f{g(at), g(at + 1), g(at + 2), g(at + 3)} : SkColor4f::FromColor((SkColor)c[i + 8 + k]);
-                    stops[k] = g(i + 8 + count + k);
-                }
-                auto srgb = SkColorSpace::MakeSRGB();
-                SkPoint pts[2] = {{g(i + 4), g(i + 5)}, {g(i + 6), g(i + 7)}};
-                SkTileMode tile = (SkTileMode)c[i + 2];
-                // As hwui: stops blend premultiplied, so a fade to clear keeps its colour.
-                auto premul = SkGradientShader::kInterpolateColorsInPremul_Flag;
-                if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), srgb, stops.data(), count, tile, premul));
-                else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), srgb, stops.data(), count, tile, premul));
-                else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), srgb, stops.data(), count, premul));
-                if (!shaderMatrix.isIdentity() && paint.getShader()) paint.setShader(paint.getShader()->makeWithLocalMatrix(shaderMatrix));
-            }
+            auto made = sc::gradientShader(c + i);
+            if (made && !shaderMatrix.isIdentity()) made = made->makeWithLocalMatrix(shaderMatrix);
+            if (made) paint.setShader(std::move(made));
             shaderMatrix = SkMatrix::I();
-            i += 8 + (parts ? 6 : 2) * count; break;
+            i += 8 + ((c[i + 1] & 16) != 0 ? 6 : 2) * c[i + 3]; break;
+        }
+        case 42: {      // a RuntimeShader: the next shape's, or found by its number by a text's span
+            if (i + 2 > n || c[i + 1] < 0 || 2 + (size_t)c[i + 1] > n - i) return;
+            auto made = sc::runtimeShader(c + i + 2);
+            if (c[i + 3] != 0) paint.setShader(std::move(made));
+            i += 2 + c[i + 1]; break;
         }
         case 21: i += 8; break;                        // a ripple
         case 22: {
@@ -316,7 +304,7 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             paint.setStrokeJoin(c[i + 1] == 0 ? SkPaint::kMiter_Join : c[i + 2] == 1 ? SkPaint::kRound_Join : c[i + 2] == 2 ? SkPaint::kBevel_Join : SkPaint::kMiter_Join);
             paint.setStrokeMiter(c[i + 1] == 0 ? 4 : g(i + 3));
             size_t at = i + 4;
-            paint.setPathEffect(c[i + 1] > 2 ? readPathEffect(c, at) : nullptr);
+            paint.setPathEffect(c[i + 1] > 2 ? sc::readPathEffect(c, at) : nullptr);
             i += 2 + c[i + 1]; break;
         }
         default: fprintf(stderr, "Compose: command %d at %zu\n", c[i], i); return;
@@ -367,6 +355,14 @@ void layerPaint(sc_player::Layer &l) {
             i += 4;
         } else if (c[i] == 1) { filter = SkImageFilters::Offset(f(c[i + 1]), f(c[i + 2]), filter); i += 3; }
         else if (c[i] == 3) { filter = sc::progressiveLayerBlur(c + i + 2, filter); i += 2 + c[i + 1]; }
+        else if (c[i] == 4) {       // createRuntimeShaderEffect: the input's name, then a command 42
+            const int32_t *name = c + i + 2, *shader = name + 1 + name[0];
+            std::string input;
+            for (int k = 0; k < name[0]; k++) input.push_back((char)name[1 + k]);
+            auto made = sc::runtimeBuilder(shader + 2);
+            if (made && made->effect()->findChild(input)) filter = SkImageFilters::RuntimeShader(*made, input, filter);
+            i += 2 + c[i + 1];
+        }
         else {
             float m[20]; for (int k = 0; k < 20; k++) m[k] = f(c[i + 1 + k]) / (k % 5 == 4 ? 255.0f : 1.0f);
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;
@@ -415,6 +411,7 @@ void sc_play(sc_player *player, const int32_t *w, int32_t count) {
         case 4: player->layers.erase(w[i + 1]); i += 2; break;
         case 5: sc::freeText(w[i + 1]); i += 2; break;
         case 7: player->pictures.erase(w[i + 1]); i += 2; break;
+        case 12: sc::freeShader(w[i + 1]); i += 2; break;
         case 8: {
             if (!fits(1, 2)) return; SkPathBuilder p; readPath(w, i + 1, p); player->free = p.detach(); i += 2 + w[i + 1]; break; }
         case 6: if (!fits(1, 2)) return; player->roots.assign(w + i + 2, w + i + 2 + w[i + 1]); i += 2 + w[i + 1]; break;

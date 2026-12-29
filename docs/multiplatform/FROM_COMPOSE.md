@@ -40,7 +40,7 @@ An `if` needs nothing: what is after it keeps its state when it turns on or off.
 | Composable methods | Write `self.` in full inside a `@Composable` method | The macro moves the body into a closure |
 | `suspend` functions, `Dispatchers`, `Flow` | `async` functions, tasks and actors, `AsyncSequence` | Swift's own way. `LaunchedEffect(key) { _ in … }` runs a task: check `Task.isCancelled` in loops |
 | `data class` with `copy` | `struct Search: DataClass`, then `copy` | A protocol in the runtime |
-| `RuntimeShader(agsl)` | `RuntimeShader(msl, agsl: …)` | Apple has Metal, Android AGSL. Linux has neither yet |
+| `RuntimeShader(agsl)` | `RuntimeShader(msl, agsl: …)` | Apple runs the Metal source, Android (from 13) and Linux the AGSL one |
 
 A function can have only one macro that rewrites its body.
 
@@ -55,6 +55,6 @@ A function can have only one macro that rewrites its body.
 
 - What Google has marked as given up (deprecated), and experiments it keeps switched off.
 - Material 3 alphas: only the stable version is ported.
-- On Linux: scroll bars, dragging to other apps, runtime shaders and screen readers.
+- On Linux: scroll bars, dragging to other apps (dropping from them works) and screen readers.
 
 Something else differs? That is a bug: please open an issue with Compose's behaviour beside ours.

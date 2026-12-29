@@ -33,6 +33,9 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/core/SkPathEffect.h"
+#include "include/core/SkShader.h"
+#include "include/effects/SkRuntimeEffect.h"
 
 namespace sc {
 inline float f(int32_t w) { float v; std::memcpy(&v, &w, 4); return v; }
@@ -41,6 +44,16 @@ inline float f(int32_t w) { float v; std::memcpy(&v, &w, 4); return v; }
 void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend, const SkPaint *look = nullptr);
 void freeText(int32_t id);
 sk_sp<SkImage> image(int32_t id);
+// Brushes as shaders (shaders.cpp). `gradientShader`: a command 20; `brushShader`: any brush's words, `more` applied after its own matrix.
+sk_sp<SkShader> gradientShader(const int32_t *c);
+sk_sp<SkShader> brushShader(const int32_t *c, const SkMatrix &more);
+// An app's own shader: the words after a command 42 and its length. It is found again by its number, for a text's spans.
+sk_sp<SkShader> runtimeShader(const int32_t *c);
+std::unique_ptr<SkRuntimeShaderBuilder> runtimeBuilder(const int32_t *c);
+sk_sp<SkShader> madeShader(int32_t id);
+void freeShader(int32_t id);
+// Reads a path effect at `at` and leaves it after its words (play.cpp).
+sk_sp<SkPathEffect> readPathEffect(const int32_t *c, size_t &at);
 void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background);
 void playInto(SkCanvas *canvas, const int32_t *words, int32_t count);
 // A layer of the player with its top left at (x, y): what a blur draws again.

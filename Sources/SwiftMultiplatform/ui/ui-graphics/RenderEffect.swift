@@ -187,7 +187,7 @@ public struct BlurredEdgeTreatment: Equatable {
 ///
 /// The Metal form is what Apple runs. Android runs AGSL, given beside it (or alone), as `android.graphics.RuntimeShader` does from
 /// Android 13: `fragCoord` is then in pixels of what is drawn, and uniforms are set by the same names. Without it, or before
-/// Android 13, nothing is drawn there (`isSupported`), and the log says why. Linux has no AGSL.
+/// Android 13, nothing is drawn there (`isSupported`), and the log says why. Linux runs the AGSL source too: it is Skia's own language.
 ///
 /// ```swift
 /// let tint = RuntimeShader(metalSource, agsl: """
@@ -201,12 +201,10 @@ public final class RuntimeShader: Equatable {
     public let source: String
     /// Android's source, in AGSL.
     public let agsl: String?
-    /// Whether this platform can run a RuntimeShader at all (Android from 13).
+    /// Whether this platform can run a RuntimeShader at all (Android from 13; Linux always, with the AGSL source).
     public static var isSupported: Bool {
         #if os(Android)
         return android_get_device_api_level() >= 33
-        #elseif os(Linux)
-        return false
         #else
         return true
         #endif
