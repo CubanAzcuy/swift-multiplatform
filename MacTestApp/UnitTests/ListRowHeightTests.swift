@@ -46,7 +46,7 @@ final class ListRowHeightTests: XCTestCase {
                 SwiftMultiplatform.Section {
                     for i in 0 ..< Self.names.count * 2 {
                         key(i) {
-                            Box(Modifier.onGloballyPositioned { let r = $0.boundsInRoot(); middle[i] = r.midY }) {
+                            Box(Modifier.onGloballyPositioned { middle[i] = $0.boundsInRoot(clipBounds: false).midY }) {
                                 switch i / 2 {
                                 case 0: SwiftMultiplatform.Text("one line")
                                 case 1: SwiftMultiplatform.Text("two\nlines")
