@@ -190,15 +190,14 @@ final class SkiaDrawingTests: XCTestCase {
                 Box(Modifier.empty.size(100, 50).dragAndDropSource { _ in .text("hello") }.background(Color(1, 0, 0)))
             }
             defer { host.close() }
-            var shadow: Int32 = 0
-            host.view.startDrag = { id, _, _ in shadow = id; return true }
+            var pixel: [UInt32] = []       // read at once, as a window does: the picture goes when the call is over
+            host.view.startDrag = { id, _, _ in pixel = AndroidBitmaps.read(id, 10, 10, 1, 1).map { UInt32(bitPattern: $0) }; return true }
             host.advance(50)
             let finger = AndroidFinger(id: 1, x: 20, y: 20, pressure: 1, type: .touch)
             host.view.touch(.down, changed: 1, [finger], uptimeMs: host.now)
             host.advance(700)
             host.view.touch(.up, changed: 1, [finger], uptimeMs: host.now)
-            XCTAssertNotEqual(shadow, 0)
-            XCTAssertEqual(AndroidBitmaps.read(shadow, 10, 10, 1, 1).map { UInt32(bitPattern: $0) }, [0xFFFF0000])
+            XCTAssertEqual(pixel, [0xFFFF0000])
         }
     }
 }
