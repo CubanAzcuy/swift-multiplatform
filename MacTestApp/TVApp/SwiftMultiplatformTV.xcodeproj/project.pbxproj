@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		29A96AEA3D7887D52A51390F /* DriveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A8AC2F3D7B28E98350DE33 /* DriveUITests.swift */; };
 		4E4B2D3E1AB1C2C06CE92EFE /* PhoneServicesTVTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10D05D5DE2622E35A430ABF6 /* PhoneServicesTVTests.swift */; };
 		5F0BBA687A1A4C7387F18F02 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35C33579E66B3E8D2466E42 /* App.swift */; };
 		77C14301BF960EC4C670BE6A /* NativePage2.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE1CFE7E192572D5990D5D28 /* NativePage2.swift */; };
@@ -33,6 +34,7 @@
 		3FA881296A0C8DFA36955FD8 /* PhoneServicesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneServicesScreen.swift; sourceTree = "<group>"; };
 		60A66CE2C11B63E0E59F7F40 /* LabParts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LabParts; path = ../LabParts; sourceTree = SOURCE_ROOT; };
 		6FFDF0E0ECD753C4917DC560 /* SwiftMultiplatformTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SwiftMultiplatformTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		70A8AC2F3D7B28E98350DE33 /* DriveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveUITests.swift; sourceTree = "<group>"; };
 		AE1CFE7E192572D5990D5D28 /* NativePage2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage2.swift; sourceTree = "<group>"; };
 		D32F89AB53CD3C6E825AD4F1 /* NativePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage.swift; sourceTree = "<group>"; };
 		E35C33579E66B3E8D2466E42 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -50,6 +52,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2AFE234AA422055407B24C13 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				70A8AC2F3D7B28E98350DE33 /* DriveUITests.swift */,
+			);
+			name = UITests;
+			path = ../UITests;
+			sourceTree = "<group>";
+		};
 		37898239E6C2C1C971D5CFAC /* Sources */ = {
 			isa = PBXGroup;
 			children = (
@@ -93,6 +104,7 @@
 				59E6EF3889F09FA7390BFB13 /* Packages */,
 				37898239E6C2C1C971D5CFAC /* Sources */,
 				F06BE56556F68321E11A0B36 /* UITests */,
+				2AFE234AA422055407B24C13 /* UITests */,
 				4C83624F4936CC4CD1DFBFDA /* Products */,
 			);
 			sourceTree = "<group>";
@@ -188,6 +200,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				29A96AEA3D7887D52A51390F /* DriveUITests.swift in Sources */,
 				4E4B2D3E1AB1C2C06CE92EFE /* PhoneServicesTVTests.swift in Sources */,
 				C452A1F5479F67E0E24D612E /* RemoteTests.swift in Sources */,
 			);

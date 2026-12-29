@@ -32,7 +32,7 @@ targets:
   SwiftMultiplatformTVUITests:
     type: bundle.ui-testing
     platform: tvOS
-    sources: [UITests]
+    sources: [UITests, ../UITests/DriveUITests.swift]
     dependencies:
       - target: SwiftMultiplatformTV
     settings:
