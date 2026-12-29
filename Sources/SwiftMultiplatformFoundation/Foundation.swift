@@ -1,9 +1,13 @@
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 // What the UI code needs from Foundation, without Foundation itself: on Android it brings 36 MB of ICU data.
-// Linux uses the same types, so shared code has one set of names on both.
+// Linux and WebAssembly use the same types, so shared code has one set of names on all.
+#if !os(WASI)
 @_exported import Dispatch
+#endif
 #if os(Android)   // Android only
 import Android
+#elseif os(WASI)
+import WASILibc
 #else
 import Glibc
 #endif
@@ -98,6 +102,18 @@ public final class NSLock: @unchecked Sendable {
 }
 open class NSObject { public init() {} }
 
+#if os(WASI)
+// WebAssembly without threads (wasip1) has one thread, the main one. A build with threads (wasip1-threads) is os(WASI) too.
+#if _runtime(_multithreaded)
+#error("SwiftMultiplatform does not support WebAssembly with threads: its locks, Thread.isMainThread and DispatchQueue assume one thread. Build with an SDK without threads (wasm32-unknown-wasip1).")
+#endif
+public final class Thread {
+    public static var isMainThread: Bool { true }
+    public static let current = Thread()
+    public final class Storage { var d: [String: Any] = [:]; public subscript(_ k: String) -> Any? { get { d[k] } set { d[k] = newValue } } }
+    public let threadDictionary = Storage()
+}
+#else
 #if os(Linux)
 // Glibc has it, but Swift's module leaves it out.
 @_silgen_name("gettid") private func gettid() -> pid_t
@@ -117,6 +133,7 @@ public final class Thread {
     public final class Storage { var d: [String: Any] = [:]; public subscript(_ k: String) -> Any? { get { d[k] } set { d[k] = newValue } } }
     public let threadDictionary = Storage()
 }
+#endif
 /// Android has no notification center; nothing is ever posted.
 public struct Notification { public struct Name: Hashable { public init(_ s: String) {} } }
 public final class NotificationCenter {
@@ -237,7 +254,10 @@ public struct Locale: Hashable, Sendable {
     }
     public var region: Region? { language.region }
 }
-public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { let all: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? = environ; var out: [String: String] = [:], i = 0; while let entry = all?[i] { let line = String(cString: entry); i += 1; if let eq = line.firstIndex(of: "=") { out[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }; return out }; public var arguments: [String] { CommandLine.arguments } }
+#if os(WASI)
+private let environ: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? = nil      // a page has no environment
+#endif
+public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { let t = monotonicClock(); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { let all: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? = environ; var out: [String: String] = [:], i = 0; while let entry = all?[i] { let line = String(cString: entry); i += 1; if let eq = line.firstIndex(of: "=") { out[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }; return out }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
 public extension NSString {
     func replacingCharacters(in r: NSRange, with s: String) -> String {

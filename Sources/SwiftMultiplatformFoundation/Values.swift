@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: the URL, date, percent and base64 parts of Foundation that a library needs, in plain Swift.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 #if os(Android)   // Android only
 import Android
+#elseif os(WASI)
+import WASILibc
 #else
 import Glibc
 #endif
@@ -119,7 +121,7 @@ public struct URL: Hashable, Sendable, CustomStringConvertible {
 /// A moment, in seconds since 1970 (UTC).
 public struct Date: Hashable, Comparable, Sendable {
     public var timeIntervalSince1970: Double
-    public init() { var t = timespec(); clock_gettime(CLOCK_REALTIME, &t); timeIntervalSince1970 = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
+    public init() { let t = wallClock(); timeIntervalSince1970 = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
     public init(timeIntervalSince1970: Double) { self.timeIntervalSince1970 = timeIntervalSince1970 }
     public func timeIntervalSince(_ other: Date) -> Double { timeIntervalSince1970 - other.timeIntervalSince1970 }
     public func addingTimeInterval(_ seconds: Double) -> Date { Date(timeIntervalSince1970: timeIntervalSince1970 + seconds) }
