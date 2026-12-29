@@ -106,6 +106,23 @@ final class KeyboardFocusTests: XCTestCase {
         }
     }
 
+    /// iPad and iPhone: Tab passes buttons over and stops at fields and at what the app made focusable; an app can ask for all.
+    func testTabOnATouchScreenDevice() throws {
+        try page({
+            Button("One") {}
+            BasicTextField(state: rememberTextFieldState(), modifier: Modifier.testTag("field").size(200, 40))
+            Box(Modifier.testTag("box").size(100, 40).focusable())
+        }) { t in
+            KeyboardNavigation.override = nil
+            let o = try XCTUnwrap(t.view).focusOwner
+            try self.press(t, .Tab); t.onNodeWithTag("field").assertIsFocused()
+            o.clearFocus(force: true)
+            _ = InputModeManager.shared.requestInputMode(.keyboard); defer { InputModeManager.shared.set(.touch) }
+            try self.press(t, .Tab); XCTAssertTrue(o.focused is KeyTargetNode, "the app asked for the keyboard")
+            o.touched(); XCTAssertNil(o.focused)
+        }
+    }
+
     /// The Mac's "Keyboard navigation" setting.
     func testMacSetting() throws {
         try page({ CompositionLocalProvider(LocalControlLook.provides(.mac)) { Button("One") {} } }) { t in

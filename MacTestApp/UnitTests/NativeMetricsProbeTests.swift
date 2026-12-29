@@ -119,6 +119,29 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
 
+    /// Which alerts have their text in the middle: the frame, weight and alignment of every text.
+    func testAlertTexts() {
+        let long = "Do you want to remove this film from every one of your lists?", field: (UITextField) -> Void = { $0.placeholder = "Name" }
+        let cases: [(String, String?, String?, Int, Bool)] = [
+            ("title", "Sure?", nil, 2, false), ("long title", long, nil, 2, false), ("message", nil, "Sure?", 2, false), ("both", "Sure?", "Really?", 2, false),
+            ("both long", long, long, 2, false), ("title, one button", "Sure?", nil, 1, false), ("title, three buttons", "Sure?", nil, 3, false),
+            ("title and field", "Sure?", nil, 2, true), ("both and field", "Sure?", "Really?", 2, true), ("empty message", "Sure?", "", 2, false)]
+        for (name, title, message, buttons, hasField) in cases {
+            let a = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            for b in 0..<buttons { a.addAction(UIAlertAction(title: "B\(b)", style: b == 0 ? .cancel : .default)) }
+            if hasField { a.addTextField(configurationHandler: field) }
+            window.rootViewController!.present(a, animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            var views: [UIView] = [a.view], labels: [UILabel] = []
+            while let v = views.popLast() { if let l = v as? UILabel { labels.append(l) }; views += v.subviews }
+            let texts = labels.filter { !($0.text ?? "").isEmpty }.sorted { $0.convert(CGPoint.zero, to: a.view).y < $1.convert(CGPoint.zero, to: a.view).y }
+            XCTAssertFalse(texts.isEmpty, name)
+            for l in texts { print("ALERT|\(name)|\(a.view.bounds.size)|\(l.text!.prefix(9))|\(l.convert(l.bounds, to: a.view))|\(l.textAlignment.rawValue)|\(font(l.font))|\(l.textColor.resolvedColor(with: l.traitCollection))") }
+            a.dismiss(animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        }
+    }
+
     func testControls() {
         let host = window.rootViewController!.view!
         let seg = UISegmentedControl(items: ["One", "Two", "Three"]); seg.selectedSegmentIndex = 0

@@ -40,10 +40,13 @@ public final class InputModeManager {
     public var inputMode: InputMode { state.value }
     /// Android and iPhone can't be put in touch mode from here.
     @discardableResult public func requestInputMode(_ mode: InputMode) -> Bool {
-        if mode == .keyboard { set(.keyboard) }
+        if mode == .keyboard { askedByApp = true; set(.keyboard) }
         return current == mode
     }
+    /// The app itself asked for the keyboard: on Apple's systems controls can have the focus then, until a touch.
+    private(set) var askedByApp = false
     func set(_ mode: InputMode) {
+        if mode == .touch { askedByApp = false }
         if mode == current { return }
         state.value = mode
         onChange(mode)

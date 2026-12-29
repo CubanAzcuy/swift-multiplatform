@@ -3,22 +3,24 @@ import XCTest
 /// Presses keys of a hardware keyboard on `native-focus` and `ours-focus`. `MC_KEYS`: tab, shift+tab, up, down, left, right, space, return, esc,
 /// `!` a picture (XCUITest never delivers Return, not even to a UITextView), `x,y` a tap; what the page logged goes to `<page>.txt`.
 final class FocusUITests: XCTestCase {
-    /// Tab, the arrows and Space reach the buttons, as in Compose. (SwiftUI's Tab goes only to the text field without Full Keyboard Access.)
-    @MainActor func testKeysReachTheButtons() throws {
+    /// Tab goes to the text field and to nothing else, as SwiftUI's does without Full Keyboard Access.
+    @MainActor func testTabGoesToTheTextFieldOnly() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone has no focus without Full Keyboard Access")
-        let app = XCUIApplication()
-        app.launchEnvironment = ["MC_IPAD": "ours-focus", "MC_NOPANEL": "1", "MC_LIGHT": "1"]
-        app.launch()
-        let log = app.staticTexts["log"].firstMatch
-        XCTAssertTrue(log.waitForExistence(timeout: 10))
-        Thread.sleep(forTimeInterval: 1)
-        for (key, flags, expected) in [(XCUIKeyboardKey.tab, XCUIElement.KeyModifierFlags(), "plain"), (.downArrow, [], "bordered"), (.upArrow, [], "plain"),
-                                       (.tab, [], "bordered"), (.tab, .shift, "plain")] {
-            app.typeKey(key, modifierFlags: flags)
-            Thread.sleep(forTimeInterval: 0.3)
+        for page in ["native-focus", "ours-focus"] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["MC_IPAD": page, "MC_NOPANEL": "1", "MC_LIGHT": "1"]
+            app.launch()
+            let log = app.staticTexts["log"].firstMatch
+            XCTAssertTrue(log.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+            app.typeKey(.tab, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 0.5)
+            app.typeKey("a", modifierFlags: [])
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(app.textFields.firstMatch.value as? String, "a", page)
             app.typeKey(.space, modifierFlags: [])
             Thread.sleep(forTimeInterval: 0.3)
-            XCTAssertEqual(log.label, expected, "after \(key) \(flags)")
+            XCTAssertEqual(log.label, "-", "\(page): no button was pressed")
         }
     }
 

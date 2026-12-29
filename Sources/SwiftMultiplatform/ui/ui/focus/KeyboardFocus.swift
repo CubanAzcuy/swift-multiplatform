@@ -1,8 +1,10 @@
 #if canImport(UIKit)
 import UIKit
 
-// The keyboard: everything clickable is a stop for Tab and the arrows, Return and Space press what has the focus. As in Compose, a control
-// takes the focus only while the keyboard is in use: the first Tab or arrow begins that, a touch ends it.
+// The keyboard: where controls can have the focus, everything clickable is a stop for Tab and the arrows, and Return and Space press what has it.
+// As in Compose, a control takes the focus only while the keyboard is in use: the first Tab or arrow begins that, a touch ends it.
+// Which controls can have it is the system's (`KeyboardNavigation`): on iPad and iPhone Tab stops only at text fields and at what the app made
+// `focusable`, as SwiftUI's does; Full Keyboard Access goes by the accessibility elements.
 
 #if os(tvOS)
 extension Modifier {
@@ -102,8 +104,7 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
         super.onDetach()
     }
 
-    /// A Mac's Tab goes to controls only if "Keyboard navigation" is on in its settings.
-    override var isReachableForSystem: Bool { !spec.mac || KeyboardNavigation.reachesControls }
+    override var isReachableForSystem: Bool { KeyboardNavigation.reachesControls(mac: spec.mac) }
     override var isReachable: Bool { isReachableForSystem && (focusOwner?.usesKeys == true || InputModeManager.shared.current == .keyboard) }
 
     /// The ring may be drawn by another modifier, in a layer of its own.
@@ -185,6 +186,12 @@ enum FocusRing {
 enum KeyboardNavigation {
     /// For tests; nil follows the system.
     static var override: Bool?
-    static var reachesControls: Bool { override ?? (UserDefaults.standard.integer(forKey: "AppleKeyboardUIMode") & 2 != 0) }
+    /// A Mac's Tab goes to controls only if "Keyboard navigation" is on in its settings, an iPad's or iPhone's never does (measured on iPadOS 27:
+    /// buttons, switches, sliders, rows and an alert's buttons). An app that asks for it (`requestInputMode(.keyboard)`) has them all.
+    static func reachesControls(mac: Bool) -> Bool {
+        if let override { return override }
+        if InputModeManager.shared.askedByApp { return true }
+        return mac && UserDefaults.standard.integer(forKey: "AppleKeyboardUIMode") & 2 != 0
+    }
 }
 #endif
