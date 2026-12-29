@@ -1328,9 +1328,9 @@ public final class Composer {
             // The old one stays among what nobody takes, and goes when the group around it ends.
             finishOwnSlots()
             if frames[frames.count - 1].pending == nil { buildPending(frames.count - 1) }
-            insertNewGroup(key ^ 0x5F3A_91C7_2D4B_E681, nil, .node)
+            insertNewGroup(key ^ Int(truncatingIfNeeded: 0x5F3A_91C7_2D4B_E681 as UInt64), nil, .node)
         } else {
-            startGroup(key ^ 0x5F3A_91C7_2D4B_E681, objectKey: nil, flags: .node)
+            startGroup(key ^ Int(truncatingIfNeeded: 0x5F3A_91C7_2D4B_E681 as UInt64), objectKey: nil, flags: .node)
         }
         let p = frames.count - 2
         let index = frames[p].nodeBase + frames[p].nodes
