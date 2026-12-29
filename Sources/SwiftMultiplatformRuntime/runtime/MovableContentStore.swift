@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 // Modified for SwiftMultiplatform: the movable content parts of Recomposer and Composition, in Swift for this slot table.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation

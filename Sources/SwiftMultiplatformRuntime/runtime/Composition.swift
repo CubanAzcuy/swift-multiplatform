@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -269,7 +269,7 @@ public final class Composition {
     public private(set) var pending: PendingComposition?
     /// A pausable composition in progress (setPausableContent): normal passes wait for it.
     var paused: PausedComposition?
-    #if os(Android) || os(Linux)
+    #if os(Android) || os(Linux) || os(WASI)
     /// The frame in which the recomposer composed it last.
     var composedInFrame = 0
     #endif

@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -1213,7 +1213,7 @@ public final class Composer {
     /// put off before, so a slice runs all of those. The composition's own content is never put off either (`invokeComposable`
     /// runs it with the flag of a restart). Apple keeps its shorter slices, which hold a frame's time better.
     func shouldDeferBody(_ scope: RecomposeScope) -> Bool {
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         if failure != nil { return true }
         guard let check = shouldPause, !scope.isPaused, frames.count > 2, reusing || frames[frames.count - 1].inserting else { return false }
         return check()

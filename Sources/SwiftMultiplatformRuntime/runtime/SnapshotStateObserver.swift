@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -25,7 +25,7 @@ import Foundation
 public final class SnapshotStateObserver {
     private struct ScopeEntry {
         // Android and Linux hold a scope until it is cleared, as Compose does. Apple's systems let it go with its last owner.
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         var scope: AnyObject?
         #else
         weak var scope: AnyObject?

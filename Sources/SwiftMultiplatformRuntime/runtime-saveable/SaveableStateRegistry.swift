@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift; keys are numbers, the state is saved as a property list. What can't be saved stops the
 // app as in Compose, on Apple's platforms in debug builds only: a release build leaves it out.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -104,7 +104,7 @@ public final class SaveableStateRegistry: SaverScope {
 
 /// Where Compose stops for a value that can't be saved: always on Android and Linux, in debug builds on Apple.
 func requireSaveable(_ ok: @autoclosure () -> Bool, _ message: @autoclosure () -> String, file: StaticString = #file, line: UInt = #line) {
-    #if os(Android) || os(Linux)
+    #if os(Android) || os(Linux) || os(WASI)
     precondition(ok(), message(), file: file, line: line)
     #else
     assert(ok(), message(), file: file, line: line)
@@ -137,7 +137,7 @@ enum SavedValue {
     /// Nil if the value, or something in it, can't be saved.
     static func propertyList(_ value: Any) -> Any? {
         if value is NothingSaved { return [nothingKey: 1] }
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         if type(of: value) == [UInt8].self { return value }
         #endif
         switch value {
@@ -167,7 +167,7 @@ enum SavedValue {
         if propertyList(value) != nil { return true }
         guard let v = unwrapped(value) else { return true }
         if v is any BinaryInteger || v is any BinaryFloatingPoint || v is Character || v is UUID || v is URL { return true }
-        #if !(os(Android) || os(Linux))
+        #if !(os(Android) || os(Linux) || os(WASI))
         if v is Decimal { return true }
         #endif
         let mirror = Mirror(reflecting: v)
@@ -183,7 +183,7 @@ enum SavedValue {
             return d.mapValues(value)
         }
         if saved is Data { return saved }
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         if type(of: saved) == [UInt8].self { return saved }
         #endif
         if let a = saved as? [Any] { return a.map(value) }

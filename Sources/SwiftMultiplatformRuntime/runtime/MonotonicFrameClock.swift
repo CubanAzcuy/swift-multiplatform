@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift; a clock's `withFrameNanos { }` is `awaitFrame { }` here, as
 // FrameClock's `withFrameNanos` is the callback form that does not wait.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation

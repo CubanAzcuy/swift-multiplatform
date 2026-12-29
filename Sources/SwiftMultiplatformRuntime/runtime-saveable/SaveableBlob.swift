@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -20,7 +20,7 @@ public protocol SaveableCodec: Sendable {
     func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T
 }
 
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 /// Without Foundation there is no JSON coder: values are kept in the binary form (BinaryCoder).
 public struct BinarySaveableCodec: SaveableCodec {
     public init() {}
