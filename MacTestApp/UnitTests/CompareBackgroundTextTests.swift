@@ -32,7 +32,7 @@ import Android
             if method == "execute" { asked += 1; args.first?.object?.call("run") }
             return .null
         }))
-        let text = mutableStateOf("eight or more characters"), color = mutableStateOf(Color.red), size = mutableStateOf(CGFloat(20))
+        let text = mutableStateOf("eight or more characters"), color = mutableStateOf(Color.red), size = mutableStateOf(20.sp)
         try runComposeUiTest { t in
             try t.setContent {
                 CompositionLocalProvider(LocalBackgroundTextMeasurementExecutor.provides(executor)) {
@@ -43,7 +43,7 @@ import Android
             XCTAssertEqual(asked, 1)
             color.value = .blue; try t.waitForIdle()
             XCTAssertEqual(asked, 1, "a colour measures nothing")
-            size.value = 24; try t.waitForIdle()
+            size.value = 24.sp; try t.waitForIdle()
             XCTAssertEqual(asked, 2)
             text.value = "another text of some length"; try t.waitForIdle()
             XCTAssertEqual(asked, 3)
