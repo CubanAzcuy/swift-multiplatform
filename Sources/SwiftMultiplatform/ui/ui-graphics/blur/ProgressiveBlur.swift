@@ -175,7 +175,12 @@ public struct ProgressiveBlurEffect: Equatable {
         case let .radialStops(list, c, f): return radial(stops(list), c, f)
         case let .shader(maxRadius, block):
             guard maxRadius > 0 else { return nil }
-            return ProgressiveBlurMask(maxRadius: maxRadius, source: .brush(block(density, size)), intensities: [], positions: [])
+            #if canImport(UIKit)
+            let brush = BrushAlpha.readable(block(density, size), size)
+            #else
+            let brush = block(density, size)
+            #endif
+            return ProgressiveBlurMask(maxRadius: maxRadius, source: .brush(brush), intensities: [], positions: [])
         }
     }
 

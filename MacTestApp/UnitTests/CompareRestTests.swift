@@ -70,6 +70,26 @@ import SwiftMultiplatformRuntime
     }
 
 #if canImport(UIKit)
+    /// Two brushes in one, and a gradient turned askew, become a picture of their alpha for the blur's shader.
+    func testACompositeMasksAProgressiveBlur() throws {
+        let clear = Color(0, 0, 0, 0), full = Color(0, 0, 0, 1), size = CGSize(width: 200, height: 100)
+        func alphas(_ b: Brush) throws -> (left: UInt32, right: UInt32, low: UInt32) {
+            let made = BrushAlpha.readable(b, size)
+            let image = try XCTUnwrap(made.image)
+            XCTAssertEqual(CGFloat(image.width) / image.density, 200, accuracy: 1)
+            var p: [UInt32] = []
+            image.readPixels(&p)
+            return (p[2] >> 24, p[image.width - 3] >> 24, p[(image.height - 2) * image.width + image.width - 3] >> 24)
+        }
+        // Grows to the right, and only in the upper half.
+        let across = Brush.horizontalGradient([clear, full]), upper = Brush.verticalGradient(colorStops: (0, full), (0.5, full), (0.5, clear), (1, clear))
+        let both = try alphas(.composite(across, upper, .srcIn))
+        XCTAssertLessThan(both.left, 12); XCTAssertGreaterThan(both.right, 243); XCTAssertEqual(both.low, 0)
+        let either = try alphas(.composite(across, upper, .srcOver))
+        XCTAssertEqual(either.left, 255); XCTAssertGreaterThan(either.low, 243)
+        XCTAssertEqual(BrushAlpha.readable(across, size).kind, .linear, "read by the shader itself")
+    }
+
     /// A picture as the mask of a progressive blur: its alpha is the share of the radius, tiled as the shader says.
     func testAPictureMasksAProgressiveBlur() throws {
         // Clear above, opaque below.
