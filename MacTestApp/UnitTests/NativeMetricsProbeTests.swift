@@ -142,6 +142,20 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         }
     }
 
+    /// On which side UIKit has the vertical bar in a right-to-left view.
+    func testScrollBarSide() throws {
+        for rtl in [false, true] {
+            let s = UIScrollView(frame: CGRect(x: 40, y: 40, width: 300, height: 300))
+            s.semanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight; s.contentSize = CGSize(width: 300, height: 2000)
+            window.rootViewController!.view.addSubview(s); s.layoutIfNeeded(); s.flashScrollIndicators()
+            s.contentOffset.y = 100; RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            let bar = try XCTUnwrap(s.subviews.first { "\(type(of: $0))".contains("ScrollIndicator") && $0.frame.height > $0.frame.width })
+            print("BAR|rtl \(rtl)|\(bar.frame)|insets \(s.verticalScrollIndicatorInsets)")
+            XCTAssertEqual(bar.frame.midX < 150, rtl, "the bar stands at the end of the line")
+            s.removeFromSuperview()
+        }
+    }
+
     func testControls() {
         let host = window.rootViewController!.view!
         let seg = UISegmentedControl(items: ["One", "Two", "Three"]); seg.selectedSegmentIndex = 0

@@ -28,6 +28,8 @@ final class TextFieldController: PlatformTextInputClient {
     var transformation: InputTransformation?
     var onImeAction: KeyboardActionHandler?
     weak var focusManager: FocusManager?
+    /// It looks and works as a Mac's field: Return doesn't end the typing.
+    var isMac = false
     var service: TextInputService?
     /// The interceptors around the field, and its session while one of them has a say.
     var interceptor: ChainedPlatformTextInputInterceptor?
@@ -139,16 +141,19 @@ final class TextFieldController: PlatformTextInputClient {
         finishComposing()
         let action = inputOptions.imeAction
         let fm = focusManager
+        let isMac = isMac
         let perform: (ImeAction) -> Void = {
             switch $0 {
             case .next: fm?.moveFocus(.next)
             case .previous: fm?.moveFocus(.previous)
-            case .done, .go, .search, .send, .default, .unspecified, .none: fm?.clearFocus()
+            case .done, .go, .search, .send, .default, .unspecified, .none: if !isMac { fm?.clearFocus() }
             }
         }
         let def: () -> Void = { perform(action) }
         // As onImeActionPerformed: the handler is not asked about None or Default. Nothing set at all is the keyboard's Done, as Android's keyboards send it.
         if let h = onImeAction, action != .none, action != .default { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
+        // Whatever Return did, a Mac's field that is still typed in has all its text selected (NSTextField, measured on macOS 27).
+        if isMac, focused { inputSetSelection(NSRange(location: 0, length: state.text.utf16.count)); service?.notifyChanged(self) }
     }
     func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
@@ -406,6 +411,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     c.transformation = inputTransformation
     c.onImeAction = onKeyboardAction
     c.focusManager = focusManager
+    c.isMac = isMac
     c.service = service
     c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
     if c.scrollState.clock == nil { c.scrollState.clock = Composer.current?.composition.recomposer?.frameClock }

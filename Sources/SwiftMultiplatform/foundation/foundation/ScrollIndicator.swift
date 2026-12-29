@@ -86,9 +86,11 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         if over { lastActivity = CACurrentMediaTime(); startTicking() }
         if over != isHovered { isHovered = over; invalidateDraw() }
     }
+    /// The side a column's bar stands on: the end of a line, so left in a right-to-left layout, as AppKit's and UIKit's.
+    private var isAtLeft: Bool { element.vertical && owner?.layoutDirection == .rtl }
     private var lane: CGRect {
         guard let r = frame else { return .null }
-        return element.vertical ? CGRect(x: r.maxX - 16, y: r.minY, width: 16, height: r.height) : CGRect(x: r.minX, y: r.maxY - 16, width: r.width, height: 16)
+        return element.vertical ? CGRect(x: isAtLeft ? r.minX : r.maxX - 16, y: r.minY, width: 16, height: r.height) : CGRect(x: r.minX, y: r.maxY - 16, width: r.width, height: 16)
     }
     /// A press on a Mac's bar: on the knob it drags, beside it the page goes on by a screenful.
     func press(at p: CGPoint) -> Bool {
@@ -136,7 +138,7 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         let f = shown.offsetBy(dx: root.x, dy: root.y), size = window.bounds.size
         // Along the bar, and from the edge it lies at.
         let (from, to, length) = element.vertical ? (f.minY, f.maxY, size.height) : (f.minX, f.maxX, size.width)
-        let beside = max(0, element.vertical ? size.width - f.maxX : size.height - f.maxY)
+        let beside = max(0, element.vertical ? (isAtLeft ? f.minX : size.width - f.maxX) : size.height - f.maxY)
         let start = max(0, from), end = min(length, to)
         g.lead = max(g.lead, start + max(0, radius - max(beside, start)) - from)
         g.trail = max(g.trail, g.viewport - (end - max(0, radius - max(beside, length - end)) - from))
@@ -209,12 +211,12 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         let wide = isScrubbing || isHovered
         let thick: CGFloat = element.mac ? (wide ? 11 : 6) : isScrubbing ? D.scrubbingThickness : D.thickness
         if element.mac, wide {
-            scope.drawRect(element.dark ? Color(1, 1, 1, 0.07) : Color(0, 0, 0, 0.04), topLeft: element.vertical ? CGPoint(x: size.width - 16, y: 0) : CGPoint(x: 0, y: size.height - 16),
+            scope.drawRect(element.dark ? Color(1, 1, 1, 0.07) : Color(0, 0, 0, 0.04), topLeft: element.vertical ? CGPoint(x: isAtLeft ? 0 : size.width - 16, y: 0) : CGPoint(x: 0, y: size.height - 16),
                            size: element.vertical ? CGSize(width: 16, height: size.height) : CGSize(width: size.width, height: 16))
         }
         let color = D.color(dark: element.dark).copy(alpha: Float(alpha) * (element.mac ? (wide ? 1.4 : 1.1) : isScrubbing ? 0.6 : 0.35))
         if element.vertical {
-            thumb = CGRect(x: size.width - D.edgeInset - thick, y: start, width: thick, height: length)
+            thumb = CGRect(x: isAtLeft ? D.edgeInset : size.width - D.edgeInset - thick, y: start, width: thick, height: length)
         } else {
             thumb = CGRect(x: start, y: size.height - D.edgeInset - thick, width: length, height: thick)
         }

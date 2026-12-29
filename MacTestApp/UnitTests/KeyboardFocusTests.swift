@@ -115,11 +115,42 @@ final class KeyboardFocusTests: XCTestCase {
         }) { t in
             KeyboardNavigation.override = nil
             let o = try XCTUnwrap(t.view).focusOwner
-            try self.press(t, .Tab); t.onNodeWithTag("field").assertIsFocused()
+            try self.press(t, .Tab); try t.onNodeWithTag("field").assertIsFocused()
             o.clearFocus(force: true)
             _ = InputModeManager.shared.requestInputMode(.keyboard); defer { InputModeManager.shared.set(.touch) }
             try self.press(t, .Tab); XCTAssertTrue(o.focused is KeyTargetNode, "the app asked for the keyboard")
             o.touched(); XCTAssertNil(o.focused)
+        }
+    }
+
+    /// Return: a touch screen's field ends the typing, a Mac's stays and has its text selected.
+    func testReturnInAField() throws {
+        for mac in [false, true] {
+            let state = TextFieldState("Hello"), r = FocusRequester()
+            try page({ CompositionLocalProvider(LocalControlLook.provides(mac ? .mac : .iOS)) {
+                BasicTextField(state: state, modifier: Modifier.testTag("field").focusRequester(r).size(200, 40), lineLimits: .singleLine)
+            } }) { t in
+                r.requestFocus(); try t.waitForIdle()
+                state.edit { $0.selection = TextRange(2) }; try t.waitForIdle()
+                try t.onNodeWithTag("field").performImeAction(); try t.waitForIdle()
+                if mac { try t.onNodeWithTag("field").assertIsFocused(); XCTAssertEqual(state.selection, TextRange(0, 5)) } else { try t.onNodeWithTag("field").assertIsNotFocused() }
+            }
+        }
+    }
+
+    /// The bar of a column stands at the end of a line: left in a right-to-left layout.
+    func testTheScrollBarsSide() throws {
+        for rtl in [false, true] {
+            let scroll = ScrollState(initial: 0)
+            try page({ CompositionLocalProvider(LocalLayoutDirection.provides(rtl ? .rtl : .ltr)) {
+                Column(Modifier.testTag("page").fillMaxSize().verticalScroll(scroll)) { Box(Modifier.fillMaxWidth().height(3000)) }
+            } }) { t in
+                _ = scroll.dispatchRawDelta(200); try t.waitForIdle(); _ = t.view?.captureImage(redrawAll: true)
+                var nodes: [LayoutNode] = [try XCTUnwrap(t.view).rootNode], bar: ScrollIndicatorNode?
+                while let n = nodes.popLast() { bar = bar ?? n.allModifierNodes.lazy.compactMap { $0 as? ScrollIndicatorNode }.first; nodes += n.children }
+                let thumb = try XCTUnwrap(bar).thumb
+                XCTAssertEqual(rtl ? thumb.minX : 390 - thumb.maxX, ScrollIndicatorDefaults.edgeInset, accuracy: 0.5)
+            }
         }
     }
 
