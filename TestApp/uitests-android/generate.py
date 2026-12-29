@@ -160,6 +160,10 @@ def main():
             'abstract class TestBase extends androidx.activity.ComponentActivity {\n'
             '    void attachPlatform() { dev.swiftmultiplatform.platform.PlatformBridge.INSTANCE.install(this); }\n}\n' if bridge else
             'abstract class TestBase extends android.app.Activity {\n    void attachPlatform() {}\n}\n'))
+    # Package.swift reads UITESTS_PACKAGES, which the kept list of packages doesn't know.
+    kept = os.path.join(here, '.build/packages-android.txt')
+    if os.path.exists(kept):
+        os.remove(kept)
     # The media files of a package's tests: the app's assets.
     assets = os.path.join(here, 'platform/android/app/src/main/assets')
     shutil.rmtree(assets, ignore_errors=True)
