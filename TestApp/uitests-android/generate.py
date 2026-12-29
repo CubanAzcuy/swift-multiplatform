@@ -118,8 +118,39 @@ def tests(path):
     return found
 
 
+def shared(path):
+    """The names other files may take from this one: what it declares outside every type or in an extension, unless private."""
+    names, depth, extension = set(), 0, False
+    for line in code_only(open(path).read()).split('\n'):
+        s = line.strip()
+        if depth == 0:
+            extension = re.match(r'(?!.*\b(?:file)?private\b).*\bextension\b', s) is not None
+        m = re.match(r'(?!.*\b(?:file)?private\b[^{=]*\b(?:func|class|struct|enum|let|var|typealias|protocol|actor)\b)'
+                     r'(?:.*?\s)?(?:func|class|struct|enum|let|var|typealias|protocol|actor)\s+(\w+)', s)
+        if m and (depth == 0 or depth == 1 and extension):
+            names.add(m.group(1))
+        depth += line.count('{') - line.count('}')
+    return names
+
+
+def part(files, number, count):
+    """The files of one part of `count`, and with them those they take something from (whose tests belong to another part)."""
+    own = files[number - 1::count]
+    declared = {f: shared(f) for f in files}
+    words = {f: set(re.findall(r'\w+', code_only(open(f).read()))) for f in files}
+    out = list(own)
+    for f in out:       # grows while it is walked
+        out += [o for o in files if o not in out and declared[o] & words[f]]
+    return own, [f for f in files if f in out]
+
+
 def main():
     files = paths()
+    own = files
+    # UITESTS_PART=2/4: the second of four parts, for a computer without the memory to compile them all as one module.
+    if p := os.environ.get('UITESTS_PART'):
+        number, count = map(int, p.split('/'))
+        own, files = part(files, number, count)
     linked = os.path.join(here, 'runner/tests')
     os.makedirs(linked, exist_ok=True)
     # The activity's class: with the platform package it is one that the package's Kotlin half can be installed in.
@@ -143,7 +174,7 @@ def main():
         name = os.path.splitext(os.path.basename(path))[0]
         os.symlink(os.path.relpath(path, linked), os.path.join(linked, name + '.swift'))
         classes = set(re.findall(r'class\s+(\w+)\s*:\s*(?:XCTestCase|\w+TestCase)\b', code_only(open(path).read())))
-        for cls, func, is_async, why in tests(path):
+        for cls, func, is_async, why in tests(path) if path in own else []:
             if cls not in classes:
                 sys.exit(f'{name}: {cls}.{func} is in a class this script does not know as a test case')
             total += 1
@@ -155,7 +186,7 @@ def main():
                 lines.append(f'    test("{cls}", "{func}") {{ (t: {cls}) in try t.{func}() }},')
     with open(os.path.join(here, 'runner/Generated.swift'), 'w') as out:
         out.write('// Written by generate.py.\nimport XCTest\n\nlet allUiTests: [UiTest] = [\n' + '\n'.join(lines) + '\n]\n')
-    print(f'{total} tests in {len(files)} files')
+    print(f'{total} tests in {len(own)} files' + (f', and {len(files) - len(own)} files they need' if len(files) > len(own) else ''))
 
 
 main()
