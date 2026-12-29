@@ -505,7 +505,13 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     let cancel = actions.first { $0.role == .cancel }
     if let cancel { if ordered.count == 1 { ordered.insert(cancel, at: 0) } else { ordered.append(cancel) } }
     let horizontal = ordered.count == 2
-    let left = glass, insets = LocalWindowInsetsHolder.current
+    // UIAlertController's (iOS 27): a title without a message is in regular weight, and in the middle when it fits on one line.
+    let message = message?.isEmpty == true ? nil : message, alone = glass && message == nil
+    var titleStyle = typography.headline
+    titleStyle.fontWeight = alone ? .regular : .semiBold
+    let measurer = rememberTextMeasurer(file: file, line: line, column: column)
+    let left = glass && !(alone && measurer.measure(title, style: titleStyle, constraints: Constraints(minW: 0, maxW: width - 60, minH: 0, maxH: .infinity)).lineCount == 1)
+    let insets = LocalWindowInsetsHolder.current
     // Escape and VoiceOver's escape run Cancel, as UIAlertController's.
     FullWindowOverlay(onDismissRequest: { if let cancel, b.wrappedValue { b.wrappedValue = false; cancel.action() } }, file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, (glass && colors.isDark ? 0.48 : 0.2) * Float(presence.value))) }
@@ -535,8 +541,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                 Column(Modifier.fillMaxWidth().weight(1, fill: false).verticalScroll(rememberScrollState(file: file, line: line, column: column))
                            .padding(start: glass ? 30 : 16, top: glass ? 22 : 19, end: glass ? 30 : 16, bottom: glass ? (textFields.isEmpty ? 20 : 16.3) : 17),
                        verticalArrangement: .exactly(glass ? 7.33 : 2), horizontalAlignment: left ? .start : .center) {
-                    Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.headline,
-                         fontWeight: .semiBold, color: colors.label, textAlign: left ? .start : .center)
+                    Text(title, modifier: Modifier.semantics { $0.heading() }, style: titleStyle, color: colors.label, textAlign: left ? .start : .center)
                     if let message {
                         Text(message, style: glass ? typography.subheadline : typography.footnote,
                              color: glass ? colors.secondaryLabel : colors.label, textAlign: left ? .start : .center)

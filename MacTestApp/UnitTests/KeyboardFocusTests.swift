@@ -128,7 +128,7 @@ final class KeyboardFocusTests: XCTestCase {
         for mac in [false, true] {
             let state = TextFieldState(initialText: "Hello"), r = FocusRequester()
             try page({ CompositionLocalProvider(LocalControlLook.provides(mac ? .mac : .iOS)) {
-                BasicTextField(state: state, modifier: Modifier.testTag("field").focusRequester(r).size(200, 40), lineLimits: .singleLine)
+                BasicTextField(state: state, modifier: Modifier.testTag("field").focusRequester(r).size(200, 40), keyboardOptions: KeyboardOptions(imeAction: .done), lineLimits: .singleLine)
             } }) { t in
                 r.requestFocus(); try t.waitForIdle()
                 state.edit { $0.selection = TextRange(2) }; try t.waitForIdle()
@@ -145,6 +145,7 @@ final class KeyboardFocusTests: XCTestCase {
             try page({ CompositionLocalProvider(LocalLayoutDirection.provides(rtl ? .rtl : .ltr)) {
                 Column(Modifier.testTag("page").fillMaxSize().verticalScroll(scroll)) { Box(Modifier.fillMaxWidth().height(3000)) }
             } }) { t in
+                _ = t.view?.captureImage(redrawAll: true)          // the bar shows once a drawn position has changed
                 _ = scroll.dispatchRawDelta(200); try t.waitForIdle(); _ = t.view?.captureImage(redrawAll: true)
                 var nodes: [LayoutNode] = [try XCTUnwrap(t.view).rootNode], bar: ScrollIndicatorNode?
                 while let n = nodes.popLast() { bar = bar ?? n.allModifierNodes.lazy.compactMap { $0 as? ScrollIndicatorNode }.first; nodes += n.children }

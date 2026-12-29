@@ -12,6 +12,19 @@ final class NavExtrasTests: XCTestCase {
         try t.waitForIdle()
     }
 
+    /// UIAlertController's rule (NativeMetricsProbeTests.testAlertTexts): alone on one line a title stands in the middle, else at the start.
+    func testAnAlertsTitle() throws {
+        guard CupertinoMetrics.isGlass else { throw XCTSkip("iOS 26's alert") }
+        for (title, message, centred) in [("Sure?", nil, true), ("Sure?", "", true), ("Sure?", "Really?", false), ("Do you want to remove this film from every one of your lists?", nil, false)] as [(String, String?, Bool)] {
+            try runComposeUiTest(size: CGSize(width: 402, height: 874)) { t in
+                try t.setContent { Alert(title, isPresented: mutableStateOf(true), message: message, actions: [AlertAction("Yes"), .cancel("No")]) }
+                for _ in 0..<4 { t.mainClock.advanceTimeBy(400); try t.waitForIdle() }
+                let r = try t.onNodeWithText(title).getUnclippedBoundsInRoot()
+                if centred { XCTAssertEqual(r.midX, 201, accuracy: 1, title); XCTAssertLessThan(r.width, 100) } else { XCTAssertEqual(r.minX, 71, accuracy: 1, title) }
+            }
+        }
+    }
+
     func testAlertFieldsTakeText() throws {
         let shown = mutableStateOf(true), name = mutableStateOf(""), secret = mutableStateOf("")
         var signedIn: [String] = []
