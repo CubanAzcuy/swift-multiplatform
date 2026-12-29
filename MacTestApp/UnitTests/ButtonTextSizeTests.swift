@@ -51,26 +51,5 @@ final class ButtonTextSizeTests: XCTestCase {
             }
         }
     }
-
-    /// TEMPORARY: numbers of UIKit's and SwiftUI's own views.
-    @available(iOS 26, *)
-    func testProbe() {
-        for category in [UIContentSizeCategory.extraSmall, .large, .accessibilityExtraLarge] {
-            let n = category.rawValue.replacingOccurrences(of: "UICTContentSizeCategory", with: "")
-            for (name, size) in [("mini", UIButton.Configuration.Size.mini), ("small", .small), ("medium", .medium), ("large", .large)] {
-                var c = UIButton.Configuration.tinted(); c.title = "Continue"; c.buttonSize = size
-                var g = UIButton.Configuration.glass(); g.title = "Continue"; g.buttonSize = size
-                for (kind, configuration) in [("tinted", c), ("glass", g)] {
-                    let b = UIButton(configuration: configuration)
-                    b.traitOverrides.preferredContentSizeCategory = category
-                    b.updateConfiguration()
-                    print("PROBE|uikit|\(n)|\(name)|\(kind) \(b.sizeThatFits(CGSize(width: 1000, height: 1000)))")
-                }
-            }
-            for (name, size) in [("mini", SwiftUI.ControlSize.mini), ("small", .small), ("regular", .regular), ("large", .large), ("extraLarge", .extraLarge)] {
-                print("PROBE|swiftui|\(n)|\(name)|glass \(native(SwiftUI.Button("Continue") {}.buttonStyle(.glass).controlSize(size), category)) bordered \(native(SwiftUI.Button("Continue") {}.buttonStyle(.bordered).controlSize(size), category)) word \(native(SwiftUI.Button("Continue") {}.buttonStyle(.plain).controlSize(size), category))")
-            }
-        }
-    }
 }
 #endif

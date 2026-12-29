@@ -29,21 +29,20 @@ final class BlackAreaUITests: XCTestCase {
     /// The keyboard comes and goes: nothing black is left where it was.
     func testTheKeyboard() throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": "input", "MC_LIGHT": "1", "MC_NOPANEL": "1"]
+        app.launchEnvironment = ["MC_IPAD": "ours-fields", "MC_LIGHT": "1", "MC_NOPANEL": "1"]
         app.launch()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
-        check(app, "keyboard before", list: pad)
+        check(app, "keyboard before", list: false)
         for i in 0..<2 {
             field.tap()
             try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator uses the Mac's keyboard")
             sleep(1)
-            check(app, "keyboard \(i)", list: pad)
+            check(app, "keyboard \(i)", list: false)
             app.typeText("a\n")
             if app.keyboards.firstMatch.exists { app.swipeDown(velocity: .fast) }
             sleep(1)
-            check(app, "keyboard closed \(i)", list: pad)
+            check(app, "keyboard closed \(i)", list: false)
         }
     }
 

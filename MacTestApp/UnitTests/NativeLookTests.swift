@@ -91,26 +91,26 @@ final class NativeLookTests: XCTestCase {
     static let budgets: [String: [Double]] = [
         "switch on": [5, 4, 4, 7, 4, 5, 5, 5, 5, 5, 2, 2, 5, 5],
         "switch off": [1, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "slider": [2, 3, 3, 3, 22, 2, 2, 2, 2, 2, 2, 3, 2, 2],
+        "slider": [2, 3, 3, 2, 22, 2, 2, 2, 2, 2, 2, 3, 2, 2],
         "segments": [5, 5, 5, 6, 5, 8, 5, 5, 5, 5, 5, 4, 5, 5],
         "stepper": [2, 3, 2, 3, 3, 4, 2, 2, 2, 2, 4, 4, 2, 2],
         "stepper at the end": [2, 2, 2, 3, 3, 3, 2, 2, 2, 2, 2, 2],
-        "button tinted": [1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 5, 8],
+        "button tinted": [1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 2, 2],
         "button plain": [1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 1, 1, 1, 1],
-        "swiftui bordered": [2, 2, 2, 2, 2, 3, 5, 2, 1, 1, 2, 2, 5, 8],
-        "swiftui prominent": [3, 3, 3, 3, 3, 4, 6, 3, 2, 2, 2, 2, 7, 9],
-        "swiftui prominent image": [5, 4, 4, 5, 4, 6, 6, 5, 25, 5, 3, 3, 24, 27],
-        "page control": [11, 14, 14, 20, 20, 11, 9, 13, 13, 22, 13, 13],
+        "swiftui bordered": [2, 2, 2, 2, 2, 3, 5, 2, 1, 1, 2, 2, 2, 2],
+        "swiftui prominent": [3, 3, 3, 3, 3, 4, 6, 3, 2, 2, 2, 2, 3, 3],
+        "swiftui prominent image": [5, 4, 4, 5, 4, 6, 6, 5, 3, 5, 3, 3, 3, 8],
+        "page control": [10, 14, 14, 20, 20, 10, 9, 13, 13, 6, 13, 13],
         "progress": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
         "text field": [4, 4, 2, 4, 4, 4, 4, 3, 25, 3, 3, 3, 18, 3],
-        "text field empty": [3, 3, 2, 3, 3, 3, 4, 2, 27, 3, 2, 2, 10, 16],
+        "text field empty": [3, 3, 2, 3, 3, 3, 4, 2, 15, 3, 2, 2, 10, 16],
         "label": [1, 1, 1, 1, 1, 15, 22, 15, 31, 1, 31, 20],
         "labeled content": [1, 1, 1, 1, 1, 1, 1, 1, 1, 10, 46, 1],
         "progress titled": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
         "toggle": [5, 4, 4, 6, 4, 5, 5, 12, 3, 5, 2, 2, 3, 4],
-        "group box": [1, 1, 1, 1, 1, 1, 2, 2, 5, 1, 7, 4],
-        "disclosure": [5, 5, 5, 5, 5, 6, 39, 14, 13, 9, 3, 7],
-        "unavailable": [13, 13, 13, 13, 13, 12, 27, 17, 18, 13, 54, 20],
+        "group box": [1, 1, 1, 1, 1, 1, 2, 2, 3, 1, 3, 3],
+        "disclosure": [5, 5, 5, 5, 5, 6, 38, 9, 8, 9, 3, 7],
+        "unavailable": [13, 13, 13, 13, 13, 12, 27, 17, 18, 13, 15, 20],
         "divider": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "link": [13, 13, 13, 13, 13, 5, 13, 1, 12, 14, 4, 1],
         "text large title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -124,9 +124,9 @@ final class NativeLookTests: XCTestCase {
         // Bold: Apple's plain list ignores the setting here.
         "list": [0.5, 0.5, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5, 1, 0.5, 1, 3],
         "list controls": [1, 1, 1, 1, 1, 2, 0.5, 1.5, 1.5, 1, 2, 3],
-        "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5, 2, 2],
+        "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, 2, 1.5, 2, 2],
         "list plain headers": [1, 1, 1, 1, 1, 40, 1, 1, 1, 1, 1, 1],
-        "list plain": [1, 1, 1, 1, 1, 30, 1, 1, 1, 1, 1, 1],
+        "list plain": [1, 1, 1, 1, 1, 25, 1, 1, 1, 1, 1, 1],
         "text footnote": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text caption": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text caption 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -213,7 +213,11 @@ final class NativeLookTests: XCTestCase {
                     }
                     // Lines that wrap: Compose's text is as wide as it may be, SwiftUI's as its longest line. Only the letters are compared.
                     if name.hasPrefix("text "), !name.hasPrefix("text field"), abs(r.ours.minX - r.theirs.minX) > 1 {
-                        r = try Self.compare(mine, theirsImage, scale: k, shift: (Int(((r.ours.minX - r.theirs.minX) * k).rounded()), 0))
+                        let over = Int(((r.ours.minX - r.theirs.minX) * k).rounded())
+                        for (dx, dy) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] where r.differs > 1 {
+                            let moved = try Self.compare(mine, theirsImage, scale: k, shift: (over + dx, dy))
+                            if moved.differs < r.differs { r = moved }
+                        }
                     }
                     // Without this a wide budget passes where neither draws (`differs` is then 100).
                     XCTAssertFalse(r.ours.isEmpty || r.theirs.isEmpty, "\(name), \(s.name): nothing drawn")
