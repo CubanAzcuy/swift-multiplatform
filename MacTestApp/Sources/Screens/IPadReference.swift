@@ -56,6 +56,8 @@ func WindowStylePage() {
         case "ours-inspector": ours { OurInspector() }
         case "ours-table": ours { OurTable() }
         case "native-ime": NativeIme()
+        case "native-zoomband-max": ZoomBandPage(start: 3)
+        case "native-zoomband-min": ZoomBandPage(start: 1)
         case "native-focus": UIHostingController(rootView: FocusPages.Native())
         case "ours-focus": ours { FocusPages.Ours() }
         case "native-glass": UIHostingController(rootView: GlassPages.Native())
