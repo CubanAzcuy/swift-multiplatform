@@ -82,7 +82,7 @@ import SwiftMultiplatformRuntime
             return (p[2] >> 24, p[image.width - 3] >> 24, p[(image.height - 2) * image.width + image.width - 3] >> 24)
         }
         // Grows to the right, and only in the upper half.
-        let across = Brush.horizontalGradient([clear, full]), upper = Brush.verticalGradient(colorStops: (0, full), (0.5, full), (0.5, clear), (1, clear))
+        let across = Brush.horizontalGradient([clear, full]), upper = Brush.verticalGradient(colorStops: [ColorStop(0, full), ColorStop(0.5, full), ColorStop(0.5, clear), ColorStop(1, clear)])
         let both = try alphas(.composite(across, upper, .srcIn))
         XCTAssertLessThan(both.left, 12); XCTAssertGreaterThan(both.right, 243); XCTAssertEqual(both.low, 0)
         let either = try alphas(.composite(across, upper, .srcOver))
