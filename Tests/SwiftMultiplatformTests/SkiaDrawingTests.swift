@@ -12,7 +12,8 @@ final class SkiaDrawingTests: XCTestCase {
         let host = SkiaHost(width: Double(size), height: Double(size), density: 1) { Box(Modifier.empty.fillMaxSize().background(.white)) { content() } }
         defer { host.close() }
         host.advance(200)
-        return (0 ..< size).map { y in (0 ..< size).map { x in let p = host.pixel(x, y); return (Int(p >> 16) & 255, Int(p >> 8) & 255, Int(p) & 255) } }
+        let all = host.allPixels()
+        return (0 ..< size).map { y in (0 ..< size).map { x in let p = all[y * size + x]; return (Int(p >> 16) & 255, Int(p >> 8) & 255, Int(p) & 255) } }
     }
 
     /// Canvas.enableZ: a layer with more elevation is drawn over a later one, and only between enableZ and disableZ.
@@ -160,7 +161,7 @@ final class SkiaDrawingTests: XCTestCase {
             for later in [false, true] {
                 blue.value = later
                 host.advance(100)
-                let line = (0 ..< 150).map { host.pixel($0, 25) }
+                let line = host.allPixels()[25 * 200 ..< 25 * 200 + 150]
                 let red = line.filter { $0 >> 16 & 255 > 200 && $0 & 255 < 80 }.count, ink = line.filter { $0 & 255 > 200 && $0 >> 16 & 255 < 80 }.count
                 XCTAssertGreaterThan(later ? ink : red, 5); XCTAssertEqual(later ? red : ink, 0)
             }
