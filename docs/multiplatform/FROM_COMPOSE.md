@@ -38,7 +38,7 @@ An `if` needs nothing: what is after it keeps its state when it turns on or off.
 | `val text by viewModel.text` | `@By(viewModel.text) var text` | |
 | `@Composable` on lambdas and types | Only on functions | A Swift macro can't be put on a closure. Content closures work without it |
 | Composable methods | Write `self.` in full inside a `@Composable` method | The macro moves the body into a closure |
-| `suspend` functions, `Dispatchers`, `Flow` | `async` functions, tasks and actors, `AsyncSequence` | Swift's own way. `LaunchedEffect(key) { _ in … }` runs a task: check `Task.isCancelled` in loops |
+| `suspend` functions, `Dispatchers`, `Flow` | `async` functions, tasks and actors, `AsyncSequence` | Swift's own way. `LaunchedEffect(key) { _ in … }` runs a task (for `LaunchedEffect(Unit)` write `LaunchedEffect(true)`): check `Task.isCancelled` in loops |
 | `data class` with `copy` | `struct Search: DataClass`, then `copy` | A protocol in the runtime |
 | `RuntimeShader(agsl)` | `RuntimeShader(msl, agsl: …)` | Apple runs the Metal source, Android (from 13) and Linux the AGSL one |
 
