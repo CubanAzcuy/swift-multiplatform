@@ -157,3 +157,4 @@ NativeLookTests
 RendererPoolTests
 SearchDockTests
 SnapRowTests
+../../Tests/SwiftMultiplatformRuntimeTests/CallStackTests      # the unwinder, found by name

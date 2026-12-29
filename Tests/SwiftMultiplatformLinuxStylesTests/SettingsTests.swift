@@ -6,10 +6,23 @@
 // Modified for SwiftMultiplatform: the desktop's settings from their text, and the looks made of them.
 #if os(Linux)
 import Glibc
+import SwiftMultiplatform
 import XCTest
 @testable import SwiftMultiplatformLinuxStyles
 
 final class SettingsTests: XCTestCase {
+    /// GNOME takes the nearest of its nine accents for any other: its own stay as they are.
+    func testAnyAccentBecomesOneOfGnomes() {
+        for own: UInt32 in [0x3584e4, 0x2190a4, 0x3a944a, 0xc88800, 0xed5b00, 0xe62d42, 0xd56199, 0x9141ac, 0x6f8396] {
+            XCTAssertEqual(LinuxLook.adwaitaAccent(LinuxRGB(own)), LinuxRGB(own), String(own, radix: 16))
+        }
+        XCTAssertEqual(LinuxLook.adwaitaAccent(LinuxRGB(0x3daee9)), LinuxRGB(0x3584e4), "KDE's blue")
+        XCTAssertEqual(LinuxLook.adwaitaAccent(LinuxRGB(0x808080)), LinuxRGB(0x6f8396), "grey")
+        var a = LinuxAppearance(); a.accent = LinuxRGB(0x3daee9)
+        XCTAssertEqual(LinuxLook(a).accent, Color(0xff3584e4))
+        a.style = .breeze
+        XCTAssertEqual(LinuxLook(a).accent, Color(0xff3daee9))
+    }
     func testDesktopNames() {
         XCTAssertEqual(LinuxStyle.forDesktop("KDE"), .breeze)
         XCTAssertEqual(LinuxStyle.forDesktop("ubuntu:GNOME"), .adwaita)

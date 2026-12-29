@@ -6,6 +6,7 @@
 // Modified for SwiftMultiplatform: the colours and sizes of the four looks. Numbers as docs/multiplatform/LINUX_LOOKS.md cites them;
 // no code, stylesheet or icon of a desktop is copied.
 #if os(Linux)
+import Glibc
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
 
@@ -20,6 +21,30 @@ public struct LinuxLook: Equatable {
     public var menuRadius: CGFloat, dialogRadius: CGFloat, rowHeight: CGFloat, spacing: CGFloat, border: CGFloat, checkSize: CGFloat, checkRadius: CGFloat
     public var animationMillis: Int
     public var fontFamily: String?
+
+    /// GNOME's accent of the same hue: blue, teal, green, yellow, orange, red, pink, purple, and slate for what has hardly any colour.
+    /// The hue is Oklab's; where one accent ends and the next begins is as libadwaita has it.
+    static func adwaitaAccent(_ c: LinuxRGB) -> LinuxRGB {
+        let (r, g, b) = (linear(c.r), linear(c.g), linear(c.b))
+        let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        let x = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, y = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        if (x * x + y * y).squareRoot() < 0.04 { return LinuxRGB(0x6f8396) }
+        let angle = atan2(y, x) * 180 / Double.pi, hue = angle < 0 ? angle + 360 : angle
+        switch hue {
+        case ...10: return LinuxRGB(0xd56199)
+        case ...35: return LinuxRGB(0xe62d42)
+        case ...75.5: return LinuxRGB(0xed5b00)
+        case ...115: return LinuxRGB(0xc88800)
+        case ...175: return LinuxRGB(0x3a944a)
+        case ...230: return LinuxRGB(0x2190a4)
+        case ...280: return LinuxRGB(0x3584e4)
+        case ...345: return LinuxRGB(0x9141ac)
+        default: return LinuxRGB(0xd56199)
+        }
+    }
+    private static func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
 
     static func color(_ c: LinuxRGB) -> Color { Color(Float(c.r), Float(c.g), Float(c.b), Float(c.a)) }
 
@@ -72,9 +97,10 @@ public struct LinuxLook: Equatable {
             font = 13; controlHeight = 30; controlPadding = 8; buttonRadius = 3; fieldRadius = 3; cardRadius = 3; menuRadius = 3; dialogRadius = 5
             rowHeight = 40; spacing = 8; border = 1; checkSize = 16; checkRadius = 2; animationMillis = 200
         }
-        accent = Self.color(a.accent ?? defaults)
+        // GNOME knows nine accents and takes the nearest of them for any other, so white is readable on it.
+        let l = a.accent.map { style == .adwaita ? Self.adwaitaAccent($0) : $0 } ?? defaults
+        accent = Self.color(l)
         // Dark ink on a pale accent.
-        let l = a.accent ?? defaults
         onAccent = 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b > 0.62 || (style == .cosmic && dark) ? Color(0xff000000) : Color(0xffffffff)
         onDestructive = style == .cosmic && dark ? Color(0xff000000) : Color(0xffffffff)
         tooltip = style == .breeze || style == .cosmic ? popover : Color(0xf0202024); onTooltip = style == .breeze || style == .cosmic ? text : Color(0xffffffff)
