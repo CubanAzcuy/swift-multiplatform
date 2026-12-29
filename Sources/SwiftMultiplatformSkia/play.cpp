@@ -386,8 +386,19 @@ void record(sc_player &player, sc_player::Layer &l) {
 }
 }  // namespace
 
-sc_player *sc_player_new(void) { return new sc_player(); }
-void sc_player_free(sc_player *player) { delete player; }
+// The players there are, the newest last: a layer's number is one of its kind in the app, but only its own window has its drawing.
+static std::vector<sc_player *> players;
+static std::mutex playersLock;
+sc_player *sc_player_new(void) {
+    auto player = new sc_player();
+    std::lock_guard<std::mutex> g(playersLock);
+    players.push_back(player);
+    return player;
+}
+void sc_player_free(sc_player *player) {
+    { std::lock_guard<std::mutex> g(playersLock); std::erase(players, player); }
+    delete player;
+}
 
 void sc_play(sc_player *player, const int32_t *w, int32_t count) {
     int32_t i = 0;
@@ -461,6 +472,20 @@ void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background) {
     canvas->clear(background);
     drawContent(player, canvas);
 }
+}
+
+int32_t sc_layer_image(int32_t layer, int32_t width, int32_t height) {
+    SkBitmap out;
+    if (width <= 0 || height <= 0 || !out.tryAllocN32Pixels(width, height)) return 0;
+    std::lock_guard<std::mutex> g(playersLock);
+    for (auto p = players.rbegin(); p != players.rend(); ++p) {
+        if ((*p)->layers.find(layer) == (*p)->layers.end()) continue;
+        out.eraseColor(SK_ColorTRANSPARENT);
+        SkCanvas canvas(out);
+        sc::drawLayerAt(*p, &canvas, layer, 0, 0);
+        return sc::keepImage(out);
+    }
+    return 0;
 }
 
 void sc_player_drag(sc_player *player, int32_t image) { player->dragged = image ? sc::image(image) : nullptr; }

@@ -196,6 +196,7 @@ enum SkiaPlayer {
             sc_image_read(id, x, y, w, h, &out)
             return out
         }
+        AndroidBitmaps.layer = { sc_layer_image($0, $1, $2) }
         AndroidBitmaps.free = { sc_image_free($0) }
         AndroidBitmaps.decodeNow = { data in
             var out = [Int32](repeating: 0, count: 3)

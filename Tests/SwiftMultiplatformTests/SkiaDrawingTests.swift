@@ -198,6 +198,7 @@ final class SkiaDrawingTests: XCTestCase {
             host.advance(700)
             host.view.touch(.up, changed: 1, [finger], uptimeMs: host.now)
             XCTAssertNotEqual(shadow, 0)
+            XCTAssertEqual(AndroidBitmaps.read(shadow, 10, 10, 1, 1).map { UInt32(bitPattern: $0) }, [0xFFFF0000])
         }
     }
 }

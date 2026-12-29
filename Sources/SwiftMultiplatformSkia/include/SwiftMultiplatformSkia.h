@@ -28,6 +28,8 @@ void sc_player_free(sc_player *player);
 // The window's width in pixels and its density, for the light that casts the shadows.
 void sc_player_window(sc_player *player, float width, float density);
 void sc_play(sc_player *player, const int32_t *words, int32_t count);
+// A picture of what a layer drew in the last frame, for GraphicsLayer.toImageBitmap: its number, or 0 when no window has the layer.
+int32_t sc_layer_image(int32_t layer, int32_t width, int32_t height);
 // The picture of a drag, over everything, with its middle at a place in pixels; 0 takes it away. It is kept until then.
 void sc_player_drag(sc_player *player, int32_t image);
 void sc_player_drag_at(sc_player *player, float x, float y);

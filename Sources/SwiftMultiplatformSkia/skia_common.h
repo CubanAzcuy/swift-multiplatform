@@ -44,6 +44,7 @@ inline float f(int32_t w) { float v; std::memcpy(&v, &w, 4); return v; }
 void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend, const SkPaint *look = nullptr);
 void freeText(int32_t id);
 sk_sp<SkImage> image(int32_t id);
+int32_t keepImage(const SkBitmap &bitmap);      // its number
 // Brushes as shaders (shaders.cpp). `gradientShader`: a command 20; `brushShader`: any brush's words, `more` applied after its own matrix.
 sk_sp<SkShader> gradientShader(const int32_t *c);
 sk_sp<SkShader> brushShader(const int32_t *c, const SkMatrix &more);

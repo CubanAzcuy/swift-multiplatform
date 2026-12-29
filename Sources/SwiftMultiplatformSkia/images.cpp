@@ -53,6 +53,7 @@ SkImageInfo argb(int w, int h) { return SkImageInfo::Make(w, h, kBGRA_8888_SkCol
 }
 
 namespace sc {
+int32_t keepImage(const SkBitmap &b) { return keep(b); }
 sk_sp<SkImage> image(int32_t id) {
     std::lock_guard<std::mutex> g(lock);
     auto it = bitmaps.find(id);
