@@ -100,7 +100,9 @@ open class NSObject { public init() {} }
 
 #if os(Linux)
 // Glibc has it, but Swift's module leaves it out.
-@_silgen_name("gettid") private func gettid() -> pid_t
+private let threadID = dlsym(dlopen(nil, RTLD_NOW), "gettid").map { unsafeBitCast($0, to: (@convention(c) () -> pid_t).self) }
+/// -1 (no thread's number) where the C library is older than the function.
+private func gettid() -> pid_t { threadID?() ?? -1 }
 #endif
 public final class Thread {
     private static let mainID = getpid()
@@ -140,7 +142,10 @@ public func NSLog(_ format: String, _ args: Any...) {
 #endif
 }
 #if os(Android)   // Android only
-@_silgen_name("__android_log_write") @discardableResult func __android_log_write(_ priority: Int32, _ tag: UnsafePointer<CChar>, _ text: UnsafePointer<CChar>) -> Int32
+private let logWrite = dlsym(dlopen("liblog.so", RTLD_NOW), "__android_log_write").map {
+    unsafeBitCast($0, to: (@convention(c) (Int32, UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32).self)
+}
+@discardableResult func __android_log_write(_ priority: Int32, _ tag: UnsafePointer<CChar>, _ text: UnsafePointer<CChar>) -> Int32 { logWrite?(priority, tag, text) ?? -1 }
 
 /// Android throws `print` away. This sends it, and what Swift says before it stops the app, to the log line by line.
 public func sendOutputToLog() {

@@ -57,6 +57,22 @@ final class AnimationCoreTests: XCTestCase {
         }
     }
 
+    /// The step by step spring stays between its ends and comes to rest however stiff and damped it is.
+    func testStiffOverdampedSpringsComeToRest() {
+        for (damping, stiffness) in [(3, 10_000), (2.5, 10_000), (6.5, 1500), (1, 10_000), (1, 90_000), (20, 100_000)] as [(Float, Float)] {
+            let engine = SpecEngine(spec: .spring(dampingRatio: damping, stiffness: stiffness), start: [0], end: [100], startVelocity: [0], threshold: 0.01)
+            var current: [Float] = [0], velocity: [Float] = [0], finished = false, frame: Int64 = 0
+            while !finished, frame < 1200 {
+                frame += 1
+                (current, finished) = engine.value(elapsedNanos: frame * 16_666_667, dt: 1 / 60, current: current, velocity: &velocity)
+                XCTAssertTrue(current[0] >= -0.01 && current[0] <= 100.5, "\(damping), \(stiffness): \(current[0]) at frame \(frame)")
+                if !(abs(current[0]) < 1000) { break }
+            }
+            XCTAssertTrue(finished, "\(damping), \(stiffness)")
+            XCTAssertEqual(current[0], 100)
+        }
+    }
+
     /// TargetBasedAnimation: starts at the initial value, ends exactly at the target, and the velocity is the
     /// derivative of the value.
     func testTargetBasedAnimation() {

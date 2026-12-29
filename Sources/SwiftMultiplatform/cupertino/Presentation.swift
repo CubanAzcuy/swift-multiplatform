@@ -354,7 +354,9 @@ final class SheetState {
         let dt = max(0.001, now - lastDragTime)
         dragVelocity = 0.7 * (dy / CGFloat(dt)) + 0.3 * dragVelocity
         lastDragTime = now
-        var h = CGFloat(visibleHeight.value) - dy
+        var h = CGFloat(visibleHeight.value)
+        if h > maxHeight { h = maxHeight + inverseRubberBand(h - maxHeight, dimension: containerHeight) }      // how far the finger is
+        h -= dy
         if h > maxHeight { h = maxHeight + rubberBand(h - maxHeight, dimension: containerHeight) }
         let target = Float(max(0, h))
         MainActor.assumeIsolated { visibleHeight.snapTo(target) }
@@ -362,6 +364,11 @@ final class SheetState {
 
     func rubberBand(_ x: CGFloat, dimension: CGFloat) -> CGFloat {
         (1 - 1 / (x * 0.55 / dimension + 1)) * dimension
+    }
+    /// The pull that `rubberBand` shows as `y`.
+    func inverseRubberBand(_ y: CGFloat, dimension: CGFloat) -> CGFloat {
+        let y = min(y, dimension * 0.999)
+        return y * dimension / (0.55 * (dimension - y))
     }
 
     /// Releases: projects with the velocity (UIKit-style decelerating projection) and picks the nearest detent,

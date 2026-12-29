@@ -1534,18 +1534,19 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             let id: Int
             if let existing = touchIds[key] { id = existing } else { nextTouchId += 1; id = nextTouchId; touchIds[key] = id }
             let ended = phase == .ended || phase == .cancelled
-            let coalesced = (phase == .moved ? event?.coalescedTouches(for: t) : nil) ?? [t]
-            for c in coalesced {
-                var roll: CGFloat?
-                #if !os(tvOS)
-                if c.type == .pencil, #available(iOS 17.5, macCatalyst 17.5, *) { roll = c.rollAngle }
-                #endif
-                inputs.append(.init(id: PointerId(value: id), position: c.location(in: self), pressed: !ended,
-                                    pressure: c.maximumPossibleForce > 0 ? c.force / c.maximumPossibleForce : (ended ? 0 : 1),
-                                    type: pointerType(c),
-                                    altitude: c.type == .pencil ? c.altitudeAngle : nil,
-                                    azimuth: c.type == .pencil ? c.azimuthAngle(in: self) : nil, roll: roll))
-            }
+            // As Compose: one change for each pointer, with the places it was at since the last event as its history.
+            let coalesced = phase == .moved ? event?.coalescedTouches(for: t) ?? [] : []
+            let c = coalesced.last ?? t
+            var roll: CGFloat?
+            #if !os(tvOS)
+            if c.type == .pencil, #available(iOS 17.5, macCatalyst 17.5, *) { roll = c.rollAngle }
+            #endif
+            inputs.append(.init(id: PointerId(value: id), position: c.location(in: self), pressed: !ended,
+                                pressure: c.maximumPossibleForce > 0 ? c.force / c.maximumPossibleForce : (ended ? 0 : 1),
+                                type: pointerType(c),
+                                altitude: c.type == .pencil ? c.altitudeAngle : nil,
+                                azimuth: c.type == .pencil ? c.azimuthAngle(in: self) : nil, roll: roll,
+                                historical: coalesced.dropLast().map { HistoricalChange(uptimeMillis: Self.uptime($0.timestamp), position: $0.location(in: self)) }))
             if ended { touchIds[key] = nil }
         }
         let raw = PlatformTouchEvent(touches: Array(touches), event: event, phase: phase)
@@ -1557,18 +1558,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         // A click with Control held is a right click.
         if buttons.isPrimaryPressed, event?.modifierFlags.contains(.control) == true { buttons = PointerButtons(packedValue: 2) }
         #endif
-        // Coalesced moves of one pointer go one by one (Compose gets historical points in one event).
-        var batch: [PointerInputDispatcher.Input] = []
-        var seen = Set<PointerId>()
-        func flush() {
-            if !batch.isEmpty { pointerDispatcher.process(batch, uptime: Self.uptime(event?.timestamp ?? CACurrentMediaTime()), platform: raw, buttons: buttons) }
-            batch.removeAll(); seen.removeAll()
-        }
-        for i in inputs {
-            if seen.contains(i.id) { flush() }
-            batch.append(i); seen.insert(i.id)
-        }
-        flush()
+        if !inputs.isEmpty { pointerDispatcher.process(inputs, uptime: Self.uptime(event?.timestamp ?? CACurrentMediaTime()), platform: raw, buttons: buttons) }
     }
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

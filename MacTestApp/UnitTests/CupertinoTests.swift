@@ -446,6 +446,22 @@ final class CupertinoTests: XCTestCase {
         }
     }
 
+    /// Pulled past its top a sheet follows the finger, and is where the whole pull puts it however many steps that took.
+    func testAPullPastTheTopOfASheetIsBandedOnce() {
+        let steps = SheetState(), once = SheetState()
+        for s in [steps, once] { s.visibleHeight.snapTo(Float(s.maxHeight)) }
+        var last = CGFloat(steps.visibleHeight.value)
+        for _ in 0..<100 {
+            steps.drag(by: -1)
+            XCTAssertGreaterThan(CGFloat(steps.visibleHeight.value), last)
+            last = CGFloat(steps.visibleHeight.value)
+        }
+        once.drag(by: -100)
+        XCTAssertEqual(steps.visibleHeight.value, once.visibleHeight.value, accuracy: 0.1)
+        for _ in 0..<100 { steps.drag(by: 1) }
+        XCTAssertEqual(CGFloat(steps.visibleHeight.value), steps.maxHeight, accuracy: 0.1, "back where it began")
+    }
+
     func testSheetSwipeDownDismisses() throws {
         let shown = mutableStateOf(true)
         try runComposeUiTest { t in

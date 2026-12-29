@@ -1005,23 +1005,27 @@ enum Shaders {
             if (shade <= 0.002) discard_fragment();
             return float4(0.0, 0.0, 0.0, shade);
         }
-        // Outward normal of the outline: central differences of the SDF handle continuous squircles and
-        // metaball unions alike.
-        float2 g = float2(evalGlassSDF(in.px + float2(0.5, 0.0), u) - evalGlassSDF(in.px - float2(0.5, 0.0), u),
-                          evalGlassSDF(in.px + float2(0.0, 0.5), u) - evalGlassSDF(in.px - float2(0.0, 0.5), u));
-        float glen = length(g);
-        g = glen > 1e-5 ? g / glen : float2(0.0, -1.0);
+        float pxPerPt = u.viewport.w;
         float bezel = max(u.shape.x, 1.0);
+        float rimPx = max(u.unionParams.w, 1.0) * pxPerPt;
+        // Outward normal of the outline: central differences of the SDF handle continuous squircles and
+        // metaball unions alike. Only the edge uses it; macOS 27's light has faded out 16 pt inside.
+        float2 g = float2(0.0, -1.0);
+        float glen = 1.0;
+        if (-d <= max(max(bezel, rimPx + 1.0), mac27 ? 16.0 * pxPerPt : 0.0)) {
+            g = float2(evalGlassSDF(in.px + float2(0.5, 0.0), u) - evalGlassSDF(in.px - float2(0.5, 0.0), u),
+                       evalGlassSDF(in.px + float2(0.0, 0.5), u) - evalGlassSDF(in.px - float2(0.0, 0.5), u));
+            glen = length(g);
+            g = glen > 1e-5 ? g / glen : float2(0.0, -1.0);
+        }
         float e = saturate(-d / bezel);                 // 0 at the rim → 1 where the lens is flat
         // Convex cylindrical lens profile: steep at the tangent rim, flat (distortion-free) in the centre.
         float w = 1.0 - sqrt(saturate(e * (2.0 - e)));
         // Where two shapes meet, their slopes cancel out: the glass is flat there, without a seam.
         if (u.group.x > 0.5) w *= saturate(glen);
-        float pxPerPt = u.viewport.w;
         bool dark = u.viewport.z > 0.5;
         float contentScale = u.unionParams.z;
         bool lens = contentScale > 0.0;
-        float rimPx = max(u.unionParams.w, 1.0) * pxPerPt;
         float band = 1.0 - smoothstep(0.0, rimPx, -d);
         float3 col;
         if (u.look.w > 0.5) {
@@ -1064,6 +1068,8 @@ enum Shaders {
                     sum += tone;
                 }
                 col /= sum;
+            } else if (all(bent == 0.0)) {
+                col = bd.sample(s, (base - u.region.xy) * inv).rgb;
             } else {
                 col.r = bd.sample(s, (base - bent * (1.0 + k) - u.region.xy) * inv).r;
                 col.g = bd.sample(s, (base - bent - u.region.xy) * inv).g;

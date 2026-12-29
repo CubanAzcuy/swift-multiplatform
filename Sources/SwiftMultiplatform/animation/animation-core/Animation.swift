@@ -632,11 +632,12 @@ struct SpecEngine {
             var x = current
             var settled = true
             let c = 2 * damping * stiffness.squareRoot()
+            let longestStep = Self.springStep(damping: c, frequency: stiffness.squareRoot())
             for i in x.indices {
                 var p = x[i], v = velocity[i]
                 var remaining = dt
                 while remaining > 0 {                      // semi-implicit Euler, ≤4 ms steps
-                    let h = min(remaining, 0.004)
+                    let h = min(remaining, longestStep)
                     let a = -stiffness * (p - end[i]) - c * v
                     v += a * h
                     p += v * h
@@ -660,6 +661,14 @@ struct SpecEngine {
             return (v, elapsedNanos >= total)
         }
     }
+
+    #if !(os(Android) || os(Linux))
+    /// The longest step a spring is moved by at once: 4 ms, less for a spring so stiff or damped that such a step would throw it past its end.
+    private static func springStep(damping: Float, frequency: Float) -> Float {
+        if damping <= 250, frequency <= 250 { return 0.004 }
+        return max(1 / (damping + frequency), 0.000_001)
+    }
+    #endif
 
     /// Value and velocity (per second, by finite difference) of a duration-based spec at time t.
     static func timed(_ spec: AnimationSpec, _ start: [Float], _ end: [Float], _ t: Int64, _ made: VectorizedAnimationSpec? = nil) -> ([Float], [Float]) {
