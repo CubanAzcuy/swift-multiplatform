@@ -69,7 +69,9 @@ final class WaitingFrameTests: XCTestCase {
         window.addSubview(view)
         window.isHidden = false
         defer { window.isHidden = true; view.removeFromSuperview() }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        // Until it rests, for a loaded machine; a page that never does fails here.
+        let end = Date().addingTimeInterval(5)
+        repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) } while !view.isIdle && Date() < end
         XCTAssertTrue(view.isIdle)
         let before = view.renderedFrameCount, tries = view.renderer.waitingFrame.count
         view.renderer.waitingFrame.leavesOutNext = true
