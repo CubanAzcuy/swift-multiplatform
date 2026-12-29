@@ -134,12 +134,17 @@ public func invokeComposableLambda(_ key: Int, _ box: LambdaBox<() -> Void>, ver
 let lambdaLock = UnfairLock()
 
 /// The platform's cheapest non-recursive lock on a stable heap address: os_unfair_lock on Apple,
-/// SRWLOCK on Windows, a pthread mutex elsewhere.
+/// SRWLOCK on Windows, nothing on WebAssembly without threads, a pthread mutex elsewhere.
 final class UnfairLock: @unchecked Sendable {
     #if canImport(os)
     private typealias Raw = os_unfair_lock_s
     #elseif os(Windows)
     private typealias Raw = SRWLOCK
+    #elseif os(WASI)
+    #if _runtime(_multithreaded)
+    #error("UnfairLock does nothing on WASI, which holds only without threads (wasm32-unknown-wasip1).")
+    #endif
+    private typealias Raw = UInt8      // one thread: nothing to lock
     #else
     private typealias Raw = pthread_mutex_t
     #endif
@@ -151,6 +156,7 @@ final class UnfairLock: @unchecked Sendable {
         #if canImport(os)
         #elseif os(Windows)
         InitializeSRWLock(p)
+        #elseif os(WASI)
         #else
         let status = pthread_mutex_init(p, nil)
         precondition(status == 0, "pthread_mutex_init failed: \(status)")
@@ -158,7 +164,7 @@ final class UnfairLock: @unchecked Sendable {
     }
 
     deinit {
-        #if !canImport(os) && !os(Windows)
+        #if !canImport(os) && !os(Windows) && !os(WASI)
         pthread_mutex_destroy(p)
         #endif
         p.deinitialize(count: 1)
@@ -173,6 +179,7 @@ final class UnfairLock: @unchecked Sendable {
         #elseif os(Windows)
         AcquireSRWLockExclusive(p)
         defer { ReleaseSRWLockExclusive(p) }
+        #elseif os(WASI)
         #else
         pthread_mutex_lock(p)
         defer { pthread_mutex_unlock(p) }

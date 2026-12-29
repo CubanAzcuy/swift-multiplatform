@@ -81,6 +81,21 @@ public struct CGRect: Hashable, Codable, Sendable {
     public func intersects(_ r: CGRect) -> Bool { let i = intersection(r); return !i.isNull && i.width > 0 && i.height > 0 }
 }
 
+#if os(WASI)
+// One thread: nothing to lock (a build with threads is refused at `Thread` below).
+public class NSRecursiveLock: @unchecked Sendable {
+    public init() {}
+    @inline(__always) public func lock() {}
+    @inline(__always) public func unlock() {}
+    @inline(__always) public func withLock<R>(_ b: () throws -> R) rethrows -> R { try b() }
+}
+public final class NSLock: @unchecked Sendable {
+    public init() {}
+    @inline(__always) public func lock() {}
+    @inline(__always) public func unlock() {}
+    @inline(__always) public func withLock<R>(_ b: () throws -> R) rethrows -> R { try b() }
+}
+#else
 public class NSRecursiveLock: @unchecked Sendable {
     private let m = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
     public init() {
@@ -100,6 +115,7 @@ public final class NSLock: @unchecked Sendable {
     @inline(__always) public func unlock() { pthread_mutex_unlock(m) }
     public func withLock<R>(_ b: () throws -> R) rethrows -> R { lock(); defer { unlock() }; return try b() }
 }
+#endif
 open class NSObject { public init() {} }
 
 #if os(WASI)
