@@ -45,16 +45,16 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
             Row(Modifier.empty.fillMaxWidth(), spacing: 2, verticalAlignment: .center) {
                 if l.style == .cosmic {
                     Column(Modifier.empty.weight(1)) { LinuxLabel("\(LinuxDate.months[month.month - 1]) \(month.year)", heading: true); LinuxLabel(LinuxDate.weekdays[selected.weekday], dim: true) }
-                    LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-1) }
-                    LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(1) }
+                    LinuxIconButton(linuxText("Previous month"), draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-1) }
+                    LinuxIconButton(linuxText("Next month"), draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(1) }
                 } else {
                     if l.style == .breeze {
                         let start = month.year / 10 * 10
                         LinuxLabel(view.value == 0 ? "\(LinuxDate.months[month.month - 1]) \(month.year)" : view.value == 1 ? String(month.year) : "\(start) - \(start + 9)", heading: true)
                     } else {
-                        LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-1) }
+                        LinuxIconButton(linuxText("Previous month"), draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-1) }
                         Box(Modifier.empty.weight(1), contentAlignment: .center) { LinuxLabel("\(LinuxDate.months[month.month - 1]) \(month.year)", heading: true) }
-                        LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(1) }
+                        LinuxIconButton(linuxText("Next month"), draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(1) }
                     }
                 }
             }
@@ -62,11 +62,11 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
         if l.style == .breeze {
             // Days, Months, Years, then the arrows with Today between them; a large font moves the arrows to a line of their own.
             FlowRow(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, itemVerticalAlignment: .center) {
-                LinuxTabs(["Days", "Months", "Years"], selected: view.value, minWidth: 40) { view.value = $0 }
+                LinuxTabs(["Days", "Months", "Years"].map { linuxText($0) }, selected: view.value, minWidth: 40) { view.value = $0 }
                 Row(verticalAlignment: .center) {
-                    LinuxIconButton("Previous", size: 24, draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-months) }
-                    LinuxButton("Today", kind: .flat) { shown.value = today; view.value = 0 }
-                    LinuxIconButton("Next", size: 24, draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(months) }
+                    LinuxIconButton(linuxText("Previous"), size: 24, draw: { $0.drawChevron(l.text, back) }) { shown.value = shown.value.addingMonths(-months) }
+                    LinuxButton(linuxText("Today"), kind: .flat) { shown.value = today; view.value = 0 }
+                    LinuxIconButton(linuxText("Next"), size: 24, draw: { $0.drawChevron(l.text, forth) }) { shown.value = shown.value.addingMonths(months) }
                 }
             }
         }
@@ -121,9 +121,9 @@ func LinuxStepper(_ what: String, _ shown: String, width: CGFloat, onStep: @esca
     let l = LocalLinuxLook.current
     let back: Turn = LocalLayoutDirection.current == .rtl ? .right : .left, forth: Turn = back == .left ? .right : .left
     Row(Modifier.empty.width(width), verticalAlignment: .center) {
-        LinuxIconButton("Previous " + what, size: 24, draw: { $0.drawChevron(l.text, back) }) { onStep(-1) }
+        LinuxIconButton(linuxText("Previous " + what), size: 24, draw: { $0.drawChevron(l.text, back) }) { onStep(-1) }
         Box(Modifier.empty.weight(1), contentAlignment: .center) { LinuxLabel(shown) }
-        LinuxIconButton("Next " + what, size: 24, draw: { $0.drawChevron(l.text, forth) }) { onStep(1) }
+        LinuxIconButton(linuxText("Next " + what), size: 24, draw: { $0.drawChevron(l.text, forth) }) { onStep(1) }
     }
 }
 
@@ -141,7 +141,8 @@ func LinuxDay(_ date: LinuxDate, size: CGFloat, shape: Shape, inMonth: Bool, sel
 
 /// A typed date (year-month-day) with a calendar under it.
 @Composable
-public func LinuxDateField(_ value: LinuxDate, label: String = "Date", open: Bool = false, today: LinuxDate = .today(), onChange: @escaping (LinuxDate) -> Void) {
+public func LinuxDateField(_ value: LinuxDate, label: String? = nil, open: Bool = false, today: LinuxDate = .today(), onChange: @escaping (LinuxDate) -> Void) {
+    let label = label ?? linuxText("Date")
     let l = LocalLinuxLook.current, shown = remember { mutableStateOf(open) }, chosen = remember { mutableStateOf(value) }
     let text = remember { TextFieldState(initialText: value.text) }
     // Breeze and Cinnamon keep a choice until it is confirmed; GNOME and COSMIC take it at once.
@@ -151,17 +152,17 @@ public func LinuxDateField(_ value: LinuxDate, label: String = "Date", open: Boo
     let done: (LinuxDate) -> Void = { d in shown.value = false; text.setTextAndPlaceCursorAtEnd(d.text); if d != value { onChange(d) } }
     Box {
         LinuxTextField(text, placeholder: "yyyy-mm-dd", modifier: Modifier.empty.width(170).semantics { $0.contentDescription = label },
-                       trailing: { LinuxIconButton("Choose " + label, size: l.controlHeight - 4, draw: { $0.drawCalendar(l.text) }) { chosen.value = value; shown.value.toggle() } })
+                       trailing: { LinuxIconButton(linuxText("Choose %@", label), size: l.controlHeight - 4, draw: { $0.drawCalendar(l.text) }) { chosen.value = value; shown.value.toggle() } })
         if shown.value {
             LinuxPopover(onDismiss: { shown.value = false }) {
                 Column(Modifier.empty.padding(12), spacing: 10) {
                     LinuxCalendar(chosen.value, today: today, focusSelected: true) { d in if confirms { chosen.value = d } else { done(d) } }
                     if confirms {
                         Row(Modifier.empty.width(l.style == .mintY ? 238 : l.style == .breeze ? 280 : 252), spacing: 6, verticalAlignment: .center) {
-                            if l.style == .mintY { LinuxButton("Today") { chosen.value = today } }
+                            if l.style == .mintY { LinuxButton(linuxText("Today")) { chosen.value = today } }
                             Spacer(Modifier.empty.weight(1))
-                            LinuxButton("Cancel") { shown.value = false }
-                            LinuxButton(l.style == .mintY ? "OK" : "Select", kind: .suggested) { done(chosen.value) }
+                            LinuxButton(linuxText("Cancel")) { shown.value = false }
+                            LinuxButton(linuxText(l.style == .mintY ? "OK" : "Select"), kind: .suggested) { done(chosen.value) }
                         }
                     }
                 }
@@ -193,23 +194,24 @@ func LinuxTimeColumn(_ value: Int, count: Int, label: String, step: Int, focus: 
         if l.style == .breeze {
             LinuxButton(two(round(value - 1)), kind: .flat) { onChange(round(value - 1)) }
         } else {
-            LinuxIconButton("Later " + label, draw: { $0.drawChevron(l.text, .up) }) { onChange(round(value + 1)) }
+            LinuxIconButton(linuxText("Later " + label), draw: { $0.drawChevron(l.text, .up) }) { onChange(round(value + 1)) }
         }
         Box(m.ring(l, i.focused, .rounded(min(l.fieldRadius, 9))).focusOnClick(i).focusable(true, interactionSource: i.source)
-            .semantics { $0.contentDescription = label + " " + two(value) }, contentAlignment: .center) {
+            .semantics { $0.contentDescription = linuxText(label) + " " + two(value) }, contentAlignment: .center) {
             Text(two(value), size: l.font * (l.style == .mintY ? 1.8 : 1.3), fontWeight: l.style == .mintY ? .bold : .regular, color: l.text, fontFamily: l.family)
         }
         if l.style == .breeze {
             LinuxButton(two(round(value + 1)), kind: .flat) { onChange(round(value + 1)) }
         } else {
-            LinuxIconButton("Earlier " + label, draw: { $0.drawChevron(l.text, .down) }) { onChange(round(value - 1)) }
+            LinuxIconButton(linuxText("Earlier " + label), draw: { $0.drawChevron(l.text, .down) }) { onChange(round(value - 1)) }
         }
     }
 }
 
 /// A typed time with the hour and minute under it.
 @Composable
-public func LinuxTimeField(_ value: LinuxTime, label: String = "Time", open: Bool = false, onChange: @escaping (LinuxTime) -> Void) {
+public func LinuxTimeField(_ value: LinuxTime, label: String? = nil, open: Bool = false, onChange: @escaping (LinuxTime) -> Void) {
+    let label = label ?? linuxText("Time")
     let l = LocalLinuxLook.current, shown = remember { mutableStateOf(open) }, chosen = remember { mutableStateOf(value) }
     let text = remember { TextFieldState(initialText: value.text) }, focus = remember { FocusRequester() }
     let confirms = l.style == .breeze || l.style == .mintY
@@ -218,7 +220,7 @@ public func LinuxTimeField(_ value: LinuxTime, label: String = "Time", open: Boo
     let set: (LinuxTime) -> Void = { t in chosen.value = t; if !confirms { text.setTextAndPlaceCursorAtEnd(t.text); onChange(t) } }
     Box {
         LinuxTextField(text, placeholder: "hh:mm", modifier: Modifier.empty.width(120).semantics { $0.contentDescription = label },
-                       trailing: { LinuxIconButton("Choose " + label, size: l.controlHeight - 4, draw: { $0.drawClock(l.text) }) { chosen.value = value; shown.value.toggle() } })
+                       trailing: { LinuxIconButton(linuxText("Choose %@", label), size: l.controlHeight - 4, draw: { $0.drawClock(l.text) }) { chosen.value = value; shown.value.toggle() } })
         if shown.value {
             LinuxPopover(onDismiss: { shown.value = false }) {
                 Column(Modifier.empty.padding(12), spacing: 10, horizontalAlignment: .center) {
@@ -229,8 +231,8 @@ public func LinuxTimeField(_ value: LinuxTime, label: String = "Time", open: Boo
                     }
                     if confirms {
                         Row(spacing: 6) {
-                            LinuxButton("Cancel") { shown.value = false }
-                            LinuxButton(l.style == .mintY ? "OK" : "Select", kind: .suggested) { shown.value = false; text.setTextAndPlaceCursorAtEnd(chosen.value.text); onChange(chosen.value) }
+                            LinuxButton(linuxText("Cancel")) { shown.value = false }
+                            LinuxButton(linuxText(l.style == .mintY ? "OK" : "Select"), kind: .suggested) { shown.value = false; text.setTextAndPlaceCursorAtEnd(chosen.value.text); onChange(chosen.value) }
                         }
                     }
                 }

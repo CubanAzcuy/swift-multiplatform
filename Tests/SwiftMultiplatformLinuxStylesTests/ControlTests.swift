@@ -13,6 +13,24 @@ import XCTest
 
 @MainActor
 final class ControlTests: XCTestCase {
+    /// The words the controls bring follow the language; one without a translation is English.
+    func testWordsInTheUsersLanguage() {
+        let before = LinuxStrings.language
+        defer { LinuxStrings.language = before }
+        for (language, today, month, more) in [("de", "Heute", "Dezember 2026", "Größe erhöhen"), ("fr", "Aujourd’hui", "décembre 2026", "Augmenter Größe"),
+                                              ("en", "Today", "December 2026", "More Größe"), ("xx", "Today", "December 2026", "More Größe")] {
+            LinuxStrings.language = language
+            let host = HeadlessHost {
+                LinuxTheme(style: .breeze) { LinuxCalendar(LinuxDate(2026, 12, 29)) { _ in } }
+            }
+            XCTAssertTrue(host.shows(today), "\(language): \(host.dump())")
+            XCTAssertTrue(host.shows(month), "\(language): \(host.dump())")
+            host.close()
+            XCTAssertEqual(linuxText("More %@", "Größe"), more)
+        }
+        for (english, words) in LinuxStrings.words { XCTAssertEqual(words.count, LinuxStrings.languages.count, english) }
+    }
+
     func testSwitchAndCheckboxInEveryLook() {
         for look in LinuxStyle.allCases {
             let on = mutableStateOf(false), checked = mutableStateOf(false)

@@ -51,8 +51,8 @@ public struct LinuxDate: Hashable, Sendable {
         guard p.count == 3, p[0].count == 4, let y = Int(p[0]), let m = Int(p[1]), let d = Int(p[2]), (1...12).contains(m), d >= 1, d <= Self.length(year: y, month: m) else { return nil }
         self.init(y, m, d)
     }
-    static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-    static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    static var months: [String] { LinuxStrings.months }
+    static var weekdays: [String] { LinuxStrings.weekdays }
 }
 
 /// A time of day on the 24 hour clock.

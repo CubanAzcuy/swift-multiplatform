@@ -249,10 +249,10 @@ public func LinuxTextField(_ state: TextFieldState, placeholder: String = "", mo
 }
 
 @Composable
-public func LinuxSearchField(_ state: TextFieldState, placeholder: String = "Search", modifier: Modifier = .empty) {
+public func LinuxSearchField(_ state: TextFieldState, placeholder: String? = nil, modifier: Modifier = .empty) {
     let l = LocalLinuxLook.current
-    LinuxTextField(state, placeholder: placeholder, modifier: modifier, leading: { $0.drawSearch(l.dimText) }, trailing: {
-        if !state.text.isEmpty { LinuxIconButton("Clear", size: l.controlHeight - 4, draw: { $0.drawCross(l.dimText) }) { state.setTextAndPlaceCursorAtEnd("") } }
+    LinuxTextField(state, placeholder: placeholder ?? linuxText("Search"), modifier: modifier, leading: { $0.drawSearch(l.dimText) }, trailing: {
+        if !state.text.isEmpty { LinuxIconButton(linuxText("Clear"), size: l.controlHeight - 4, draw: { $0.drawCross(l.dimText) }) { state.setTextAndPlaceCursorAtEnd("") } }
     })
 }
 
@@ -277,9 +277,9 @@ public func LinuxNumberField(_ value: Int, in range: ClosedRange<Int>, label: St
                        textStyle: l.fieldStyle, keyboardOptions: KeyboardOptions(keyboardType: .number),
                        lineLimits: .singleLine, cursorBrush: SolidColor(l.text))
         if l.style == .mintY { Box(Modifier.empty.size(1, l.controlHeight).background(l.fieldBorder)) }
-        LinuxIconButton("Less " + label, size: l.controlHeight - 2, enabled: value > range.lowerBound, draw: { $0.drawMinus(l.text) }) { onChange(max(range.lowerBound, value - 1)) }
+        LinuxIconButton(linuxText("Less %@", label), size: l.controlHeight - 2, enabled: value > range.lowerBound, draw: { $0.drawMinus(l.text) }) { onChange(max(range.lowerBound, value - 1)) }
         if l.style == .mintY { Box(Modifier.empty.size(1, l.controlHeight).background(l.fieldBorder)) }
-        LinuxIconButton("More " + label, size: l.controlHeight - 2, enabled: value < range.upperBound, draw: { $0.drawPlus(l.text) }) { onChange(min(range.upperBound, value + 1)) }
+        LinuxIconButton(linuxText("More %@", label), size: l.controlHeight - 2, enabled: value < range.upperBound, draw: { $0.drawPlus(l.text) }) { onChange(min(range.upperBound, value + 1)) }
     }
 }
 
@@ -433,7 +433,7 @@ public func LinuxRow(_ title: String, subtitle: String? = nil, first: Bool = fal
 @Composable
 public func LinuxExpanderRow(_ title: String, subtitle: String? = nil, first: Bool = false, expanded: Bool, onToggle: @escaping (Bool) -> Void, content: @escaping () -> Void) {
     let l = LocalLinuxLook.current
-    LinuxRow(title, subtitle: subtitle, first: first, modifier: Modifier.empty.semantics { $0.stateDescription = expanded ? "Expanded" : "Collapsed" }, onClick: { onToggle(!expanded) }) {
+    LinuxRow(title, subtitle: subtitle, first: first, modifier: Modifier.empty.semantics { $0.stateDescription = linuxText(expanded ? "Expanded" : "Collapsed") }, onClick: { onToggle(!expanded) }) {
         Canvas(Modifier.empty.size(12, 12)) { d in d.drawChevron(l.text, expanded ? .up : .down) }
     }
     if expanded { content() }
@@ -518,7 +518,7 @@ public func LinuxDialog(title: String, onDismiss: @escaping () -> Void, buttons:
                     Box(Modifier.empty.fillMaxWidth().height(47).padding(horizontal: 7), contentAlignment: .center) {
                         LinuxLabel(title, heading: true)
                         Box(Modifier.empty.fillMaxWidth(), contentAlignment: .centerEnd) {
-                            LinuxIconButton("Close", size: 28, modifier: Modifier.empty.clip(.circle).background(l.button), draw: { $0.drawCross(l.text) }, onClick: onDismiss)
+                            LinuxIconButton(linuxText("Close"), size: 28, modifier: Modifier.empty.clip(.circle).background(l.button), draw: { $0.drawCross(l.text) }, onClick: onDismiss)
                         }
                     }
                 }
