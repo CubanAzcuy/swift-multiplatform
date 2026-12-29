@@ -17,7 +17,7 @@ final class FocusUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
             app.typeKey("a", modifierFlags: [])
             Thread.sleep(forTimeInterval: 0.5)
-            XCTAssertEqual(app.textFields.firstMatch.value as? String, "a", page)
+            XCTAssertEqual((app.textFields.firstMatch.value as? String)?.lowercased(), "a", page)      // SwiftUI's has a capital in the simulator
             app.typeKey(.space, modifierFlags: [])
             Thread.sleep(forTimeInterval: 0.3)
             XCTAssertEqual(log.label, "-", "\(page): no button was pressed")
