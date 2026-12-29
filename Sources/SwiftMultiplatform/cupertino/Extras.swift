@@ -335,8 +335,10 @@ public func GroupBox(_ title: String? = nil, modifier: Modifier = .empty, conten
         }
         return
     }
+    // Measured on iOS 26: 2 pt below the title, and a little less with each larger text size.
+    let body = scaledFontSize(17, category: LocalConfiguration.current.contentSizeCategory)
     Column(modifier.fillMaxWidth().background(colors.secondaryBackground, shape: .continuous(8))
-            .padding(16), spacing: 2) {   // measured on iOS 26
+            .padding(16), spacing: 2 - (body - 17) * 0.07) {
         if let title { Text(title, style: LocalTypography.current.headline, fontWeight: .semiBold) }
         content()
     }
@@ -363,14 +365,15 @@ public func ControlGroup(modifier: Modifier = .empty, items: [(title: String?, s
 public func ContentUnavailableView(_ title: String, systemImage: String, description: String? = nil,
                                    modifier: Modifier = .empty, actions: (() -> Void)? = nil) {
     let category = LocalConfiguration.current.contentSizeCategory
+    let side: CGFloat = category.isAccessibilityCategory ? 16 : 32
     ViewThatFits(in: .vertical, modifier: modifier.fillMaxSize(), {
-        Column(Modifier.fillMaxSize().padding(horizontal: 32, vertical: 20), verticalArrangement: .center, horizontalAlignment: .center) {
+        Column(Modifier.fillMaxSize().padding(horizontal: side, vertical: 20), verticalArrangement: .center, horizontalAlignment: .center) {
             Icon(systemName: systemImage, contentDescription: nil, pointSize: scaledFontSize(48, category: category, textStyle: .title2),
                  tint: LocalColorScheme.current.secondaryLabel)
             ContentUnavailableText(title, description, actions)
         }
     }, {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: 32), horizontalAlignment: .center) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: side), horizontalAlignment: .center) {
             ContentUnavailableText(title, description, actions)
         }
     })

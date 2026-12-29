@@ -52,36 +52,23 @@ final class ButtonTextSizeTests: XCTestCase {
         }
     }
 
-    /// TEMPORARY: numbers of SwiftUI's own views.
+    /// TEMPORARY: numbers of UIKit's and SwiftUI's own views.
     func testProbe() {
-        for category in Self.sizes {
+        for category in [UIContentSizeCategory.extraSmall, .large, .accessibilityExtraLarge] {
             let n = category.rawValue.replacingOccurrences(of: "UICTContentSizeCategory", with: "")
-            for (c, _) in Self.controls {
-                let both = native(SwiftUI.Button("Continue", systemImage: "star.fill") {}.buttonStyle(.bordered).controlSize(c), category)
-                let icon = native(SwiftUI.Button("Continue", systemImage: "star.fill") {}.buttonStyle(.bordered).labelStyle(.iconOnly).controlSize(c), category)
-                let text = native(SwiftUI.Button("Continue") {}.buttonStyle(.bordered).controlSize(c), category)
-                let plain = native(SwiftUI.Button("Continue", systemImage: "star.fill") {}.buttonStyle(.plain).controlSize(c), category)
-                let star = native(SwiftUI.Button("Continue", systemImage: "star.fill") {}.buttonStyle(.plain).labelStyle(.iconOnly).controlSize(c), category)
-                let word = native(SwiftUI.Button("Continue") {}.buttonStyle(.plain).controlSize(c), category)
-                print("PROBE|button|\(n)|\(c)|both \(both) icon \(icon) text \(text) plain \(plain) star \(star) word \(word)")
+            for (name, size) in [("mini", UIButton.Configuration.Size.mini), ("small", .small), ("medium", .medium), ("large", .large)] {
+                var c = UIButton.Configuration.tinted(); c.title = "Continue"; c.buttonSize = size
+                var g = UIButton.Configuration.glass(); g.title = "Continue"; g.buttonSize = size
+                for (kind, configuration) in [("tinted", c), ("glass", g)] {
+                    let b = UIButton(configuration: configuration)
+                    b.traitOverrides.preferredContentSizeCategory = category
+                    b.updateConfiguration()
+                    print("PROBE|uikit|\(n)|\(name)|\(kind) \(b.sizeThatFits(CGSize(width: 1000, height: 1000)))")
+                }
             }
-            let free = native(SwiftUI.Label("Continue", systemImage: "star.fill"), category), image = native(SwiftUI.Image(systemName: "star.fill"), category)
-            print("PROBE|label|\(n)|\(free) image \(image)")
-            let box = native(SwiftUI.GroupBox("Title") { SwiftUI.Text("Some text") }, category), bare = native(SwiftUI.GroupBox { SwiftUI.Text("Some text") }, category)
-            let title = native(SwiftUI.Text("Title").font(.headline), category), body = native(SwiftUI.Text("Some text"), category)
-            print("PROBE|group|\(n)|\(box) bare \(bare) title \(title) body \(body)")
-            // The width at which the description takes a line less, on its own and in the page.
-            var steps: [String] = []
-            var last: (CGFloat, CGFloat) = (0, 0)
-            for w in stride(from: CGFloat(150), through: 420, by: 1) {
-                let own = native(SwiftUI.Text("New mail will show up here.").font(.subheadline).frame(width: w).fixedSize(horizontal: false, vertical: true), category).height
-                let page = native(SwiftUI.ContentUnavailableView("No", systemImage: "tray", description: SwiftUI.Text("New mail will show up here."))
-                    .frame(width: w).fixedSize(horizontal: false, vertical: true), category).height
-                if last.0 != 0, own < last.0 { steps.append("own \(w)") }
-                if last.1 != 0, page < last.1 { steps.append("page \(w)") }
-                last = (own, page)
+            for (name, size) in [("mini", SwiftUI.ControlSize.mini), ("small", .small), ("regular", .regular), ("large", .large), ("extraLarge", .extraLarge)] {
+                print("PROBE|swiftui|\(n)|\(name)|glass \(native(SwiftUI.Button("Continue") {}.buttonStyle(.glass).controlSize(size), category)) bordered \(native(SwiftUI.Button("Continue") {}.buttonStyle(.bordered).controlSize(size), category)) word \(native(SwiftUI.Button("Continue") {}.buttonStyle(.plain).controlSize(size), category))")
             }
-            print("PROBE|page|\(n)|\(steps.joined(separator: ", "))")
         }
     }
 }

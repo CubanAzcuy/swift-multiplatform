@@ -113,7 +113,7 @@ final class NativeLookTests: XCTestCase {
         "unavailable": [13, 13, 13, 13, 13, 12, 27, 17, 18, 13, 54, 20],
         "divider": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "link": [13, 13, 13, 13, 13, 5, 13, 1, 12, 14, 4, 1],
-        "text large title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 88, 1],
+        "text large title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text title": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text title 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text title 3": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -131,6 +131,9 @@ final class NativeLookTests: XCTestCase {
         "text caption": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text caption 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ]
+
+    /// Where the size isn't compared: how far the slider's soft shadow counts as drawn is chance.
+    static let otherSize: Set<String> = ["slider"]
 
     /// Looked at one by one on a 2x screen: the same picture with a line of text half a pixel away.
     static let atTwo: [String: Double] = ["label": 20.5, "page control": 25, "disclosure": 31, "unavailable": 40, "text field": 44]
@@ -208,8 +211,17 @@ final class NativeLookTests: XCTestCase {
                             if moved.differs < r.differs { r = moved }
                         }
                     }
+                    // Lines that wrap: Compose's text is as wide as it may be, SwiftUI's as its longest line. Only the letters are compared.
+                    if name.hasPrefix("text "), !name.hasPrefix("text field"), abs(r.ours.minX - r.theirs.minX) > 1 {
+                        r = try Self.compare(mine, theirsImage, scale: k, shift: (Int(((r.ours.minX - r.theirs.minX) * k).rounded()), 0))
+                    }
                     // Without this a wide budget passes where neither draws (`differs` is then 100).
                     XCTAssertFalse(r.ours.isEmpty || r.theirs.isEmpty, "\(name), \(s.name): nothing drawn")
+                    // A limit has to be wide where thin letters fall half a pixel elsewhere; the size may not differ all the same.
+                    if !Self.otherSize.contains(name) {
+                        XCTAssertEqual(r.ours.width, r.theirs.width, accuracy: 2, "\(name), \(s.name): width")
+                        XCTAssertEqual(r.ours.height, r.theirs.height, accuracy: 2, "\(name), \(s.name): height")
+                    }
                     // They were set on a 3x screen. On a 2x one half a pixel, where a text may round the other way, is more of it.
                     let limit = k < 3 ? max(budget * 1.5 + 10, Self.atTwo[name] ?? 0) : budget
                     print(String(format: "LOOK|%@|%@|%.1f|%.1f|%@|%@", name, s.name, r.differs, r.worst,

@@ -120,24 +120,26 @@ public enum ControlSize: Equatable {
 
     var padding: (h: CGFloat, v: CGFloat) {
         switch self {
-        case .mini: return (10, 4)
-        case .small: return (12, 4)
+        case .mini, .small: return (10, 5)
         case .regular: return (12, 7)
-        case .large: return (20, 14)
+        case .large: return (20, 15)
         case .extraLarge: return (24, 17)
         }
     }
-
-    /// UIButton.Configuration heights measured on iOS 26.5: .mini/.small 28, .medium 34.33, .large 50.33,
-    /// .extraLarge 58 pt for a 15/17 pt title.
-    var minHeight: CGFloat {
-        switch self {
-        case .mini, .small: return 28
-        case .regular: return 0             // the text and its padding: 34.33 at the default text size, 31 at the smallest
-        case .large: return 50.33
-        case .extraLarge: return 58
+    /// Each of the five accessibility text sizes has 2 pt more at both sides, whatever the button's size (`ButtonTextSizeTests`).
+    static func widening(_ category: UIContentSizeCategory) -> CGFloat {
+        switch category {
+        case .accessibilityMedium: return 2
+        case .accessibilityLarge: return 4
+        case .accessibilityExtraLarge: return 6
+        case .accessibilityExtraExtraLarge: return 8
+        case .accessibilityExtraExtraExtraLarge: return 10
+        default: return 0
         }
     }
+
+    /// Otherwise a button is as high as its text and the padding: 28, 34.33 and 50.33 at the default text size.
+    var minHeight: CGFloat { self == .extraLarge ? 58 : 0 }
 
     func style(_ t: Typography) -> TextStyle {
         switch self {
@@ -203,7 +205,8 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
             }
         }
         Row(spacing: 8, verticalAlignment: .center) {
-            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.size, tint: fg) }
+            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.size,
+                                                 scale: !TV.isOn && LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? .small : .medium, tint: fg) }
             // A circle holds only the symbol.
             if !(iconOnly && systemImage != nil) { Text(label, style: textStyle, fontWeight: weight, color: fg, textDecoration: underline ? .underline : nil, maxLines: 1) }
         }
@@ -265,7 +268,7 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         // Left to the style otherwise, so Bold Text applies.
         let weight: FontWeight? = role == .cancel ? .semiBold : nil
         var pad = controlSize.padding
-        if controlSize == .regular, LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory { pad.h = 18 }   // measured at AX3
+        pad.h += ControlSize.widening(LocalConfiguration.current.contentSizeCategory)
         let outline = border.shape(controlSize), round = border == .circle && style != .plain && style != .borderless
         // A glass capsule keeps its round ends.
         let glassOutline: Shape = border == .automatic || border == .capsule ? .rounded(percent: 50) : outline
