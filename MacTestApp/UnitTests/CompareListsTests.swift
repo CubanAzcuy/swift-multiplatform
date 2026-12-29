@@ -396,9 +396,11 @@ extension CompareListsTests {
             try t.waitForIdle()
             XCTAssertNil(none.activeOverscroll)
             XCTAssertTrue(own.activeOverscroll === effect)
-            #if os(Android) || os(Linux)
+            #if os(Android)
             // AndroidOverscroll.android.kt, rememberPlatformOverscrollFactory: the default is Android's edge effect.
             XCTAssertTrue(plain.activeOverscroll is AndroidEdgeEffectOverscrollEffect)
+            #elseif os(Linux)
+            XCTAssertNil(plain.activeOverscroll, "the ends just stop, as in Compose for desktop")
             #else
             XCTAssertTrue(plain.activeOverscroll === plain.ends.bounce)
             #endif

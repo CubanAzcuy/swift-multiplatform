@@ -41,7 +41,10 @@ extension ComposeUiTest {
         HeadlessText.connect()
         #endif
         Self.hostNumber += 1
-        return ComposeView(AndroidWindow(width: size.width, height: size.height, density: Self.hostDensity, fontScale: 1), number: Self.hostNumber, saved: [], content: content)
+        let view = ComposeView(AndroidWindow(width: size.width, height: size.height, density: Self.hostDensity, fontScale: 1), number: Self.hostNumber, saved: [], content: content)
+        // At most the size of the test, as Compose's test activity and its image scene lay out their content.
+        _ = view.measure(minW: 0, maxW: Int32((size.width * Self.hostDensity).rounded()), minH: 0, maxH: Int32((size.height * Self.hostDensity).rounded()))
+        return view
     }
     nonisolated(unsafe) private static var hostNumber: Int32 = 1_000_000
 
