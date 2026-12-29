@@ -3,29 +3,23 @@ import XCTest
 /// Presses keys of a hardware keyboard on `native-focus` and `ours-focus`. `MC_KEYS`: tab, shift+tab, up, down, left, right, space, return, esc,
 /// `!` a picture (XCUITest never delivers Return, not even to a UITextView), `x,y` a tap; what the page logged goes to `<page>.txt`.
 final class FocusUITests: XCTestCase {
-    /// Tab, arrows and Space do on our page what they do on SwiftUI's.
-    @MainActor func testTheSameKeysDoTheSame() throws {
+    /// Tab, the arrows and Space reach the buttons, as in Compose. (SwiftUI's Tab goes only to the text field without Full Keyboard Access.)
+    @MainActor func testKeysReachTheButtons() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone has no focus without Full Keyboard Access")
-        var said: [[String]] = []
-        for page in ["native-focus", "ours-focus"] {
-            let app = XCUIApplication()
-            app.launchEnvironment = ["MC_IPAD": page, "MC_NOPANEL": "1", "MC_LIGHT": "1"]
-            app.launch()
-            let log = app.staticTexts["log"].firstMatch
-            XCTAssertTrue(log.waitForExistence(timeout: 10), page)
-            Thread.sleep(forTimeInterval: 1)
-            var steps: [String] = []
-            for (key, flags) in [(XCUIKeyboardKey.tab, XCUIElement.KeyModifierFlags()), (.downArrow, []), (.space, []), (.downArrow, []), (.space, []), (.upArrow, []), (.space, []),
-                                 (.tab, []), (.tab, .shift), (.space, [])] {
-                app.typeKey(key, modifierFlags: flags)
-                Thread.sleep(forTimeInterval: 0.3)
-                steps.append(log.label)
-            }
-            print("FOCUS|\(page)|\(steps)")
-            said.append(steps)
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_IPAD": "ours-focus", "MC_NOPANEL": "1", "MC_LIGHT": "1"]
+        app.launch()
+        let log = app.staticTexts["log"].firstMatch
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        for (key, flags, expected) in [(XCUIKeyboardKey.tab, XCUIElement.KeyModifierFlags(), "plain"), (.downArrow, [], "bordered"), (.upArrow, [], "plain"),
+                                       (.tab, [], "bordered"), (.tab, .shift, "plain")] {
+            app.typeKey(key, modifierFlags: flags)
+            Thread.sleep(forTimeInterval: 0.3)
+            app.typeKey(.space, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 0.3)
+            XCTAssertEqual(log.label, expected, "after \(key) \(flags)")
         }
-        XCTAssertTrue(said[0].contains { $0 != "-" }, "the keys reached nothing")
-        XCTAssertEqual(said[1], said[0])
     }
 
     @MainActor func testKeys() throws {
