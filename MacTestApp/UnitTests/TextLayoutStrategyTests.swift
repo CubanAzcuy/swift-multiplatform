@@ -32,6 +32,7 @@ final class TextLayoutStrategyTests: XCTestCase {
     }
 #endif
 
+#if !os(Linux)      // SkParagraph breaks greedily: Compose for desktop has no balanced headings either
     func testHeadingIsBalanced() {
         let text = "A reasonably long heading that wraps onto exactly two lines here"
         let greedy = layout(text, width: 330, ParagraphStyle(lineBreak: .simple))
@@ -43,6 +44,7 @@ final class TextLayoutStrategyTests: XCTestCase {
         }
         XCTAssertLessThan(spread(balanced), spread(greedy), "lines are closer in width")
     }
+#endif
 
 #if canImport(UIKit)
     func testParagraphAvoidsSingleWordLastLine() {

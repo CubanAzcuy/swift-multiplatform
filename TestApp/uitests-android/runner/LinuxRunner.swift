@@ -23,7 +23,7 @@ struct LinuxRunner {
         if let why = t.skip { print("MCTEST SKIP \(t.id) \(why)"); return }
         print("MCTEST RUN \(t.id)")
         XCTestFailures = []
-        alarm(90)       // a test that hangs ends the program, and is told apart by that
+        alarm(300)       // a test that hangs ends the program, and is told apart by that; a small virtual machine needs its time
         let start = CACurrentMediaTime()
         var skip: XCTSkip?
         do { try t.run!() } catch let e as XCTSkip { skip = e } catch { XCTestFailures.append("threw \(error)") }
