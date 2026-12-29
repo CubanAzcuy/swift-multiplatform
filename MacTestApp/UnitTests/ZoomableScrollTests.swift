@@ -4,7 +4,7 @@ import UIKit
 #else
 import SwiftMultiplatformFoundation
 #endif
-import SwiftMultiplatform
+@testable import SwiftMultiplatform
 @testable import SwiftMultiplatformRuntime
 
 // T13: the zoomable scroll container against `UIScrollView`'s zoom & pan physics (§3.1.1):
