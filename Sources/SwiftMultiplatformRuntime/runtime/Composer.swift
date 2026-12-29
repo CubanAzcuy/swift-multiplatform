@@ -266,6 +266,16 @@ private func fnv(_ s: String) -> Int {
 @inline(__always)
 private func inlineValue<T: BitwiseCopyable>(_ v: Any, _: T.Type) -> T { withUnsafeBytes(of: v) { $0.load(as: T.self) } }
 
+/// The same for a `Double`. With 32-bit pointers (WebAssembly) an `Any` keeps what is aligned to 8 bytes in a box, not in itself.
+@inline(__always)
+private func inlineDouble<T: BitwiseCopyable>(_ v: Any, _: T.Type) -> T {
+    #if _pointerBitWidth(_64)
+    return inlineValue(v, T.self)
+    #else
+    return v as! T
+    #endif
+}
+
 /// `fnv("i:\(i)")` without making the text: the key of most lists and loops.
 private func fnv(integer i: Int) -> Int {
     var digits: (UInt64, UInt64, UInt64) = (0, 0, 0)
@@ -290,13 +300,13 @@ public func areEqual(_ a: Any, _ b: Any) -> Bool {
         if kind == Int.self { return inlineValue(a, Int.self) == inlineValue(b, Int.self) }
         if kind == Bool.self { return inlineValue(a, Bool.self) == inlineValue(b, Bool.self) }
         if kind == Double.self {
-            let x = inlineValue(a, Double.self), y = inlineValue(b, Double.self)
+            let x = inlineDouble(a, Double.self), y = inlineDouble(b, Double.self)
             return x == y || (x.isNaN && y.isNaN)
         }
         // These answer only for what is equal; NaN goes on to the rules below.
         if kind == String.self { return (a as! String) == (b as! String) }
         if kind == Float.self, inlineValue(a, Float.self) == inlineValue(b, Float.self) { return true }
-        if kind == CGFloat.self, inlineValue(a, CGFloat.self) == inlineValue(b, CGFloat.self) { return true }
+        if kind == CGFloat.self, inlineDouble(a, CGFloat.self) == inlineDouble(b, CGFloat.self) { return true }
     }
     if let ea = a as? any Equatable { return ea.isEqualTo(b) }
     // Optionals of non-Equatable types (e.g. `SomeClass?`): compare like Kotlin, null == null,

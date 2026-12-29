@@ -40,4 +40,12 @@ final class BinaryCoderTests: XCTestCase {
         XCTAssertNil(BinaryValue.decode([6, 255, 255, 255, 255]))
         XCTAssertNil(BinaryValue.decode([99]))
     }
+
+    /// A length is up to 2^32 - 1, more than an `Int` of 32 bits holds: it is refused, not turned into one.
+    func testALengthBeyondTheBytesIsRefused() {
+        for tag: UInt8 in [4, 5, 6, 7] {      // text, bytes, list, map
+            XCTAssertNil(BinaryValue.decode([tag, 255, 255, 255, 255]), "\(tag)")
+            XCTAssertNil(BinaryValue.decode([tag, 0, 0, 0, 128, 0]), "\(tag)")
+        }
+    }
 }
