@@ -126,7 +126,7 @@ final class KeyboardFocusTests: XCTestCase {
     /// Return: a touch screen's field ends the typing, a Mac's stays and has its text selected.
     func testReturnInAField() throws {
         for mac in [false, true] {
-            let state = TextFieldState("Hello"), r = FocusRequester()
+            let state = TextFieldState(initialText: "Hello"), r = FocusRequester()
             try page({ CompositionLocalProvider(LocalControlLook.provides(mac ? .mac : .iOS)) {
                 BasicTextField(state: state, modifier: Modifier.testTag("field").focusRequester(r).size(200, 40), lineLimits: .singleLine)
             } }) { t in
