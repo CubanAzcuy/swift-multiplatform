@@ -145,12 +145,14 @@ final class KeyboardFocusTests: XCTestCase {
             try page({ CompositionLocalProvider(LocalLayoutDirection.provides(rtl ? .rtl : .ltr)) {
                 Column(Modifier.testTag("page").fillMaxSize().verticalScroll(scroll)) { Box(Modifier.fillMaxWidth().height(3000)) }
             } }) { t in
-                _ = t.view?.captureImage(redrawAll: true)          // the bar shows once a drawn position has changed
-                _ = scroll.dispatchRawDelta(200); try t.waitForIdle(); _ = t.view?.captureImage(redrawAll: true)
+                _ = t.view?.captureImage(redrawAll: true)          // the bar shows once a finger has moved what was drawn
+                try t.onNodeWithTag("page").performTouchInput { $0.down(CGPoint(x: 200, y: 400)); $0.moveBy(CGPoint(x: 0, y: -60)); $0.moveBy(CGPoint(x: 0, y: -100)) }
+                _ = t.view?.captureImage(redrawAll: true)
                 var nodes: [LayoutNode] = [try XCTUnwrap(t.view).rootNode], bar: ScrollIndicatorNode?
                 while let n = nodes.popLast() { bar = bar ?? n.allModifierNodes.lazy.compactMap { $0 as? ScrollIndicatorNode }.first; nodes += n.children }
                 let thumb = try XCTUnwrap(bar).thumb
                 XCTAssertEqual(rtl ? thumb.minX : 390 - thumb.maxX, ScrollIndicatorDefaults.edgeInset, accuracy: 0.5)
+                try t.onNodeWithTag("page").performTouchInput { $0.up() }
             }
         }
     }
