@@ -48,6 +48,7 @@ They aren't all in the drawing code, and Android's drawing isn't safe either. On
 | Placement callbacks are looked for only where a modifier has one (`hasPlacementCallbacks`) | Most elements have none, and it is asked for each one that is placed | `LayoutNode.swift`, `ModifierSnapshot.swift` | speed only |
 | `rootOwner`, `depth` and the surrounding layer are remembered until the tree changes | Otherwise each question climbs to the top | `LayoutNode.swift` | speed only |
 | A touch asks the layers for the properties they were drawn with (`resolved`), and finds what scrolls in both directions in one walk (`scrollHit`) | Every level of the page searched its elements up to three times and ran the app's `graphicsLayer` blocks: on a grid of posters the first two events of a swipe took 3.4 and 8 to 10.6 ms on an S25, now about 1 and 0.6 to 1.6 ms (Hour Glass's traces) | `LayoutNode.swift`, `Recorder.android.swift`, `PointerEvent.swift`, `ComposeView.android.swift` | `TouchWalkTests` |
+| On Apple a pointer gives one event a frame, with the earlier samples as `historical`, as on Android | A 120 Hz finger or a Pencil sent several events through the whole page in each frame. Not measured yet | `ComposeView.swift` (`dispatchTouches`) | speed only |
 
 ## 3. Lists and text
 
@@ -83,6 +84,7 @@ An iPad's graphics chip has to work out every see-through pixel and all that lie
 | A straight clip on whole pixels is cut by the chip, not by a shader | no clear change measured | `FrameBuilder.swift` | `StraightClipTests` for the picture |
 | Only large frames are encoded on several threads (`parallelEncodeThreshold`) | not chip time: for small ones, and even to ask for the number of cores, it costs more than it saves | `MetalRenderer.swift` | `ParallelEncodeTests` for the picture |
 | One frame is left out when a frame too many waits for the screen | not chip time: a change is seen 45 to 28.5 ms after it is sent. Measured at 60 Hz only | `WaitingFrame.swift` | `WaitingFrameTests` |
+| Glass works out the direction of its edge only near the edge, and reads what lies behind once where nothing is bent | not measured yet. The flat middle of a large piece of glass is most of its pixels | `Shaders.swift` (`glassPixel`) | `NativeLookTests` and the glass pictures for the look only |
 
 ## Google's design or ours
 

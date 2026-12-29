@@ -89,11 +89,13 @@ extension Modifier {
 @Composable
 public func LinuxButton(_ text: String, kind: LinuxButtonKind = .normal, enabled: Bool = true, modifier: Modifier = .empty, onClick: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
-    let fill: Color = kind == .suggested ? l.accent : kind == .destructive ? l.destructive : kind == .flat ? Color.transparent : l.button
-    let ink: Color = kind == .suggested ? l.onAccent : kind == .destructive ? l.onDestructive : l.text
+    // Breeze's default button is a button with a fifth of the accent in it and more of it in the outline (breezehelper.cpp, renderButtonFrame).
+    let tinted = kind == .suggested && l.style == .breeze
+    let fill: Color = tinted ? lerp(l.button, l.accent, 0.2) : kind == .suggested ? l.accent : kind == .destructive ? l.destructive : kind == .flat ? Color.transparent : l.button
+    let ink: Color = kind == .suggested && !tinted ? l.onAccent : kind == .destructive ? l.onDestructive : l.text
     var m = modifier.alpha(enabled ? 1 : 0.5).heightIn(min: l.controlHeight).widthIn(min: l.style == .breeze ? 80 : 64).clip(l.pill).background(fill).background(l.state(i))
     // Breeze outlines its buttons and takes the accent for the outline under the pointer.
-    if l.border > 0 && kind != .flat { m = m.border(l.border, i.hovered || i.pressed ? l.accent : l.buttonBorder, shape: l.pill) }
+    if l.border > 0 && kind != .flat { m = m.border(l.border, i.hovered || i.pressed ? l.accent : tinted ? lerp(l.accent, lerp(l.button, l.text, 0.25), 0.5) : l.buttonBorder, shape: l.pill) }
     Box(m.ring(l, i.focused, l.pill).focusOnClick(i).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, enabled: enabled, role: .button, onClick: onClick)
         .padding(horizontal: l.controlPadding, vertical: 4), contentAlignment: .center) {
         LinuxLabel(text, heading: l.style == .adwaita, color: ink)
