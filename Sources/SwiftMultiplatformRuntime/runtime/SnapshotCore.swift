@@ -647,6 +647,10 @@ enum SnapshotEngine {
             return true
         }
         if schedule { DispatchQueue.main.async { Snapshot.sendApplyNotifications() } }
+        #if os(WASI)
+        // A write before the host installed its event loop posted to tasks that never run: this one has them run.
+        if !schedule { DispatchQueue.main.runIfNoneHasRun() }
+        #endif
     }
 
     static func notifyWrite(_ state: StateObject, in snap: Snapshot) {
