@@ -65,6 +65,8 @@ final class WasiMainQueue {
     static let turnBudget: UInt64 = 8_000_000
     /// The sleep that ends a turn, or sees that one has ended. A whole millisecond, so that it is a real timer in a browser.
     static let turnBreak: UInt64 = 1_000_000
+    /// Before the first task has run, this many asks each get a task of their own.
+    static let asksAlwaysGranted = 16
     /// JavaScript's timers count milliseconds in 32 bits; a longer wait would end at once.
     static let longestSleep: UInt64 = 2_147_483_647 * 1_000_000
 
@@ -83,6 +85,9 @@ final class WasiMainQueue {
     private var hasRun = false
     /// Whether the line waits for the page to have had its turn.
     private var resting = false
+    /// Until a task has run, one made may have been made without an executor, so more are asked for than are needed: how
+    /// often, and when last. See `mayAskAgain`.
+    private var asks = 0, askedAt: UInt64 = 0
 
     init(now: @escaping () -> UInt64, spawn: @escaping (UInt64, @escaping Work) -> Void) {
         self.now = now
@@ -97,7 +102,7 @@ final class WasiMainQueue {
     /// For what was posted before there was an executor, when nothing more may be posted: a new task runs the line. Does
     /// nothing once a task has run.
     func runIfNoneHasRun() {
-        if !hasRun, first < line.count { post(through: lastNumber) }
+        if !hasRun, first < line.count, mayAskAgain() { post(through: lastNumber) }
     }
 
     func asyncAfter(deadline: UInt64, _ work: @escaping Work) {
@@ -106,6 +111,7 @@ final class WasiMainQueue {
         if deadline == .max { return }                          // the far future never comes
         timers.insert(deadline, work)
         wakes.removeAll { $0 <= time }                          // overdue: late, or lost for want of an executor
+        if !hasRun, mayAskAgain() { wakes.removeAll() }         // the sleeper of an earlier timer may be a lost one
         sleepForTheFirstTimer(time)
     }
 
@@ -114,6 +120,16 @@ final class WasiMainQueue {
             ran()
             run(through: number)
         }
+    }
+
+    /// For the first few times always, then once a millisecond: a loop that writes state or posts timers before the first
+    /// task has run does not make a task each time, and what is asked for after the executor is installed gets one.
+    private func mayAskAgain() -> Bool {
+        let time = now()
+        guard asks < Self.asksAlwaysGranted || time &- askedAt >= Self.turnBreak else { return false }
+        asks += 1
+        askedAt = time
+        return true
     }
 
     private func ran() {

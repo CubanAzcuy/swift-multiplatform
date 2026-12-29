@@ -166,6 +166,8 @@ final class WasiMainQueueTests: XCTestCase {
         for latestFirst in [false, true] {
             let e = FakeExecutor()
             var ran: [Int] = []
+            e.queue.async {}
+            e.runAsABrowser()          // a running app: before the first block, sleepers are asked for more freely
             let order = latestFirst ? Array((0..<16_000).reversed()) : Array(0..<16_000)
             for i in order { e.queue.asyncAfter(deadline: e.time + 100 * ms + UInt64(i) * 10_000) { ran.append(i) } }
             XCTAssertLessThanOrEqual(e.tasks.count, 161, "at most one a millisecond")
@@ -192,6 +194,29 @@ final class WasiMainQueueTests: XCTestCase {
         e.queue.async(e.block("now"))
         e.runAsABrowser()
         XCTAssertEqual(e.ran, ["now", "early", "later"])
+    }
+
+    /// Nothing but timers: the one posted after the executor was installed brings the lost one with it.
+    func testALaterTimerRecoversOnePostedBeforeTheExecutor() {
+        let e = FakeExecutor()
+        e.queue.asyncAfter(deadline: e.time + 10 * ms, e.block("early"))
+        e.tasks = []
+        e.queue.asyncAfter(deadline: e.time + 20 * ms, e.block("later"))
+        e.runAsABrowser()
+        XCTAssertEqual(e.ran, ["early", "later"])
+    }
+
+    /// Each state write before the first block asks for the line to be run.
+    func testAskingAgainAndAgainBeforeTheFirstBlockMakesFewTasks() {
+        let e = FakeExecutor()
+        e.queue.async(e.block("apply"))
+        for _ in 0..<20_000 { e.queue.runIfNoneHasRun() }
+        XCTAssertLessThanOrEqual(e.tasks.count, 1 + WasiMainQueue.asksAlwaysGranted)
+        e.tasks = []                    // all made before the executor
+        e.time += 1 * ms
+        e.queue.runIfNoneHasRun()
+        e.runAsABrowser()
+        XCTAssertEqual(e.ran, ["apply"])
     }
 
     /// The runtime posts its apply once and waits for it: what was lost has to be run without another block.
