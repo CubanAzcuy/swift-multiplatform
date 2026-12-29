@@ -248,7 +248,8 @@ final class SemanticsSnapshot {
         if c.isHeading { f |= B.heading }; if c.isDisabled { f |= B.disabled }; if c.isPassword { f |= B.password }
         if c.isHiddenFromAccessibility || n.isTransparentSemantics { f |= B.hidden }; if c.isSelectableGroup { f |= B.selectableGroup }
         if tagsAreIds && c.testTag != nil { f |= B.testTagAsResourceId }
-        if c.isMergingSemanticsOfDescendants || c.containsImportantForAccessibility() { f |= B.important }
+        // The text in a field says nothing itself (Compose's has no semantics): it must not cover the label it lies on.
+        if c.isMergingSemanticsOfDescendants || (!c.isInsideField && c.containsImportantForAccessibility()) { f |= B.important }
         if c.isEditable == true { f |= B.editable }; if c.contains(SemanticsProperties.TextEntryKey) { f |= B.textEntry }
         if c.isPassword && !c.isPasswordObfuscated { f |= B.passwordShown }; if c.isSensitiveData { f |= B.sensitive }
         if n.layoutDirection == .rtl { f |= B.rtl }
