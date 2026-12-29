@@ -37,8 +37,6 @@ bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *o
 bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path);
 // The colour (ARGB) of one pixel of what sc_render_png would write. For tests.
 uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32_t x, int32_t y);
-// All of them, row by row: `out` holds width times height.
-void sc_render_pixels(sc_player *player, int32_t width, int32_t height, uint32_t *out);
 // The glass shader's text and its rim's (GlassShaders.swift), before the first frame that has glass.
 void sc_glass_shaders(const char *glass, const char *rim);
 

@@ -18,6 +18,7 @@
 #include "skia_common.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <cstdlib>
 
@@ -81,6 +82,7 @@ struct Text {
     bool styled = false;      // the paragraph has the paint of a brush or stroke
     std::vector<int32_t> extra;      // Bridge.kt's Extra: a header of 11 words, then records (kind, start, end, values)
     bool rtl = false;                // the paragraph's direction
+    bool placed = false;             // the spans' gradients know how large the text became
 };
 std::map<int32_t, Text> texts;
 // The fonts and paragraphs of Skia aren't safe on two threads, and the player draws texts while others are measured.
@@ -205,6 +207,14 @@ std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
                     std::vector<int32_t> w = {20, v[1] | (v[0] > 8 + 2 * v[8] ? 16 : 0), v[2], v[8], v[4], v[5], v[6], v[7]};
                     if (v[1] == 3) w[4] = v[9], w[5] = v[4], w[6] = v[5], w[7] = v[6];
                     else w.insert(w.end(), v + 9, v + 1 + v[0]);
+                    if (v[1] != 3) {     // a place without an end is the text's own (ShaderBrushSpan.setSize)
+                        float wide = t.width, high = t.lines.empty() ? 0 : t.lines.back().bottom, at[4] = {f(v[4]), f(v[5]), f(v[6]), f(v[7])};
+                        if (wide <= 0 || high <= 0) return;
+                        if (at[0] == -INFINITY) at[0] = wide / 2, at[1] = high / 2;
+                        if (v[1] != 0 && std::isinf(at[2])) at[2] = std::min(wide, high) / 2;
+                        for (int k = 0; k < 4; k++) if (std::isinf(at[k])) at[k] = k % 2 == 0 ? wide : high;
+                        std::memcpy(&w[4], at, sizeof(at));
+                    }
                     shader = sc::gradientShader(w.data());
                 }
                 if (!shader) return;
@@ -684,6 +694,7 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
     bool shaded = false, live = false;
     records(t.extra, [&](int32_t kind, int32_t, int32_t, const int32_t *) { if (kind == 8 || kind == 11) shaded = true; if (kind == 11) live = true; });
     if (shaded) { canvas->translate(x, y); x = 0; y = 0; }
+    if (shaded && !t.placed) { t.placed = true; live = true; }
     bool recolored = false;
     if (!live && !look && !t.styled && t.color != color && t.blend == textBlend && t.spans.empty() && (t.look & (32 | 64)) == 0) {
         // Only the colour is another, and it is every letter's: the lines stay as they are.

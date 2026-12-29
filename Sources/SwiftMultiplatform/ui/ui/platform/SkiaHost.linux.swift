@@ -40,7 +40,7 @@ public final class SkiaHost {
     private var pixels: (width: Int32, height: Int32) { (Int32((size.width * density).rounded()), Int32((size.height * density).rounded())) }
     private var density: Double
     private var night = false
-    private var now: Int64 = 1000
+    private(set) var now: Int64 = 1000
     private let player = sc_player_new()
 
     public init(width: Double, height: Double, density: Double, content: @escaping () -> Void) {
@@ -161,12 +161,6 @@ public final class SkiaHost {
     public func save(png path: String) -> Bool { sc_render_png(player, pixels.width, pixels.height, path) }
     /// ARGB, pixels.
     func pixel(_ x: Int, _ y: Int) -> UInt32 { sc_render_pixel(player, pixels.width, pixels.height, Int32(x), Int32(y)) }
-    /// Every pixel, row by row, drawn once.
-    func allPixels() -> [UInt32] {
-        var out = [UInt32](repeating: 0, count: Int(pixels.width) * Int(pixels.height))
-        sc_render_pixels(player, pixels.width, pixels.height, &out)
-        return out
-    }
     private var closed = false
     public func close() {
         guard !closed else { return }

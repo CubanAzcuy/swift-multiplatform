@@ -12,8 +12,8 @@ final class SkiaDrawingTests: XCTestCase {
         let host = SkiaHost(width: Double(size), height: Double(size), density: 1) { Box(Modifier.empty.fillMaxSize().background(.white)) { content() } }
         defer { host.close() }
         host.advance(200)
-        let all = host.allPixels()
-        return (0 ..< size).map { y in (0 ..< size).map { x in let p = all[y * size + x]; return (Int(p >> 16) & 255, Int(p >> 8) & 255, Int(p) & 255) } }
+        let all = host.rgba().bytes
+        return (0 ..< size).map { y in (0 ..< size).map { x in let p = (y * size + x) * 4; return (Int(all[p]), Int(all[p + 1]), Int(all[p + 2])) } }
     }
 
     /// Canvas.enableZ: a layer with more elevation is drawn over a later one, and only between enableZ and disableZ.
@@ -161,7 +161,7 @@ final class SkiaDrawingTests: XCTestCase {
             for later in [false, true] {
                 blue.value = later
                 host.advance(100)
-                let line = host.allPixels()[25 * 200 ..< 25 * 200 + 150]
+                let line = (0 ..< 150).map { host.pixel($0, 25) }
                 let red = line.filter { $0 >> 16 & 255 > 200 && $0 & 255 < 80 }.count, ink = line.filter { $0 & 255 > 200 && $0 >> 16 & 255 < 80 }.count
                 XCTAssertGreaterThan(later ? ink : red, 5); XCTAssertEqual(later ? red : ink, 0)
             }
@@ -180,6 +180,24 @@ final class SkiaDrawingTests: XCTestCase {
                 }
                 XCTAssertGreaterThan(b[100][47].r - b[100][42].r, 200, "sharp at the left"); XCTAssertLessThan(abs(b[100][157].r - b[100][152].r), 40, "blurred at the right")
             }
+        }
+    }
+
+    /// Without a picture of its own, a drag carries what the source draws.
+    func testADragHasThePictureOfItsSource() {
+        MainActor.assumeIsolated {
+            let host = SkiaHost(width: 200, height: 200, density: 1) {
+                Box(Modifier.empty.size(100, 50).dragAndDropSource { _ in .text("hello") }.background(Color(255, 0, 0)))
+            }
+            defer { host.close() }
+            var shadow: Int32 = 0
+            host.view.startDrag = { id, _, _ in shadow = id; return true }
+            host.advance(50)
+            let finger = AndroidFinger(id: 1, x: 20, y: 20, pressure: 1, type: .touch)
+            host.view.touch(.down, changed: 1, [finger], uptimeMs: host.now)
+            host.advance(700)
+            host.view.touch(.up, changed: 1, [finger], uptimeMs: host.now)
+            XCTAssertNotEqual(shadow, 0)
         }
     }
 }

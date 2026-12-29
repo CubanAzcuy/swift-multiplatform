@@ -489,13 +489,6 @@ uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32
     return surface && surface->peekPixels(&pixels) && x >= 0 && y >= 0 && x < width && y < height ? pixels.getColor(x, y) : 0;
 }
 
-void sc_render_pixels(sc_player *player, int32_t width, int32_t height, uint32_t *out) {
-    auto surface = drawn(player, width, height);
-    SkPixmap pixels;
-    if (!surface || !surface->peekPixels(&pixels)) return;
-    for (int32_t y = 0; y < height; y++) for (int32_t x = 0; x < width; x++) out[y * width + x] = pixels.getColor(x, y);
-}
-
 bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {
     auto surface = drawn(player, width, height);
     if (!surface) return false;

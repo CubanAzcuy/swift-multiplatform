@@ -21,7 +21,7 @@ final class LinuxDragTests: XCTestCase {
     @MainActor private func page(_ target: Target, takes mime: String = "text/plain", clicks: @escaping () -> Void = {}) -> Windowed {
         let w = Windowed {
             Column {
-                Box(Modifier.empty.size(400, 100).clickable { clicks() }.dragAndDropSource { _ in .text("hello", localObject: 7) })
+                Box(Modifier.empty.size(400, 100).clickable { clicks() }.dragAndDropSource(drawDragDecoration: { $0.drawRect(.red) }) { _ in .text("hello", localObject: 7) })
                 Box(Modifier.empty.size(400, 200))
                 Box(Modifier.empty.size(400, 100).dragAndDropTarget(shouldStartDragAndDrop: { $0.mimeTypes().contains(mime) }, target: target))
             }
