@@ -317,6 +317,22 @@ final class CompareUiTestOverrideTests: XCTestCase {
         }
     }
 #endif
+
+    func testTheContentSeesTheInsetsItIsGiven() throws {
+        var bars = WindowInsets.zero, status = WindowInsets.zero, ime = WindowInsets.zero, drawing = WindowInsets.zero
+        try runComposeUiTest { t in
+            try t.setContent {
+                DeviceConfigurationOverride.WindowInsets(WindowInsets(left: 4, top: 33, right: 0, bottom: 20), imeHeight: 300).Override {
+                    bars = WindowInsets.systemBars; status = WindowInsets.statusBars; ime = WindowInsets.ime; drawing = WindowInsets.safeDrawing
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual([bars.left, bars.top, bars.bottom], [4, 33, 20])
+            XCTAssertEqual([status.top, status.bottom], [33, 0])
+            XCTAssertEqual(ime.bottom, 300)
+            XCTAssertEqual([drawing.top, drawing.bottom], [33, 300])
+        }
+    }
 }
 
 /// Compose 1.13.1's test configuration, suspending body and frame clock.

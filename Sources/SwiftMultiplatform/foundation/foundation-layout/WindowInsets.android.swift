@@ -51,6 +51,14 @@ final class WindowInsetsHolder {
         return p
     }
     subscript(_ k: Kind) -> WindowInsets { insets[k.rawValue].value }
+    /// Insets that come from no window, for tests (`DeviceConfigurationOverride.WindowInsets`).
+    convenience init(_ values: [Kind: WindowInsets]) {
+        self.init()
+        for (k, v) in values {
+            insets[k.rawValue].value = v
+            if k.rawValue < courses.count, v != .zero { visible.value |= 1 << k.rawValue }
+        }
+    }
     func isVisible(_ k: Kind) -> Bool { visible.value & (1 << k.rawValue) != 0 }
     /// The keyboard now and at the end of its animation, without observing them.
     var keyboardMoves: Bool { insets[Kind.ime.rawValue].untrackedValue != insets[Kind.imeAnimationTarget.rawValue].untrackedValue }

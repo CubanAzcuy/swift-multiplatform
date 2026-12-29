@@ -177,21 +177,25 @@ public struct DeviceConfigurationOverride {
         #endif
     }
 
-    #if canImport(UIKit)
     /// The content sees these insets instead of the window's (`WindowInsets.safeDrawing` and the rest).
     public static func WindowInsets(_ windowInsets: SwiftMultiplatform.WindowInsets, statusBars: SwiftMultiplatform.WindowInsets? = nil,
                                     imeHeight: CGFloat = 0) -> DeviceConfigurationOverride {
         DeviceConfigurationOverride { content in
             let status = statusBars ?? windowInsets.only(.top)
             let holder = remember("\(windowInsets) \(status) \(imeHeight)") { () -> WindowInsetsHolder in
+                #if canImport(UIKit)
                 let h = WindowInsetsHolder(imeHeight: imeHeight)
                 h.safeArea.value = windowInsets
                 h.statusBar.value = status
                 return h
+                #else
+                let ime = SwiftMultiplatform.WindowInsets(bottom: imeHeight), rest = windowInsets.only([.horizontal, .bottom])
+                return WindowInsetsHolder([.systemBars: windowInsets, .systemBarsIgnoringVisibility: windowInsets, .statusBars: status, .statusBarsIgnoringVisibility: status,
+                                           .navigationBars: rest, .navigationBarsIgnoringVisibility: rest, .ime: ime, .imeAnimationSource: ime, .imeAnimationTarget: ime])
+                #endif
             }
             CompositionLocalProvider(LocalWindowInsetsHolder.provides(holder), content: content)
         }
     }
-    #endif
 }
 #endif
