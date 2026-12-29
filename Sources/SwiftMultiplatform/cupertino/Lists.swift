@@ -94,7 +94,7 @@ public struct ListRowInfo: Hashable {
     var insets: EdgeInsets? = nil
     /// `.listRowBackground`: the colour behind the whole row.
     var background: Color? = nil
-    /// The height of the switch or slider in it: a row no higher than that is the lowest row, as in SwiftUI's list.
+    /// The height of the switch, slider or stepper in it: a row no higher than that is the lowest row, as in SwiftUI's list.
     var control: CGFloat = 0
     public init(fullBleed: Bool = false, separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) {
         self.fullBleed = fullBleed; self.separatorInset = separatorInset; self.hidesSeparator = hidesSeparator; self.hidesBackground = hidesBackground
@@ -144,7 +144,7 @@ public extension Modifier {
 }
 
 extension Modifier {
-    /// A switch or a slider this high stands in the row.
+    /// A switch, a slider or a stepper this high stands in the row.
     __consuming func listRowControl(_ height: CGFloat) -> Modifier { then(ListRowTrait(control: height)) }
 }
 

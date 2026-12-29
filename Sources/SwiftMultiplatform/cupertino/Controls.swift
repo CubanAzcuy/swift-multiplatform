@@ -579,7 +579,7 @@ public func Stepper(modifier: Modifier = .empty, enabled: Bool = true, accessibi
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     label: @escaping () -> Void) {
     let mac = Mac.isOn, hugs = mac && LocalListContext.current?.inSection != true
-    Row(hugs ? modifier : modifier.fillMaxWidth().heightIn(min: mac ? 26 : 32), spacing: 8, verticalAlignment: .center) {
+    Row(hugs ? modifier : (mac || !CupertinoMetrics.isGlass ? modifier : modifier.listRowControl(32)).fillMaxWidth().heightIn(min: mac ? 26 : 32), spacing: 8, verticalAlignment: .center) {
         Box(hugs ? .empty : Modifier.weight(1)) { if mac { MacLabel(content: label) } else { label() } }
         StepperControl(enabled: enabled, accessibilityLabel: accessibilityLabel, accessibilityValue: accessibilityValue,
                        canIncrement: canIncrement, canDecrement: canDecrement,

@@ -81,7 +81,7 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    decorationBox: { inner in
                        CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
                            // As tall as the field's inside, so a single line sits centred like UITextField's.
-                           Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? (CupertinoMetrics.isGlass ? 22.33 : 31) : 0),
+                           Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? (CupertinoMetrics.isGlass ? 22 : 31) : 0),
                                contentAlignment: singleLine ? .centerStart : .topStart) {
                                if value.isEmpty {
                                    Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)
@@ -210,7 +210,13 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
             if abs(p.date.timeIntervalSince(date)) > 0.5 { p.setDate(date, animated: p.window != nil) }
         }, file: file, line: line, column: column)
     }
-    if style == .compact {
+    if style == .compact, CupertinoMetrics.isGlass, LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory {
+        // The label stands on top at the accessibility sizes (SwiftUI, iOS 26.5).
+        Column(modifier.fillMaxWidth().semantics(mergeDescendants: false) { _ in }, spacing: 4) {
+            if !title.isEmpty { Text(title) }
+            host()
+        }
+    } else if style == .compact {
         Row(modifier.fillMaxWidth().semantics(mergeDescendants: false) { _ in }, spacing: 8, verticalAlignment: .center) {
             Text(title, modifier: Modifier.weight(1))
             host()
