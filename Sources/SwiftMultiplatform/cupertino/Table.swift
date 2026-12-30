@@ -56,6 +56,22 @@ enum TableLook {
         return out
     }
 
+    /// Which way a key moves the choice; nil for keys that don't, and with Command, Control or Option.
+    static func step(_ e: KeyEvent) -> Int? {
+        if e.isMetaPressed || e.isCtrlPressed || e.isAltPressed { return nil }
+        return e.key == .DirectionDown ? 1 : e.key == .DirectionUp ? -1 : nil
+    }
+    /// The row next to the chosen ones, the first or last without any; nil without rows.
+    static func next(_ chosen: [Bool], by: Int) -> Int? {
+        guard !chosen.isEmpty else { return nil }
+        guard let at = by > 0 ? chosen.lastIndex(of: true) : chosen.firstIndex(of: true) else { return by > 0 ? 0 : chosen.count - 1 }
+        return min(chosen.count - 1, max(0, at + by))
+    }
+    /// How far to scroll so that a row at `top` stands between `from` and `to`.
+    static func hidden(top: CGFloat, from: CGFloat, to: CGFloat) -> CGFloat {
+        top < from ? top - from : top + row > to ? min(top - from, top + row - to) : 0
+    }
+
     /// Tapping a title: this column first, turned around if it already was; the others keep their order behind it.
     static func sorted<Row>(_ order: [KeyPathComparator<Row>], by c: KeyPathComparator<Row>) -> [KeyPathComparator<Row>] {
         var c = c
@@ -75,22 +91,40 @@ public func Table<Row: Identifiable>(_ data: [Row], selection: Binding<Set<Row.I
     let page = LocalNavigationPage.current, ground = colors.background
     if let page { SideEffect { if page.background.value != ground { page.background.value = ground } } }
     let picked = selection?.wrappedValue ?? []
+    // As in SwiftUI, a table one can choose from takes the keyboard: with Tab or a tap on a row, then the arrows move the choice.
+    let keys = remember(file: file, line: line, column: column) { FocusRequester() }, chooses = selection != nil && !TV.isOn
+    let taking: Modifier = !chooses ? .empty : Modifier.focusRequester(keys).onKeyEvent { e in
+        guard let s = selection, let by = TableLook.step(e) else { return false }
+        if e.type == .keyDown, let i = TableLook.next(data.map { s.wrappedValue.contains($0.id) }, by: by) {
+            s.wrappedValue = [data[i].id]
+            showTableRow(i, wide: wide, list: list)
+        }
+        return true
+    }.focusable()
     ScrollUnderBar(modifier.sheetBackground(ground, LocalSheet.current), position: {
         let i = list.firstVisibleItemIndex       // a wide table's item 0 is the row of titles, lower than the others
         return (wide && i > 0 ? TableLook.header + CGFloat(i - 1) * TableLook.row : CGFloat(i) * TableLook.row) + list.firstVisibleItemScrollOffset
     }, by: { _ = list.dispatchRawDelta($0) },
                    file: file, line: line, column: column) { frame, insets in
         list.headersBelowPadding = true
-        LazyColumn(frame, state: list, contentPadding: insets, file: file, line: line, column: column) { scope in
+        LazyColumn(taking.then(frame), state: list, contentPadding: insets, file: file, line: line, column: column) { scope in
             if wide { scope.stickyHeader(key: "titles") { TableTitles(columns: columns, sortOrder: sortOrder, ground: ground) } }
             scope.items(count: data.count, key: { AnyHashable(data[$0].id) }) { i in
                 let row = data[i], on = picked.contains(row.id)
                 TableRow(columns: wide ? columns : Array(columns.prefix(1)), row: row, selected: on, wide: wide,
                          ruled: i + 1 < data.count + (wide ? 1 : 0) && !on && !(i + 1 < data.count && picked.contains(data[i + 1].id)),
-                         action: selection.map { s in { s.wrappedValue = [row.id] } })
+                         action: selection.map { s in { s.wrappedValue = [row.id]; if chooses { keys.requestFocus() } } })
             }
         }
     }
+}
+
+/// Scrolls just as far as the row is hidden, under the titles or below the end.
+private func showTableRow(_ i: Int, wide: Bool, list: LazyListState) {
+    let info = list.layoutInfo, first = list.firstVisibleItemIndex, titles = wide ? TableLook.header : 0
+    let scrolled = (wide && first > 0 ? titles + CGFloat(first - 1) * TableLook.row : CGFloat(first) * TableLook.row) + list.firstVisibleItemScrollOffset
+    let by = TableLook.hidden(top: titles + CGFloat(i) * TableLook.row - scrolled, from: titles, to: info.viewportEndOffset - info.afterContentPadding)
+    if by != 0 { _ = list.dispatchRawDelta(by) }
 }
 
 private func TableTitles<Item>(columns: [TableColumn<Item>], sortOrder: Binding<[KeyPathComparator<Item>]>?, ground: Color) {

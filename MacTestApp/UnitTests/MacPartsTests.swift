@@ -91,4 +91,30 @@ final class MacPartsTests: XCTestCase {
             for s in ["Left", "Right", "Inspector", "Red"] { try t.onNodeWithText(s).assertIsDisplayed() }
         }
     }
+
+    /// iPad: arrows move the choice of a table that has the keyboard, and the row is scrolled into view.
+    @MainActor func testArrowsInATable() throws {
+        XCTAssertEqual(TableLook.next([false, false, false], by: 1), 0); XCTAssertEqual(TableLook.next([false, false, false], by: -1), 2)
+        XCTAssertEqual(TableLook.next([true, false, true], by: -1), 0); XCTAssertEqual(TableLook.next([true, true, false], by: 1), 2); XCTAssertNil(TableLook.next([], by: 1))
+        let many = (0..<40).map { Person(id: "P\($0)", age: $0) }, picked = mutableStateOf(Set<String>()), list = LazyListState()
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalControlLook.provides(.iOS)) {
+                    Table(many, selection: Binding(picked), modifier: Modifier.fillMaxSize(), state: list) { TableColumn("Name", value: \.id) }
+                }
+            }
+            try t.waitForIdle()
+            let o = try XCTUnwrap(t.view).focusOwner
+            func press(_ k: Key, _ n: Int = 1) throws {
+                for _ in 0..<n { _ = o.dispatchKeyEvent(KeyEvent(key: k, type: .keyDown)); _ = o.dispatchKeyEvent(KeyEvent(key: k, type: .keyUp)); try t.waitForIdle() }
+            }
+            try t.onNodeWithText("P1").performClick(); try t.waitForIdle()
+            try press(.DirectionDown); XCTAssertEqual(picked.value, ["P2"])
+            try press(.DirectionUp, 5); XCTAssertEqual(picked.value, ["P0"], "stays at the first")
+            try press(.DirectionDown, 25); XCTAssertEqual(picked.value, ["P25"])
+            try t.onNodeWithText("P25").assertIsDisplayed()
+            XCTAssertGreaterThan(list.firstVisibleItemIndex, 10)
+            try press(.DirectionUp, 25); XCTAssertEqual(picked.value, ["P0"]); try t.onNodeWithText("P0").assertIsDisplayed()
+        }
+    }
 }

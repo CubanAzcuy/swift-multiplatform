@@ -158,6 +158,32 @@ final class CompareFocusTests: XCTestCase {
         }
     }
 
+    /// A page that comes back gives the focus to the row that had it, if the page in between took the focus and the list asks for it again.
+    func testRestorerAfterAnotherPage() throws {
+        let page = mutableStateOf(0), g = FocusRequester(), other = FocusRequester(), rows = (0..<4).map { _ in FocusRequester() }
+        try ui({
+            let pages = rememberSaveableStateHolder()
+            pages.SaveableStateProvider(page.value) {
+                if page.value == 0 {
+                    LazyColumn(Modifier.focusRequester(g).focusRestorer().focusGroup().height(300)) { s in s.items(count: 4) { i in self.box(rows[i]) } }
+                    LaunchedEffect(true) { _ in g.requestFocus() }
+                }
+            }
+            if page.value != 0 {
+                self.box(other)
+                DisposableEffect(true) { other.requestFocus(); return {} }
+            }
+        }) { t, _ in
+            func on(_ r: FocusRequester) -> Bool { r.findFocusTarget { $0.focusState.isFocused } }
+            XCTAssertTrue(on(rows[0]), "the first time: the first row")
+            rows[2].requestFocus(); XCTAssertTrue(on(rows[2]))
+            other.requestFocus()
+            page.value = 1; try t.waitForIdle(); XCTAssertTrue(on(other))
+            page.value = 0; try t.waitForIdle()
+            XCTAssertTrue(on(rows[2]), "back where it was")
+        }
+    }
+
     func testLosingTheRightToIt() throws {
         let a = FocusRequester(), can = mutableStateOf(true), there = mutableStateOf(true)
         var log: [FocusState] = []
