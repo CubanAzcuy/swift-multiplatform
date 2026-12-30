@@ -253,7 +253,8 @@ public class DrawScope {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         #if os(Android) || os(Linux)
-        let isHairline = strokeWidth <= 0       // Skia's own: a box one pixel wide, turned, covers other pixels
+        // Skia's own, as Compose gives it every line: a turned box thinner than a pixel, or one pixel wide for width 0, covers other pixels.
+        let isHairline = strokeWidth * recorder.scale < 1
         #else
         let isHairline = false
         #endif

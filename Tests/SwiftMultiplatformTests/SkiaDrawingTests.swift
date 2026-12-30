@@ -16,6 +16,29 @@ final class SkiaDrawingTests: XCTestCase {
         return (0 ..< size).map { y in (0 ..< size).map { x in let p = (y * size + x) * 4; return (Int(all[p]), Int(all[p + 1]), Int(all[p + 2])) } }
     }
 
+    /// A line thinner than a pixel is Skia's own thin stroke, the same as that stroke along a path: not a turned box of that width.
+    func testALineThinnerThanAPixelIsDrawnAsItsPath() {
+        MainActor.assumeIsolated {
+            for width in [0.0, 0.3, 0.75] {
+                let from = CGPoint(x: 10.2, y: 20.6), to = CGPoint(x: 180.4, y: 90.1)
+                let line = picture { Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawLine(Color(0, 0, 0), start: from, end: to, strokeWidth: width) }) {} }
+                let path = picture {
+                    Box(Modifier.empty.fillMaxSize().drawBehind { s in
+                        let p = Path(); p.moveTo(from.x, from.y); p.lineTo(to.x, to.y)
+                        s.drawPath(p, color: Color(0, 0, 0), style: Stroke(width: width))
+                    }) {}
+                }
+                var different = 0, drawn = 0
+                for y in 0 ..< 200 { for x in 0 ..< 200 {
+                    if line[y][x].r < 250 { drawn += 1 }
+                    if abs(line[y][x].r - path[y][x].r) > 2 { different += 1 }
+                } }
+                XCTAssertGreaterThan(drawn, 100, "width \(width): the line is drawn")
+                XCTAssertEqual(different, 0, "width \(width): the same pixels as the stroke along a path")
+            }
+        }
+    }
+
     /// Canvas.enableZ: a layer with more elevation is drawn over a later one, and only between enableZ and disableZ.
     func testEnableZOrdersLayersByElevation() {
         MainActor.assumeIsolated {
