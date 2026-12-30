@@ -176,6 +176,33 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
+    /// Type, hold the cursor line at the end, slide into the word, let go: the cursor is there and nothing is selected. No tap comes
+    /// between, so the cursor's handle, which typing hides, doesn't show.
+    func testHoldingTheCursorRightAfterTypingMovesIt() throws {
+        try field { t, s, node in
+            try node.performTouchInput { $0.click(CGPoint(x: 250, y: $0.centerY)) }
+            t.mainClock.advanceTimeBy(900)
+            for finger in [CGFloat(-12), -4, 0, 4, 12] {
+                try node.performTextInput("m")
+                t.mainClock.advanceTimeBy(900)
+                let n = s.text.utf16.count
+                XCTAssertEqual(s.selection, TextRange(n))
+                var layouts: [TextLayoutResult] = []
+                _ = try XCTUnwrap(node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)(&layouts)
+                let from = try XCTUnwrap(layouts.first).getLineRight(0) + finger
+                try node.performTouchInput { i in
+                    i.down(CGPoint(x: from, y: i.centerY)); i.advanceEventTime(800)
+                    for k in 1...10 { i.moveTo(CGPoint(x: from + (65 - from) * CGFloat(k) / 10, y: i.centerY)) }
+                    i.up()
+                }
+                t.mainClock.advanceTimeBy(700)
+                XCTAssertTrue(s.selection.collapsed && (6..<11).contains(s.selection.start), "finger \(finger) from the cursor: \(s.selection)")
+                try node.performTouchInput { $0.click(CGPoint(x: 285, y: $0.centerY)) }
+                t.mainClock.advanceTimeBy(900)
+            }
+        }
+    }
+
     /// Grabbing the cursor and moving at once, without a hold: on the cursor, on a word and beside the text. Up and down stays the page's.
     func testAFingerThatSlidesTakesTheCursorAlong() throws {
         try field { t, s, node in

@@ -442,8 +442,9 @@ public final class AndroidTextField {
         guard let l = layout else { return false }
         let p = toText(root), line = l.getLineForVerticalPosition(p.y)
         if p.x < l.getLineLeft(line) || p.x > l.getLineRight(line) { return true }
-        // On the text itself only near a cursor whose handle shows: the handle is 40 wide, and in Android it reaches over the cursor.
-        guard focused, ui.showCursorHandle, state.selection.collapsed else { return false }
+        // On the text itself only near a cursor at the end of its line. Whether its handle shows doesn't matter: typing hides it,
+        // and a finger put on the cursor covers the last letter as much as the place behind it.
+        guard focused, state.selection.collapsed else { return false }
         let o = d(state.selection.start)
         return l.getLineForOffset(o) == line && o >= l.getLineEnd(line, visibleEnd: true) && abs(p.x - cursorRect().midX) <= 20
     }
