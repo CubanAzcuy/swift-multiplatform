@@ -113,6 +113,7 @@ final class EffectTypedKeyTests: XCTestCase {
         }
     }
 
+    #if !os(WASI)   // wasm: under WasmKit the executor sits out a long sleep before it runs what would cancel it
     func testLaunchedEffect() {
         for count in 1...3 {
             // The old task hears of its cancel and the new one starts in an order of the main queue's.
@@ -122,6 +123,7 @@ final class EffectTypedKeyTests: XCTestCase {
             XCTAssertEqual(typed.joined().filter { $0.hasPrefix("cancel") }.count, changes[count]!.count, "\(count) keys")
         }
     }
+    #endif
 
     /// Keys as call sites write them: a constant, an erased key, an optional.
     func testOtherKeys() {

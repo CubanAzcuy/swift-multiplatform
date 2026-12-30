@@ -1945,7 +1945,7 @@ final class CompositionTests: CompositionTestCase {
         index.value = 1
         Snapshot.sendApplyNotifications()
         own.performRecompose()
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         XCTAssertEqual(seen, [0, 0])
         #else
         XCTAssertEqual(seen, [0, 0, 1])
@@ -2285,6 +2285,7 @@ final class CompositionTests: CompositionTestCase {
         revalidate()
     }
 
+    #if !os(WASI)   // wasm: waits on a DispatchGroup for a second thread
     func testCompositionAndRecomposerDeadlock() {
         for _ in 0..<100 {
             let own = Recomposer()
@@ -2302,6 +2303,7 @@ final class CompositionTests: CompositionTestCase {
             XCTAssertEqual(.success, writing.wait(timeout: .now() + 10))
         }
     }
+    #endif
 
     func testEarlyComposableUnitReturn() {
         let state = mutableStateOf(true)

@@ -73,6 +73,7 @@ final class BroadcastFrameClockTest: XCTestCase {
         await assertAwaiterCancelled("lateAwaiter", lateAwaiter)
     }
 
+    #if !os(WASI)   // wasm: needs a second thread and DispatchSemaphore
     /// Google's locklessCancellation: while a frame runs on another thread nothing here waits for it. The blocks of our `awaitFrame`
     /// belong to the main thread, so what runs over there is a plain `withFrameNanos`, and the one cancelled came after it.
     func testLocklessCancellation() async {
@@ -103,4 +104,5 @@ final class BroadcastFrameClockTest: XCTestCase {
         clock.sendFrame(1000)
         XCTAssertEqual(ran.n, 8000); XCTAssertFalse(clock.hasAwaiters)
     }
+    #endif
 }

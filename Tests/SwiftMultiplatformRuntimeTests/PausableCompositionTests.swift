@@ -205,7 +205,7 @@ final class PausableCompositionTests: CompositionTestCase {
 
     /// Google's number of slices: Apple's are shorter (`Composer.shouldDeferBody`), so there are more of them.
     private func assertSlices(_ expected: Int, file: StaticString = #filePath, line: UInt = #line) {
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         XCTAssertEqual(expected, driver.iteration, file: file, line: line)
         #else
         // Apple runs one postponed body a slice: more slices than Google's.
@@ -497,6 +497,7 @@ final class PausableCompositionTests: CompositionTestCase {
         driver.apply()
     }
 
+    #if !os(WASI)   // wasm: waits on a DispatchGroup for a second thread
     /// Google marks the paused composition incomplete from the other thread; here a scope of it is invalidated there.
     func testMarkInvalidFromBackgroundThread() {
         var scope: RecomposeScope?
@@ -520,6 +521,7 @@ final class PausableCompositionTests: CompositionTestCase {
         driver.apply()
         validate { v in v.view("PausableContentHost") { $0.view("PausableContent") { $0.Text("Some composable") } } }
     }
+    #endif
 
     private func DefaultText(_ text: String, minLines: Int = 1, maxLines: Int = .max, color: Int) {
         Composable([text, minLines, maxLines, color]) {
@@ -554,11 +556,12 @@ final class PausableCompositionTests: CompositionTestCase {
         validate { v in v.view("PausableContentHost") { $0.view("PausableContent") { $0.Text("text") } } }
     }
 
+    #if !os(WASI)   // wasm: waits on a DispatchGroup for a second thread
     func testResumeOnBackgroundThread() {
         let text = mutableStateOf("Some text")
         func W(_ content: @escaping () -> Void) { PLinear(content) }
         // Fewer on Apple, where a slice that is always asked to pause runs one body: 1000 take minutes in a debug build.
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         let count = 1000
         #else
         let count = 100
@@ -592,6 +595,7 @@ final class PausableCompositionTests: CompositionTestCase {
             v.Linear { $0.Text("Some text 99") }
         }
     }
+    #endif
 
     func testRememberObserverThrashing() {
         var events: [String] = []

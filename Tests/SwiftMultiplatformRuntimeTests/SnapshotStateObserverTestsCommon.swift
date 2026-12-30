@@ -40,7 +40,7 @@ final class SnapshotStateObserverTestsCommon: XCTestCase {
         runSimpleTest { observer, state in
             observer.observeReads(NSObject(), onValueChangedForScope: { _ in changes += 1 }) { _ = state.value }
         }
-        #if !os(Android) && !os(Linux)
+        #if !os(Android) && !os(Linux) && !os(WASI)
         XCTExpectFailure("Apple: a scope is held weakly, as apps that never clear theirs have it")
         #endif
         XCTAssertEqual(1, changes)

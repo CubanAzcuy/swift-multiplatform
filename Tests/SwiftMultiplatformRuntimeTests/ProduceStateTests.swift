@@ -80,6 +80,7 @@ final class ProduceStateTests: CompositionTestCase {
         XCTAssertEqual(2, producerStarts)
     }
 
+    #if !os(WASI)   // wasm: under WasmKit the executor sits out a long sleep before it runs what would cancel it
     func testProduceState_keyChangeCancelsTheOldProducer() async {
         let key = mutableIntStateOf(0)
         var ended: [Int] = []
@@ -93,7 +94,9 @@ final class ProduceStateTests: CompositionTestCase {
         await runTasks()
         XCTAssertEqual(ended, [0])
     }
+    #endif
 
+    #if !os(WASI)   // wasm: under WasmKit the executor sits out a long sleep before it runs what would cancel it
     func testProduceState_cancelledOnDisposal() async {
         let show = mutableStateOf(true)
         var cancelled = false
@@ -114,7 +117,9 @@ final class ProduceStateTests: CompositionTestCase {
 
         XCTAssertTrue(cancelled)
     }
+    #endif
 
+    #if !os(WASI)   // wasm: under WasmKit the executor sits out a long sleep before it runs what would cancel it
     func testProduceState_awaitDispose() async {
         let show = mutableStateOf(true)
         var disposed = false
@@ -131,6 +136,7 @@ final class ProduceStateTests: CompositionTestCase {
 
         XCTAssertTrue(disposed)
     }
+    #endif
 
     func testProduceState_mutationPolicy_referential() async {
         let people = People()

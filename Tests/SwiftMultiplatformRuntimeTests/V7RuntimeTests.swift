@@ -54,6 +54,7 @@ final class V7RuntimeTests: XCTestCase {
 
     // MARK: Writes from elsewhere while a pass is composing
 
+    #if !os(WASI)   // wasm: writes from a second thread and waits for it
     /// Writes on another thread, in the global snapshot, and waits for it.
     private func elsewhere(_ write: @escaping () -> Void) {
         let done = DispatchSemaphore(value: 0)
@@ -70,6 +71,7 @@ final class V7RuntimeTests: XCTestCase {
         settle()
         XCTAssertEqual(seen, [0, 1], "one more pass, not one each frame")
     }
+    #endif
 
     func testWriteBetweenComposingAheadAndApplyingIsShown() {
         let s = mutableStateOf(0)
@@ -201,6 +203,7 @@ final class V7RuntimeTests: XCTestCase {
         XCTAssertEqual(list.values, [1, 2, 3])
     }
 
+    #if !os(WASI)   // wasm: writes from a second thread and waits for it
     func testBackgroundThreadWritesAreSafeAndApplied() {
         let s = mutableStateOf(0)
         let t = mutableStateOf(0), done = DispatchGroup()
@@ -218,6 +221,7 @@ final class V7RuntimeTests: XCTestCase {
         XCTAssertEqual(s.value, 1000)
         XCTAssertEqual(t.value, 1000)
     }
+    #endif
 
     func testAbandonedCompositionDiscardsItsStateWrites() {
         let s = mutableStateOf(0)

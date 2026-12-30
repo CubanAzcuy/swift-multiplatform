@@ -270,7 +270,7 @@ final class SaveableStateHolderTest: SaveableCompositionTestCase {
         let first = root.children.first
         XCTAssertNotNil(first)
         show(.Screen2)
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         XCTAssertTrue(first === root.children.first)
         #else
         XCTAssertFalse(first === root.children.first)

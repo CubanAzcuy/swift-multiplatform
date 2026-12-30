@@ -288,7 +288,7 @@ final class RecomposerTests: CompositionTestCase {
         state.value = 1
         Snapshot.sendApplyNotifications()
         recomposer.performRecompose()
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         XCTAssertEqual(2, composed)
         #else
         XCTAssertEqual(6, composed)

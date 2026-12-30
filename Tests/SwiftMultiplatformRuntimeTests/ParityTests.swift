@@ -103,7 +103,7 @@ final class PausableSliceTests: ParityTestCase {
             XCTAssertEqual(Tracked.remembered, 0, "no onRemembered before apply()")
             XCTAssertLessThan(resumes, 50)
         }
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         // As Compose: a slice runs every body that was put off before, so the items are one slice.
         XCTAssertEqual(resumes, 2)
         #else
@@ -134,7 +134,7 @@ final class PausableSliceTests: ParityTestCase {
         for _ in 0..<3 { paused.resume(shouldPause: { true }) }   // composition root, content root, item 0
         paused.cancel()
         XCTAssertEqual(Tracked.remembered, 0)
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         XCTAssertEqual(Tracked.abandoned, 5, "the third slice composed every item")
         #else
         XCTAssertEqual(Tracked.abandoned, 1, "the one item composed so far is abandoned")
@@ -307,6 +307,7 @@ final class ConcurrentRecompositionTests: XCTestCase {
         c.dispose()
     }
 
+    #if !os(WASI)   // wasm: waits on a DispatchSemaphore for another thread
     func testInvalidationsDuringAConcurrentPassAreQueued() async {
         let root = TNode("root")
         let recomposer = Recomposer()
@@ -365,6 +366,7 @@ final class ConcurrentRecompositionTests: XCTestCase {
         XCTAssertEqual(forgotten, 1, "the effect ended once")
         XCTAssertTrue(root.children.isEmpty)
     }
+    #endif
 
     func testRecomposerRecomposesAllDirtyCompositionsConcurrently() async {
         let recomposer = Recomposer()
@@ -865,6 +867,7 @@ final class UsedScopeTests: ParityTestCase {
 // MARK: - Compose's cancel and join
 
 final class RecomposerCancelTests: ParityTestCase {
+    #if !os(WASI)   // wasm: under WasmKit the executor sits out a long sleep before it runs what would cancel it
     @MainActor
     func testCancelEndsTheEffectsAndJoinWaitsForThem() async {
         var ended = false
@@ -881,4 +884,5 @@ final class RecomposerCancelTests: ParityTestCase {
         XCTAssertTrue(ended)
         XCTAssertEqual(recomposer.currentState, .shutDown)
     }
+    #endif
 }

@@ -247,6 +247,7 @@ final class SnapshotStateMapTests: XCTestCase {
         for i in 0..<100 { XCTAssertEqual(i, map[i]) }
     }
 
+    #if !os(WASI)   // wasm: two threads that signal each other
     /// One thread writes, another goes on advancing the global snapshot.
     private func writingWhileApplying(_ change: @escaping ([SnapshotStateMap<Int, Int>], Int) -> Void, _ check: (SnapshotStateMap<Int, Int>) -> Void) {
         for _ in 0..<10 {
@@ -288,6 +289,7 @@ final class SnapshotStateMapTests: XCTestCase {
             }
         }, { XCTAssertTrue($0.isEmpty) })
     }
+    #endif
 
     func testToStringOfSnapshotStateMapDoesNotTriggerReadObserver() {
         let state = mutableStateMapOf((0, 0))

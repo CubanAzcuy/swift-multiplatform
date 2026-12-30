@@ -22,9 +22,26 @@ import Foundation
 
 /// Saved state as a property list's bytes and back. On Linux the library has its own `Data`, which Foundation's lists don't know.
 func throughBytes(_ saved: [String: Any]) throws -> [String: Any] {
+    #if os(WASI)
+    // WebAssembly's Foundation refuses every array in a property list, so only what a list does to the types is done: what
+    // is restored is checked there, the bytes are not.
+    return asRead(saved) as? [String: Any] ?? [:]
+    #else
     let bytes = try PropertyListSerialization.data(fromPropertyList: foundationValue(saved), format: .binary, options: 0)
     return ownValue(try PropertyListSerialization.propertyList(from: bytes, format: nil)) as? [String: Any] ?? [:]
+    #endif
 }
+
+#if os(WASI)
+/// As read back from a list: an array of any one type is an array of anything.
+private func asRead(_ value: Any) -> Any {
+    switch value {
+    case let a as [Any]: return a.map(asRead)
+    case let o as [String: Any]: return o.mapValues(asRead)
+    default: return value
+    }
+}
+#endif
 
 private func foundationValue(_ value: Any) -> Any {
     #if os(Linux)
