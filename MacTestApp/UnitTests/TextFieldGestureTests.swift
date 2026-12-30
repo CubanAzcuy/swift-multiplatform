@@ -175,6 +175,46 @@ final class TextFieldGestureTests: XCTestCase {
             XCTAssertEqual(self.text(s), "Hello brave")
         }
     }
+
+    /// The same in every kind of field there is.
+    func testEveryFieldMovesItsCursorByAHoldBesideTheText() throws {
+        let wide = Modifier.empty.testTag("field").width(280), text = "one two three"
+        let kinds: [(String, () -> Void)] = [
+            ("BasicTextField, state, many lines", { BasicTextField(state: rememberTextFieldState(text), modifier: wide) }),
+            ("BasicTextField, String", { let v = remember { mutableStateOf(text) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
+            ("BasicTextField, TextFieldValue", { let v = remember { mutableStateOf(TextFieldValue(text)) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
+            ("BasicSecureTextField", { BasicSecureTextField(state: rememberTextFieldState(text), modifier: wide) }),
+            ("TextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatform.TextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide, singleLine: true) }),
+            ("TextField, state", { SwiftMultiplatform.TextField(state: rememberTextFieldState(text), modifier: wide) }),
+            ("OutlinedTextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatform.OutlinedTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
+            ("OutlinedTextField, state", { SwiftMultiplatform.OutlinedTextField(state: rememberTextFieldState(text), modifier: wide) }),
+            ("OutlinedSecureTextField", { OutlinedSecureTextField(state: rememberTextFieldState(text), modifier: wide) }),
+        ]
+        for scrolls in [false, true] {
+            for (name, field) in kinds {
+                try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+                    try t.setContent {
+                        // Also in a page that scrolls, which would take the finger's way sideways or up.
+                        Column(scrolls ? Modifier.empty.verticalScroll(rememberScrollState()) : .empty) { field(); if scrolls { Box(Modifier.empty.size(10, 900)) } }
+                    }
+                    try t.waitForIdle()
+                    let node = t.onNodeWithTag("field")
+                    func selection() throws -> TextRange { try XCTUnwrap(node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange)) }
+                    // Twice: the first finds the field without the focus.
+                    for round in 1...2 {
+                        try node.performTouchInput { i in
+                            i.down(CGPoint(x: 250, y: i.centerY)); i.advanceEventTime(800)
+                            for k in 1...10 { i.moveTo(CGPoint(x: 250 - 21 * CGFloat(k), y: i.centerY + CGFloat(k % 3))) }
+                            i.up()
+                        }
+                        t.mainClock.advanceTimeBy(700)
+                        let r = try selection()
+                        XCTAssertTrue(r.collapsed && r.start < text.utf16.count, "\(name), scrolls: \(scrolls), round \(round): \(r)")
+                    }
+                }
+            }
+        }
+    }
     #endif
 
     func testBothHandlesDrag() throws {
