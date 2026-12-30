@@ -51,6 +51,17 @@ A function can have only one macro that rewrites its body.
 - **Saved keys** come from the place in the code, the turn of each loop and the keys around it. Compose uses the position of each group instead. Both find the same value again after a restart.
 - **Pasting long styled text.** Compose 1.13.1 can damage styles when more than 500 characters are missing in its buffer. Ours makes enough room.
 
+## With a remote or a keyboard: the row that opened a page
+
+As in Compose, Back does not bring the focus back by itself. The app says it in three places:
+
+1. The list: `Modifier.focusRequester(rows).focusRestorer().focusGroup()`. It remembers the row the focus leaves.
+2. The page that opens takes the focus when it comes: a button, or the page itself with `focusRequester(page).focusable()` and
+   `LaunchedEffect(true) { _ in page.requestFocus() }`. Without this the list never hears that the focus left.
+3. The list asks for it when it is back and has its rows: `LaunchedEffect(true) { _ in rows.requestFocus() }`.
+
+Ask only when `LocalInputModeManager.current.inputMode == .keyboard`, which a remote is too; by finger nothing should be marked.
+
 ## Not here
 
 - What Google has marked as given up (deprecated), and experiments it keeps switched off.
