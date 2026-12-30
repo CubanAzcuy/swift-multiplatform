@@ -418,9 +418,10 @@ public final class AndroidTextField {
     /// A finger that selects in the text, from a long press or a second quick tap until it is up (TextFieldTextDragObserver).
     /// `from` is -1 while it only moved past the end of a line.
     private var touchDrag: (at: CGPoint, from: Int, whole: Bool, only: Bool, acting: TextHandleKind)?
-    func startSelection(_ root: CGPoint, paragraph whole: Bool = false) {
+    func startSelection(_ root: CGPoint, paragraph whole: Bool = false, held: Bool = false) {
         guard enabled, let l = layout else { return }
-        ui.mouse = false
+        ui.mouse = false; cursorDrag = false
+        if held, holdsCursor(root) { startCursorDrag(root); return }
         touchDrag = (root, -1, whole, true, .end); host?.selecting = self
         ui.setDragging(.end, root); ui.showCursorHandle = false; ui.direct = true
         let p = toText(root), line = l.getLineForVerticalPosition(p.y), o = l.getOffsetForPosition(p)
@@ -434,7 +435,36 @@ public final class AndroidTextField {
         ui.remember(raw: o, o); select(r); ui.toolbar = .selection
         touchDrag?.from = d(r.start)
     }
+    /// A finger that was held beside the text, or on the cursor at the end of its line, moves the cursor, as in Android's own text
+    /// fields (Editor.performLongClick, InsertionPointCursorController). Compose selects words once such a finger is over the text.
+    private var cursorDrag = false
+    private func holdsCursor(_ root: CGPoint) -> Bool {
+        guard let l = layout else { return false }
+        let p = toText(root), line = l.getLineForVerticalPosition(p.y)
+        if p.x < l.getLineLeft(line) || p.x > l.getLineRight(line) { return true }
+        // On the text itself only near a cursor whose handle shows: the handle is 40 wide, and in Android it reaches over the cursor.
+        guard focused, ui.showCursorHandle, state.selection.collapsed else { return false }
+        let o = d(state.selection.start)
+        return l.getLineForOffset(o) == line && o >= l.getLineEnd(line, visibleEnd: true) && abs(p.x - cursorRect().midX) <= 20
+    }
+    private func startCursorDrag(_ root: CGPoint) {
+        guard let l = layout else { return }
+        let p = toText(root)
+        cursorDrag = true; host?.selecting = self
+        host?.ime(.hapticLongPress)
+        placeCursor(l.getOffsetForPosition(p), at: p)
+        // A field that gets the focus only when the finger is up shows its magnifier by `direct`.
+        ui.direct = !focused; ui.showCursorHandle = true; ui.toolbar = .cursor
+        ui.setDragging(.cursor, root)
+    }
+    private func dragCursor(to root: CGPoint) {
+        guard let l = layout else { return }
+        let r = TextRange(s(l.getOffsetForPosition(CGPoint(x: root.x - textOrigin.x, y: root.y - textOrigin.y))))
+        if r != state.selection { select(r); host?.ime(.hapticTextHandleMove) }
+        ui.setDragging(.cursor, root)
+    }
     func dragSelection(to root: CGPoint) {
+        if cursorDrag { dragCursor(to: root); return }
         guard var t = touchDrag, let l = layout, !state.text.isEmpty else { return }
         let was = state.selection, p = toText(root), line = l.getLineForVerticalPosition(p.y)
         var a = t.from, b: Int, r: TextRange
@@ -458,6 +488,7 @@ public final class AndroidTextField {
         ui.setDragging(t.acting, root)
     }
     func endSelection() {
+        if cursorDrag { cursorDrag = false; host?.selecting = nil; ui.clearDragging(); ui.direct = false; return }
         guard let t = touchDrag else { return }
         touchDrag = nil; host?.selecting = nil; ui.clearDragging(); ui.direct = false
         if t.only { suggestSelection() }
@@ -850,8 +881,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     let near = hypot(down.position.x - last.at.x, down.position.y - last.at.y) < s.viewConfiguration.pointerSlop(down.type)
                     let count = near && down.uptimeMillis - last.up < s.viewConfiguration.doubleTapTimeoutMillis ? last.count + 1 : 1
                     /// The word (or paragraph) at the finger, then every word it moves over.
-                    @PointerInputActor func select(_ from: CGPoint, paragraph: Bool) async throws {
-                        assumeMainActor { c.startSelection(root(from), paragraph: paragraph) }
+                    @PointerInputActor func select(_ from: CGPoint, paragraph: Bool, held: Bool = false) async throws {
+                        assumeMainActor { c.startSelection(root(from), paragraph: paragraph, held: held) }
                         _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.dragSelection(to: root(ch.position)) } }
                         for ch in s.currentEvent.changes { ch.consume() }
                         assumeMainActor { if !c.focused { requester.requestFocus() }; c.endSelection() }
@@ -879,7 +910,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     }
                     switch try await s.awaitPressOutcome(down.id) {
                     case .moved: last = (-10_000, .zero, 0)
-                    case .held: last = (-10_000, .zero, 0); try await select(down.position, paragraph: false)
+                    case .held: last = (-10_000, .zero, 0); try await select(down.position, paragraph: false, held: true)
                     case .up(let up) where up.isConsumed: last = (-10_000, .zero, 0)       // cancelled: a list scrolls instead
                     case .up(let up):
                         up.consume(); last = (up.uptimeMillis, up.position, 1)

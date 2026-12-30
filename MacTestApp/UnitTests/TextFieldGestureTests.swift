@@ -142,6 +142,41 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
+    #if !canImport(UIKit)
+    /// Android's own fields: held beside the text the finger moves the cursor, also back over the text, and leaves it where it is lifted.
+    func testAHoldBesideTheTextMovesTheCursor() throws {
+        try field { t, s, node in
+            func hold(_ x: CGFloat, to end: CGFloat, _ check: () -> Void = {}) throws {
+                try node.performTouchInput { i in
+                    i.down(CGPoint(x: x, y: i.centerY)); i.advanceEventTime(800)
+                    for k in 1...10 { i.moveTo(CGPoint(x: x + (end - x) * CGFloat(k) / 10, y: i.centerY)) }
+                }
+                check()
+                try node.performTouchInput { $0.up() }
+                t.mainClock.advanceTimeBy(700)
+            }
+            let n = s.text.utf16.count
+            try hold(250, to: 65) { XCTAssertTrue(s.selection.collapsed, "while it moves: \(s.selection)") }
+            XCTAssertTrue(s.selection.collapsed, "selected \(self.text(s))")
+            XCTAssertTrue((6..<11).contains(s.selection.start), "\(s.selection)")
+            try hold(250, to: 290)
+            XCTAssertEqual(s.selection, TextRange(n))
+            // On the last letter, with the cursor behind it from a tap.
+            try node.performTouchInput { $0.click(CGPoint(x: 250, y: $0.centerY)) }
+            t.mainClock.advanceTimeBy(900)
+            var layouts: [TextLayoutResult] = []
+            _ = try XCTUnwrap(node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)(&layouts)
+            let end = try XCTUnwrap(layouts.first).getLineRight(0)
+            try hold(end - 4, to: 65)
+            XCTAssertTrue(s.selection.collapsed, "selected \(self.text(s))")
+            XCTAssertTrue((6..<11).contains(s.selection.start), "\(s.selection)")
+            // On a word away from the cursor: it is selected, as before.
+            try hold(20, to: 66)
+            XCTAssertEqual(self.text(s), "Hello brave")
+        }
+    }
+    #endif
+
     func testBothHandlesDrag() throws {
         try field { t, s, node in
             try node.performTouchInput { $0.doubleClick(CGPoint(x: 65, y: $0.centerY), delayMillis: 90) }
