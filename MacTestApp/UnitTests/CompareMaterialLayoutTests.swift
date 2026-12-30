@@ -317,3 +317,43 @@ final class CompareGridTests: XCTestCase {
         XCTAssertEqual(f[3].origin, CGPoint(x: 20, y: 10))
     }
 }
+
+#if os(Android) || os(Linux)
+/// A page of two columns takes the room of the status bar once, around both; a bar inside a scaffold in it takes none again.
+final class ScaffoldInsetsTests: XCTestCase {
+    @MainActor private func titleTop(_ around: @escaping () -> Modifier, then change: (() -> Void)? = nil) throws -> CGFloat {
+        var top: CGFloat = -1
+        try runComposeUiTest(size: CGSize(width: 600, height: 400)) { t in
+            try t.setContent {
+                Box(Modifier.empty.fillMaxSize().then(around())) {
+                    Row(Modifier.empty.fillMaxSize()) {
+                        Box(Modifier.empty.width(320).fillMaxHeight()) {
+                            Scaffold(topBar: {
+                                TopAppBar(title: { Box(Modifier.empty.size(20).testTag("title")) }, windowInsets: WindowInsets(top: 40))
+                            }) { _ in Box(Modifier.empty.fillMaxSize()) }
+                        }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            change?()
+            try t.waitForIdle()
+            top = try t.onNodeWithTag("title").getUnclippedBoundsInRoot().minY
+        }
+        return top
+    }
+
+    @MainActor func testATopBarInAScaffoldLeavesOutWhatIsTakenAround() throws {
+        let free = try titleTop { .empty }
+        // Consumed only: the bar is 40 further up. Padded: the same, and the page starts 40 lower.
+        XCTAssertEqual(try titleTop { Modifier.empty.consumeWindowInsets(WindowInsets(top: 40)) }, free - 40, accuracy: 1)
+        XCTAssertEqual(try titleTop { Modifier.empty.windowInsetsPadding(WindowInsets(top: 40)) }, free, accuracy: 1)
+    }
+
+    /// The system tells its bars after the first frame.
+    @MainActor func testATopBarInAScaffoldHearsOfItLater() throws {
+        let free = try titleTop { .empty }, taken = MutableWindowInsets()
+        XCTAssertEqual(try titleTop({ Modifier.empty.windowInsetsPadding(taken) }, then: { taken.insets = WindowInsets(top: 40) }), free, accuracy: 1)
+    }
+}
+#endif

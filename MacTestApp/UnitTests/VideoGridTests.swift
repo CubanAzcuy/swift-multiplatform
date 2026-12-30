@@ -26,4 +26,19 @@ final class VideoGridTests: XCTestCase {
         }
         XCTAssertEqual(VideoGridPool.live.value, before, "disposing the screen releases every player")
     }
+
+    /// A tapped cell's picture goes to the page and back with its player: none is made for it and none is stopped.
+    func testACellOpensWithItsPlayer() throws {
+        try runComposeUiTest(size: CGSize(width: 820, height: 1180)) { t in
+            try t.setContent { VideoGridScreen() }
+            try t.waitForIdle()
+            let live = VideoGridPool.live.value, created = VideoGridPool.created
+            try t.onNodeWithTag("cell-3").performClick(); try t.waitForIdle()
+            try t.onNodeWithTag("open video").assertIsDisplayed()
+            XCTAssertEqual(VideoGridPool.live.value, live); XCTAssertEqual(VideoGridPool.created, created)
+            try t.onNodeWithText("Back to the grid").performClick(); try t.waitForIdle()
+            try t.onNodeWithTag("open video").assertDoesNotExist()
+            XCTAssertEqual(VideoGridPool.live.value, live); XCTAssertEqual(VideoGridPool.created, created)
+        }
+    }
 }

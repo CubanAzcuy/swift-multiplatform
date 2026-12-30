@@ -7,12 +7,10 @@ import SwiftMultiplatform
 /// A player handed on just goes on playing: pausing, seeking and starting it again while the grid scrolls (some 20 hand-overs a
 /// second with 4 columns) left the main thread waiting inside AVFoundation, for up to 250 ms. One no cell takes is paused a
 /// second later.
-/// A player handed on just goes on playing: pausing, seeking and starting it again while the grid scrolls (some 20 hand-overs a
-/// second with 4 columns) left the main thread waiting inside AVFoundation for up to 250 ms. One no cell takes is paused a
-/// second later.
 /// (Not remembered in the cell: a cell the grid reuses forgets what it remembered, as in Compose.) The screen releases them all.
 /// Compose draws over each video (index badge, progress ring) to show layering per cell.
 /// `MC_VIDEO_GRID_COLUMNS=<n>` picks the column count.
+/// A tap opens a cell: its picture grows into a page of its own and goes back into the cell, the same player in the same view in both.
 enum VideoGridPool {
     /// Players playing right now (read by the header and by VideoGridTests).
     static let live = mutableStateOf(0)
@@ -103,6 +101,7 @@ final class GridPlayerView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        isUserInteractionEnabled = false          // the cell takes the tap
         playerLayer.videoGravity = .resizeAspectFill
         layer.cornerRadius = 12
         layer.masksToBounds = true
@@ -111,28 +110,46 @@ final class GridPlayerView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+/// The picture of each cell, which goes from its cell to the open page and back.
+private final class GridPictures {
+    private var known: [Int: MovableContent<Int>] = [:]
+    func of(_ i: Int) -> MovableContent<Int> {
+        if let m = known[i] { return m }
+        let m = movableContentOf { (index: Int) in GridPicture(index: index) }
+        known[i] = m
+        return m
+    }
+}
+
 @Composable
 func VideoGridScreen() {
     let env = ProcessInfo.processInfo.environment
     let columns = remember { mutableStateOf(Int(env["MC_VIDEO_GRID_COLUMNS"] ?? "2") ?? 2) }
     let colors = LocalColorScheme.current
     let grid = rememberLazyGridState()
+    let pictures = remember { GridPictures() }, open = rememberSaveable { mutableStateOf(-1) }
+    let last = rememberSaveable { mutableStateOf(-1) }      // what the page shows while it leaves
     SideEffect { VideoGridPool.grid = grid }
     DisposableEffect("players") { VideoGridPool.open(); return { VideoGridPool.close() } }
-    Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 12), spacing: 12, verticalAlignment: .center) {
-            Text("Video grid", size: 22, fontWeight: .bold)
-            LivePlayersLabel()
-            Spacer(Modifier.weight(1))
-            SegmentedControl(selection: Binding(get: { columns.value - 1 }, set: { columns.value = $0 + 1 }),
-                             segments: ["1", "2", "3", "4"], modifier: Modifier.width(200))
-        }
-        LazyVerticalGrid(columns: .fixed(columns.value), Modifier.fillMaxSize().testTag("grid"), state: grid,
-                         contentPadding: EdgeInsets(left: 12, top: 0, right: 12, bottom: 40),
-                         verticalArrangement: .spacedBy(12), horizontalArrangement: .spacedBy(12)) { scope in
-            scope.items(count: 240, key: { $0 }) { i in
-                VideoCell(index: i)
+    SharedTransitionLayout(Modifier.fillMaxSize()) { shared in
+        Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 12), spacing: 12, verticalAlignment: .center) {
+                Text("Video grid", size: 22, fontWeight: .bold)
+                LivePlayersLabel()
+                Spacer(Modifier.weight(1))
+                SegmentedControl(selection: Binding(get: { columns.value - 1 }, set: { columns.value = $0 + 1 }),
+                                 segments: ["1", "2", "3", "4"], modifier: Modifier.width(200))
             }
+            LazyVerticalGrid(columns: .fixed(columns.value), Modifier.fillMaxSize().testTag("grid"), state: grid,
+                             contentPadding: EdgeInsets(left: 12, top: 0, right: 12, bottom: 40),
+                             verticalArrangement: .spacedBy(12), horizontalArrangement: .spacedBy(12)) { scope in
+                scope.items(count: 240, key: { $0 }) { i in
+                    VideoCell(index: i, pictures: pictures, open: open, scope: shared) { last.value = i; open.value = i }
+                }
+            }
+        }
+        AnimatedVisibility(open.value >= 0, modifier: Modifier.fillMaxSize(), enter: fadeIn(), exit: fadeOut()) { visibility in
+            if last.value >= 0 { VideoPage(index: last.value, pictures: pictures, open: open, scope: shared, visibility: visibility) }
         }
     }
 }
@@ -146,14 +163,37 @@ func LivePlayersLabel() {
 }
 
 @Composable
-func VideoCell(index: Int) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16.0 / 9.0).testTag("cell-\(index)")) {
-        UIKitView(factory: { VideoGridPool.take() }, modifier: Modifier.fillMaxSize(), update: { (v: GridPlayerView) in v.cell = index },
-                  onRelease: { v in v.cell = -1; VideoGridPool.giveBack(v) },
-                  properties: UIKitInteropProperties(placedAsOverlay: false))
+private func GridPicture(index: Int) {
+    UIKitView(factory: { VideoGridPool.take() }, modifier: Modifier.fillMaxSize(), update: { (v: GridPlayerView) in v.cell = index },
+              onRelease: { v in v.cell = -1; VideoGridPool.giveBack(v) },
+              properties: UIKitInteropProperties(placedAsOverlay: false))
+}
+
+@Composable
+private func VideoCell(index: Int, pictures: GridPictures, open: MutableState<Int>, scope: SharedTransitionScope, onOpen: @escaping () -> Void) {
+    let isHere = open.value != index
+    Box(Modifier.fillMaxWidth().aspectRatio(16.0 / 9.0).testTag("cell-\(index)").clickable { onOpen() }) {
+        Box(Modifier.sharedElementWithCallerManagedVisibility(scope.rememberSharedContentState(key: index), visible: isHere).fillMaxSize()) {
+            if isHere { pictures.of(index)(index) }
+        }
         // Compose above the native video layer.
         Text("#\(index)", modifier: Modifier.align(.topEnd).padding(8)
                 .background(Color(0, 0, 0, 0.55), shape: .rounded(percent: 50)).padding(horizontal: 8, vertical: 3),
              size: 12, fontWeight: .semiBold, color: Color(1, 1, 1))
+    }
+}
+
+/// The page of one video: the picture that was in the cell. What is beside it fades.
+@Composable
+private func VideoPage(index: Int, pictures: GridPictures, open: MutableState<Int>, scope: SharedTransitionScope, visibility: AnimatedVisibilityScope) {
+    Column(Modifier.fillMaxSize().background(LocalColorScheme.current.groupedBackground).testTag("open video"), spacing: 16) {
+        Box(Modifier.sharedElement(scope.rememberSharedContentState(key: index), animatedVisibilityScope: visibility).fillMaxWidth().aspectRatio(16.0 / 9.0)) {
+            if open.value == index { pictures.of(index)(index) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal: 16), spacing: 12, verticalAlignment: .center) {
+            Text("Video \(index)", size: 22, fontWeight: .bold)
+            Spacer(Modifier.weight(1))
+            Button("Back to the grid") { open.value = -1 }
+        }
     }
 }
