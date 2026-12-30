@@ -5,7 +5,7 @@
 ![Platforms: iOS, iPadOS, macOS, tvOS, Android, Linux](https://img.shields.io/badge/platforms-iOS_|_iPadOS_|_macOS_|_tvOS_|_Android_|_Linux-lightgrey)
 ![State: experimental](https://img.shields.io/badge/state-experimental-orange)
 
-Build apps for iPhone, iPad, Mac, Apple TV, Android and Linux from one Swift code base, with Jetpack Compose's way of writing UI.
+Build apps for iPhone, iPad, Mac, Apple TV, Android, Android TV and Linux from one Swift code base, with Jetpack Compose's way of writing UI.
 
 > [!WARNING]
 > **Vibe coded and highly experimental.** Almost all of this code was written by AI, directed by one person. It is not ready for real products:
@@ -42,8 +42,8 @@ The [tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) set up your
 git clone https://github.com/CubanAzcuy/swift-multiplatform-tools.git && swift-multiplatform-tools/setup
 
 swift-multiplatform new MyApp --name "My App" --id com.example.myapp && cd MyApp
-swift-multiplatform android run             # Android
-swift-multiplatform ios                     # opens the Xcode project, for iPhone and Mac
+swift-multiplatform android run             # Android and Android TV
+swift-multiplatform ios                     # opens the Xcode project, for iPhone, iPad, Mac and Apple TV
 swift-multiplatform linux run               # Linux
 ```
 
@@ -60,11 +60,15 @@ controller.view = ComposeView(frame: window.bounds) { Counter() }
 | Platform | Drawn with | State |
 |---|---|---|
 | iPhone, iPad, Mac (Catalyst), Apple TV | Metal | Works |
-| Android 9 and later | Android's own `RenderNode` and `Canvas` | Works, tested on real phones. On Android 9 there is no live blur, and some blend modes draw as the usual one |
-| Linux (arm64) | Skia in an SDL 3 window, on Wayland or X11 | Window, input, text and images work, mostly tried on KDE. Missing: scroll bars, system services, screen readers |
+| Android 9 and later, Android TV | Android's own `RenderNode` and `Canvas` | Works, tested on real phones and a SHIELD TV. On Android 9 there is no live blur, and some blend modes draw as the usual one |
+| Linux (arm64) | Skia in an SDL 3 window, on Wayland or X11 | Window, input, text and images work, mostly tried on KDE. Scroll bars are there to add (`VerticalScrollbar`). Missing: system services, screen readers |
 | Windows | | Not started |
 
-Apple platforms start at iOS 17, tvOS 17 and macOS 14. There are no version tags yet.
+Apple platforms start at iOS 17, tvOS 17 and macOS 14. There are no version tags yet: an app follows each library's `main`, so an update can change it.
+
+**One app on all of them.** On 2026-12-29 one new app from `swift-multiplatform new` ran on Android, iPhone, iPad, Apple TV, Android TV and Linux, with navigation,
+a list, pictures, a text field, stored text, network and a playing video. Android TV was a real SHIELD; the others were simulators, an emulator and a virtual
+screen. Sound was not checked.
 
 ## Modules
 

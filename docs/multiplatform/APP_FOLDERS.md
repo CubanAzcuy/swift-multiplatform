@@ -70,6 +70,7 @@ next to the old ones.
 ## State
 
 - `swift-multiplatform test` runs the tests without screens on the Mac. Plain `swift test` does not work there: the screens need iOS, Android or Linux.
-- The Xcode project has no Apple TV app yet.
+- The Xcode project builds for iPhone, iPad, Mac and Apple TV; the Android app also shows on an Android TV's home screen. Neither gives a page large text or a layout for a
+  television by itself.
 - Our own test app, `TestApp/`, has these folders but no `platform/ios`: the iPhone and Mac test app is still `MacTestApp/`. Eleven screens are shared, as links in
   `source/app/Screens`.
