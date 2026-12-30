@@ -457,6 +457,15 @@ public final class AndroidTextField {
         ui.direct = !focused; ui.showCursorHandle = true; ui.toolbar = .cursor
         ui.setDragging(.cursor, root)
     }
+    /// A finger that slides sideways in the focused field takes the cursor along at once, from wherever it went down
+    /// (InsertionPointCursorController.startCursorDrag, on by default in Android). Compose scrolls a long line instead.
+    var slidesCursor: Bool { editable && focused && !state.text.isEmpty }
+    func slideCursor(_ root: CGPoint) {
+        guard slidesCursor, layout != nil else { return }
+        ui.mouse = false; cursorDrag = true; host?.selecting = self
+        ui.direct = false; ui.showCursorHandle = true; ui.toolbar = .none
+        dragCursor(to: root)
+    }
     private func dragCursor(to root: CGPoint) {
         guard let l = layout else { return }
         let r = TextRange(s(l.getOffsetForPosition(CGPoint(x: root.x - textOrigin.x, y: root.y - textOrigin.y))))
@@ -908,8 +917,20 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         last = (s.currentEvent.changes.first?.uptimeMillis ?? down.uptimeMillis, down.position, count)
                         return
                     }
+                    // Said before the finger moves: a list, a pager or the line's own scrolling leaves the sideways way to the cursor.
+                    if down.type == .touch, assumeMainActor({ c.slidesCursor }) { scope.claimGestures(.horizontal) }
+                    defer { scope.node.clearClaims() }
                     switch try await s.awaitPressOutcome(down.id) {
-                    case .moved: last = (-10_000, .zero, 0)
+                    case .moved:
+                        last = (-10_000, .zero, 0)
+                        // More sideways than up or down: CURSOR_DRAG_MIN_ANGLE_FROM_VERTICAL is 45 degrees.
+                        guard down.type == .touch, let now = s.currentEvent.changes.first(where: { $0.id == down.id }), now.pressed, !now.isConsumed,
+                              abs(now.position.x - down.position.x) > abs(now.position.y - down.position.y), assumeMainActor({ c.slidesCursor }) else { break }
+                        now.consume()
+                        assumeMainActor { c.slideCursor(root(now.position)) }
+                        defer { assumeMainActor { c.endSelection() } }
+                        _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.dragSelection(to: root(ch.position)) } }
+                        for ch in s.currentEvent.changes { ch.consume() }
                     case .held: last = (-10_000, .zero, 0); try await select(down.position, paragraph: false, held: true)
                     case .up(let up) where up.isConsumed: last = (-10_000, .zero, 0)       // cancelled: a list scrolls instead
                     case .up(let up):

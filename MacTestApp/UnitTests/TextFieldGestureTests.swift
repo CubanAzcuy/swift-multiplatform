@@ -176,6 +176,33 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
+    /// Grabbing the cursor and moving at once, without a hold: on the cursor, on a word and beside the text. Up and down stays the page's.
+    func testAFingerThatSlidesTakesTheCursorAlong() throws {
+        try field { t, s, node in
+            func slide(_ from: CGPoint, by d: CGPoint) throws {
+                try node.performTouchInput { i in
+                    i.down(from)
+                    for k in 1...12 { i.moveTo(CGPoint(x: from.x + d.x * CGFloat(k) / 12, y: from.y + d.y * CGFloat(k) / 12)) }
+                    i.up()
+                }
+                t.mainClock.advanceTimeBy(700)
+            }
+            let n = s.text.utf16.count
+            var y: CGFloat = 0
+            try node.performTouchInput { y = $0.centerY; $0.click(CGPoint(x: 250, y: y)) }
+            t.mainClock.advanceTimeBy(900)
+            XCTAssertEqual(s.selection, TextRange(n))
+            for from in [CGFloat(250), 130] {
+                try slide(CGPoint(x: from, y: y), by: CGPoint(x: 65 - from, y: 0))
+                XCTAssertTrue(s.selection.collapsed && (6..<11).contains(s.selection.start), "from \(from): \(s.selection)")
+            }
+            try slide(CGPoint(x: 65, y: y), by: CGPoint(x: 220, y: 0))
+            XCTAssertEqual(s.selection, TextRange(n), "to the right end")
+            try slide(CGPoint(x: 65, y: y), by: CGPoint(x: 4, y: 40))
+            XCTAssertEqual(s.selection, TextRange(n), "a slide down is not for the cursor")
+        }
+    }
+
     /// The same in every kind of field there is.
     func testEveryFieldMovesItsCursorByAHoldBesideTheText() throws {
         let wide = Modifier.empty.testTag("field").width(280), text = "one two three"
@@ -201,9 +228,10 @@ final class TextFieldGestureTests: XCTestCase {
                     let node = t.onNodeWithTag("field")
                     func selection() throws -> TextRange { try XCTUnwrap(node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange)) }
                     // Twice: the first finds the field without the focus.
-                    for round in 1...2 {
+                    // The third time without a hold: the finger moves at once.
+                    for round in 1...3 {
                         try node.performTouchInput { i in
-                            i.down(CGPoint(x: 250, y: i.centerY)); i.advanceEventTime(800)
+                            i.down(CGPoint(x: 250, y: i.centerY)); if round < 3 { i.advanceEventTime(800) }
                             for k in 1...10 { i.moveTo(CGPoint(x: 250 - 21 * CGFloat(k), y: i.centerY + CGFloat(k % 3))) }
                             i.up()
                         }
