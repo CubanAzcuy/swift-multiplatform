@@ -1,0 +1,90 @@
+import XCTest
+
+/// How a person edits text: the keys of a hardware keyboard, fingers on the text, and the keyboard's space bar. Every case is done in
+/// Apple's text view and in ours (pages `native-ime`, `ours-ime`); then an X is typed, which shows where the cursor was or what was selected.
+/// The cases are Apple's own lists: the iPhone User Guide ("Select and edit text") and "Mac keyboard shortcuts", as far as iOS has them.
+final class EditingUITests: XCTestCase {
+    private struct Case { let name: String, text: String, run: @MainActor (XCUIApplication, XCUIElement) -> Void }
+    private static let text = "one don't three 😀 five"
+
+    @MainActor private func result(_ page: String, _ cases: [Case]) -> [String] {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_IPAD": page, "MC_NOPANEL": "1", "MC_LANG": "en", "MC_SIZE": "28"]
+        app.launch()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 120)).tap()
+        let field = app.descendants(matching: .any)["field"].firstMatch
+        guard field.waitForExistence(timeout: 10) else { XCTFail("\(page): no field"); return [] }
+        Thread.sleep(forTimeInterval: 1)
+        return cases.map { c in
+            app.typeKey("a", modifierFlags: .command); app.typeKey(.delete, modifierFlags: [])
+            app.typeText(c.text)
+            Thread.sleep(forTimeInterval: 0.3)
+            c.run(app, field)
+            Thread.sleep(forTimeInterval: 0.3)
+            app.typeText("X")
+            Thread.sleep(forTimeInterval: 0.2)
+            return field.value as? String ?? "?"
+        }
+    }
+    /// Capitals are left out of it: whether the first letter gets one is the keyboard's own setting.
+    @MainActor private func compare(_ cases: [Case]) {
+        let theirs = result("native-ime", cases), ours = result("ours-ime", cases)
+        guard theirs.count == cases.count, ours.count == cases.count else { return }
+        for (i, c) in cases.enumerated() {
+            print("editing | \(c.name) | \(theirs[i]) | \(ours[i])")
+            XCTAssertEqual(ours[i].lowercased(), theirs[i].lowercased(), c.name)
+        }
+    }
+
+    @MainActor func testKeys() {
+        func keys(_ name: String, _ steps: [(XCUIKeyboardKey, XCUIElement.KeyModifierFlags)], text: String = EditingUITests.text) -> Case {
+            Case(name: name, text: text) { app, _ in for s in steps { app.typeKey(s.0, modifierFlags: s.1) } }
+        }
+        func letters(_ name: String, _ steps: [(String, XCUIElement.KeyModifierFlags)]) -> Case {
+            Case(name: name, text: EditingUITests.text) { app, _ in for s in steps { app.typeKey(s.0, modifierFlags: s.1) } }
+        }
+        let left = XCUIKeyboardKey.leftArrow, right = XCUIKeyboardKey.rightArrow, up = XCUIKeyboardKey.upArrow, down = XCUIKeyboardKey.downArrow
+        let lines = "first line\nsecond line\nthird"
+        compare([
+            keys("left over an emoji", Array(repeating: (left, []), count: 6)),
+            keys("word left", [(left, .option)]), keys("two words left", [(left, .option), (left, .option)]),
+            keys("word left over don't", Array(repeating: (left, .option), count: 4)),
+            keys("word right", [(left, .command), (right, .option), (right, .option)]),
+            keys("select left", [(left, .shift), (left, .shift)]), keys("select word left", [(left, [.option, .shift])]),
+            keys("select word right", [(left, .command), (right, [.option, .shift])]),
+            keys("select there and back", [(left, [.option, .shift]), (left, [.option, .shift]), (right, [.option, .shift])]),
+            keys("select to the line's start", [(left, [.command, .shift])]),
+            keys("select to the line's end", [(left, .command), (right, [.command, .shift])]),
+            keys("select to the start", [(up, [.command, .shift])], text: lines), keys("select to the end", [(up, .command), (down, [.command, .shift])], text: lines),
+            keys("line up", [(up, [])], text: lines), keys("select line up", [(up, .shift)], text: lines),
+            keys("line's start of three", [(up, []), (left, .command)], text: lines),
+            keys("delete a word", [(.delete, .option)]), keys("delete to the line's start", [(.delete, .command)]),
+            keys("delete forwards", [(left, .command), (.forwardDelete, [])]), keys("delete a word forwards", [(left, .command), (.forwardDelete, .option)]),
+            keys("delete an emoji", Array(repeating: (left, []), count: 5) + [(.delete, [])]),
+            letters("control A", [("a", .control)]), letters("control A, E", [("a", .control), ("e", .control)]), letters("control A, K", [("a", .control), ("k", .control)]),
+            letters("control B, F, B", [("b", .control), ("f", .control), ("b", .control)]), letters("control H", [("h", .control)]),
+            letters("copy, paste", [("a", .command), ("c", .command), ("v", .command), ("v", .command)]),
+            letters("cut, undo", [("a", .command), ("x", .command), ("z", .command)]),
+        ])
+    }
+
+    /// Fingers on the text. `at` is from the field's top left corner, in points; the text is 28 high.
+    @MainActor func testTouches() {
+        func place(_ f: XCUIElement, _ x: CGFloat, _ y: CGFloat = 25) -> XCUICoordinate { f.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        func touch(_ name: String, _ run: @escaping @MainActor (XCUIApplication, XCUIElement) -> Void) -> Case { Case(name: name, text: "one two three four", run: run) }
+        compare([
+            touch("tap in a word") { _, f in place(f, 85).tap() },
+            touch("tap after the end") { _, f in place(f, 85).tap(); Thread.sleep(forTimeInterval: 0.6); place(f, 300).tap() },
+            touch("double tap") { _, f in place(f, 85).doubleTap() },
+            touch("three taps") { _, f in f.tap(withNumberOfTaps: 3, numberOfTouches: 1) },
+            touch("hold and slide") { _, f in place(f, 85).press(forDuration: 0.8, thenDragTo: place(f, 145)) },
+            touch("hold after the end and slide back") { _, f in place(f, 300).press(forDuration: 0.8, thenDragTo: place(f, 85)) },
+            touch("space bar to the left") { app, _ in
+                let space = app.keyboards.keys["space"].firstMatch
+                guard space.exists else { return }
+                let c = space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                c.press(forDuration: 1, thenDragTo: c.withOffset(CGVector(dx: -80, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            },
+        ])
+    }
+}

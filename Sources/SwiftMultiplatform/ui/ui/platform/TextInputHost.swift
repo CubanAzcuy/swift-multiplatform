@@ -370,7 +370,9 @@ final class TextInputHostView: UIView, UITextInput {
     }
     func characterRange(at point: CGPoint) -> UITextRange? {
         guard let p = closestPosition(to: point) as? TextPos else { return nil }
-        return TextRng(p.o, Swift.min(len, p.o + 1))
+        if p.o >= len { return TextRng(len, len) }
+        let r = text.rangeOfComposedCharacterSequence(at: p.o)      // an emoji is one, however many units it takes
+        return TextRng(r.location, NSMaxRange(r))
     }
 
     override var textInputMode: UITextInputMode? {
@@ -577,29 +579,45 @@ final class TextInputHostView: UIView, UITextInput {
         }
         clientDidChangeForced()
     }
+    /// Moves the end of the selection that a key moves, or the cursor; `extend` leaves the other end where it is.
+    private func move(back: Bool, extend: Bool, to target: (Int) -> Int) {
+        guard let c = client else { return }
+        let sel = c.inputSelection, a = sel.location, b = NSMaxRange(sel)
+        if extend {
+            let anch = anchor.flatMap { $0 == a || $0 == b ? $0 : nil } ?? (sel.length == 0 || !back ? a : b)
+            anchor = anch
+            let o = target(anch == a ? b : a)
+            c.inputSetSelection(NSRange(location: Swift.min(anch, o), length: abs(o - anch)))
+        } else {
+            anchor = nil
+            c.inputSetSelection(NSRange(location: target(back ? a : b), length: 0))
+        }
+        clientDidChangeForced()
+    }
     private func lineEdge(start: Bool, extend: Bool) {
         guard let c = client, let l = c.inputLayout, l.lineCount > 0 else { return }
-        let line = l.getLineForOffset(c.d(c.inputSelection.location))
-        c.inputSetSelection(NSRange(location: c.s(start ? l.getLineStart(line) : l.getLineEnd(line, visibleEnd: true)), length: 0))
-        clientDidChangeForced()
-    }
-    private func word(back: Bool) {
-        guard let c = client else { return }
-        var o = back ? c.inputSelection.location : NSMaxRange(c.inputSelection)
-        let isWord: (unichar) -> Bool = { ch in
-            guard let s = UnicodeScalar(ch) else { return true }
-            return CharacterSet.alphanumerics.contains(s)
+        move(back: start, extend: extend) { o in
+            let line = l.getLineForOffset(c.d(o))
+            return c.s(start ? l.getLineStart(line) : l.getLineEnd(line, visibleEnd: true))
         }
-        if back {
-            while o > 0 && !isWord(text.character(at: o - 1)) { o -= 1 }
-            while o > 0 && isWord(text.character(at: o - 1)) { o -= 1 }
-        } else {
-            while o < len && !isWord(text.character(at: o)) { o += 1 }
-            while o < len && isWord(text.character(at: o)) { o += 1 }
-        }
-        c.inputSetSelection(NSRange(location: o, length: 0))
-        clientDidChangeForced()
     }
+    /// Words as the system takes them: "don't" is one, and languages without spaces have them too.
+    private func word(back: Bool, extend: Bool = false) {
+        let text = text, len = len
+        move(back: back, extend: extend) { o in
+            var to = back ? 0 : len
+            text.enumerateSubstrings(in: NSRange(location: 0, length: len), options: back ? [.byWords, .reverse, .substringNotRequired] : [.byWords, .substringNotRequired]) { _, r, _, stop in
+                if back ? r.location < o : NSMaxRange(r) > o { to = back ? r.location : NSMaxRange(r); stop.pointee = true }
+            }
+            return to
+        }
+    }
+    @objc private func extendLineStart() { if !taken(.DirectionLeft, [.command, .shift]) { lineEdge(start: true, extend: true) } }
+    @objc private func extendLineEnd() { if !taken(.DirectionRight, [.command, .shift]) { lineEdge(start: false, extend: true) } }
+    @objc private func extendDocStart() { if !taken(.DirectionUp, [.command, .shift]) { move(back: true, extend: true) { _ in 0 } } }
+    @objc private func extendDocEnd() { let end = len; if !taken(.DirectionDown, [.command, .shift]) { move(back: false, extend: true) { _ in end } } }
+    @objc private func extendWordLeft() { if !taken(.DirectionLeft, [.alternate, .shift]) { word(back: true, extend: true) } }
+    @objc private func extendWordRight() { if !taken(.DirectionRight, [.alternate, .shift]) { word(back: false, extend: true) } }
 
     override var keyCommands: [UIKeyCommand]? {
         // The arrows choose among an input method's candidates while it composes.
@@ -618,6 +636,9 @@ final class TextInputHostView: UIView, UITextInput {
             k(UIKeyCommand.inputLeftArrow, .command, #selector(lineStart)), k(UIKeyCommand.inputRightArrow, .command, #selector(lineEnd)),
             k(UIKeyCommand.inputUpArrow, .command, #selector(docStart)), k(UIKeyCommand.inputDownArrow, .command, #selector(docEnd)),
             k(UIKeyCommand.inputLeftArrow, .alternate, #selector(wordLeft)), k(UIKeyCommand.inputRightArrow, .alternate, #selector(wordRight)),
+            k(UIKeyCommand.inputLeftArrow, [.command, .shift], #selector(extendLineStart)), k(UIKeyCommand.inputRightArrow, [.command, .shift], #selector(extendLineEnd)),
+            k(UIKeyCommand.inputUpArrow, [.command, .shift], #selector(extendDocStart)), k(UIKeyCommand.inputDownArrow, [.command, .shift], #selector(extendDocEnd)),
+            k(UIKeyCommand.inputLeftArrow, [.alternate, .shift], #selector(extendWordLeft)), k(UIKeyCommand.inputRightArrow, [.alternate, .shift], #selector(extendWordRight)),
         ]
     }
 
