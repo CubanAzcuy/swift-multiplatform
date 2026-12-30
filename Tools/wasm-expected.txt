@@ -1,0 +1,22 @@
+# What Tools/test-wasm.sh expects to go wrong, each with its cause. A line that no longer holds fails the script.
+#
+#   skip <debug|release|both> <file under Tests> <cause> a file that is not built
+#   fail <debug|release|both> <target>/<Class.test> <cause>
+#
+# Single tests that can't build or would stall the run say why at their `#if !os(WASI)`.
+
+skip release SwiftMultiplatformRuntimeTests/PreviewTests.swift It names what #Preview declares in debug builds only; main's release test build fails on it too.
+
+# "The executor" below is Swift's own, under WasmKit: it sits out a pending `Task.sleep` before it runs what is
+# ready. A browser host installs JavaScriptKit's executor, which does not.
+
+fail both SwiftMultiplatformRuntimeTests/ConcurrentRecompositionTests.testRecomposesOffMainAndAppliesOnMain One thread: nothing composes off the main one.
+fail both SwiftMultiplatformRuntimeTests/CoroutineTests.testWithContextRunsOffMainAndReturns One thread: Dispatchers.Default is the main one.
+fail both SwiftMultiplatformRuntimeTests/CoroutineTests.testCancellingTheCollectorCancelsTheRunningAction The executor sits out the action's sleep before it runs the cancel.
+fail both SwiftMultiplatformRuntimeTests/MovableContentMoveTests.testLaunchedEffectIsNotRestarted The executor sits out the effect's 5 s sleep at the test's first yield, so the effect ends by itself.
+fail both SwiftMultiplatformRuntimeTests/RecomposerTests.testPausingTheFrameClockStopShouldBlockWithFrameNanos The executor sits out the test's own 60 ms sleep before it composes.
+fail release SwiftMultiplatformRuntimeTests/ClosureEqualityTests.testACapturedActionIsCompared Optimised code compares closures otherwise; it fails on main on macOS in release too.
+fail release SwiftMultiplatformRuntimeTests/ClosureEqualityTests.testInStructs Optimised code compares closures otherwise; it fails on main on macOS in release too.
+fail release SwiftMultiplatformRuntimeTests/ClosureEqualityTests.testRandomCaptures Optimised code compares closures otherwise; it fails on main on macOS in release too.
+fail release SwiftMultiplatformRuntimeTests/ClosureEqualityTests.testSameCapturesAreEqual Optimised code compares closures otherwise; it fails on main on macOS in release too.
+fail release SwiftMultiplatformRuntimeTests/ClosureEqualityTests.testWeakCaptures Optimised code: two closures over the same weak capture compare unequal (only the safe way round). macOS passes this one.
