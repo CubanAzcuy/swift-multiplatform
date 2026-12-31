@@ -129,6 +129,34 @@ final class TextInputBridgeTests: XCTestCase {
         XCTAssertEqual(done, 4)
     }
 
+    /// A keyboard may take a character back and type it again before the next frame (Korean does, as it builds syllables):
+    /// the app's text must end as the field's, not one edit behind.
+    func testValueFieldsTellEveryEdit() throws {
+        var text = mutableStateOf("ㅎ"), value = mutableStateOf(TextFieldValue(text: "ㅎ", selection: TextRange(1)))
+        let tag = Modifier.testTag("field").width(280)
+        let fields: [(String, () -> String, () -> Void)] = [
+            ("BasicTextField, value", { value.value.text }, { BasicTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
+            ("TextField, String", { text.value }, { SwiftMultiplatform.TextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
+            ("TextField, value", { value.value.text }, { SwiftMultiplatform.TextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
+            ("OutlinedTextField, String", { text.value }, { SwiftMultiplatform.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
+            ("OutlinedTextField, value", { value.value.text }, { SwiftMultiplatform.OutlinedTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
+        ]
+        for (name, told, field) in fields {
+            text = mutableStateOf("ㅎ"); value = mutableStateOf(TextFieldValue(text: "ㅎ", selection: TextRange(1)))
+            try runComposeUiTest(size: CGSize(width: 300, height: 120)) { t in
+                try t.setContent { field() }
+                try t.onNodeWithTag("field").performTextInput("")
+                try t.onNodeWithTag("field").performTextInputSelection(1, 1)
+                try t.waitForIdle()
+                let host = try XCTUnwrap(t.view).textInputService.host
+                host.deleteBackward(); host.insertText("ㅎ")
+                try t.waitForIdle()
+                XCTAssertEqual(told(), "ㅎ", name)
+                XCTAssertEqual(host.client?.inputText, "ㅎ", name)
+            }
+        }
+    }
+
     func testSpellCheckUnderlinesMisspelledWords() throws {
         let ranges = SpellChecker.shared.misspelled("Thiss is wrng okay")
         XCTAssertEqual(ranges.map { $0.location }, [0, 9])

@@ -134,6 +134,9 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
     state.take(value)
+    // What was last reported: two edits without a frame between are both told.
+    let last = remember(file: file, line: line, column: column &+ 40) { Ref<TextFieldValue?>(nil) }
+    last.value = value
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -142,8 +145,8 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush,
                   outputTransformation: VisualOutput(visualTransformation, styled: value.annotatedString), decorator: decorationBox,
                   secure: secure, onValueChange: { s in
-                      let v = s.value(after: value)
-                      if v != value { onValueChange(v) }
+                      let v = s.value(after: last.value ?? value)
+                      if v != last.value { last.value = v; onValueChange(v) }
                   }, interactionSource: interactionSource, file: file, line: line, column: column)
 }
 

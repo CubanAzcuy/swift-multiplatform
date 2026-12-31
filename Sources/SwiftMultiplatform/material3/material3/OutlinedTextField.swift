@@ -43,10 +43,13 @@ public func OutlinedTextField(value: String, onValueChange: @escaping (String) -
         let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value, initialSelection: TextRange(0)) }
         // A new value from outside keeps the selection, as far as the text goes.
         state.take(value)
+        // What was last reported: two edits without a frame between are both told.
+        let last = remember(file: file, line: line, column: column &+ 57) { Ref<String?>(nil) }
+        last.value = value
         // A one line field with no action of its own has Done, as in BasicTextField.
         let done = keyboardActions.handler(for: singleLine && keyboardOptions.imeAction == .unspecified ? .done : keyboardOptions.imeAction)
         decoratedField(state, modifier, enabled, readOnly, textStyle, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
-                       singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } },
+                       singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in if !s.text.sameCharacters(last.value ?? value) { last.value = s.text; onValueChange(s.text) } },
                        outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1)
     }
 }
@@ -63,12 +66,15 @@ public func OutlinedTextField(value: TextFieldValue, onValueChange: @escaping (T
     restartable(siteKey(file, line, column &+ 29), [inputs]) {
         let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
         state.take(value)
+        // What was last reported: two edits without a frame between are both told.
+        let last = remember(file: file, line: line, column: column &+ 57) { Ref<TextFieldValue?>(nil) }
+        last.value = value
         // A one line field with no action of its own has Done, as in BasicTextField.
         let done = keyboardActions.handler(for: singleLine && keyboardOptions.imeAction == .unspecified ? .done : keyboardOptions.imeAction)
         decoratedField(state, modifier, enabled, readOnly, textStyle, .cutout(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
                        singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in
-            let v = s.value(after: value)
-            if v != value { onValueChange(v) }
+            let v = s.value(after: last.value ?? value)
+            if v != last.value { last.value = v; onValueChange(v) }
         },
                        outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1, styled: value.annotatedString)
     }
