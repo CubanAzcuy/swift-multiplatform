@@ -121,12 +121,12 @@ final class TextFieldGestureTests: XCTestCase {
     func testATapGoesToTheEdgeOfAWord() throws {
         try field { t, s, node in
             let l = try self.layout(node)
-            for (from, to) in [(0, 5), (6, 11), (12, 17)] {
-                let a = l.getCursorRect(from).midX, b = l.getCursorRect(to).midX
-                for (part, want) in [(0.2, from), (0.4, from), (0.6, to), (0.8, to)] as [(CGFloat, Int)] {
-                    try node.performTouchInput { $0.click(CGPoint(x: a + (b - a) * part, y: $0.centerY)) }
+            // The first letter counts for the word's start, the others for its end, and the end for the next word.
+            for (from, to, next) in [(0, 5, 6), (6, 11, 12), (12, 17, 17)] {
+                for (o, want) in [(from, from), (from + 1, from), (from + 2, to), (to - 1, to), (to, next)] {
+                    try node.performTouchInput { $0.click(CGPoint(x: l.getCursorRect(o).midX, y: $0.centerY)) }
                     t.mainClock.advanceTimeBy(1000)
-                    XCTAssertEqual(s.selection, TextRange(want, want), "\(part) of \(from)")
+                    XCTAssertEqual(s.selection, TextRange(want, want), "at \(o)")
                 }
             }
         }
@@ -156,6 +156,9 @@ final class TextFieldGestureTests: XCTestCase {
             }
             t.mainClock.advanceTimeBy(700)
             XCTAssertEqual(s.selection, TextRange(5, 5), "held beside it and moved into a word")
+            try node.performTouchInput { i in for _ in 0..<2 { i.click(CGPoint(x: 20, y: 120)); i.advanceEventTime(90) } }
+            t.mainClock.advanceTimeBy(1000)
+            XCTAssertEqual(self.text(s), "three", "two taps under it")
             try node.performTouchInput { i in for _ in 0..<3 { i.click(CGPoint(x: 150, y: 120)); i.advanceEventTime(90) } }
             t.mainClock.advanceTimeBy(700)
             XCTAssertEqual(self.text(s), s.text, "three taps under it")
@@ -192,7 +195,10 @@ final class TextFieldGestureTests: XCTestCase {
         XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 3, length: 0), in: "one"), " two")
         XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 0, length: 0), in: "one"), "two ")
         XCTAssertEqual(TextWords.apart(", two", over: NSRange(location: 3, length: 0), in: "one"), ", two")
-        XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 1, length: 0), in: "one"), "two", "in a word")
+        XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 1, length: 0), in: "one"), " two ", "in a word")
+        // Apple's own places for taps along "a one wonderful three" at 28 points: by the nearest place between two letters.
+        let line = "a one wonderful three" as NSString
+        XCTAssertEqual((0...21).map { TextWords.tapped($0, in: line) }, [0, 2, 2, 2, 5, 6, 6, 6, 15, 15, 15, 15, 15, 15, 15, 16, 16, 16, 21, 21, 21, 21])
         XCTAssertNil(TextWords.around(3, in: t)); XCTAssertEqual(TextWords.around(6, in: t), NSRange(location: 4, length: 5))
         XCTAssertNil(TextWords.around(2, in: "\u{4ECA}\u{65E5}\u{306F}\u{5929}\u{6C17}" as NSString), "no spaces between words: a tap goes between any two letters")
     }

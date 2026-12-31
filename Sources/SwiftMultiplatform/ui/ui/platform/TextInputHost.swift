@@ -957,12 +957,11 @@ enum TextWords {
     private static func isWord(_ text: NSString, _ i: Int) -> Bool {
         text.substring(with: text.rangeOfComposedCharacterSequence(at: i)).unicodeScalars.first.map { $0.properties.isAlphabetic || $0.properties.numericType != nil } ?? false
     }
-    /// What is pasted, with a space where it would run into a word before or after it, as UIKit's smart insertion. Inside a word it is left as it is.
+    /// What is pasted, with a space where it would run into a word before or after it, as UIKit's smart insertion: inside a word on both sides.
     static func apart(_ pasted: String, over r: NSRange, in text: NSString) -> String {
         let new = pasted as NSString, end = NSMaxRange(r)
         guard new.length > 0 else { return pasted }
         let before = r.location > 0 && isWord(text, r.location - 1), after = end < text.length && isWord(text, end)
-        if before, after, r.length == 0 { return pasted }
         return (before && isWord(new, 0) ? " " : "") + pasted + (after && isWord(new, new.length - 1) ? " " : "")
     }
     /// Where the cursor at `o` goes by a word: the start of the one before, or the end of the next.
@@ -974,6 +973,14 @@ enum TextWords {
             return true
         }
         return to
+    }
+    /// Where a tap nearest to the place `o` puts the cursor, as measured in UITextView (iOS 26.5, `testWhereTapsGo`): at the word's start for
+    /// its first letter, at its end from the second on, and from its end over a space to the next word.
+    static func tapped(_ o: Int, in text: NSString) -> Int {
+        if let w = around(o, in: text) {
+            return o <= NSMaxRange(text.rangeOfComposedCharacterSequence(at: w.location)) ? w.location : NSMaxRange(w)
+        }
+        return o > 0 && o < text.length && isWord(text, o - 1) && text.character(at: o) == 0x20 ? o + 1 : o
     }
     /// The word that has `o` inside it, not at an edge. None where words aren't set apart by spaces: there a tap goes between any two letters.
     static func around(_ o: Int, in text: NSString) -> NSRange? {

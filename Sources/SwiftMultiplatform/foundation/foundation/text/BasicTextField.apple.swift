@@ -319,16 +319,15 @@ final class TextFieldController: PlatformTextInputClient {
     /// The latest touch that began on the text itself.
     var touchOnText: PointerId?
 
-    /// Where a tap puts the cursor: as UITextView at the nearer edge of the word, at the end for one under the text. A long press goes
-    /// between any two letters.
+    /// Where a tap puts the cursor: as UITextView at an edge of the word (`TextWords.tapped`), at the end for one under the text. A long
+    /// press goes between any two letters.
     func tapOffset(at p: CGPoint) -> Int {
         guard let l = layout, l.lineCount > 0 else { return state.text.utf16.count }
         if p.y > l.getLineBottom(l.lineCount - 1) { return state.text.utf16.count }
         let o = offset(at: p)
-        guard !secure, let w = TextWords.around(o, in: state.text as NSString) else { return o }
-        let from = l.getCursorRect(d(w.location)), to = l.getCursorRect(d(NSMaxRange(w)))
-        guard abs(from.midY - to.midY) < 1 else { return o }       // broken over two lines
-        return abs(p.x - from.midX) <= abs(p.x - to.midX) ? w.location : NSMaxRange(w)
+        guard !secure else { return o }
+        let to = TextWords.tapped(o, in: state.text as NSString)
+        return abs(l.getCursorRect(d(o)).midY - l.getCursorRect(d(to)).midY) < 1 ? to : o       // else the word is broken over two lines
     }
 
     func offset(at p: CGPoint) -> Int {
@@ -526,7 +525,9 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     func selectWord(at p: CGPoint, menuAfter millis: Int64? = nil) {
         guard let l = c.layout else { return }
         c.inputEndCorrection()
-        let w = l.getWordBoundary(c.d(c.offset(at: p)))
+        // Two taps under the text take its last word, as in UITextView.
+        let under = millis != nil && l.lineCount > 0 && p.y > l.getLineBottom(l.lineCount - 1)
+        let w = l.getWordBoundary(c.d(under ? max(0, c.state.text.utf16.count - 1) : c.offset(at: p)))
         let (wa, wb) = (c.s(w.min), c.s(w.max))
         c.inputSetSelection(NSRange(location: wa, length: wb - wa))
         service?.notifyChanged(c)
