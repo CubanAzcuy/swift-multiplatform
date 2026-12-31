@@ -57,7 +57,8 @@ extension FocusTargetNode {
 }
 
 public extension Modifier {
-    /// Focus that comes back into the group goes to the child that had it last. Put it before the group's `focusGroup()`.
+    /// Focus that comes back into the group goes to the child that had it last. Put it before the group's `focusGroup()`;
+    /// a lazy list or a scrolling column is a group already and takes no second one.
     __consuming func focusRestorer(_ fallback: FocusRequester = .Default) -> Modifier { then(FocusRestorerElement(fallback: fallback)) }
 }
 

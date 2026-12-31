@@ -55,7 +55,9 @@ A function can have only one macro that rewrites its body.
 
 As in Compose, Back does not bring the focus back by itself. The app says it in three places:
 
-1. The list: `Modifier.focusRequester(rows).focusRestorer().focusGroup()`. It remembers the row the focus leaves.
+1. The list: `LazyColumn(Modifier.focusRequester(rows).focusRestorer())`. It remembers the row the focus leaves. A lazy list and anything
+   that scrolls is a focus group already: with a `focusGroup()` of your own around it, that inner group is remembered instead of the row,
+   as in Compose. A plain `Row` or `Column` needs `.focusRestorer().focusGroup()`.
 2. The page that opens takes the focus when it comes: a button, or the page itself with `focusRequester(page).focusable()` and
    `LaunchedEffect(true) { _ in page.requestFocus() }`. Without this the list never hears that the focus left.
    This needs the list to be there still, as it is during a transition. If the pages change at once, call `rows.saveFocusedChild()`

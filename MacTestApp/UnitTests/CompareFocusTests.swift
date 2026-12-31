@@ -165,7 +165,7 @@ final class CompareFocusTests: XCTestCase {
             let pages = rememberSaveableStateHolder()
             pages.SaveableStateProvider(page.value) {
                 if page.value == 0 {
-                    LazyColumn(Modifier.focusRequester(g).focusRestorer().focusGroup().height(300)) { s in s.items(count: 4) { i in self.box(rows[i]) } }
+                    LazyColumn(Modifier.focusRequester(g).focusRestorer().height(300)) { s in s.items(count: 4) { i in self.box(rows[i]) } }
                     LaunchedEffect(true) { _ in g.requestFocus() }
                 }
             }

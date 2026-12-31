@@ -143,6 +143,14 @@ def locked(work):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def unheard(st):
+    """Selected tests nothing was heard of: the system's log drops lines when many short tests end at once."""
+    listed = re.findall(r'^    \w+\("(\w+)", "(\w+)"', open(os.path.join(HERE, 'runner/Generated.swift')).read(), re.M)
+    names = wanted.split(',') if wanted else []
+    heard = set(st.passed + st.failed + st.crashed + [s.split(' ')[0] for s in st.skipped])
+    return [f'{c}.{t}' for c, t in listed if (not names or c in names or f'{c}.{t}' in names) and f'{c}.{t}' not in heard]
+
+
 st = State()
 
 
@@ -157,6 +165,18 @@ for _ in range(200):
     if st.done:
         break
     time.sleep(1)
+missing = unheard(st)
+if st.done and missing:
+    print(f'Nothing heard of {len(missing)} tests, so they run again: ' + ' '.join(missing), flush=True)
+    selected = st.selected
+    # A few at a time: the list goes over a command line, and few lines are not dropped.
+    for i in range(0, len(missing), 20):
+        wanted, st.after, st.done = ','.join(missing[i:i + 20]), '', False
+        for _ in range(20):
+            locked(install_and_start)
+            if st.done:
+                break
+    st.selected = selected
 ran = len(st.passed) + len(st.failed) + len(st.crashed)
 print(f'\n{st.bundle} tests in the bundle, {st.selected} selected, {ran} ran: {len(st.passed)} passed, {len(st.failed)} failed, '
       f'{len(st.crashed)} crashed; {len(st.skipped)} skipped')
