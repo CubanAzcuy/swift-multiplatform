@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Keyboard, game pad and TV remote focus: Tab, the arrows and Enter. The first line names what has it.

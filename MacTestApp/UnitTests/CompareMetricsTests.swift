@@ -1,6 +1,8 @@
 import XCTest
 import UIKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 @testable import SwiftMultiplatformLab
 
 /// T06 component metrics parity, against the iOS 26.5 simulator measurements (NativeMetricsProbeTests):

@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// One page of the lab without its bars, for a script that opens them all (Tools: pages.sh).

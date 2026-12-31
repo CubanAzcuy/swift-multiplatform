@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's DecayAnimationTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 private let epsilon: Float = 0.00001
 

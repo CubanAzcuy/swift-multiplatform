@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's SizeTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class SizeTest: XCTestCase {
     private func size(_ width: CGFloat, _ height: CGFloat) -> CGSize { CGSize(width: width, height: height) }

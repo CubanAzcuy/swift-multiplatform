@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 // Three pages for what makes an app feel native beyond its controls: shadows, haptics and accessibility.
 

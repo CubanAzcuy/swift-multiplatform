@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's RepeatableAnimationTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 private let delayDuration = 13
 private let duration = 50

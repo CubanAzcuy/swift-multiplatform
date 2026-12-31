@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// `backgroundExtensionEffect()`: how far it reaches, that it draws there, and that the view still works.
 @MainActor

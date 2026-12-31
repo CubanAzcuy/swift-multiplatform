@@ -1,4 +1,6 @@
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Android's own views inside the content: size, clicks, text input, drawing order, clips, scrolling in both directions, web page, video surface.

@@ -4,6 +4,7 @@ import SwiftMultiplatformFoundation
 import Foundation
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// The Lab app's complex dashboard, as Dashboard.kt: about 70 elements a card and a chart that moves every frame.

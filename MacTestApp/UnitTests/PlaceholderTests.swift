@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// `Modifier.placeholder`: what it covers, what it shows when it goes, and that the default highlight blends nothing.
 @MainActor

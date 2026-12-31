@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Material's sliders, and the four kinds of chips with icons that come and go.

@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Material's tabs with their moving line, badges, and messages at the bottom that wait for each other.

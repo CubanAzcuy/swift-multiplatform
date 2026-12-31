@@ -5,6 +5,7 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Underlined misspellings, and the replacements a tap on one offers.
 @MainActor

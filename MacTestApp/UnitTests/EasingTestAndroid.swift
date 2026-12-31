@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's EasingTest.android.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 private let ZeroEpsilon = Float(1).ulp * 2
 private let OneEpsilon = 1 + Float(1).ulp * 2

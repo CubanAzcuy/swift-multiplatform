@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// animateFloatAsState springs driven by the frame clock. While moving, the status bar should show
 /// "rendering"; when every spring settles it should drop back to "idle (0 Hz)".

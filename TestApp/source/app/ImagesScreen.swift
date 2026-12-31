@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Pictures: the app's drawables, decoded files, scaling, colour filters, blend modes, and a list of them.

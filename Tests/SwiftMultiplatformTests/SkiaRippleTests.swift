@@ -4,6 +4,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 final class SkiaRippleTests: XCTestCase {
     func testAPressIsDrawnAndGoesAway() {

@@ -1,6 +1,8 @@
 import SwiftMultiplatformNavigation
 import SwiftMultiplatformNavigationUI
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private enum DemoRoute: NavKey {

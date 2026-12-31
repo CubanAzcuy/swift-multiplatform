@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Each row remembers its own tap counter. In the keyed column the counter must follow the item
 /// through shuffles/inserts/removes; in the positional column it stays with the slot position.

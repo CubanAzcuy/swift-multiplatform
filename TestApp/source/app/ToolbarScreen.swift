@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Material 3 Expressive's floating toolbars over a list: scrolling collapses one and moves the other away.

@@ -18,6 +18,7 @@
 #if canImport(UIKit) || os(Android) || os(Linux)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class TextStyleBufferTests: XCTestCase {
     private typealias R = IntervalRange

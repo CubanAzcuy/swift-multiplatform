@@ -1,6 +1,8 @@
 #if DEBUG
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Elements and layers are pointed at through their link: never by a `weak` reference, which slows down every use of them.
 @MainActor

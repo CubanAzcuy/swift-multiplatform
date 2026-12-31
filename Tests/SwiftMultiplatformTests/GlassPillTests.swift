@@ -18,6 +18,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformGlass
 
 final class GlassPillTests: XCTestCase {
     func testPillFollowsTheFingerAndChoosesOnRelease() {

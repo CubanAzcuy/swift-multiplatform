@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG && !targetEnvironment(macCatalyst)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// What a text field is to VoiceOver and XCUITest, as SwiftUI's fields are (`FieldUITests` types into them).
 @MainActor

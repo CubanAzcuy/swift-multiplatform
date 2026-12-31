@@ -1,4 +1,6 @@
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftUI
 
 #if os(iOS) && !targetEnvironment(macCatalyst)

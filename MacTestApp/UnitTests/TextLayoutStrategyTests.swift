@@ -1,5 +1,6 @@
 import XCTest
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 
 final class TextLayoutStrategyTests: XCTestCase {
     private func layout(_ text: String, width: CGFloat, _ p: ParagraphStyle) -> TextLayoutResult {

@@ -7,6 +7,7 @@ import Glibc
 #endif
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 struct UiTest {
     let suite: String, name: String

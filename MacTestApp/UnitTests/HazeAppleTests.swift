@@ -1,6 +1,8 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformGlass
 
 /// Haze on Apple: an element's own content blurred, masks, and gradients that aren't vertical.
 @MainActor

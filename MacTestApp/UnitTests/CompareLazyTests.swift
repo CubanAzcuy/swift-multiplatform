@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// What the file by file comparison with Compose 1.13.1 found in lazy lists, grids, pagers and scrolling: each of these failed before.
 @MainActor

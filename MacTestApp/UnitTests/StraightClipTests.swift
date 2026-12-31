@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// A straight clip on whole pixels is cut by the scissor: the picture is the one the shaders' clip gives.
 @MainActor

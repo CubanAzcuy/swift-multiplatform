@@ -3,6 +3,8 @@ import UIKit
 #endif
 import Foundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import UniformTypeIdentifiers
 
 /// §6 test bed: pointerInput gesture detectors, focus + keyboard, Popup/Dialog, custom Layout,

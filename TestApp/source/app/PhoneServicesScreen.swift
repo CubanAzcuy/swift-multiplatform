@@ -8,6 +8,7 @@ import SwiftMultiplatformLocation
 import SwiftMultiplatformBluetooth
 import SwiftMultiplatformCapture
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// One button for each of the platform bridge's services, and a line that says what came back.

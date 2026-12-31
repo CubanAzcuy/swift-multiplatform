@@ -2,6 +2,7 @@
 import SwiftUI
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// A row of SwiftUI's list and of ours around the same content, at several text sizes.
 @MainActor

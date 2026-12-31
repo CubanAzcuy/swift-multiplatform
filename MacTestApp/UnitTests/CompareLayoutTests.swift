@@ -5,6 +5,8 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 private final class Padded: ModifierNode, LayoutModifierNode {
     var measures = 0

@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The wide window of an iPad against the places measured on SwiftUI's views (iPadOS 26.5), on any simulator. `IPadPagesUITests` photographs both.
 @MainActor

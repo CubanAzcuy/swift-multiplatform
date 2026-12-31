@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's CornerRadiusTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class CornerRadiusTest: XCTestCase {
     func testRadiusCopy() {

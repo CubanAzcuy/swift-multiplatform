@@ -2,6 +2,7 @@
 #if os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 let arguments = CommandLine.arguments

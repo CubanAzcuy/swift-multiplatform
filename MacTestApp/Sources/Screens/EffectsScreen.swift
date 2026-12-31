@@ -5,6 +5,8 @@ import UIKit
 import Foundation
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Toggling the panel adds/removes a subtree with LaunchedEffect, DisposableEffect, a
 /// RememberObserver and lifecycle effects. The log shows the order callbacks arrive in.

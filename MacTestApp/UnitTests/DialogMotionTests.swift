@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Dialogs, alerts, covers, sidebars and tabs as filmed beside SwiftUI.
 @MainActor

@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// `glassEffect` and `GlassEffectContainer` next to SwiftUI's, over the same backdrop. The gap slider moves the shapes
 /// together until they flow into one; the plus button lets a shape split off.

@@ -1,5 +1,6 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 
 /// Hosts one ComposeView with a floating frame-monitor panel in the top-right corner.
 import UniformTypeIdentifiers

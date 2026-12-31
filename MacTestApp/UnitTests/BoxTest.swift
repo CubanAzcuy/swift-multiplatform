@@ -17,6 +17,7 @@
 // testAlignInspectableValue and testMatchParentSizeInspectableValue (our modifier elements are not InspectableValue).
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 final class BoxTest: XCTestCase {

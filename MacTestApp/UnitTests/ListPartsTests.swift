@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Badges, outlines, section spacing, label styles and the placeholder look.
 final class ListPartsTests: XCTestCase {

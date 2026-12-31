@@ -1,6 +1,8 @@
 import UIKit
 import AVFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 // MARK: - Custom CompositionLocals
 

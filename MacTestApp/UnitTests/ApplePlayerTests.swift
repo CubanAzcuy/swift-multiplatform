@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformVideo
 
 /// SwiftMultiplatformVideo inside an app, with the app's own clip. The engine has its tests in swift-multiplatform-video.

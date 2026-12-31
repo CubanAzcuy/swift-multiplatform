@@ -17,6 +17,8 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformVideo
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// True while the video is to have the whole window: full screen, or the picture in picture corner.

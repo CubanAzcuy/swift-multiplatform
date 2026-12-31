@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's FontScaleConverterFactoryTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 private let conversionTolerance: Float = 0.05
 private let interpolatedTolerance: Float = 0.3

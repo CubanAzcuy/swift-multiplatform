@@ -2,6 +2,7 @@
 import XCTest
 import SwiftMultiplatformFoundation
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Hard edges and hairlines on a bitmap, as android.graphics draws them.
 @MainActor

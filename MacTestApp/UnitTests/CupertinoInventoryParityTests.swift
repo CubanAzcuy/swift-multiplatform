@@ -1,6 +1,8 @@
 import UIKit
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// T20 Cupertino inventory native-capture pipeline. For each control it renders ours (Metal) and the real
 /// UIKit control side by side across Light / Dark / Disabled / Dynamic Type (`xSmall`, `large`,

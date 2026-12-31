@@ -2,6 +2,8 @@
 #if os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 // There are no Android views here: a grey box holds the place of the test app's.

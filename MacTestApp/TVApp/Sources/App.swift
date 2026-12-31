@@ -1,4 +1,6 @@
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import UIKit
 
 /// The margin of the pages shared with the other test apps.

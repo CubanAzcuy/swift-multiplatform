@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 // After the package's Example/DemoApp.swift, with recomposition tracking and a few changes for the lab.
 

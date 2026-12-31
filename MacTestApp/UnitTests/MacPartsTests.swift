@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The parts of `MacExtras.swift`: what they work out, and on screen with the Mac's look.
 final class MacPartsTests: XCTestCase {

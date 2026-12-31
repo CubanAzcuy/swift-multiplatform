@@ -2,6 +2,7 @@
 import XCTest
 import UIKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// The scroll bar against UIKit's own, and against rows whose sizes are known.
 @MainActor

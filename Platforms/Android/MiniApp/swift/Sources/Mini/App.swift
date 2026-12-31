@@ -1,4 +1,5 @@
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 import SwiftMultiplatformFoundation
 

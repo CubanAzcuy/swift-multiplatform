@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Top tabs are safe area to the page under them; a navigation bar shares their row.
 @MainActor

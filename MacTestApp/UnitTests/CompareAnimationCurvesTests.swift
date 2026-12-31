@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 import SwiftMultiplatformRuntime
 
 /// Animation parts of Compose 1.13.1 that were missing: arcs, splines, bounds transforms, deferred targets.

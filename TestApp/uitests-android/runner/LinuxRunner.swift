@@ -4,6 +4,7 @@
 import Glibc
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 @main
 struct LinuxRunner {

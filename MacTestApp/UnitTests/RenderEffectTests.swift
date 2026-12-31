@@ -5,6 +5,7 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 
 /// RenderEffect passes on real Metal: blur edge treatments, offsets, chains, color filters, RuntimeShaders,
 /// and outsets (content drawn past the layer bounds).

@@ -2,6 +2,7 @@
 import XCTest
 import UIKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// The experimental render thread: hand-over order, and what a frame that is late, lost or captured still shows.
 @MainActor

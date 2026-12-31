@@ -1,5 +1,7 @@
 // A sample for the preview tool: `preview once Example/Card.swift --out <folder>`.
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 @Composable
 private func CounterCard(_ title: String) {

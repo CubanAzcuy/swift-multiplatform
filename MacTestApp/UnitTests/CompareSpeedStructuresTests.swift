@@ -6,6 +6,7 @@ import SwiftMultiplatformFoundation
 #endif
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Compose's plain-string text cache: the same answers as the cache all texts share.
 @MainActor

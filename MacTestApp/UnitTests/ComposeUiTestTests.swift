@@ -5,6 +5,8 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 // androidx.compose.ui.test on SwiftMultiplatform: headless composition, virtual clock, semantics finders.
 

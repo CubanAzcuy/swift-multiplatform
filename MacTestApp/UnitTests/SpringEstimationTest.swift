@@ -17,6 +17,7 @@
 import Foundation
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 private let TwoFrames60fpsMillis: Int64 = 33
 

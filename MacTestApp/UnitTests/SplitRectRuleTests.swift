@@ -2,6 +2,7 @@
 import XCTest
 import simd
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// A shape the renderer draws without blending is always one `rectSplit` (Shaders.swift) draws in parts.
 final class SplitRectRuleTests: XCTestCase {

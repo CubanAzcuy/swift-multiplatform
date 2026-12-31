@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Glass under a rounded clip, a split column's extension clip, bars with nothing in them.
 @MainActor

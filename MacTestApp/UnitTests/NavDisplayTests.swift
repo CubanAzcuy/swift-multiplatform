@@ -2,6 +2,8 @@ import XCTest
 import SwiftMultiplatformNavigation
 import SwiftMultiplatformNavigationUI
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private struct Page: NavKey { let name: String }

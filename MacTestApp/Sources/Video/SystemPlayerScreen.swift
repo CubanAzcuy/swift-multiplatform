@@ -1,5 +1,7 @@
 import SwiftMultiplatformVideo
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import UIKit
 
 /// SwiftMultiplatformVideo's engine on Apple (AetherEngine): background audio, the lock screen and Control Center, picture in picture, tracks.

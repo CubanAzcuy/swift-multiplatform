@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The zoom transition, page tabs, ViewThatFits, sheets over a usable page, palettes, exported files.
 final class NewPartsTests: XCTestCase {

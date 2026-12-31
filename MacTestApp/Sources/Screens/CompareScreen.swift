@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Compose (Cupertino) controls next to the real UIKit control, sharing one value where it makes sense, so
 /// look, motion, haptics, glass and gesture feel can be compared directly. The left column is drawn by

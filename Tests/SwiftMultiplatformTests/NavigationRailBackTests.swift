@@ -18,6 +18,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 final class NavigationRailBackTests: XCTestCase {
     func testRailThatHidesFollowsTheBackGesture() { run(hideOnCollapse: true) }

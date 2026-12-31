@@ -18,6 +18,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 final class DrawerDragTests: XCTestCase {
     /// The furthest right the drawer gets while it is dragged, let go and at rest again.

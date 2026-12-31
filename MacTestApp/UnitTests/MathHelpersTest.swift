@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's MathHelpersTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Kotlin's Int and Long are both `Int` here.
 final class MathHelpersTest: XCTestCase {

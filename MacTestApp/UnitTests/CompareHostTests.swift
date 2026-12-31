@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Host, focus, input and foundation basics, as the comparison with Compose 1.13.1 has them.
 @MainActor

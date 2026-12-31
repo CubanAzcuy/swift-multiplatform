@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's EasingTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 // Android and Linux: there is no `Canvas(ImageBitmap)` on Apple's systems.
 #if os(Android) || os(Linux)

@@ -5,6 +5,7 @@ import XCTest
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// T12: UIScrollView.delaysContentTouches parity for press highlights.
 /// The gate is driven on the virtual pointer clock, like the ui-test harness.

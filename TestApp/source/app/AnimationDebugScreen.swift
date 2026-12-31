@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// LookaheadAnimationVisualDebugging over a shared element that goes back and forth slowly. The lines are to be seen.

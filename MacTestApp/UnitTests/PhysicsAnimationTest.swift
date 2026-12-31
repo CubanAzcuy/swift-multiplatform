@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's PhysicsAnimationTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Google's SpringSimulation is our SpringSolution.
 final class PhysicsAnimationTest: XCTestCase {

@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformGlass
 
 /// Glass styles laid over one another.
 final class GlassStyleTests: XCTestCase {

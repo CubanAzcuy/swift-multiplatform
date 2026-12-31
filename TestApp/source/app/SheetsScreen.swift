@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Bottom sheets: one that stays and peeks out, and ones that open over everything.

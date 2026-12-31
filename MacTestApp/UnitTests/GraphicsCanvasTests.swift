@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// DrawScope.drawIntoCanvas / drawContext.canvas: Compose's imperative Canvas + Paint.
 @MainActor

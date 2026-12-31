@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Shadows, blur, several contents, inspectable values: parts of ui that were missing beside Compose 1.13.1.
 @MainActor

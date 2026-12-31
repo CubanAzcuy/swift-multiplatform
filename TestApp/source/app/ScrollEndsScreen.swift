@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// What a list does at its ends: the platform's own way, or another one for this part of the app.

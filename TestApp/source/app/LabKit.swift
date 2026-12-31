@@ -6,6 +6,8 @@ import Glibc
 import SwiftMultiplatformFoundation
 import Dispatch
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 // What the screens of the Mac app (Screens/, links to its files) expect from their app.

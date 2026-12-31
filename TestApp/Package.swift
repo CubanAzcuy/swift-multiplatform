@@ -27,7 +27,9 @@ func library(_ repo: String) -> Package.Dependency {
 // The page "Database" is on Android and Linux.
 let hasDatabase = platform == "android" || platform == "linux"
 
-let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime"]
+// Material 3 for the pages, glass and haze for theirs, Cupertino for its concentric corners.
+let designs = ["SwiftMultiplatformMaterial3", "SwiftMultiplatformCupertino", "SwiftMultiplatformGlass"]
+let parts: [Target.Dependency] = (["SwiftMultiplatform", "SwiftMultiplatformRuntime"] + designs)
     .map { .product(name: $0, package: "swift-multiplatform") }
     + ["SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI"].map { .product(name: $0, package: "swift-multiplatform-navigation") }
     + [.product(name: "SwiftMultiplatformVideo", package: "swift-multiplatform-video"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformLocation", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformBluetooth", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformCapture", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformStorage", package: "swift-multiplatform-storage"),
@@ -36,6 +38,7 @@ let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRunti
     + (platform == "linux" ? [.product(name: "SwiftMultiplatformLinuxStyles", package: "swift-multiplatform")] : [])
 
 let ui = Target.Dependency.product(name: "SwiftMultiplatform", package: "swift-multiplatform")
+let uis = [ui] + designs.map { .product(name: $0, package: "swift-multiplatform") }
 
 let package = Package(
     name: "TestApp",
@@ -55,11 +58,11 @@ let package = Package(
 switch platform {
 case "android":
     package.products = [.library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"])]
-    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "platform/android/swift"))
+    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp"] + uis, path: "platform/android/swift"))
 case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
-    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
+    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp"] + uis, path: "platform/linux"))
     // Draws the app's pages with Skia, without a window: layout by window size, dark mode, what a frame costs.
-    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "SwiftMultiplatformRuntime", package: "swift-multiplatform")], path: "tests/SharedAppTests"))
+    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", .product(name: "SwiftMultiplatformRuntime", package: "swift-multiplatform")] + uis, path: "tests/SharedAppTests"))
 default: break
 }

@@ -1,6 +1,7 @@
 import XCTest
 import VisionKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// 8.3.19: LiveTextImage puts an ImageAnalysisInteraction over the image (contents rect from ContentScale),
 /// passes non-text touches to Compose, and analyses the image where VisionKit supports it.

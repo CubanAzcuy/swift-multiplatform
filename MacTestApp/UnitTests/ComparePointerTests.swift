@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Pointer input's hit paths, clicks and indirect pointers, as the comparison with Compose 1.13.1 has them.
 @MainActor

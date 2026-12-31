@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// The space around a page: Material's 16 on a phone, more on a Mac.
 #if os(Android) || os(Linux)

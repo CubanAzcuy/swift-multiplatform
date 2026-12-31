@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// §14: shared Metal context, instance-buffer and offscreen-texture pools.
 final class RendererPoolTests: XCTestCase {

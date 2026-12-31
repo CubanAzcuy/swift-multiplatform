@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// What a shader of the app's own, perspective and the GPU's mesh draw. Every case says what is right.

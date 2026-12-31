@@ -1,6 +1,8 @@
 #if os(Android) || os(Linux)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The windows that Material opens, each a real one here. The window manager refuses a dialog's type on a popup and the reverse, and the
 /// app stops, which happened with every sheet.

@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// The approach pass and lookahead coordinates as in Compose 1.13.1 (LookaheadScopeTest).
 @MainActor

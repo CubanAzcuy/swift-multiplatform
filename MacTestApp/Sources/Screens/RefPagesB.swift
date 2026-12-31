@@ -1,7 +1,11 @@
 #if DEBUG
 @testable import SwiftMultiplatform          // `ours-extpure` makes a safe area of its own
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 #else
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 #endif
 import SwiftUI
 import UIKit

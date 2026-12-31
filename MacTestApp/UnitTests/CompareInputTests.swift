@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Touch, nested scrolling, draw caches and alignment lines, as the comparison with Compose 1.13.1 has them.
 @MainActor

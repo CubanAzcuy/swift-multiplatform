@@ -1,6 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformLab
 
 /// A user saw the lower part of the iPad's screen turn black. Drives the real screens at iPad size in light mode with

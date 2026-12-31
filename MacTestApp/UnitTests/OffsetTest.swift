@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's OffsetTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// A NaN that is not Float.NaN
 private let anotherNaN = CGFloat(Float(bitPattern: 0x7f800001))

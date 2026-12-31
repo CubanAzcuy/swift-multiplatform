@@ -4,6 +4,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 final class FakeWindow: WindowSystem {
     var cursor: Int32 = 0, texting = false, caret = CGRect.zero, primary: String?, board: String?, opened: [String] = []

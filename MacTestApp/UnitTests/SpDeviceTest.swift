@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's SpDeviceTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Google's takes the density of an Activity; here one with a large font, which Android scales by its tables.

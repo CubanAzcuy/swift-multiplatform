@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformLab
 
 /// The drawn spinner (`SpinnerNode`, used for pull progress and stepped hosts) against the real

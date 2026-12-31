@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private let cases = [["Rail", "Short bar", "Wide rail"], ["Modal rail", "Dismissible", "Permanent"]]

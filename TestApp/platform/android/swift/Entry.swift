@@ -1,4 +1,5 @@
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SharedApp
 
 /// Android calls this when the app starts.

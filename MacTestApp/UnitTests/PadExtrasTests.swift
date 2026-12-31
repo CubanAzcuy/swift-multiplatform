@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The iPad's sheets, popover sides, many tabs, hover, button shapes and shortcuts bar.
 @MainActor

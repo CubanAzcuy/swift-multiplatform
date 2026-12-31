@@ -5,6 +5,7 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformRuntime
 
 /// Drawing, text and platform findings of the audit of 2026-12-25; the numbers are its own.

@@ -1,4 +1,7 @@
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
+import SwiftMultiplatformGlass
 import SwiftMultiplatformRuntime
 
 /// Glass over a scrolling picture: the controls, a card, a panel and a sheet. The controls also in their TV version.

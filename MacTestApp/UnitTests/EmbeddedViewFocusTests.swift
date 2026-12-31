@@ -1,6 +1,7 @@
 #if os(Android) || os(Linux)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// What Android's views tell the content: where in an embedded view the focus was, and which view the kept values belong to.
 @MainActor

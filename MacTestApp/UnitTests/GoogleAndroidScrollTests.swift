@@ -6,6 +6,7 @@
 // Modified for SwiftMultiplatform: tests written for the Swift port.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Android and Linux: what a lazy list scrolls, the pointer handlers inside it go on getting, consumed (Compose's scrollable).
 /// Apple's systems cancel them, so the test switches the dispatcher over.

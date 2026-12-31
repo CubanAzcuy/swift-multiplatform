@@ -6,6 +6,8 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 // T01: text selection responsiveness. Single taps place the caret on the frame the finger lifts (no
 // 300 ms double-tap delay), double taps still select the word, SelectionContainer never steals scroll

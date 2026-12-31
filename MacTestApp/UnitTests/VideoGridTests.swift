@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformLab
 
 /// Many AVPlayers in a lazy grid: only the cells on screen play, and scrolling through 60 cells

@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The shared Liquid Glass lens (Switch, Slider, segmented control): which edges move, how far, and how the
 /// bounce depends on speed.

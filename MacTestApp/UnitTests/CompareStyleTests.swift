@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// The Style API of foundation (Compose 1.13.1, foundation/style).
 @MainActor

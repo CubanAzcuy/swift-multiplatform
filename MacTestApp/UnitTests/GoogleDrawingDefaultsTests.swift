@@ -1,6 +1,7 @@
 import XCTest
 import Metal
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Drawing's defaults on Apple as Compose 1.13.1's.
 @MainActor

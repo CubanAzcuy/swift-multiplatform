@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's DurationScaleTransitionTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Google's gives the test a MotionDurationScale in `effectContext`; here it is the scale of the test's own frame clock, set once

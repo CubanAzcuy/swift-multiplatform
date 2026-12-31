@@ -1,6 +1,8 @@
 import UIKit
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The keyboard and scrolling, the back button's history, subtitles, a bar that hides, find and replace, fields in alerts.
 @MainActor

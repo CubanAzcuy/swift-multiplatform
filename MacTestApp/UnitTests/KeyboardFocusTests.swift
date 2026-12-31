@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Everything clickable is reached and pressed with a hardware keyboard, as in Compose; a touch ends that.
 @MainActor

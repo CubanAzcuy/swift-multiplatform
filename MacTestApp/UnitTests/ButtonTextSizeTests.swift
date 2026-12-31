@@ -2,6 +2,7 @@
 import SwiftUI
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// SwiftUI's button and ours at every text size, measured in points.
 @MainActor

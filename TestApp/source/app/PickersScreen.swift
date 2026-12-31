@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private let pickerCases = ["Date", "Range", "Time 12h", "Time 24h", "Input", "Scroll", "Field"]

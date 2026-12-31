@@ -15,6 +15,8 @@
  */
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// LayoutCoordinates through graphicsLayer: translation, scale and rotation, popups, and reports when only a layer moves.
 @MainActor

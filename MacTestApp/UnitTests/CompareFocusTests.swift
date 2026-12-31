@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// The focus rules of Compose's FocusTransactions, FocusRestorer, FocusRequester and FocusOwnerImpl.
 @MainActor

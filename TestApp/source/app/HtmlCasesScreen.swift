@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Prints how `fromHtml` reads each case; ShaderActivity prints Android's own answer beside it. Made by htmlgen.py.

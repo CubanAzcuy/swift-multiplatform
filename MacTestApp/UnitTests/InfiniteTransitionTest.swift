@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's InfiniteTransitionTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 private let MillisToNanos: Int64 = 1_000_000

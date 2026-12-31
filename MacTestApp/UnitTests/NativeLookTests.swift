@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Ours and the system's control in one window under the same settings, compared pixel by pixel. No generous limits: the table
 /// it prints is what differs, and `budgets` holds each case to the best it has reached.

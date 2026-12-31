@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's FontScaleConverterTableTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class FontScaleConverterTableTest: XCTestCase {
     private let tolerance: Float = 0.05

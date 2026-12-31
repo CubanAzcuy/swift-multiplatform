@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Our controls beside the real ones of AppKit (`AppKitPage/`), which only a Mac build can show. Left: ours. Right: Apple's.
 /// `MC_SCREEN=mac`, `MC_MAC_PAGE=lists`; `MC_MAC_IDLE=1` draws ours as in an inactive window.

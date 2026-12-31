@@ -6,6 +6,7 @@ import SwiftMultiplatformFoundation
 #endif
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// BringIntoViewRequester, and focused text fields that stay above the keyboard.
 @MainActor

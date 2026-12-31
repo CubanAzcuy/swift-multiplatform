@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Drawing beside Compose 1.13.1, fourth round: RuntimeShader's two sources, Canvas.concat with perspective, shapes.
 @MainActor

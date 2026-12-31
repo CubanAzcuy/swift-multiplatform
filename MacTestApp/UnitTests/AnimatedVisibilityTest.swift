@@ -17,6 +17,7 @@
 // Google's are in pixels. The first tests of the file are here; the seeking, lookahead, interruption and veil ones are not yet.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 private func mix(_ start: CGFloat, _ stop: CGFloat, _ fraction: Float) -> CGFloat { start + (stop - start) * CGFloat(fraction) }

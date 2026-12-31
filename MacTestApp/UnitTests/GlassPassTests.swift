@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 final class GlassPassTests: XCTestCase {
     /// Random pages: whatever overlaps keeps its order, and a lens reads exactly what was drawn before it.

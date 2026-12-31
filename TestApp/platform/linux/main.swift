@@ -1,5 +1,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SharedApp
 
 // The window opens on the first screen, `window <page>` on that page; compose-linux draws all of them into pictures.

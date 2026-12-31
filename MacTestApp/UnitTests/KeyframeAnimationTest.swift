@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's KeyframeAnimationTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class KeyframeAnimationTest: XCTestCase {
     #if os(Android) || os(Linux)

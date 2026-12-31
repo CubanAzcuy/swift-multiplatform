@@ -5,6 +5,8 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 @testable import SwiftMultiplatformRuntime
 
 /// Skipped when the modifier it is given is the same.

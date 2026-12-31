@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's IsInfiniteTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class IsInfiniteTest: XCTestCase {
     private func check(_ spec: AnimationSpec, infinite: Bool, file: StaticString = #filePath, line: UInt = #line) {

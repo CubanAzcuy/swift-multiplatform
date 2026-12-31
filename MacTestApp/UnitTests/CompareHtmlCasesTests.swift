@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 import SwiftMultiplatformRuntime
 #if canImport(UIKit)
 import UIKit

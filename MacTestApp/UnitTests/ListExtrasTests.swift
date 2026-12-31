@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// List places and behaviour as on SwiftUI (iOS 26.5).
 @MainActor

@@ -1,4 +1,6 @@
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import UIKit
 
 struct City: Identifiable { let id: String; let people: Int; let land: String }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 import SwiftMultiplatformRuntime
 import XCTest
 

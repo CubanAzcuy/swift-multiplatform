@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// 6.5.6: Compose focus targets are UIFocusItems of the ComposeView; system focus moves focus Compose's
 /// target and Compose focus is the preferred environment.

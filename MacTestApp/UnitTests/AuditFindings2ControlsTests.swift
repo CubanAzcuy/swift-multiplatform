@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformRuntime
 
 /// Found by the audit, second round, controls and gestures; the numbers are its own.

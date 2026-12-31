@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// LookaheadScope: a real lookahead pass; animateBounds / approachLayout animate toward its targets.
 @MainActor

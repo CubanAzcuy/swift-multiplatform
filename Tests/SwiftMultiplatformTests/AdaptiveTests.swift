@@ -19,6 +19,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 private typealias CGFloat = Double
 

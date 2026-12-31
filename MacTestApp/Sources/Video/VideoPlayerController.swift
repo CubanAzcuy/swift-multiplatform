@@ -1,6 +1,8 @@
 import UIKit
 import AVFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// App-scoped video player. It lives outside any composition (owned by the host view controller), so
 /// playback survives screen changes and the app going to the background. Compose reads its state through

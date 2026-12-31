@@ -1,6 +1,7 @@
 import Android
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Which screen to show (MiniActivity.kt has the names).

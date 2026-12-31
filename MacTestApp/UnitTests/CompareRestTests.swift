@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// The rest of the comparison with Compose 1.13.1: scrims compared as closures, a state observer's scopes keyed by callback, and more.

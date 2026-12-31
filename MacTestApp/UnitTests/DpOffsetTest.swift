@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's DpOffsetTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class DpOffsetTest: XCTestCase {
     private func offset(_ x: Dp, _ y: Dp) -> DpOffset { DpOffset(x: x, y: y) }

@@ -5,6 +5,8 @@ import UIKit
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Tells the speed that a snap fling is given.
 private struct Told: FlingBehavior {

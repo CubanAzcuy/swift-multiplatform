@@ -1,6 +1,8 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformVideo
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private struct Feed { let source: MediaSource, name: String }

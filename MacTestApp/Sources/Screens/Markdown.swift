@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 // MARK: - Model + parser
 

@@ -5,6 +5,8 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 @testable import SwiftMultiplatformRuntime
 
 /// Apple's SelectionContainer selects as Compose 1.13.1's SelectionManager does.

@@ -1,6 +1,7 @@
 import UIKit
 import Foundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 
 /// Launch with MC_STRESS=1 to scroll lazy lists randomly every frame (reuse/prefetch fuzzing).
 let stressEnabled = ProcessInfo.processInfo.environment["MC_STRESS"] != nil

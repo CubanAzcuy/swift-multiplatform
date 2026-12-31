@@ -5,6 +5,7 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Typing with an input method (Japanese, Chinese, Korean, dictation): the same calls UIKit's keyboard makes, on UITextView and on our
 /// field. `ImeUITests` types on the real keyboards.

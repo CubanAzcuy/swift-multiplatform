@@ -1,6 +1,8 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// A finger on a page that is still moving stops it at once, as UIScrollView.
 @MainActor

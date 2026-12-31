@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if os(Android) || os(Linux)
 /// A kept picture can be sent to the graphics memory again before it is shown.

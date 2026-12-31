@@ -2,6 +2,7 @@
 import UIKit
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// `UIKitView(onReset:)`: the same rules as AndroidView's.
 @MainActor

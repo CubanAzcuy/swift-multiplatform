@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The main pass encoded in parallel chunks (huge frames) must render exactly what one encoder renders,
 /// including stencil clips that span chunk boundaries.

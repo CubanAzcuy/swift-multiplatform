@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// What is measured again when something inside changes (Compose's MeasureAndLayoutDelegate).
 @MainActor

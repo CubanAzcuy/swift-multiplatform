@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// The building blocks of a screen in one scrolling page: text, image, buttons, layout, list rows.
 /// The whole page is a LazyColumn.

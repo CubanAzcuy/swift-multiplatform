@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// What of Android's popups, dialogs and EmojiCompat can be checked without a phone: the public types.
 /// The windows themselves and the drawn emoji are looked at on one (TestApp's GoogleWindowsScreen).

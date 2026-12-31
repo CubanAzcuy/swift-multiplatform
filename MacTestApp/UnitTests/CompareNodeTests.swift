@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 private final class Probe: ModifierNode, UnplacedAwareModifierNode, FocusRequesterModifierNode, FocusPropertiesModifierNode, MeasuredSizeAwareModifierNode {
     var unplaced = 0, sizes: [CGSize] = [], directions = 0, may = true

@@ -1,5 +1,6 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 
 /// One test page per runtime/UI feature. Each switch builds a fresh ComposeView, so moving between
 /// pages also exercises composition disposal (remembered observers forgotten, lazy items disposed).

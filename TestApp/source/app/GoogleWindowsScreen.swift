@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// What Android has windows, captureToImage and EmojiCompat for: popups, a menu, dialogs, a keyboard under a popup, and new emoji.

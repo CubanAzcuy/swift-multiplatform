@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private let carouselCases = ["Browse", "Uncontained", "Hero", "Parallax", "Segmented", "Swipe", "Label", "Old names"]

@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// A filled shape drawn in parts (its inside without the work of an edge) gives the picture one quad gives.
 @MainActor

@@ -1,5 +1,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// SelectionContainer: long press a word and drag, double and triple tap, handles, the floating menu, DisableSelection, a lazy list

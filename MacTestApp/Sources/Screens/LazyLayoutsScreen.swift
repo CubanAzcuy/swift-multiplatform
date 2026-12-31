@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// LazyColumn sticky headers, LazyRow, LazyVerticalGrid (fixed + adaptive + spans), LazyHorizontalGrid and
 /// reverseLayout on the shared lazy engine. `MC_LAZYMODE=0…4` opens a mode directly.

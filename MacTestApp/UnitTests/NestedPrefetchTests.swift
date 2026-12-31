@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Nested prefetch: when a LazyColumn prefetches a row holding a LazyRow, the row is applied and premeasured,
 /// so the inner row's items are composed before the row scrolls in.

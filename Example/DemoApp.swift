@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 // Add the SwiftMultiplatform package to an iOS 17+ app target, drop this file in, run on a device.
 

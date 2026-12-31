@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Native-motion calibration: the same 100 × 60 pt list as a Compose verticalScroll, or (MC_NATIVE=1) as a
 /// real UIScrollView. Both trace the visual offset per frame (overscroll included, UIKit's sign: negative =

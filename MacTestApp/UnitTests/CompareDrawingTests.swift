@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Drawing beside Compose 1.13.1: layer paint and outsets, progressive blur, shadow painters, vertices, mesh gradients.
 @MainActor

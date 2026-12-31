@@ -1,4 +1,7 @@
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
+import SwiftMultiplatformGlass
 import SwiftMultiplatformRuntime
 
 /// Haze: a list that scrolls under blurred bars, the ready-made looks, a blur that grows, a mask, and content that is blurred itself.

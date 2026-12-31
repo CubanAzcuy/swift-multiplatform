@@ -5,6 +5,7 @@ import SwiftMultiplatformFoundation
 #endif
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// TextFieldSelectionManager, TextFieldBuffer, TextFieldSelectionState, Html and the rest of the text gap list.
 @MainActor

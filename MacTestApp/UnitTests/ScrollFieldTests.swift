@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 #if os(Android) || os(Linux)
 /// Material's number wheel: where its numbers rest, and that a slow finger leaves it on one of them.

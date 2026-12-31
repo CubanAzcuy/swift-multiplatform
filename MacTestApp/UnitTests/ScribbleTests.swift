@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// 8.3.15: Scribble finds Compose text fields through UIIndirectScribbleInteraction, focuses the one written
 /// into, and writes through the view's UITextInput; Writing Tools traits follow the field.

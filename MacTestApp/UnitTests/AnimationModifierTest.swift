@@ -18,6 +18,7 @@
 // InspectableValue (they have no name or parts a tool could read).
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Google's TestModifier: the size it is laid out with.

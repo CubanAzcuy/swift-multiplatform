@@ -16,6 +16,8 @@ let package = Package(
                    library("swift-multiplatform-platform")],
     targets: [.target(name: "LabParts", dependencies: [
         .product(name: "SwiftMultiplatform", package: "swift-multiplatform"), .product(name: "SwiftMultiplatformRuntime", package: "swift-multiplatform"),
+        .product(name: "SwiftMultiplatformCupertino", package: "swift-multiplatform"), .product(name: "SwiftMultiplatformMaterial3", package: "swift-multiplatform"),
+        .product(name: "SwiftMultiplatformGlass", package: "swift-multiplatform"),
         .product(name: "SwiftMultiplatformNavigation", package: "swift-multiplatform-navigation"), .product(name: "SwiftMultiplatformNavigationUI", package: "swift-multiplatform-navigation"),
         .product(name: "SwiftMultiplatformVideo", package: "swift-multiplatform-video"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformLocation", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformBluetooth", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformCapture", package: "swift-multiplatform-platform"),
     ])]

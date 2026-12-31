@@ -1,4 +1,5 @@
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 import UIKit
 import XCTest
 

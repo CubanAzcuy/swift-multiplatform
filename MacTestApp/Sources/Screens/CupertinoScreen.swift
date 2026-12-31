@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// The Cupertino component catalog, as an iOS app would use it: a TabView with a Settings-style
 /// NavigationStack, a controls gallery and presentations. `MC_CUPERTINO_TAB=<n>` opens a tab;

@@ -3,6 +3,8 @@ import UIKit
 #endif
 import ImageIO
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// ui-graphics: ImageBitmap/Image with ContentScale and ColorFilter, Path fill/stroke/effects/ops,
 /// ovals, arcs, points, PathMeasure, Painter and Modifier.paint.

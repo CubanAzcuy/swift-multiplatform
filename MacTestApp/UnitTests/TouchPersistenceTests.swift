@@ -5,6 +5,8 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 // T17: pressed pointers survive across `performTouchInput` blocks (Compose's MultiModalInjectionScope
 // semantics), and LatencyHarness records samples cleanly.

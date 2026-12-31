@@ -1,6 +1,8 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformLinuxStyles
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// Every control of SwiftMultiplatformLinuxStyles, in the running desktop's look to begin with; any of the four can be chosen.

@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's RoundRectTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class RoundRectTest: XCTestCase {
     private func contains(_ roundRect: RoundRect, _ x: CGFloat, _ y: CGFloat) -> Bool { roundRect.contains(Offset(x: x, y: y)) }

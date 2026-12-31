@@ -1,6 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class TextInputBridgeTests: XCTestCase {
 #if canImport(UIKit)

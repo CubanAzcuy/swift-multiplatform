@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// NavigationStack under interruption: any push, pop, swipe or path change may arrive during another's animation.
 @MainActor

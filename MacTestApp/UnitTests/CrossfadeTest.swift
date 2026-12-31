@@ -16,6 +16,8 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's CrossfadeTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 private let First = "first", Second = "second"

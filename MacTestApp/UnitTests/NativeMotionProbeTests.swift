@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 import UIKit
 
 /// Reads the real Core Animation objects UIKit uses for its controls and transitions (iOS simulator: Catalyst

@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's IntRectTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class IntRectTest: XCTestCase {
     private func rect(_ l: Int, _ t: Int, _ r: Int, _ b: Int) -> IntRect { IntRect(left: l, top: t, right: r, bottom: b) }

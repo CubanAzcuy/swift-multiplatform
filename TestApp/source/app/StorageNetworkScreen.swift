@@ -8,6 +8,8 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformHttp
 import SwiftMultiplatformStorage
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 private let appName = "dev.swiftmultiplatform.lab"

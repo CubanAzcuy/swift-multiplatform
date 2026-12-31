@@ -2,6 +2,7 @@ import XCTest
 import UIKit
 import simd
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformLab
 
 /// SwiftUI's `.containerShape(_:)` and `.rect(corner: .containerConcentric)`.

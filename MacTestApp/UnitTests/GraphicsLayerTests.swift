@@ -5,6 +5,7 @@ import UIKit
 import SwiftMultiplatformFoundation
 #endif
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// GraphicsLayer: a picture that is kept (Compose's AndroidGraphicsLayerTest, in short).
 @MainActor

@@ -1,6 +1,7 @@
 import XCTest
 import Metal
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// 7.4.6 / 14.11: wide and HDR images keep their range (rgba16Float, extended sRGB), and a view presents EDR
 /// only while HDR content is visible.

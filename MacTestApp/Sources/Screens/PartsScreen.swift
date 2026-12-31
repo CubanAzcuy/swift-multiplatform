@@ -1,5 +1,7 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 #endif

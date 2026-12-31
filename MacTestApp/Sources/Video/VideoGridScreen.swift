@@ -1,6 +1,8 @@
 import UIKit
 import AVFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Many videos in a lazy grid (a feed or table of players). A cell plays while it is on screen, and hands its player on to the next
 /// cell when it leaves: making one and attaching it takes 5-8 ms on the main thread, going on with one 0.04.

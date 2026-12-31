@@ -4,6 +4,8 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 final class SkiaDrawingTests: XCTestCase {
     private typealias CGFloat = Double

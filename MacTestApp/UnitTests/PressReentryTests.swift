@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformGlass
 
 /// A held button lets go when the pointer leaves it and is pressed again when that comes back, as UIKit's and AppKit's are.
 @MainActor

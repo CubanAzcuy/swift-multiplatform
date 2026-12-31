@@ -1,6 +1,7 @@
 #if DEBUG
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// When a frame is left out so that the line for the screen gets shorter.
 final class WaitingFrameTests: XCTestCase {

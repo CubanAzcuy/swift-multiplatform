@@ -1,6 +1,8 @@
 #if os(Android) || os(Linux)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// Every row that shows answers its own tap, whatever the list went through before: flung to its ends, caught, grown, its rows of other
 /// heights (ticket T-115: rows of an app that did nothing until the list was moved a little).

@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// 6.6.7: lazy lists expose the next offscreen item to assistive tech (beyond-bounds items), and focusing
 /// it scrolls it in, like UITableView. Elements keep their identity across rebuilds.

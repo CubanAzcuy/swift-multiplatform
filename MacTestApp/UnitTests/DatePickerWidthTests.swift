@@ -2,6 +2,8 @@
 import UIKit
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The compact date picker wants 2 points more once it is in a window. Without them it shows 12/22/26 for Dec 22, 2026.
 @MainActor

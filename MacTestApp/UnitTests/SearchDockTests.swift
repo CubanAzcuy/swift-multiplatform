@@ -1,6 +1,8 @@
 #if canImport(UIKit) && DEBUG && !targetEnvironment(macCatalyst)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// A phone's search with a scope bar and with suggestions, as SwiftUI's on iOS 26.5.
 @MainActor

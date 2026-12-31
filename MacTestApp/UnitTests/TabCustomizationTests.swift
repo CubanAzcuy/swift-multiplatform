@@ -1,4 +1,6 @@
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 import XCTest
 
 final class TabCustomizationTests: XCTestCase {

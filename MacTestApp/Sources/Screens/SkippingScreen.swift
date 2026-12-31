@@ -2,6 +2,8 @@
 import UIKit
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// Expected counts (status bar) after pressing a button once:
 ///  count +1    → SkippingScreen, ReadsCount, StateHolderReader +1; others unchanged

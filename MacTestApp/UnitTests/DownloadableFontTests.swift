@@ -1,6 +1,7 @@
 #if os(Android)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 @MainActor
 final class DownloadableFontTests: XCTestCase {

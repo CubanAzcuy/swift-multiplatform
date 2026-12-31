@@ -4,6 +4,7 @@ import SwiftMultiplatformFoundation
 import Foundation
 #endif
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 /// A long markdown file with mixed styles in one paragraph, code blocks that scroll sideways, quotes and tables.

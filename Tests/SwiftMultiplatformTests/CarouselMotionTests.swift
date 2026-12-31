@@ -18,6 +18,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 final class CarouselMotionTests: XCTestCase {
     /// The layers of the dump that are moved or masked: where each shows on screen, left edge of its mask.

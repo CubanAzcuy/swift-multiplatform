@@ -1,6 +1,8 @@
 import XCTest
 import UIKit
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 @testable import SwiftMultiplatformLab
 
 /// SwiftUI's `.buttonStyle(.glass(_:))`.

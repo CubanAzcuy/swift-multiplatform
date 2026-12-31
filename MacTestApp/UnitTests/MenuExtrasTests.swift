@@ -1,6 +1,7 @@
 #if canImport(UIKit) && DEBUG
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Menus as measured on SwiftUI (iOS 26.5): what the rows of a menu are, and where they stand in the open menu.
 @MainActor

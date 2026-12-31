@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Deferred transitions (DeferredTransitionState, mutableTransform) as in Compose 1.13.1.
 @MainActor

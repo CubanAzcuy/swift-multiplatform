@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Drag and drop, received content and the clipboard, as Compose 1.13.1 has them. UIKit's sessions are played.
 @MainActor

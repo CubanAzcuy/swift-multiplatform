@@ -17,6 +17,8 @@
 // The density is 1, so that dp and pixels are the same numbers.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's `Ref` (ours of that name takes a first value).

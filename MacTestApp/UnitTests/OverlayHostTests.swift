@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// 6.7.4: with UIKit interop views present, Popups / Dialogs render in a transparent Metal overlay host above
 /// the native views, and touches on them go to Compose; without interop views nothing changes.

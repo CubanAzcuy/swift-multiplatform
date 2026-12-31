@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
+@testable import SwiftMultiplatformMaterial3
 
 /// The last differences: zooms by path and pinch, Mac menus by key and by one press, a list under the status bar, tabs made ahead.
 @MainActor

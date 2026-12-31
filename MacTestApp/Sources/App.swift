@@ -1,5 +1,6 @@
 import UIKit
 import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 import SwiftMultiplatformPlatformBridge
 
 @main

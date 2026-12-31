@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Cache windows and prefetching, as LazyListCacheWindowTest, LazyGridCacheWindowTest and LazyLayoutPrefetchStateTest have them.
 @MainActor

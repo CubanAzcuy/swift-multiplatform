@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Two lines of each text style are as high as SwiftUI's.
 final class LinePitchTests: XCTestCase {

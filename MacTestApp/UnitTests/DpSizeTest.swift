@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose's DpSizeTest.kt.
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 final class DpSizeTest: XCTestCase {
     private func size(_ width: Dp, _ height: Dp) -> DpSize { DpSize(width: width, height: height) }

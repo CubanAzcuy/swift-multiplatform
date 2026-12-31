@@ -1,6 +1,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// Vectors made of composables, against ui 1.13.1's Vector.kt and VectorPainter.kt.
 final class CompareVectorTests: XCTestCase {

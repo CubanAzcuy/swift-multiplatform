@@ -5,6 +5,8 @@ import XCTest
 import SwiftMultiplatformSkia
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
+@testable import SwiftMultiplatformGlass
 
 final class SkiaHazeTests: XCTestCase {
     /// Red on the left, blue on the right, and `effect` over the middle. Returns the pixels beside the seam.

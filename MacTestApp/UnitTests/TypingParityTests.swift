@@ -1,6 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformCupertino
 
 /// The iOS half of the typing comparison (Android's is Platforms/Android/MiniApp/bench/.../Typing.kt): a keyboard's
 /// calls go to a real UITextView and to our field, and text, selection and marked text must agree after every one.
