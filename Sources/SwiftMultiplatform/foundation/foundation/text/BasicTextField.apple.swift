@@ -539,7 +539,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                           targetRect: c.selectionBounds(expandedForHandles: true))
     }
     /// Long press (UITextField): the cursor goes to the finger and follows it under the loupe; the menu opens on release.
-    func longPressCursor(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping @MainActor (PointerInputChange) -> CGPoint) async throws {
+    func longPressCursor(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping (PointerInputChange) -> CGPoint) async throws {
         guard !c.state.text.isEmpty else { return }
         // Claimed at once, so a scroll container's pan never takes the drag.
         scope.claimGestures(.drag)
@@ -555,7 +555,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         }
     }
     /// The cursor follows the finger under the loupe until it lifts.
-    func moveCursor(_ s: AwaitPointerEventScope, _ down: PointerInputChange, from start: CGPoint, _ at: @escaping @MainActor (PointerInputChange) -> CGPoint) async throws {
+    func moveCursor(_ s: AwaitPointerEventScope, _ down: PointerInputChange, from start: CGPoint, _ at: @escaping (PointerInputChange) -> CGPoint) async throws {
         @MainActor func put(_ p: CGPoint) {
             c.inputSetSelection(NSRange(location: c.offset(at: p), length: 0))
             service?.notifyChanged(c)
@@ -579,7 +579,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     // Dragging near the focused caret moves the caret smoothly with loupe!
     /// One touch anywhere in the field, on the text or beside it (TextFieldDecoratorModifier listens on all of it too). `at` gives a
     /// touch in the text's coordinates.
-    func touch(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping @MainActor (PointerInputChange) -> CGPoint) async throws {
+    @PointerInputActor func touch(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping (PointerInputChange) -> CGPoint) async throws {
         let taps = c.taps, start = at(down)
         guard c.enabled else { return }
         let nearCaret: Bool = assumeMainActor {

@@ -920,40 +920,7 @@ final class ClientUndoManager: UndoManager {
 }
 #endif
 
-#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst) && !os(tvOS)
-import SwiftUI
-import Translation
-
-/// "Translate" edit-menu item: the system translation sheet (Translation framework, iOS 17.4+).
-enum TranslateAction {
-    static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? {
-        guard #available(iOS 17.4, *) else { return nil }
-        return UIAction(title: NSLocalizedString("Translate", comment: "")) { _ in
-            let vc = UIHostingController(rootView: TranslationSheetHost(text: text))
-            vc.view.backgroundColor = .clear
-            vc.modalPresentationStyle = .overFullScreen
-            present(vc)
-        }
-    }
-}
-
-@available(iOS 17.4, *)
-private struct TranslationSheetHost: SwiftUI.View {
-    let text: String
-    @State private var shown = false
-    @Environment(\.dismiss) private var dismiss
-    var body: some SwiftUI.View {
-        SwiftUI.Color.clear
-            .translationPresentation(isPresented: $shown, text: text)
-            .onAppear { shown = true }
-            .onChange(of: shown) { _, now in if now == false { dismiss() } }
-    }
-}
-#elseif canImport(UIKit)
-enum TranslateAction {
-    static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? { nil }
-}
-
+#if canImport(UIKit)
 /// The words of a text, for the keys that go by word and for taps.
 enum TextWords {
     /// The words and the emoji of `text`, in order.
@@ -1014,5 +981,40 @@ private final class LineTokenizer: UITextInputStringTokenizer {
         }
         return Self.isBack(direction) ? r.start : r.end
     }
+}
+#endif
+
+#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst) && !os(tvOS)
+import SwiftUI
+import Translation
+
+/// "Translate" edit-menu item: the system translation sheet (Translation framework, iOS 17.4+).
+enum TranslateAction {
+    static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? {
+        guard #available(iOS 17.4, *) else { return nil }
+        return UIAction(title: NSLocalizedString("Translate", comment: "")) { _ in
+            let vc = UIHostingController(rootView: TranslationSheetHost(text: text))
+            vc.view.backgroundColor = .clear
+            vc.modalPresentationStyle = .overFullScreen
+            present(vc)
+        }
+    }
+}
+
+@available(iOS 17.4, *)
+private struct TranslationSheetHost: SwiftUI.View {
+    let text: String
+    @State private var shown = false
+    @Environment(\.dismiss) private var dismiss
+    var body: some SwiftUI.View {
+        SwiftUI.Color.clear
+            .translationPresentation(isPresented: $shown, text: text)
+            .onAppear { shown = true }
+            .onChange(of: shown) { _, now in if now == false { dismiss() } }
+    }
+}
+#elseif canImport(UIKit)
+enum TranslateAction {
+    static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? { nil }
 }
 #endif
