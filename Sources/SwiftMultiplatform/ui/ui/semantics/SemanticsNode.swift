@@ -203,7 +203,7 @@ extension LayoutNode {
             switch e {
             case .graphicsLayer(let g): body(Float(g.alpha))
             case .graphicsLayerBlock: if let a = slots[k]?.layer?.resolvedProps().alpha { body(Float(a)) }
-            case .layout, .node: if let a = placementLayer(at: k)?.resolvedProps().alpha { body(Float(a)) }
+            case .layout, .approachLayout, .node: if let a = placementLayer(at: k)?.resolvedProps().alpha { body(Float(a)) }
             default: break
             }
         }
@@ -239,7 +239,7 @@ enum SemanticsGeometry {
             switch e {
             case .graphicsLayer(let p): layer(p, n.elementRect(k))
             case .graphicsLayerBlock: if let p = n.slots[k]?.layer?.resolvedProps() { layer(p, n.elementRect(k)) }
-            case .layout, .node: if let p = n.placementLayer(at: k)?.resolvedProps() { layer(p, n.elementRect(k + 1)) }
+            case .layout, .approachLayout, .node: if let p = n.placementLayer(at: k)?.resolvedProps() { layer(p, n.elementRect(k + 1)) }
             case .scroll: out.append(.clip(n.elementRect(k)))
             default: break
             }

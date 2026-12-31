@@ -2458,7 +2458,7 @@ public final class LayoutNode: Linked {
                 }
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
                 if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
-            case .layout:
+            case .layout, .approachLayout:
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
                 if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
             default:
