@@ -196,7 +196,7 @@ final class UnfairLock: @unchecked Sendable {
 // MARK: - Restartable functions
 
 @usableFromInline func composer(_ function: StaticString = #function) -> Composer {
-    guard let c = Composer.current else { preconditionFailure("\(function) must be called during composition") }
+    guard let c = Composer.current else { preconditionFailure(outsideCompositionMessage(function)) }
     return c
 }
 

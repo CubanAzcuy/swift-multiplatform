@@ -297,6 +297,7 @@ public final class Recomposer {
     package var around: ((Composition, () -> Void) -> Void)?
 
     public init() {
+        checkForSecondCopy()
         applyHandle = Snapshot.registerApplyObserver { [weak self] changed in
             self?.statesChanged(changed)
         }
