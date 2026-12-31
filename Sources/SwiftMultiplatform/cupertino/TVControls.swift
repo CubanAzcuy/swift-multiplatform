@@ -4,8 +4,7 @@ import UIKit
 // The Apple TV look, chosen by the build (`ControlLook.platform`). Measured with SwiftUI on tvOS 26 at 1920 x 1080 (docs/TV_NATIVE_MEASUREMENTS.md):
 // what has the remote's focus grows by 4 pt on every side and turns white with black text; select presses it in.
 
-enum TV {
-    static var isOn: Bool { LocalControlLook.current == .tv }
+extension TV {
     /// Buttons, toggles and list rows.
     static let height: CGFloat = 66, sidePadding: CGFloat = 30, rowPadding: CGFloat = 20, rowGap: CGFloat = 14
     /// Below the top safe area: the title's middle is 32 pt down, the content starts at 85.

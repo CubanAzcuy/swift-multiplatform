@@ -4,24 +4,8 @@ import UIKit
 // The Mac look of the controls. The public functions (Button, Toggle, Slider, …) are the same on every platform and
 // draw this where `LocalControlLook` is `.mac`. Sizes and tones: docs/MAC_NATIVE_MEASUREMENTS.md (macOS 26.5).
 
-/// Which platform's controls are drawn. The build decides: a Mac build gets `.mac`, an iPhone and iPad build `.iOS`.
-/// `LocalControlLook` can say otherwise for a subtree (previews, tests, a Mac app that wants to look like its iPad version).
-public enum ControlLook: Equatable {
-    case iOS, mac, tv
-    #if targetEnvironment(macCatalyst) || os(macOS)
-    static let platform = ControlLook.mac
-    #elseif os(tvOS)
-    static let platform = ControlLook.tv
-    #else
-    static let platform = ControlLook.iOS
-    #endif
-}
-public let LocalControlLook = staticCompositionLocalOf { ControlLook.platform }
 /// SwiftUI's `.controlSize` for a subtree. Only the Mac look reads it.
 public let LocalControlSize = compositionLocalOf { ControlSize.regular }
-/// SwiftUI's `controlActiveState`: false in an inactive Mac window, where accent fills turn gray. nil follows the window.
-public let LocalControlActive = compositionLocalOf { Optional<Bool>.none }
-
 /// What the Mac look's buttons, selectors, pop-ups, steppers and fields are made of. AppKit's are flat grays (`automatic`); `.glass` makes them
 /// Liquid Glass, in light and dark. iPhone and iPad have their glass already and ignore it.
 public enum ControlMaterial: Equatable { case automatic, glass }
@@ -39,11 +23,9 @@ public enum MacDesign: Equatable {
 }
 public let LocalMacDesign = compositionLocalOf { MacDesign.system }
 
-enum Mac {
+extension Mac {
     static var is27: Bool { LocalMacDesign.current == .macOS27 }
     static var isGlass: Bool { isOn && LocalControlMaterial.current == .glass }
-    static var isOn: Bool { LocalControlLook.current == .mac }
-    static var isActive: Bool { LocalControlActive.current ?? LocalWindowInfo.current.isWindowFocused }
 
     static func height(_ s: ControlSize) -> CGFloat {
         switch s { case .mini: return 13; case .small: return 20; case .regular: return 24; case .large: return 28; case .extraLarge: return 36 }
