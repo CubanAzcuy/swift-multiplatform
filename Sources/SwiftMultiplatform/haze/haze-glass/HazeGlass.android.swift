@@ -8,6 +8,12 @@ import Android
 #endif
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#if os(Linux) && canImport(SwiftMultiplatformSkia)
+import SwiftMultiplatformSkia
+
+/// Skia gets the glass's shaders before the first piece of glass is recorded.
+private let skiaGlassShaders: Void = sc_glass_shaders(GlassShaders.fused, GlassShaders.rim)
+#endif
 
 /// The glass is a shader, which came with Android 13.
 private let hasShaders = android_get_device_api_level() >= 33
@@ -28,6 +34,9 @@ extension DrawScope {
 extension Recorder {
     /// The same start as a blur's words, then the glass's.
     func addHazeGlass(_ d: HazeGlassDraw, _ o: CGPoint) {
+        #if os(Linux) && canImport(SwiftMultiplatformSkia)
+        _ = skiaGlassShaders
+        #endif
         with(foldsTranslation: true) { dx, dy in
             let s = d.style, optics = s.optics, k = scale * d.scale, sources = d.sources.filter { $0.layer != 0 }
             put(Op.haze); let at = words.count; put(Int32(0))
@@ -47,6 +56,9 @@ extension Recorder {
         }
     }
     func addHazeRim(_ d: HazeGlassDraw, _ o: CGPoint) {
+        #if os(Linux) && canImport(SwiftMultiplatformSkia)
+        _ = skiaGlassShaders
+        #endif
         with(foldsTranslation: true) { dx, dy in
             let s = d.style
             put(Op.hazeRim); let at = words.count; put(Int32(0))

@@ -171,7 +171,6 @@ public final class SkiaHost {
 
 enum SkiaPlayer {
     static func connect() {
-        sc_glass_shaders(GlassShaders.fused, GlassShaders.rim)
         measureText = measure
         queryText = { id, what, a, x in sc_text_query(id, what.rawValue, a, x) }
         querySelection = { id, start, end in
