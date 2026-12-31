@@ -85,6 +85,15 @@ final class EditingUITests: XCTestCase {
         ])
     }
 
+    /// Whether the first letter in an empty field is a capital: on an iPad with a keyboard ours got a small one where Apple's gets a
+    /// capital. Printed only, until the cause is known.
+    @MainActor func testFirstLetter() {
+        let cases = [Case(name: "first letter", text: "hello") { _, _ in }]
+        let theirs = result("native-ime", cases), ours = result("ours-ime", cases)
+        print("capital | native \(theirs) | ours \(ours)")
+        XCTAssertEqual([theirs.count, ours.count], [1, 1])
+    }
+
     /// Where Apple puts the cursor for a tap: printed, to find the rule. The letters' places are from the same font.
     @MainActor func testWhereTapsGo() {
         let text = "a one wonderful three", xs = Array(stride(from: CGFloat(4), through: 284, by: 8))
