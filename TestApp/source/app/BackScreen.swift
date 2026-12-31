@@ -81,6 +81,9 @@ private func PageHandler() {
         Switch(checked: on.value, onCheckedChange: { on.value = $0 })
         SwiftMultiplatform.Text("This page catches Back")
     }
+    #if os(Linux)
+    SwiftMultiplatform.Text("On Linux Escape is Back. There is no swipe, so no progress.")
+    #endif
     SwiftMultiplatform.Text("progress \(Int((progress.value * 100).rounded()))  edge \(edge.value)")
     SwiftMultiplatform.Text("\(last.value)  done \(done.value)  cancelled \(cancelled.value)")
     Box(Modifier.empty.width(200).height(80).graphicsLayer { g in g.translationX = CGFloat(progress.value) * (edge.value == "right" ? -120 : 120) }

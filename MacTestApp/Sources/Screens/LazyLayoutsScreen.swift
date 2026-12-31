@@ -165,14 +165,19 @@ func RefreshDemo() {
     let refreshing = remember { mutableStateOf(false) }
     let rows = remember { mutableStateOf(Array(0..<40)) }
     let scope = rememberCoroutineScope()
-    PullToRefreshBox(isRefreshing: refreshing.value, onRefresh: {
+    let refresh = {
         refreshing.value = true
         _ = scope.launch {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             rows.value.insert((rows.value.first ?? 0) - 1, at: 0)
             refreshing.value = false
         }
-    }, Modifier.fillMaxWidth().weight(1)) {
+    }
+    #if os(Linux)
+    // A mouse drag doesn't scroll on a desktop, so it can't pull either.
+    Button("Refresh") { refresh() }
+    #endif
+    PullToRefreshBox(isRefreshing: refreshing.value, onRefresh: refresh, Modifier.fillMaxWidth().weight(1)) {
         LazyColumn(Modifier.fillMaxSize(), spacing: 6) { s in
             s.items(rows.value, key: { $0 }) { i in
                 Text(i < 0 ? "New row \(-i) (refreshed)" : "Row \(i)",

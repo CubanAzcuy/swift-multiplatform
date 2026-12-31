@@ -66,7 +66,12 @@ func HapticsScreen() {
         ("Toggle on", .toggleOn), ("Toggle off", .toggleOff), ("Segment tick", .segmentTick), ("Frequent tick", .segmentFrequentTick),
         ("Gesture threshold", .gestureThresholdActivate), ("Gesture end", .gestureEnd), ("Text handle move", .textHandleMove)]
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding), spacing: 12) {
-        Text("Needs touch feedback turned on in Android's settings. Last: \(last.value)", modifier: Modifier.empty.semantics { $0.liveRegion = .polite }, size: 14, color: c.onSurfaceVariant)
+        #if os(Linux)
+        let needs = "Linux has no haptics: nothing is felt."
+        #else
+        let needs = "Needs touch feedback turned on in Android's settings."
+        #endif
+        Text("\(needs) Last: \(last.value)", modifier: Modifier.empty.semantics { $0.liveRegion = .polite }, size: 14, color: c.onSurfaceVariant)
         Section("Every kind Compose has")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(0)) {
             for (name, kind) in kinds {

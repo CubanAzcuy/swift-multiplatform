@@ -42,7 +42,12 @@ private func InputLogin() {
                       modifier: Modifier.empty.fillMaxWidth().semantics { $0.contentType = .EmailAddress },
                       label: { SwiftMultiplatform.Text("E-mail") }, singleLine: true)
     SwiftMultiplatform.Button(onClick: { autofill?.commit(); saved.value += 1 }) { SwiftMultiplatform.Text("Save") }
-    SwiftMultiplatform.Text(saved.value == 0 ? "Needs an autofill service turned on in Android's settings." : "Committed \(saved.value) times.")
+    #if os(Linux)
+    let needs = "Linux has no autofill service."
+    #else
+    let needs = "Needs an autofill service turned on in Android's settings."
+    #endif
+    SwiftMultiplatform.Text(saved.value == 0 ? needs : "Committed \(saved.value) times.")
 }
 
 @Composable

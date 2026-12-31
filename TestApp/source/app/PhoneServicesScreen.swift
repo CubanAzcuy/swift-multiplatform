@@ -66,6 +66,9 @@ func PhoneServicesScreen() {
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
         #if os(Android) || os(Linux)
         SwiftMultiplatform.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
+        #if os(Linux)
+        SwiftMultiplatform.Text("Linux has none of the phone's services yet: these buttons do nothing or say so.")
+        #endif
         #else
         SwiftMultiplatform.Text(result.value, color: Color.blue)
         #endif

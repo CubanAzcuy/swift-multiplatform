@@ -110,16 +110,21 @@ private func SurfacesCase() {
 @Composable
 private func RefreshCase() {
     let refreshing = remember { mutableStateOf(false) }, state = rememberPullToRefreshState(), scope = rememberCoroutineScope()
-    PullToRefreshBox(isRefreshing: refreshing.value, onRefresh: {
+    let refresh = {
         refreshing.value = true
         _ = scope.launch {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             refreshing.value = false
         }
-    }, Modifier.empty.fillMaxSize(), state: state, contentAlignment: .topCenter, indicator: { state, isRefreshing in
+    }
+    PullToRefreshBox(isRefreshing: refreshing.value, onRefresh: refresh, Modifier.empty.fillMaxSize(), state: state, contentAlignment: .topCenter, indicator: { state, isRefreshing in
         PullToRefreshDefaults.LoadingIndicator(state, isRefreshing: isRefreshing)
     }) {
         LazyColumn(Modifier.empty.fillMaxSize()) { l in
+            #if os(Linux)
+            // A mouse drag doesn't scroll on a desktop, so it can't pull either.
+            l.item { SwiftMultiplatform.TextButton(onClick: refresh) { SwiftMultiplatform.Text("Refresh") } }
+            #endif
             l.items(count: 40) { i in SwiftMultiplatform.Text("Pull down, row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
         }
     }
