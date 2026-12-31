@@ -666,6 +666,7 @@ public final class LayoutNode: Linked {
     /// Nodes that read composition locals measure and draw again when those change (Compose's `compositionLocalMap` setter).
     func setLocals(_ new: LocalMap) {
         let old = compositionLocals
+        if isSameLocalMap(old, new) { return }
         compositionLocals = new
         if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil || $0?.cache != nil }), LocalDensity.value(in: old) != LocalDensity.value(in: new) {
             for m in allModifierNodes { m.onDensityChange() }

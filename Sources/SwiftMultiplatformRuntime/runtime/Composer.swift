@@ -11,6 +11,12 @@ import Foundation
 
 public typealias LocalMap = [ObjectIdentifier: Any]
 
+/// Whether the two are one and the same map, as Kotlin's `===` asks: then they hold the same values, and nobody needs to compare them.
+/// A dictionary is a reference to its storage, which isn't written while two hold it.
+@inline(__always) public func isSameLocalMap(_ a: LocalMap, _ b: LocalMap) -> Bool {
+    unsafeBitCast(a, to: UInt.self) == unsafeBitCast(b, to: UInt.self)
+}
+
 /// Objects returned from `remember` that want lifecycle callbacks (Compose's RememberObserver).
 /// Dispatched after the composition's changes are applied: forgotten (reverse order), then remembered.
 public protocol RememberObserver: AnyObject {
@@ -1516,6 +1522,8 @@ public final class Composer {
         if changed || oldMap == nil {
             updateSlot(merged, at: 0)
             frames[i].providersInvalid = frames[i].providersInvalid || staticChanged || reusing
+        } else if let oldMap {
+            merged = oldMap         // the same values: the nodes below see at a glance that nothing changed
         }
         if boxes.count != oldBoxes.count || boxes.contains(where: { oldBoxes[$0.key] !== $0.value }) {
             updateSlot(boxes, at: 1)

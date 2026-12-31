@@ -78,7 +78,7 @@ class MovablePlace {
     var locals: LocalMap = [:]
 
     func hasLocals(of other: MovablePlace) -> Bool {
-        locals.count == other.locals.count && locals.allSatisfy { id, value in other.locals[id].map { areEqual($0, value) } ?? false }
+        isSameLocalMap(locals, other.locals) || locals.count == other.locals.count && locals.allSatisfy { id, value in other.locals[id].map { areEqual($0, value) } ?? false }
     }
 }
 

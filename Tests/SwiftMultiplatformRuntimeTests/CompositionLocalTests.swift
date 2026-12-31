@@ -348,6 +348,30 @@ final class CompositionLocalTests: CompositionTestCase {
         advance()
     }
 
+    /// While nothing provided has changed, a provider hands down the very map of the pass before; else a new one with the new value.
+    func testUnchangedProviderKeepsItsMap() {
+        let one = compositionLocalOf { 0 }, fixed = staticCompositionLocalOf { 0 }
+        let state = mutableStateOf(0), value = mutableStateOf(1)
+        var maps: [LocalMap] = [], read: [Int] = []
+        compose {
+            _ = state.value
+            CompositionLocalProvider(one.provides(value.value * 10), fixed.provides(value.value)) {
+                _ = state.value
+                maps.append(Composer.current!.currentLocals)
+                read.append(fixed.current + one.current)
+            }
+        }
+        state.value += 1; advance()
+        XCTAssertEqual(maps.count, 2)
+        XCTAssertTrue(isSameLocalMap(maps[0], maps[1]))
+        value.value = 2; advance()
+        XCTAssertEqual(read, [11, 11, 22])
+        XCTAssertFalse(isSameLocalMap(maps[1], maps[2]))
+        state.value += 1; advance()
+        XCTAssertEqual(read.last, 22)
+        XCTAssertTrue(isSameLocalMap(maps[2], maps[3]))
+    }
+
     func testProvideAllLocals() {
         let one = compositionLocalOf { 0 }, two = compositionLocalOf { 0 }, fixed = staticCompositionLocalOf { 0 }
         let provided = mutableStateOf([ProvidedValue]())
