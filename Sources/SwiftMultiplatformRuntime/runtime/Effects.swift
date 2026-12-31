@@ -23,6 +23,9 @@ import WinSDK
 import CoreGraphics     // CGPoint; Foundation has it elsewhere
 #endif
 
+/// Windows' own headers also declare a `UUID`: here it is always Foundation's.
+fileprivate typealias UUID = Foundation.UUID
+
 // MARK: - Lambdas
 
 /// Stable-identity event handler. Its `fn` is refreshed on every composition of the caller, so a
