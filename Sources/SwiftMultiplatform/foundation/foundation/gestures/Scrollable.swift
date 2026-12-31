@@ -649,6 +649,8 @@ final class ScrollChain: ScrollScope {
     var isNonTouch = false
     /// The bounce decides by itself (`bounceBehavior`); any other effect is only for content that scrolls (Compose's shouldDispatchOverscroll).
     private var activeOverscroll: OverscrollEffect? {
+        // A wheel stretches nothing; what is stretched already it may still pull back.
+        if isMouseWheel, overscroll?.isInProgress != true { return nil }
         guard let overscroll, overscroll.bounce == nil else { return overscroll }
         return !isMouseWheel && (target.canScrollForward || target.canScrollBackward || overscroll.isInProgress) ? overscroll : nil
     }

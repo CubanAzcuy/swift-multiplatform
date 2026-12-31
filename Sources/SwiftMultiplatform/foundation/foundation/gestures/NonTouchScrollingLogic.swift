@@ -23,9 +23,7 @@ import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-#if os(Android) || os(Linux)
-import SwiftMultiplatformFoundation
-
+#if os(Android) || os(Linux) || targetEnvironment(macCatalyst)
 enum NonTouchScrollingLogic {
     /// OneDimensionalScrollValueAdapter.toScrollValue: the way with the larger part of an event takes it, the other gets nothing.
     static func component(_ delta: CGPoint, vertical: Bool) -> CGFloat {

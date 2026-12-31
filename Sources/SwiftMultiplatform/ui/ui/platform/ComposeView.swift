@@ -185,6 +185,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// Mac: the scroller the mouse is down on.
     var heldScroller: ScrollIndicatorNode?
     #if targetEnvironment(macCatalyst)
+    /// The touchpad and the wheel (DesktopScrollable.apple.swift).
+    lazy var macScroll = MacScroll(self)
     private var toolTips: ToolTipBridge?
     /// The window's title bar, while a page draws its own (`MacTitlebar`).
     var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
@@ -1651,7 +1653,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         layoutBeforeInput()
         let now = Self.uptime(CACurrentMediaTime())
         #if targetEnvironment(macCatalyst)
-        hoverScrollers(g.state == .began || g.state == .changed ? g.location(in: self) : nil)
+        let at = g.state == .began || g.state == .changed ? g.location(in: self) : nil
+        hoverScrollers(at)
+        MacScrollEvents.shared.hover(self, at)
         #endif
         switch g.state {
         case .began, .changed: pointerDispatcher.hover(at: g.location(in: self), uptime: now)

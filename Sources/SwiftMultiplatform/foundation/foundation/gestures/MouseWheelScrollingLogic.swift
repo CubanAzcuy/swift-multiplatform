@@ -15,8 +15,13 @@
  */
 // Modified for SwiftMultiplatform: MouseWheelScrollingLogic.kt's smoothing, in Swift. ComposeView.frame steps it where the original
 // animates in a coroutine.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || targetEnvironment(macCatalyst)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#else
 import SwiftMultiplatformFoundation
+#endif
 
 /// The wheel's way to a new place: 6 dp at once, the rest at 1 dp per millisecond but in 100 ms at most, and straight
 /// there for a touchpad or a free wheel. Distances are dp, positive toward the end.
