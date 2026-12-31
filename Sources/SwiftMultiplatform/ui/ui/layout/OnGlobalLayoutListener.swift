@@ -26,12 +26,8 @@ import SwiftMultiplatformRuntime
 public extension ModifierNode {
     /// Like `registerOnLayoutRectChanged`, but `callback` also hears of layouts that left this element where it was.
     func registerOnGlobalLayoutListener(throttleMillis: Int, debounceMillis: Int, _ callback: @escaping (RelativeLayoutBounds) -> Void) -> RegistrationHandle {
-        let root = requireLayoutNode().rootOwner
-        guard let root else { preconditionFailure("registerOnGlobalLayoutListener needs an attached node.") }
-        let e = root.positionWatch.rects.register(self, throttleMillis: throttleMillis, debounceMillis: debounceMillis, callback)
-        e.everyLayout = true
-        root.onLayoutRequested()
-        return e
+        guard isAttached else { preconditionFailure("registerOnGlobalLayoutListener needs an attached node.") }
+        return RectWatch.register(self, throttleMillis: throttleMillis, debounceMillis: debounceMillis, everyLayout: true, callback)
     }
 }
 #endif

@@ -116,20 +116,42 @@ final class RectWatch {
         var everyLayout = false
         /// Only waits for the element to leave.
         var placementOnly = false
-        init(_ node: ModifierNode, _ watch: RectWatch, _ throttle: Double, _ debounce: Double, _ callback: @escaping (RelativeLayoutBounds) -> Void) {
+        init(_ node: ModifierNode, _ watch: RectWatch?, _ throttle: Double, _ debounce: Double, _ callback: @escaping (RelativeLayoutBounds) -> Void) {
             self.node = node; self.watch = watch; self.throttle = throttle; self.debounce = debounce; self.callback = callback
         }
-        func unregister() { watch?.entries.removeAll { $0 === self } }
+        func unregister() {
+            watch?.entries.removeAll { $0 === self }
+            RectWatch.waiting.removeAll { $0 === self }
+        }
     }
+    /// Those whose node has no root yet: it is in movable content between two places. Compose attaches such a node only when it is in the tree again.
+    nonisolated(unsafe) private static var waiting: [Entry] = []
     fileprivate(set) var entries: [Entry] = []
     var isEmpty: Bool { entries.isEmpty }
     private var wakeAt: Double?
 
-    func register(_ node: ModifierNode, throttleMillis: Int, debounceMillis: Int, _ callback: @escaping (RelativeLayoutBounds) -> Void) -> Entry {
+    /// Registers with the watch of the node's root, at once or when the node has one.
+    static func register(_ node: ModifierNode, throttleMillis: Int, debounceMillis: Int, everyLayout: Bool,
+                         _ callback: @escaping (RelativeLayoutBounds) -> Void) -> Entry {
         // Without a debounce the throttle takes its place: so the place where the element came to rest is always told.
-        let e = Entry(node, self, Double(throttleMillis), Double(debounceMillis == 0 ? throttleMillis : debounceMillis), callback)
-        entries.append(e)
+        let e = Entry(node, nil, Double(throttleMillis), Double(debounceMillis == 0 ? throttleMillis : debounceMillis), callback)
+        e.everyLayout = everyLayout
+        waiting.append(e)
+        admitWaiting()
         return e
+    }
+
+    /// Takes in those whose node has a root now. Called when nodes are put into a layout.
+    static func admitWaiting() {
+        guard !waiting.isEmpty else { return }
+        for e in waiting {
+            guard let root = e.node?.owner?.rootOwner else { continue }
+            let watch = root.positionWatch.rects
+            e.watch = watch
+            watch.entries.append(e)
+            root.onLayoutRequested()
+        }
+        waiting.removeAll { $0.node == nil || $0.watch != nil }
     }
 
     func watchPlacement(_ node: ModifierNode) -> Entry {
@@ -192,11 +214,10 @@ public extension ModifierNode {
     }
 
     /// Tells `callback` where this node's element is, after a layout that moved it. See `Modifier.onLayoutRectChanged`.
+    /// In movable content that is on its way to another place the registration waits until the node has a root again.
     func registerOnLayoutRectChanged(throttleMillis: Int = 0, debounceMillis: Int = 64, _ callback: @escaping (RelativeLayoutBounds) -> Void) -> RegistrationHandle {
-        guard let root = owner?.rootOwner else { preconditionFailure("registerOnLayoutRectChanged needs an attached node.") }
-        let e = root.positionWatch.rects.register(self, throttleMillis: throttleMillis, debounceMillis: debounceMillis, callback)
-        root.onLayoutRequested()
-        return e
+        guard isAttached else { preconditionFailure("registerOnLayoutRectChanged needs an attached node.") }
+        return RectWatch.register(self, throttleMillis: throttleMillis, debounceMillis: debounceMillis, everyLayout: false, callback)
     }
 }
 
