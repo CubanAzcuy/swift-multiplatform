@@ -102,6 +102,9 @@ final class LinuxWindow: WindowSystem {
 
     func run() {
         cw_watch(mainQueueDescriptor())
+        // What was posted before the watching began, while the content was first composed, runs now: the descriptor
+        // only says something when the queue gets its first block.
+        drainMainQueue(nil)
         var event = cw_event()
         while running {
             // Nothing to draw: sleep until something happens. Otherwise until the next frame is due.
@@ -109,16 +112,17 @@ final class LinuxWindow: WindowSystem {
             var due = drawing ? max(0, lastFrame + period - 1.5 - CACurrentMediaTime() * 1000) : -1
             if let told = accessibility.wait(CACurrentMediaTime() * 1000) { due = due < 0 ? told : min(due, told) }
             if cw_wait(window, &event, Int32(due.rounded(.up))) {
-                repeat { handle(event) } while cw_wait(window, &event, 0)
+                // Blocks that post blocks would keep the queue's wakes coming: a frame that is due is drawn between them.
+                repeat { handle(event) } while !(Int(event.type) == CW_WAKE && frameDue) && cw_wait(window, &event, 0)
             }
             apply()
-            let now = CACurrentMediaTime() * 1000
-            if drawing && now >= lastFrame + period - 2 { frame(now) }
+            if frameDue { frame(CACurrentMediaTime() * 1000) }
             accessibility.update(CACurrentMediaTime() * 1000)
         }
         close()
     }
     private var drawing: Bool { (needsFrame || needsShow) && !input.hidden && !input.minimized }
+    private var frameDue: Bool { drawing && CACurrentMediaTime() * 1000 >= lastFrame + 1000 / Double(metrics.refresh) - 2 }
 
     private func frame(_ now: Double) {
         lastFrame = now
