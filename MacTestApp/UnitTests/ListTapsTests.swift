@@ -56,7 +56,8 @@ final class ListTapsTests: XCTestCase {
             let m = Model((0..<9).map { g in Pack(id: g + 1, rows: (0..<(g % 4)).map { Entry(id: (g + 1) * 10 + $0, lines: $0 % 3) }) })
             let list = LazyListState()
             try runComposeUiTest(size: CGSize(width: 400, height: 640)) { t in
-                try t.setContent { Self.Page(m, list) }
+                // No stretch: it only ends by being drawn, which nothing does here, and a tap on a stretched list catches it.
+                try t.setContent { CompositionLocalProvider(LocalOverscrollFactory.provides(nil)) { Self.Page(m, list) } }
                 let view = try XCTUnwrap(t.view)
                 var time: Int64 = 1000
                 @MainActor func finger(_ a: AndroidTouch, _ y: CGFloat) {
