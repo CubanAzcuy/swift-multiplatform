@@ -326,6 +326,59 @@ final class LinuxWindowTests: XCTestCase {
         XCTAssertEqual(SavedStateFile.read(path), [])
     }
 
+    /// The pointer events an element hears: what they are and whose.
+    private final class Heard { var events: [(type: PointerEventType, id: Int)] = [] }
+    private func listening(_ heard: Heard) -> Modifier {
+        Modifier.empty.size(400, 100).pointerInput("heard") { scope in
+            try await scope.awaitPointerEventScope { s in
+                while true {
+                    let e = try await s.awaitPointerEvent()
+                    for c in e.changes { heard.events.append((e.type, c.id.value)) }
+                }
+            }
+        }
+    }
+    func testTheMouseHoversAndPressesAsOnePointer() {
+        let heard = Heard()
+        window({ Box(self.listening(heard)) {} }) { w in
+            w.click(200, 50)
+            XCTAssertEqual(Set(heard.events.map(\.id)), [0], "\(heard.events)")
+        }
+    }
+    func testWhatIsUnderTheMouseAfterADragIsHovered() {
+        let above = Heard(), below = Heard()
+        window({ Column { Box(self.listening(above)) {}; Box(self.listening(below)) {} } }) { w in
+            w.send(.move(x: 200, y: 50, buttons: 0, meta: 0, time: w.host.now), .button(down: true, x: 200, y: 50, buttons: 1, meta: 0, time: w.host.now),
+                   .move(x: 200, y: 150, buttons: 1, meta: 0, time: w.host.now + 50))
+            XCTAssertTrue(below.events.isEmpty, "the drag belongs to where it began")
+            w.send(.button(down: false, x: 200, y: 150, buttons: 0, meta: 0, time: w.host.now + 100))
+            XCTAssertTrue(below.events.contains { $0.type == .enter }, "\(below.events)")
+        }
+    }
+    /// A compositor may say the window is covered and never that it is back.
+    func testInputShowsThatAHiddenWindowIsSeen() {
+        window({ SwiftMultiplatform.Text("x") }) { w in
+            w.send(.hidden(true))
+            XCTAssertEqual(w.host.view.lifecycle.currentState, .created)
+            w.send(.move(x: 10, y: 10, buttons: 0, meta: 0, time: w.host.now))
+            XCTAssertFalse(w.input.hidden)
+            XCTAssertEqual(w.host.view.lifecycle.currentState, .resumed)
+        }
+    }
+    func testLosingTheFocusLetsGoOfAFinger() {
+        var clicks = 0
+        window({ Box(Modifier.empty.fillMaxSize().clickable { clicks += 1 }) {} }) { w in
+            w.send(.finger(.down, id: 5, x: 100, y: 100, pressure: 1, time: w.host.now))
+            w.window.focused = false
+            w.send(.focus(false))
+            w.window.focused = true
+            w.send(.focus(true), .finger(.up, id: 5, x: 100, y: 100, pressure: 1, time: w.host.now + 100))
+            XCTAssertEqual(clicks, 0, "the finger's touch ended with the focus")
+            w.send(.finger(.down, id: 6, x: 100, y: 100, pressure: 1, time: w.host.now), .finger(.up, id: 6, x: 100, y: 100, pressure: 1, time: w.host.now + 60))
+            XCTAssertEqual(clicks, 1)
+        }
+    }
+
     func testDesktopSettings() {
         XCTAssertEqual(LinuxDesktop("ubuntu:GNOME").kind, .gnome)
         XCTAssertEqual(LinuxDesktop("KDE").kind, .kde)

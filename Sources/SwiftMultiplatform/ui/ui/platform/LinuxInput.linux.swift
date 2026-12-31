@@ -143,7 +143,27 @@ final class LinuxInput {
         view.touch(action, changed: changed, list, uptimeMs: time)
     }
     private func mouseFinger() -> AndroidFinger { AndroidFinger(id: 0, x: pointer.x, y: pointer.y, pressure: 1, type: .mouse) }
-    private func hover(_ over: Bool) { _ = view.mouse(over ? 1 : 2, xPx: pointer.x, yPx: pointer.y, h: 0, v: 0, hf: 0, vf: 0) }
+    /// `v` is the hover's pointer id plus one: the mouse hovers and presses as one pointer.
+    private func hover(_ over: Bool) { _ = view.mouse(over ? 1 : 2, xPx: pointer.x, yPx: pointer.y, h: 0, v: 1, hf: 0, vf: 0) }
+    private var pointerInside: Bool {
+        let w = Float(view.size.width * view.scale), h = Float(view.size.height * view.scale)
+        return pointer.x >= 0 && pointer.y >= 0 && pointer.x < w && pointer.y < h
+    }
+    /// The window lost the focus: no release will follow for what is down.
+    private func cancelPresses() {
+        let time = Int64(CACurrentMediaTime() * 1000)
+        if pressed != 0 { send(.cancel, 0, [mouseFinger()], time, 0); pressed = 0 }
+        view.mouseButtons = 0
+        if !fingers.isEmpty { send(.cancel, 0, fingers, time, 0); fingers = [] }
+    }
+    /// What reaches the window shows that it can be seen: a compositor may report it covered and never say when it is back.
+    private func seen(_ event: WindowEvent) {
+        guard hidden else { return }
+        switch event {
+        case .move, .button, .wheel, .finger, .key: hidden = false; lifecycle()
+        default: break
+        }
+    }
 
     /// Minimised or hidden: created. Without the focus: started. Else resumed, as Compose for desktop.
     private func lifecycle() { view.moveLifecycle(minimized || hidden ? 1 : focused ? 3 : 2) }
@@ -209,6 +229,7 @@ final class LinuxInput {
     }
 
     func handle(_ event: WindowEvent) {
+        seen(event)
         if drag != nil, handleDrag(event) { return }
         switch event {
         case let .dropped(files, text, x, y):
@@ -243,6 +264,8 @@ final class LinuxInput {
                 } else if buttons == 0, let t = view.primaryText, !t.isEmpty {
                     system.setClipboard(t, primary: true)
                 }
+                // What is under the pointer now is hovered, also after a drag that went elsewhere or out of the window.
+                if buttons == 0 { hover(pointerInside) }
             }
         case let .wheel(x, y, notchesX, notchesY, meta):
             // A notched wheel says whole numbers.
@@ -303,7 +326,7 @@ final class LinuxInput {
             _ = f.commands.endBatchEdit()
         case let .focus(on):
             focused = on
-            if !on, pressed != 0 { send(.cancel, 0, [mouseFinger()], Int64(CACurrentMediaTime() * 1000), 0); pressed = 0 }
+            if !on { cancelPresses() }
             lifecycle(); view.update(system.describe())
         case let .minimized(on): minimized = on; lifecycle()
         case let .hidden(on): hidden = on; lifecycle()
