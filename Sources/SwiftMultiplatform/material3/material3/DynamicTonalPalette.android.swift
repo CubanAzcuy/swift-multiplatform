@@ -17,9 +17,7 @@
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 
-/// The colour of `android.R.color.<name>`, nil when this Android has none: then the baseline's.
-/// Kept by name until the configuration changes (`forgetComposeStrings`): a theme asks for dozens in every composition.
-nonisolated(unsafe) var systemColors: [String: Color?] = [:]    // the UI thread's
+/// The colour of `android.R.color.<name>`, nil when this Android has none: then the baseline's. Kept in `systemColors` (core).
 private func systemColor(_ name: String) -> Color? {
     if let c = systemColors[name] {
         if Composer.current != nil { _ = LocalConfiguration.current }     // still read, as `androidResource` does

@@ -10,12 +10,20 @@ import SwiftMultiplatformFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-#if os(Android) || os(Linux)
+/// An element that gives what lies on it colours of its own: Liquid Glass's ink (Cupertino).
+protocol ContentInkElement { func ink(_ content: () -> Void) }
+
 extension Modifier {
-    /// Text on Liquid Glass takes the glass's appearance; that glass is only drawn on Apple's systems (cupertino/LiquidGlass.swift).
-    @inline(__always) func withGlassInk(_ content: () -> Void) { content() }
+    /// What a layout with this modifier holds, with the colours its ink element gives.
+    @inline(__always) func withGlassInk(_ content: () -> Void) {
+        if let e = inkElement { e.ink(content) } else { content() }
+    }
+    private var inkElement: (any ContentInkElement)? {
+        guard kinds.contains(.glassInk) else { return nil }
+        for case .node(let n) in elements.reversed() { if let e = n.element((any ContentInkElement).self) { return e } }
+        return nil
+    }
 }
-#endif
 
 // Layout containers are inline (not restartable), as in Compose: state read in their content
 // invalidates the enclosing restartable function, whose unchanged children then skip.

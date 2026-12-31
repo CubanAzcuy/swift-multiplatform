@@ -610,12 +610,14 @@ func rememberGlassTone(isShape: Bool = false, edge: ScrollEdgeTone? = nil, file:
 }
 
 /// Marks a node whose content lies on glass that adapts.
-private struct GlassInkElement: ModifierNodeElement {
+private struct GlassInkElement: ModifierNodeElement, ContentInkElement {
     final class Node: ModifierNode {}
     let tone: GlassTone, active: Bool
     static func == (a: Self, b: Self) -> Bool { a.tone === b.tone && a.active == b.active }
     func create() -> Node { Node() }
     func update(_ node: Node) {}
+    /// Over glass that turned dark (or light), the colours of that appearance.
+    func ink(_ content: () -> Void) { GlassInk.provide(active ? tone : nil, content) }
 }
 
 extension Modifier {
@@ -627,10 +629,6 @@ extension Modifier {
         return nil
     }
     var glassTone: GlassTone? { inkElement.flatMap { $0.active ? $0.tone : nil } }
-    /// What a layout with this modifier holds: over glass that turned dark (or light), with the colours of that appearance.
-    @inline(__always) func withGlassInk(_ content: () -> Void) {
-        if let e = inkElement { GlassInk.provide(e.active ? e.tone : nil, content) } else { content() }
-    }
 }
 
 extension GlassInk {

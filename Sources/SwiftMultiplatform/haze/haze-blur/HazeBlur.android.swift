@@ -68,53 +68,5 @@ extension Recorder {
             words[at] = Int32(words.count - at - 1)
         }
     }
-    /// A gradient after its length; 0 for none.
-    private func putBrush(_ b: Brush?, _ size: CGSize) {
-        guard let b else { put(Int32(0)); return }
-        let at = words.count; put(Int32(0))
-        putBrushShader(b, size)
-        words[at] = Int32(words.count - at - 1)
-    }
-    /// A layer's own effect, innermost part first.
-    func putEffect(_ e: RenderEffect?) {
-        for e in e?.flattened ?? [] {
-            switch e {
-            case let .blur(x, y, edge): put(Int32(0)); put(x * scale); put(y * scale); put(Int32(edge.rawValue))
-            case let .offset(x, y): put(Int32(1)); put(x * scale); put(y * scale)
-            case .colorFilter(let f): put(Int32(2)); for v in f.matrix.values { put(CGFloat(v)) }
-            case .progressiveBlur(let p):
-                // ProgressiveBlurEffectV33.android.kt: kind, its length, decal, size, largest radius, the mask.
-                guard let m = p.mask else { break }
-                put(Int32(3)); let at = words.count; put(Int32(0))
-                var kind: Int32 = 0
-                if case .radial = m.source { kind = 2 } else if case .brush = m.source { kind = 3 } else if !m.twoPoint { kind = 1 }
-                put(kind); put(p.isDecal ? 1 : Int32(0)); put(p.size.width * scale); put(p.size.height * scale); put(min(m.maxRadius * scale, 150))
-                switch m.source {
-                case let .linear(a, b):
-                    put(a.x * scale); put(a.y * scale); put(b.x * scale); put(b.y * scale)
-                    if m.twoPoint { put(CGFloat(m.intensities[0])); put(CGFloat(m.intensities[1])) }
-                case let .radial(c, r): put(c.x * scale); put(c.y * scale); put(r * scale)
-                case .brush(let b):
-                    // The whole radius everywhere where there is no shader: one without AGSL, or two brushes in one.
-                    let before = words.count
-                    if b.shader.map(\.runs) != false { putBrush(b, p.size) }
-                    // Nothing but the length, if anything: no shader.
-                    if words.count <= before + 1 { words.removeSubrange(before...); putBrush(.solid(Color(1, 1, 1)), p.size) }
-                }
-                if kind == 1 || kind == 2 {
-                    for v in m.intensities { put(CGFloat(v)) }
-                    for v in m.positions { put(CGFloat(v)) }
-                }
-                words[at] = Int32(words.count - at - 1)
-            case let .shader(s, name):
-                // RenderEffect.createRuntimeShaderEffect. One without AGSL changes nothing.
-                guard s.runs else { s.explain(); break }
-                put(Int32(4)); let at = words.count; put(Int32(0))
-                putString(name); putShader(s, apply: false, from: .zero, local: nil, by: .zero)
-                words[at] = Int32(words.count - at - 1)
-            case .chain: break
-            }
-        }
-    }
 }
 #endif

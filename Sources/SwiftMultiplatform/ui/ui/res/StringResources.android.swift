@@ -54,5 +54,7 @@ func composeString(_ name: String, _ english: String) -> String {
     composeStrings[name] = s
     return s
 }
+/// Android's colours by their framework names, kept until the configuration changes: a Material 3 theme asks for dozens in every composition.
+nonisolated(unsafe) var systemColors: [String: Color?] = [:]    // the UI thread's
 func forgetComposeStrings() { composeStrings.removeAll(); systemColors.removeAll() }
 #endif
