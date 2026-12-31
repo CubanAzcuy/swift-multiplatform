@@ -67,6 +67,22 @@ opened again. COSMIC and Cinnamon followed dark, light and the accent while the 
 follow dark, because it has no `dbus-send`; with `gdbus` it does, tried again on 2026-12-31.
 - Run live only on the KDE look, in weston; not tried on a real GNOME, COSMIC or Cinnamon session.
 
+## What every Linux app gets from the desktop
+
+This is in `SwiftMultiplatform` itself, with or without the looks.
+
+| What | How |
+| --- | --- |
+| Dark or light | SDL, followed while the app runs |
+| Text size | Portal `text-scaling-factor`; on Cinnamon its own setting; on KDE the interface font's size against 10 points |
+| Font of text with no family of its own | The desktop's interface font: portal `font-name`, `kdeglobals`, or Cinnamon's setting |
+| Accent | `dynamicLightColorScheme()` and `dynamicDarkColorScheme()`; also `LinuxDesktop.shared.accentColor` |
+| File dialogs | `LinuxDesktop.shared.openFiles`, `saveFile`, `chooseFolder`: the file chooser portal, else zenity |
+| Notifications | `LinuxDesktop.shared.notify(id:title:body:)`: the notification portal, else `notify-send` |
+| Window frame | The desktop's on KDE and COSMIC; on GNOME libdecor draws it, when SDL was built with it |
+
+Text size, font, accent and contrast are read again when the window gets the focus.
+
 ## Date and time: who has a native picker
 
 | Desktop | Toolkit date picker | Toolkit time picker | What its own apps do |
