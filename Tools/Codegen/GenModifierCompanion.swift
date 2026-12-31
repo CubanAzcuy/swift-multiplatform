@@ -14,7 +14,9 @@ let rootURL = fm.fileExists(atPath: pkg.appendingPathComponent("Sources/SwiftMul
 let root = rootURL.appendingPathComponent("Sources/SwiftMultiplatform")
 /// Where the starters go: the shared ones ("") and each module's own.
 let outputs = ["": "ui/ui", "cupertino": "cupertino", "material3": "material3", "haze": "haze"]
-let outURLs = outputs.mapValues { root.appendingPathComponent("\($0)/ModifierCompanion.swift") }
+/// A module's files can't share a name.
+let names = ["": "ModifierCompanion.swift", "cupertino": "ModifierCompanion+Cupertino.swift", "material3": "ModifierCompanion+Material3.swift", "haze": "ModifierCompanion+Haze.swift"]
+let outURLs = Dictionary(uniqueKeysWithValues: outputs.map { ($0.key, root.appendingPathComponent("\($0.value)/\(names[$0.key]!)")) })
 /// The output of the folder a source file is in.
 func module(_ f: URL) -> String {
     let top = String(f.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1).prefix { $0 != "/" })
@@ -100,7 +102,7 @@ let defaultRegex = try! NSRegularExpression(pattern: #"\s*=\s*[^,]*"#)
 var sigs: [(line: String, systems: Set<String>, module: String)] = []
 var seen: [String: Int] = [:]
 let files = (fm.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
-    .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "ModifierCompanion.swift" }
+    .filter { $0.pathExtension == "swift" && !$0.lastPathComponent.hasPrefix("ModifierCompanion") }
     .sorted { $0.path < $1.path }
 
 for f in files {
@@ -174,7 +176,7 @@ var stale = false
 for (module, url) in outURLs.sorted(by: { $0.key < $1.key }) {
     let result = render(module)
     if !check { try! result.write(to: url, atomically: true, encoding: .utf8) }
-    else if (try? String(contentsOf: url, encoding: .utf8)) != result { print("\(outputs[module]!)/ModifierCompanion.swift is out of date"); stale = true }
+    else if (try? String(contentsOf: url, encoding: .utf8)) != result { print("\(outputs[module]!)/\(names[module]!) is out of date"); stale = true }
 }
 if check { exit(stale ? 1 : 0) }
 print(sigs.count, "statics")
