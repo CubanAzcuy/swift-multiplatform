@@ -64,7 +64,7 @@ Not done:
 Tried on the real desktops on 2026-12-30 (Fedora 45, virtual machines; the test app built on Ubuntu 26.04):
 the right look came up by itself on GNOME, COSMIC and Cinnamon, the calendar opened, the window closed and
 opened again. COSMIC and Cinnamon followed dark, light and the accent while the app ran. GNOME did not
-follow dark, because it has no `dbus-send`; `gdbus` is asked since then.
+follow dark, because it has no `dbus-send`; with `gdbus` it does, tried again on 2026-12-31.
 - Run live only on the KDE look, in weston; not tried on a real GNOME, COSMIC or Cinnamon session.
 
 ## Date and time: who has a native picker
