@@ -210,12 +210,6 @@ final class InteropGroupNode: ModifierNode, FocusPropertiesModifierNode {
         }
         properties.onExit = { [unowned self] _ in _ = JavaObject.call("dev.swiftmultiplatform.Bridge", "viewClearFocus", .int(id)) }
     }
-    /// The wrapper's target: the first one after this modifier.
-    var target: FocusTargetNode? {
-        let nodes = owner?.allModifierNodes ?? []
-        guard let i = nodes.firstIndex(where: { $0 === self }) else { return nil }
-        return nodes[(i + 1)...].lazy.compactMap { $0 as? FocusTargetNode }.first
-    }
 }
 
 /// Compose's FocusTargetInteropNode and FocusTargetPropertiesNode: the target that stands for the view, and pins its row.
@@ -247,11 +241,11 @@ final class InteropFocusNode: FocusTargetNode {
     override func onDetach() { pinned?.release(); pinned = nil; super.onDetach() }
     /// onGlobalFocusChanged: the view, or something in it, took the focus or lost it.
     func viewFocusChanged(_ gained: Bool) {
-        guard isAttached, let owner, let group = owner.allModifierNodes.compactMap({ $0 as? InteropGroupNode }).first,
-              let wrapper = group.target else { return }
+        guard isAttached, let owner, let group = owner.allModifierNodes.compactMap({ $0 as? InteropGroupNode }).first else { return }
+        // This node stands for the view, not the group's own target around it, which can't have the focus and would lose it again.
         if gained {
-            if !group.entering, !wrapper.focusState.hasFocus { _ = wrapper.performRequestFocus() }
-        } else if wrapper.focusState.isFocused {
+            if !group.entering, !focusState.hasFocus { _ = performRequestFocus() }
+        } else if focusState.isFocused {
             _ = focusOwner?.clearFocus(forced: false, refreshFocusEvents: true)
         }
     }

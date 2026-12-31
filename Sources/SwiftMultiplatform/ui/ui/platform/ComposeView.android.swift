@@ -563,6 +563,18 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// `other`: an embedded view found by Android, and `focused` the view that has the focus, both in pixels of this view. Up,
     /// down, left and right take the content's target only if it is the better of the two. They start from `focused`, not from the whole
     /// embedded view around it.
+    /// AndroidComposeView.focusSearch: only the answer. Android's text fields ask while they open the keyboard, whether there is a next field.
+    public func searchFocusFromView(_ direction: Int32, focused: CGRect? = nil, other: CGRect? = nil) -> FoundFromView {
+        guard let d = FocusOwner.direction(android: direction) else { return .nothing }
+        func points(_ r: CGRect) -> CGRect { CGRect(x: r.minX / scale, y: r.minY / scale, width: r.width / scale, height: r.height / scale) }
+        var target: FocusTargetNode?
+        guard focusOwner.focusSearch(d, d.is1dFocusSearch ? nil : focused.map(points), { target = $0; return true }) != nil else { return .cancelled }
+        guard let target else { return .nothing }
+        if let focused, let other, !d.is1dFocusSearch, isBetterCandidate(points(other), target.focusRect, points(focused), d) { return .nothing }
+        return .content
+    }
+    /// What the search from an embedded view found: nothing better than Android itself did, a target in the content, or that the focus stays.
+    public enum FoundFromView: Int32 { case nothing = 0, content, cancelled }
     public func moveFocusFromView(_ direction: Int32, focused: CGRect? = nil, other: CGRect? = nil) -> Bool {
         guard let d = FocusOwner.direction(android: direction) else { return false }
         defer { requestFrame() }

@@ -782,6 +782,13 @@ public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: j
     let focused = fr > fl && fb > ft ? rect(fl, ft, fr, fb) : nil, other = hasOther != 0 ? rect(ol, ot, or, ob) : nil
     return MainActor.assumeIsolated { host?.moveFocusFromView(direction, focused: focused, other: other) == true ? 1 : 0 }
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_searchFocusFromView")
+public func searchFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: jint, _ hasOther: jboolean, _ fl: jint, _ ft: jint, _ fr: jint, _ fb: jint,
+                                _ ol: jint, _ ot: jint, _ or: jint, _ ob: jint) -> jint {
+    func rect(_ l: jint, _ t: jint, _ r: jint, _ b: jint) -> CGRect { CGRect(x: CGFloat(l), y: CGFloat(t), width: CGFloat(r - l), height: CGFloat(b - t)) }
+    let focused = fr > fl && fb > ft ? rect(fl, ft, fr, fb) : nil, other = hasOther != 0 ? rect(ol, ot, or, ob) : nil
+    return MainActor.assumeIsolated { (host?.searchFocusFromView(direction, focused: focused, other: other) ?? .nothing).rawValue }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_dialogInsets")

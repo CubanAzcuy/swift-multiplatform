@@ -25,6 +25,12 @@ final class EmbeddedViewFocusTests: XCTestCase {
                 _ = list.requestFocus()
                 try t.waitForIdle()
                 XCTAssertEqual(on, "list")
+                let from = CGRect(x: 0, y: y * view.scale, width: 100 * view.scale, height: 40 * view.scale)
+                // Only asked, as a text field does while it opens the keyboard: nothing moves.
+                for direction: Int32 in [1, 2, 17, 33, right, 130] { _ = view.searchFocusFromView(direction, focused: from) }
+                XCTAssertEqual(view.searchFocusFromView(right, focused: from), .content)
+                try t.waitForIdle()
+                XCTAssertEqual(on, "list", "a search moved the focus")
                 let item = CGRect(x: 0, y: y * view.scale, width: 100 * view.scale, height: 40 * view.scale)
                 XCTAssertTrue(view.moveFocusFromView(right, focused: item))
                 try t.waitForIdle()
