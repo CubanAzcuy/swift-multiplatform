@@ -37,6 +37,11 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(Parse.portalColor("variant variant struct { double 1 double 0.5 double 0 }"), LinuxRGB(1, 0.5, 0))
         XCTAssertNil(Parse.portalColor("variant variant struct { double -1 double -1 double -1 }"))
         XCTAssertNil(Parse.portalNumber(""))
+        // The same answers from gdbus, where a system has no dbus-send.
+        XCTAssertEqual(Parse.portalNumber(LinuxPortal.plain("(<<uint32 1>>,)\n")), 1)
+        XCTAssertEqual(Parse.portalNumber(LinuxPortal.plain("(<<1.25>>,)\n")), 1.25)
+        XCTAssertEqual(Parse.portalColor(LinuxPortal.plain("(<<(1.0, 0.5, 0.0)>>,)\n")), LinuxRGB(1, 0.5, 0))
+        XCTAssertNil(Parse.portalColor(LinuxPortal.plain("(<<(-1.0, -1.0, -1.0)>>,)\n")))
     }
 
     func testKdeglobals() {

@@ -43,17 +43,7 @@ public final class LinuxDesktop {
                         buttonsOnLeft: parseText(ask("org.gnome.desktop.wm.preferences", "button-layout")).map(closeIsLeft))
     }
     private static func ask(_ namespace: String, _ key: String) -> String {
-        // The names are this file's own constants, so there is nothing to quote.
-        let command = "dbus-send --session --reply-timeout=500 --print-reply=literal --dest=org.freedesktop.portal.Desktop "
-            + "/org/freedesktop/portal/desktop org.freedesktop.portal.Settings.Read string:\(namespace) string:\(key) 2>/dev/null"
-        guard let pipe = popen(command, "r") else { return "" }
-        defer { pclose(pipe) }
-        var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 512)
-        while true {
-            let n = fread(&buffer, 1, buffer.count, pipe)
-            if n <= 0 { return String(decoding: out, as: UTF8.self) }
-            out += buffer[0..<n]
-        }
+        LinuxPortal.read(namespace, key)
     }
     private static func words(_ reply: String) -> [String] { reply.split(whereSeparator: { $0 == " " || $0 == "\n" }).map { String($0) } }
     /// "variant variant double 1.25" and the like.
@@ -82,6 +72,48 @@ public final class LinuxDesktop {
         if scale.value == size { return false }
         scale.value = size
         return true
+    }
+}
+
+/// The desktop's settings portal, asked with the program the system has: dbus-send, or gdbus where that is missing (Fedora's
+/// GNOME has only gdbus).
+package enum LinuxPortal {
+    /// The answer as dbus-send prints it, "variant variant uint32 1"; empty when there is none.
+    /// It waits for a short program. The names are constants of the caller: they are not quoted.
+    package static func read(_ namespace: String, _ key: String) -> String {
+        plain(output("if command -v dbus-send >/dev/null; then dbus-send --session --reply-timeout=500 --print-reply=literal "
+            + "--dest=org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Settings.Read "
+            + "string:\(namespace) string:\(key); else gdbus call --session --timeout 1 --dest org.freedesktop.portal.Desktop "
+            + "--object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.Read \(namespace) \(key); fi 2>/dev/null"))
+    }
+    /// Starts the program that writes something at each change of a setting, in the background of a shell script.
+    package static let watch = "if command -v dbus-monitor >/dev/null; then dbus-monitor --session "
+        + "\"type='signal',interface='org.freedesktop.portal.Settings',member='SettingChanged'\" </dev/null 2>/dev/null & "
+        + "else gdbus monitor --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop </dev/null 2>/dev/null & fi"
+
+    /// gdbus's "(<<uint32 1>>,)", "(<<(0.2, 0.5, 0.9)>>,)" and "(<<'Cantarell 11'>>,)" as dbus-send prints them.
+    package static func plain(_ reply: String) -> String {
+        guard reply.hasPrefix("(<"), let end = reply.lastIndex(of: ">") else { return reply }
+        var body = reply[reply.index(after: reply.startIndex)..<end]
+        while body.first == "<" { body = body.dropFirst() }
+        while body.last == ">" { body = body.dropLast() }
+        if let quote = body.first, quote == "'" || quote == "\"", body.count > 1, body.last == quote { body = body.dropFirst().dropLast() }
+        else if body.first == "(", body.last == ")" {
+            let parts = body.dropFirst().dropLast().split(separator: ",").map { "double " + $0.filter { $0 != " " } }
+            return "variant variant struct { " + parts.joined(separator: " ") + " }"
+        }
+        return "variant variant " + body
+    }
+    /// What a command prints.
+    package static func output(_ command: String) -> String {
+        guard let pipe = popen(command, "r") else { return "" }
+        defer { pclose(pipe) }
+        var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 512)
+        while true {
+            let n = fread(&buffer, 1, buffer.count, pipe)
+            if n <= 0 { return String(decoding: out, as: UTF8.self) }
+            out += buffer[0..<n]
+        }
     }
 }
 #endif

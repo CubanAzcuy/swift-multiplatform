@@ -9,6 +9,7 @@
 import SwiftMultiplatformFoundation
 #if canImport(Glibc)
 import Glibc
+import SwiftMultiplatform
 #endif
 
 enum DesktopSettings {
@@ -37,22 +38,8 @@ enum DesktopSettings {
         return nil
     }
 
-    private static func portal(_ namespace: String, _ key: String) -> String {
-        // Both names are this file's own constants, so there is nothing to quote.
-        output("dbus-send --session --reply-timeout=500 --print-reply=literal --dest=org.freedesktop.portal.Desktop "
-            + "/org/freedesktop/portal/desktop org.freedesktop.portal.Settings.Read string:\(namespace) string:\(key) 2>/dev/null")
-    }
-    /// What a command of this file's own constants prints.
-    private static func output(_ command: String) -> String {
-        guard let pipe = popen(command, "r") else { return "" }
-        defer { pclose(pipe) }
-        var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 512)
-        while true {
-            let n = fread(&buffer, 1, buffer.count, pipe)
-            if n <= 0 { return String(decoding: out, as: UTF8.self) }
-            out += buffer[0..<n]
-        }
-    }
+    private static func portal(_ namespace: String, _ key: String) -> String { LinuxPortal.read(namespace, key) }
+    private static func output(_ command: String) -> String { LinuxPortal.output(command) }
 
     /// Everything, asked now. It starts a few short programs, so later reads are off the main thread.
     static func read(_ style: LinuxStyle) -> LinuxAppearance {
@@ -104,14 +91,13 @@ enum DesktopSettings {
     }
 }
 
-/// dbus-monitor, watching the portal's "a setting changed". A shell holds it: it stops the monitor when the pipe from this
+/// A program that watches the portal's "a setting changed". A shell holds it: it stops the monitor when the pipe from this
 /// process closes, which also happens when the app dies, and it keeps none of the app's other files open (a child that did
 /// would hold the app's locks for as long as it lived).
 final class PortalMonitor {
     private var pid: pid_t = 0, fd: Int32 = -1, hold: Int32 = -1
 
-    static let script = "dbus-monitor --session \"type='signal',interface='org.freedesktop.portal.Settings',member='SettingChanged'\" </dev/null 2>/dev/null & "
-        + "m=$!; read line; kill $m 2>/dev/null"
+    static let script = LinuxPortal.watch + "; m=$!; read line; kill $m 2>/dev/null"
 
     init(_ script: String = PortalMonitor.script) {
         var out: [Int32] = [0, 0], into: [Int32] = [0, 0]

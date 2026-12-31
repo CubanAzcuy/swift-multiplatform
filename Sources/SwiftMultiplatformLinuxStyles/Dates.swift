@@ -33,6 +33,18 @@ public struct LinuxDate: Hashable, Sendable {
     }
     /// 0 is Monday.
     public var weekday: Int { ((days + 3) % 7 + 7) % 7 }
+    /// The day a week starts with, 0 is Monday: the system's (LC_TIME), read as GNOME Shell and GTK's calendar read it.
+    public nonisolated(unsafe) static var firstWeekday = systemFirstWeekday()
+    static func systemFirstWeekday(_ name: String = "") -> Int {
+        guard let locale = newlocale(1 << LC_TIME, name, nil) else { return 0 }
+        defer { freelocale(locale) }
+        // The first is a number kept in place of the pointer: the date of the day that counts as 1. The second counts from it.
+        let base = Int(bitPattern: nl_langinfo_l(nl_item(_NL_TIME_WEEK_1STDAY), locale)) & 0xffff_ffff
+        guard let day = nl_langinfo_l(nl_item(_NL_TIME_FIRST_WEEKDAY), locale), base == 19971130 || base == 19971201 else { return 0 }
+        return (Int(day.pointee) - 1 + (base == 19971130 ? 6 : 0)) % 7
+    }
+    /// How many days of the week come before this one.
+    var daysIntoWeek: Int { (weekday - Self.firstWeekday + 7) % 7 }
     public static func length(year: Int, month: Int) -> Int {
         month == 2 ? (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28) : [4, 6, 9, 11].contains(month) ? 30 : 31
     }

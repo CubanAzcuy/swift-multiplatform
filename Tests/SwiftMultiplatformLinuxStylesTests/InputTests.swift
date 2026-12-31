@@ -5,6 +5,7 @@
  */
 // Modified for SwiftMultiplatform: the controls under a desktop's mouse, wheel and keys, through LinuxInput as the window sends them.
 #if os(Linux)
+import Glibc
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 import XCTest
@@ -63,6 +64,8 @@ private let right: Int32 = 22, down: Int32 = 20, enter: Int32 = 66, pageDown: In
 
 @MainActor
 final class InputTests: XCTestCase {
+    override func setUp() async throws { await MainActor.run { LinuxDate.firstWeekday = 0 } }
+
     /// `Windowed` sets keyboard mode on the process's manager: the tests after these get touch mode back.
     override func tearDown() async throws { InputModeManager.shared.set(.touch) }
 
@@ -108,6 +111,22 @@ final class InputTests: XCTestCase {
         w.press(enter)
         XCTAssertEqual(picked.last, LinuxDate(2026, 12, 31))
         w.host.close()
+    }
+
+    func testAWeekStartsWithTheSystemsDay() {
+        LinuxDate.firstWeekday = 6
+        var picked: [LinuxDate] = []
+        let w = Windowed(.adwaita) { LinuxCalendar(LinuxDate(2026, 12, 23), today: LinuxDate(2026, 12, 23)) { picked.append($0) } }
+        w.click(18, 86)
+        XCTAssertEqual(picked.last, LinuxDate(2026, 11, 29), "December 2026 starts in the week of Sunday, 29 November")
+        w.host.close()
+        XCTAssertEqual(LinuxDate.systemFirstWeekday("C"), 6)
+        // Only where the system has these languages.
+        for (name, day) in [("en_US.UTF-8", 6), ("de_DE.UTF-8", 0), ("ar_EG.UTF-8", 5)] {
+            guard let there = newlocale(1 << LC_TIME, name, nil) else { continue }
+            freelocale(there)
+            XCTAssertEqual(LinuxDate.systemFirstWeekday(name), day, name)
+        }
     }
 
     func testWheelAndPageDownChangeTheMonth() {

@@ -29,7 +29,8 @@ most programs on other desktops use, and it takes the portal's dark mode and acc
 | Colour scheme and accent on KDE | `kdeglobals` |
 | Mode, colours, accent, corners, spacing, glass on COSMIC | `~/.config/cosmic`, the built theme |
 
-It looks once a second at those files and at a `dbus-monitor` on the portal's change signal.
+It looks once a second at those files and at a `dbus-monitor` on the portal's change signal. A system without the dbus tools
+(Fedora's GNOME) is asked with `gdbus` instead.
 
 Controls: `LinuxButton` (normal, suggested, destructive, flat), `LinuxSwitch`, `LinuxCheckbox`,
 `LinuxRadio`, `LinuxSlider`, `LinuxTextField`, `LinuxSearchField`, `LinuxNumberField`,
@@ -57,7 +58,13 @@ Not done:
 
 - The blur of the desktop behind the window (COSMIC, KWin); it needs `window.cpp`. The theme has the
   see through colours ready.
-- Month and day names are English, weeks start on Monday.
+- Month and day names and the controls' own words are in English, German, Spanish, French, Italian and
+  Portuguese; English in every other language. Weeks start on the system's day (`LinuxDate.firstWeekday`).
+
+Tried on the real desktops on 2026-12-30 (Fedora 45, virtual machines; the test app built on Ubuntu 26.04):
+the right look came up by itself on GNOME, COSMIC and Cinnamon, the calendar opened, the window closed and
+opened again. COSMIC and Cinnamon followed dark, light and the accent while the app ran. GNOME did not
+follow dark, because it has no `dbus-send`; `gdbus` is asked since then.
 - Run live only on the KDE look, in weston; not tried on a real GNOME, COSMIC or Cinnamon session.
 
 ## Date and time: who has a native picker

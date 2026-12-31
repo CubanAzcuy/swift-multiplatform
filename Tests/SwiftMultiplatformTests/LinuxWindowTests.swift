@@ -254,6 +254,8 @@ final class LinuxWindowTests: XCTestCase {
         XCTAssertEqual(LinuxDesktop.parseNumber("   variant       variant          double 1.25\n"), 1.25)
         XCTAssertNil(LinuxDesktop.parseNumber(""))
         XCTAssertEqual(LinuxDesktop.parseText("   variant       variant          Cantarell 11\n"), "Cantarell 11")
+        XCTAssertEqual(LinuxDesktop.parseText(LinuxPortal.plain("(<<'Cantarell 11'>>,)\n")), "Cantarell 11")
+        XCTAssertEqual(LinuxPortal.plain("   variant       variant          uint32 1\n"), "   variant       variant          uint32 1\n")
         XCTAssertTrue(LinuxDesktop.closeIsLeft("close,minimize,maximize:"))
         XCTAssertFalse(LinuxDesktop.closeIsLeft("appmenu:close"))
         let desktop = LinuxDesktop("")

@@ -10,7 +10,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 
-/// A month. Weeks start on Monday.
+/// A month. Weeks start on `LinuxDate.firstWeekday`, the system's.
 @Composable
 public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), focusSelected: Bool = false, onPick: @escaping (LinuxDate) -> Void) {
     let l = LocalLinuxLook.current
@@ -19,7 +19,7 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
     let view = remember { mutableStateOf(0) }
     LaunchedEffect(selected) { _ in shown.value = selected }
     LaunchedEffect(focusSelected) { _ in if focusSelected { _ = await withFrameNanos(); focus.requestFocus() } }
-    let month = shown.value, first = LinuxDate(month.year, month.month, 1), start = first.days - first.weekday
+    let month = shown.value, first = LinuxDate(month.year, month.month, 1), start = first.days - first.daysIntoWeek
     let cell: CGFloat = l.style == .cosmic ? 44 : l.style == .mintY ? 34 : l.style == .breeze ? 40 : 36
     let shape = l.style == .adwaita ? Shape.rounded(9) : l.style == .breeze ? Shape.rounded(3) : l.style == .cosmic ? Shape.rounded(min(l.buttonRadius, cell / 2)) : Shape.circle
     // What the arrows of the head step by: a month, a year or ten.
@@ -94,7 +94,7 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
             }
         } else {
         Row {
-            for d in 0..<7 { key(d) { Box(Modifier.empty.size(cell, 22), contentAlignment: .center) { LinuxLabel(String(LinuxDate.weekdays[d].prefix(2)), dim: true) } } }
+            for d in 0..<7 { key(d) { Box(Modifier.empty.size(cell, 22), contentAlignment: .center) { LinuxLabel(String(LinuxDate.weekdays[(d + LinuxDate.firstWeekday) % 7].prefix(2)), dim: true) } } }
         }
         Column {
             for w in 0..<6 {
