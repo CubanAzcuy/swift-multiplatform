@@ -459,7 +459,7 @@ public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier
     find.isPresented = findNavigator; find.replaces = !replaceDisabled
     var style = LocalTypography.current.body
     style.color = LocalColorScheme.current.label
-    CompositionLocalProvider(LocalFindOptions.provides(findDisabled ? nil : find)) {
+    CompositionLocalProvider(LocalTextFind.provides(findDisabled ? nil : find)) {
         BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100).then(KeyboardFollowsElement()),
                        textStyle: style, keyboardOptions: keyboardOptions, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
     }

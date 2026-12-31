@@ -5,11 +5,13 @@ import UIKit
 // replacing in Compose's text is here. Colours and shapes from SwiftUI's TextEditor (iOS 26.5).
 
 /// What a TextEditor tells its text field about finding.
-final class FindOptions {
+final class FindOptions: TextFind {
     var isPresented: Binding<Bool>?
     var replaces = true
+    func marks(_ c: TextFieldController, _ bringer: BringIntoViewRequester, file: StaticString, line: UInt, column: UInt) -> (any TextFindMarks)? {
+        rememberFindMarks(self, c, bringer, file: file, line: line, column: column)
+    }
 }
-let LocalFindOptions = compositionLocalOf { nil as FindOptions? }
 
 enum FindLook {
     /// The page darkens, found words stay light, the chosen one is yellow.
@@ -17,7 +19,8 @@ enum FindLook {
 }
 
 /// The words that are marked, and what draws them.
-final class FindMarks {
+final class FindMarks: TextFindMarks {
+    var dim: Color { FindLook.dim }
     let chosen = mutableStateOf(Optional<NSRange>.none), shown = mutableStateOf(false)
     /// A set and a count that drawing reads: the system decorates the matches one by one.
     var found = Set<NSRange>()
@@ -58,7 +61,7 @@ final class FindMarks {
 
 #if !os(tvOS)
 /// The view behind the system's find bar: it has no look of its own.
-final class FindHostView: UIView, UITextSearching, UIFindInteractionDelegate {
+final class FindHostView: UIView, TextFinder, UITextSearching, UIFindInteractionDelegate {
     typealias DocumentIdentifier = AnyHashable
     private(set) var interaction: UIFindInteraction!
     weak var controller: TextFieldController?
@@ -150,11 +153,10 @@ final class FindHostView: UIView, UITextSearching, UIFindInteractionDelegate {
 #endif
 
 /// The find bar of one text field, in the view that shows it. nil where there is nothing to find in, and on a TV.
-func rememberFindMarks(_ c: TextFieldController, _ bringer: BringIntoViewRequester, file: StaticString, line: UInt, column: UInt) -> FindMarks? {
+func rememberFindMarks(_ options: FindOptions, _ c: TextFieldController, _ bringer: BringIntoViewRequester, file: StaticString, line: UInt, column: UInt) -> FindMarks? {
     #if os(tvOS)
     return nil
     #else
-    guard let options = LocalFindOptions.current else { return nil }
     let view = LocalView.current
     let host = remember(file: file, line: line, column: column) { FindHostView(c, FindMarks()) }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)

@@ -77,7 +77,7 @@ final class TextFieldController: PlatformTextInputClient {
     var onValueChange: ((TextFieldState) -> Void)?
     let correction = mutableStateOf(TextCorrection?.none)
     #if !os(tvOS)
-    weak var find: FindHostView?
+    weak var find: (any TextFinder)?
     func inputFind(replace: Bool) -> Bool { guard let find else { return false }; find.present(replace: replace); return true }
     var inputFinds: Bool { find != nil }
     #endif
@@ -409,6 +409,21 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     }
 }
 
+/// Find and replace in a text field, plugged in by the editor that offers it (cupertino/FindNavigator.swift): the host
+/// that has the system's find bar, and the marks drawn behind the text.
+protocol TextFinder: AnyObject { func present(replace: Bool) }
+protocol TextFindMarks: AnyObject {
+    var shown: MutableState<Bool> { get }
+    /// What darkens the page while finding.
+    var dim: Color { get }
+    func draw(_ s: DrawScope, _ c: TextFieldController, offset: CGPoint, light: Color)
+}
+/// The editor's say: called while the field composes.
+protocol TextFind: AnyObject {
+    func marks(_ c: TextFieldController, _ bringer: BringIntoViewRequester, file: StaticString, line: UInt, column: UInt) -> (any TextFindMarks)?
+}
+let LocalTextFind = compositionLocalOf { nil as (any TextFind)? }
+
 private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool,
                    inputTransformation: InputTransformation?, textStyle: TextStyle, keyboardOptions: KeyboardOptions,
                    onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits,
@@ -440,7 +455,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     let isFocused = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let bringer = remember(file: file, line: line, column: column &+ 9) { BringIntoViewRequester() }
     let insets = LocalWindowInsetsHolder.current
-    let marks = rememberFindMarks(c, bringer, file: file, line: line, column: column &+ 31), page = LocalColorScheme.current.isDark ? Color(1, 1, 1, 0.3) : Color(1, 1, 1)
+    let marks = LocalTextFind.current?.marks(c, bringer, file: file, line: line, column: column &+ 31), page = LocalColorScheme.current.isDark ? Color(1, 1, 1, 0.3) : Color(1, 1, 1)
     c.state = state
     c.options = keyboardOptions
     c.singleLine = lineLimits == .singleLine
@@ -864,7 +879,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         }
     }
 
-    let outer = (marks == nil ? modifier : modifier.drawBehind { s in if marks?.shown.value == true { s.drawRect(FindLook.dim) } })
+    let outer = (marks == nil ? modifier : modifier.drawBehind { s in if marks?.shown.value == true { s.drawRect(marks?.dim ?? .transparent) } })
         .bringIntoViewRequester(bringer)
         .focusRequester(requester)
         .onFocusChanged { fs in
