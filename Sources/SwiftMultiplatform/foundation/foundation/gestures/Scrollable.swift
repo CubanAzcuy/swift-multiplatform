@@ -197,7 +197,7 @@ public struct AndroidFlingBehavior: FlingBehavior {
             let t = now - start!
             let x = CGFloat(spec.getValueFromNanos(t, initialValue: 0, initialVelocity: v0)) / d
             let used = scope.scrollBy(x - last)
-            if abs(x - last - used) > 0.5 { return CGFloat(spec.getVelocityFromNanos(t, initialValue: 0, initialVelocity: v0)) / d }
+            if abs(x - last - used) * d > 0.5 { return CGFloat(spec.getVelocityFromNanos(t, initialValue: 0, initialVelocity: v0)) / d }
             last = x
             if t >= duration { return 0 }
         }

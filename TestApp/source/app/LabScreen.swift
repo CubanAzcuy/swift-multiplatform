@@ -2,7 +2,7 @@ import SwiftMultiplatform
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, carousels, details, images, netimages, database, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video, videolist
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, flingtaps, carousels, details, images, netimages, database, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video, videolist
 #if os(Linux)
     case linuxstyles
 #endif
@@ -48,6 +48,7 @@ enum LabScreen: String, CaseIterable {
         case .menus: return "New-style menus"
         case .sliders: return "Sliders"
         case .scrollends: return "Scroll ends"
+        case .flingtaps: return "Taps after a fling"
         case .carousels: return "Carousels & swipe"
         case .details: return "Material details"
         case .images: return "Images"
@@ -113,6 +114,7 @@ enum LabScreen: String, CaseIterable {
         case .menus: return { MenusScreen() }
         case .sliders: return { SlidersScreen() }
         case .scrollends: return { ScrollEndsScreen() }
+        case .flingtaps: return { FlingTapsScreen() }
         case .carousels: return { CarouselScreen() }
         case .details: return { DetailsScreen() }
         case .images: return { ImagesScreen() }
