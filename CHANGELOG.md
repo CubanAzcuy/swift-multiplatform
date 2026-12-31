@@ -4,4 +4,5 @@ Versions are named after the version of Compose they follow: `1.13.1-beta.2026.1
 
 ## Not released yet
 
+- `Modifier.placeholder` for loading content, on Android, Linux and Apple, after compose-placeholder; `Redacted` on Android and Linux too.
 - Follows Compose 1.13.1, Material 3 1.5.0 and Material 3 adaptive 1.3.0, compared file by file.
