@@ -315,7 +315,7 @@ final class TextFieldGestureTests: XCTestCase {
         let kinds: [(String, () -> Void)] = [
             ("BasicTextField, state, many lines", { BasicTextField(state: rememberTextFieldState(text), modifier: wide) }),
             ("BasicTextField, String", { let v = remember { mutableStateOf(text) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
-            ("BasicTextField, TextFieldValue", { let v = remember { mutableStateOf(TextFieldValue(text)) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
+            ("BasicTextField, TextFieldValue", { let v = remember { mutableStateOf(TextFieldValue(text: text)) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
             ("BasicSecureTextField", { BasicSecureTextField(state: rememberTextFieldState(text), modifier: wide) }),
             ("TextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatform.TextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide, singleLine: true) }),
             ("TextField, state", { SwiftMultiplatform.TextField(state: rememberTextFieldState(text), modifier: wide) }),
