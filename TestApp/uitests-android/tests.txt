@@ -69,6 +69,7 @@ PreviewHostTests
 RelayoutTests
 RenderEffectTests
 ScrollbarTests
+ListTapsTests
 ScrollHoldTests
 SharedTransitionTests
 SpellingTests
