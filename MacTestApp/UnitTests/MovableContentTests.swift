@@ -270,6 +270,35 @@ final class MovableContentLazyTests: XCTestCase {
     }
 #endif
 
+    /// A subcomposition inside movable content recomposes while the content is between its two places: a node it adds then has no root to
+    /// register its rect callback with.
+    @MainActor func testLayoutRectCallbackInMovedContent() throws {
+        let place = mutableStateOf(0), shown = mutableStateOf(false)
+        var tops: [CGFloat] = []
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let content = remember { movableContentOf {
+                    BoxWithConstraints { _ in
+                        if shown.value { Box(.size(50, 20).onLayoutRectChanged(debounceMillis: 0) { tops.append($0.boundsInRoot.minY) }) }
+                    }
+                } }
+                Column {
+                    Box(.fillMaxWidth().height(100)) { if place.value == 0 { content() } }
+                    Box(.fillMaxWidth().height(100)) { if place.value == 1 { content() } }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(tops, [])
+            // In one frame: the content leaves its place, and its subcomposition adds the node.
+            place.value = 1; shown.value = true
+            try t.waitForIdle()
+            XCTAssertEqual(tops.last ?? -1, 100, accuracy: 1, "told at the new place: \(tops)")
+            place.value = 0
+            try t.waitForIdle()
+            XCTAssertEqual(tops.last ?? -1, 0, accuracy: 1, "told after the next move: \(tops)")
+        }
+    }
+
     /// A slot kept for reuse gives its nodes to the next one, not its state, and its effects end when it leaves (as a lazy list's rows).
     @MainActor func testAPooledSlotKeepsNoStateForAnotherId() throws {
         let id = mutableStateOf("a")
