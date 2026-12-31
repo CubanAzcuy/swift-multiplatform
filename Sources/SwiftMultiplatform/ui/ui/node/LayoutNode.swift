@@ -1045,7 +1045,7 @@ public final class LayoutNode: Linked {
         if c.isVirtualScope { hasVirtualChild = true }
         children.insert(c, at: i); layoutTreeVersion &+= 1
         if c.modifiersDetached { c.reattachModifiers() }
-        RectWatch.admitWaiting()
+        RootWait.admit()
         childrenChanged()
     }
 
@@ -1085,7 +1085,7 @@ public final class LayoutNode: Linked {
             if n.modifiersDetached { n.reattachModifiers() }
         }
         children = nodes; layoutTreeVersion &+= 1
-        RectWatch.admitWaiting()
+        RootWait.admit()
         invalidateDrawContent()
     }
 

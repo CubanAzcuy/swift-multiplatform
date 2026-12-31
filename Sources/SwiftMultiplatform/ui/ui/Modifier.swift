@@ -48,6 +48,30 @@ struct ModifierNodeKinds: OptionSet {
     }
 }
 
+/// What needs the root of a node that has none yet: the node is in movable content between two places. Compose attaches such a node only
+/// when it is in the tree again.
+struct RootWait {
+    private weak var node: ModifierNode?
+    private let run: (LayoutOwner) -> Void
+    nonisolated(unsafe) private static var waiting: [RootWait] = []
+
+    /// Runs `run` with the root of `node`, at once or when it has one. A node that is detached by then is dropped.
+    static func whenRooted(_ node: ModifierNode, _ run: @escaping (LayoutOwner) -> Void) {
+        if let root = node.owner?.rootOwner { run(root) } else { waiting.append(RootWait(node: node, run: run)) }
+    }
+
+    /// Takes in those whose node has a root now. Called when nodes are put into a layout.
+    static func admit() {
+        guard !waiting.isEmpty else { return }
+        let all = waiting
+        waiting = []
+        for w in all {
+            guard let node = w.node, node.isAttached else { continue }
+            whenRooted(node, w.run)
+        }
+    }
+}
+
 /// Base class for custom modifier nodes (Compose's `Modifier.Node`). Nodes persist across recompositions
 /// while their element type stays at the same chain position; `update` receives new parameters.
 /// Capabilities are protocols, as in Compose: LayoutModifierNode, DrawModifierNode,
@@ -105,9 +129,10 @@ open class ModifierNode {
     /// Parent data changed: the parent layout measures again.
     public func invalidateParentData() { owner?.parent?.requestLayout() }
     /// Runs once the changes of this composition are applied.
+    /// In movable content that is on its way to another place it waits until the node has a root again.
     public func sideEffect(_ effect: @escaping () -> Void) {
-        guard let o = owner?.rootOwner else { preconditionFailure("sideEffect on a node that isn't attached") }
-        o.modifierLocalManager.onEndApplyChanges(effect)
+        guard isAttached else { preconditionFailure("sideEffect on a node that isn't attached") }
+        RootWait.whenRooted(self) { $0.modifierLocalManager.onEndApplyChanges(effect) }
     }
     /// Whether an update of it asks for a new layout (Compose's autoInvalidateUpdatedNode).
     var updateMeasures: Bool {
@@ -129,7 +154,7 @@ open class ModifierNode {
             if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
             noteFocus()
             announceProvidedValues()
-            if self is UnplacedAwareModifierNode { placementHandle = node.rootOwner?.positionWatch.rects.watchPlacement(self) }
+            if self is UnplacedAwareModifierNode { placementHandle = RectWatch.watchPlacement(self) }
             onAttach()
         }
     }

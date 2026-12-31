@@ -119,13 +119,22 @@ final class RectWatch {
         init(_ node: ModifierNode, _ watch: RectWatch?, _ throttle: Double, _ debounce: Double, _ callback: @escaping (RelativeLayoutBounds) -> Void) {
             self.node = node; self.watch = watch; self.throttle = throttle; self.debounce = debounce; self.callback = callback
         }
+        private var isUnregistered = false
         func unregister() {
+            isUnregistered = true
             watch?.entries.removeAll { $0 === self }
-            RectWatch.waiting.removeAll { $0 === self }
+        }
+        /// Joins the watch of the node's root, at once or when the node has one.
+        fileprivate func join(_ node: ModifierNode) {
+            RootWait.whenRooted(node) { [self] root in
+                guard !isUnregistered else { return }
+                let rects = root.positionWatch.rects
+                watch = rects
+                rects.entries.append(self)
+                if !placementOnly { root.onLayoutRequested() }
+            }
         }
     }
-    /// Those whose node has no root yet: it is in movable content between two places. Compose attaches such a node only when it is in the tree again.
-    nonisolated(unsafe) private static var waiting: [Entry] = []
     fileprivate(set) var entries: [Entry] = []
     var isEmpty: Bool { entries.isEmpty }
     private var wakeAt: Double?
@@ -136,28 +145,15 @@ final class RectWatch {
         // Without a debounce the throttle takes its place: so the place where the element came to rest is always told.
         let e = Entry(node, nil, Double(throttleMillis), Double(debounceMillis == 0 ? throttleMillis : debounceMillis), callback)
         e.everyLayout = everyLayout
-        waiting.append(e)
-        admitWaiting()
+        e.join(node)
         return e
     }
 
-    /// Takes in those whose node has a root now. Called when nodes are put into a layout.
-    static func admitWaiting() {
-        guard !waiting.isEmpty else { return }
-        for e in waiting {
-            guard let root = e.node?.owner?.rootOwner else { continue }
-            let watch = root.positionWatch.rects
-            e.watch = watch
-            watch.entries.append(e)
-            root.onLayoutRequested()
-        }
-        waiting.removeAll { $0.node == nil || $0.watch != nil }
-    }
-
-    func watchPlacement(_ node: ModifierNode) -> Entry {
-        let e = Entry(node, self, 0, 0) { _ in }
+    /// Like `register`, only to hear of the element leaving.
+    static func watchPlacement(_ node: ModifierNode) -> Entry {
+        let e = Entry(node, nil, 0, 0) { _ in }
         e.placementOnly = true
-        entries.append(e)
+        e.join(node)
         return e
     }
 
