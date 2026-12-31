@@ -36,8 +36,13 @@ final class TypographyParityTests: XCTestCase {
                 let ours = typography[keyPath: keyPath]
                 XCTAssertEqual(ours.size, ui.pointSize, accuracy: 0.01,
                                "\(style.rawValue) pointSize at \(category.rawValue)")
-                // UIKit's text styles: headline is semibold, the others regular.
-                XCTAssertEqual(ours.role.weight.weight, style == .headline ? 600 : 400, "\(style.rawValue) weight at \(category.rawValue)")
+                // UIKit's text styles: headline is semibold (bold on the Mac), the others regular.
+                #if targetEnvironment(macCatalyst)
+                let headline = 700
+                #else
+                let headline = 600
+                #endif
+                XCTAssertEqual(ours.role.weight.weight, style == .headline ? headline : 400, "\(style.rawValue) weight at \(category.rawValue)")
             }
         }
     }
