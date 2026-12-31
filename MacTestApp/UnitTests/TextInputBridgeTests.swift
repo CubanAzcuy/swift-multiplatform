@@ -107,6 +107,28 @@ final class TextInputBridgeTests: XCTestCase {
         XCTAssertEqual(KeyboardOptions().merge(KeyboardOptions(showsSuggestions: false)).showsSuggestions, false)
     }
 
+    /// Return in a one line Material field with no action of its own runs `onDone`, as in Compose.
+    func testMaterialOneLineFieldHasDone() throws {
+        var done = 0
+        let actions = KeyboardActions(onDone: { _ in done += 1 })
+        let fields: [() -> Void] = [
+            { SwiftMultiplatform.TextField(value: "a", onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatform.TextField(value: TextFieldValue(text: "a"), onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatform.OutlinedTextField(value: "a", onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatform.OutlinedTextField(value: TextFieldValue(text: "a"), onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+        ]
+        for field in fields {
+            try runComposeUiTest(size: CGSize(width: 300, height: 120)) { t in
+                try t.setContent { field() }
+                try t.onNodeWithTag("field").performTextInput("")
+                try t.waitForIdle()
+                try XCTUnwrap(t.view).textInputService.host.insertText("\n")
+                try t.waitForIdle()
+            }
+        }
+        XCTAssertEqual(done, 4)
+    }
+
     func testSpellCheckUnderlinesMisspelledWords() throws {
         let ranges = SpellChecker.shared.misspelled("Thiss is wrng okay")
         XCTAssertEqual(ranges.map { $0.location }, [0, 9])
