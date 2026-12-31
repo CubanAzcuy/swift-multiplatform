@@ -72,5 +72,17 @@ final class LinuxDesktopTests: XCTestCase {
         XCTAssertEqual(asked, [.init(kind: .save, location: "/tmp/a.txt"), .init(kind: .folder, multiple: true)])
         XCTAssertEqual(answers, [nil, [], []])
     }
+    /// The texts are GVariant strings, whatever is in them, and no shell reads them.
+    func testNotificationArguments() {
+        XCTAssertEqual(LinuxDesktop.variantText("it's $(x) \\ \n\u{1}"), "'it\\'s $(x) \\\\ \\n\\u0001'")
+        let call = LinuxDesktop.addNotification("mail", "New", "Two")
+        XCTAssertEqual(call.first, "gdbus")
+        XCTAssertEqual(Array(call.suffix(3)), ["org.freedesktop.portal.Notification.AddNotification", "'mail'", "{'title': <'New'>, 'body': <'Two'>}"])
+    }
+    func testRunningAProgram() {
+        XCTAssertTrue(LinuxDesktop.run(["true"]))
+        XCTAssertFalse(LinuxDesktop.run(["false"]))
+        XCTAssertFalse(LinuxDesktop.run(["no-such-program-here"]))
+    }
 }
 #endif
