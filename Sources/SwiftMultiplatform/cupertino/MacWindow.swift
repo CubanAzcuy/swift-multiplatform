@@ -76,9 +76,12 @@ func MacToolbarGroup(content: @escaping () -> Void) {
 }
 
 /// While something on the page draws a toolbar at the window's top, the window has none of its own: its title goes, and its buttons stand in ours.
-func MacTitlebar(_ on: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+/// `NavigationStack`, `TabView` and `NavigationSplitView` do this themselves. An app with a bar of its own calls it beside that bar: without it the title bar takes
+/// every click there. Controls up to 50 points high get theirs; a press on anything else moves the window. The page has to begin at the window's top edge,
+/// and the bar leaves `macWindowButtons` free at its start. Does nothing on an iPhone or iPad.
+public func MacTitlebar(_ on: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     #if targetEnvironment(macCatalyst)
-    guard Mac.isOn, let view = LocalView.current as? ComposeView else { return }
+    guard let view = LocalView.current as? ComposeView else { return }
     DisposableEffect(on, ObjectIdentifier(view), file: file, line: line, column: column) { [weak view] in
         guard on else { return {} }
         MainActor.assumeIsolated { view?.claimTitlebar(1) }
@@ -86,8 +89,8 @@ func MacTitlebar(_ on: Bool, file: StaticString = #fileID, line: UInt = #line, c
     }
     #endif
 }
-/// The room the window's three buttons take at the start of a toolbar that begins at the window's edge.
-var macWindowButtons: CGFloat {
+/// The room the window's three buttons take at the start of a toolbar that begins at the window's edge; 0 without `MacTitlebar`. Read it in a composable.
+public var macWindowButtons: CGFloat {
     #if targetEnvironment(macCatalyst)
     (LocalView.current as? ComposeView)?.windowButtons.value ?? 0
     #else
