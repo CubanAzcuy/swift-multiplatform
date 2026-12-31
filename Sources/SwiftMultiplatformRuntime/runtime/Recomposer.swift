@@ -18,7 +18,8 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// The clock of the composition whose effect/task is running (task-local).
     @TaskLocal public static var current: FrameClock?
 
-    private var awaiters: [(id: Int, run: (Int64) -> Void, fail: ((Error) -> Void)?)] = []
+    private typealias Awaiter = (id: Int, run: (Int64) -> Void, fail: ((Error) -> Void)?)
+    private var awaiters: [Awaiter] = [], spare: [Awaiter] = []
     /// Set by `cancel`: nothing waits for a frame here any more.
     private var failureCause: Error?
     private var lastAwaiter = 0
@@ -109,14 +110,16 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<R?, Never>) in
                 run.continuation = c
-                func wait() {
-                    run.id = add({ [unowned self] nanos in
-                        guard run.continuation != nil else { return }
-                        // The frame's code has this clock, as a coroutine started in Compose's frame block has it.
-                        MainActor.assumeIsolated { if let r = FrameClock.$current.withValue(self, operation: { step(nanos) }) { run.end(r) } else if run.continuation != nil { wait() } }
-                    }, fail: { _ in run.end(nil) })
+                // The same two closures wait for every frame of the run.
+                run.fail = { _ in run.end(nil) }
+                run.tick = { [unowned self] nanos in
+                    guard run.continuation != nil else { return }
+                    // The frame's code has this clock, as a coroutine started in Compose's frame block has it.
+                    MainActor.assumeIsolated {
+                        if let r = FrameClock.$current.withValue(self, operation: { step(nanos) }) { run.end(r) } else if let tick = run.tick { run.id = add(tick, fail: run.fail) }
+                    }
                 }
-                wait()
+                run.id = add(run.tick!, fail: run.fail)
                 ending?.end = { [weak self] in
                     guard run.continuation != nil else { return }
                     if let id = run.id { self?.remove(id) }
@@ -166,13 +169,18 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
 
     public func sendFrame(_ nanos: Int64) {
         lastFrameNanos = nanos
-        let ready = lock.withLock {
-            let ready = awaiters
-            if !ready.isEmpty { awaiters.removeAll(keepingCapacity: true) }
+        var ready: [Awaiter] = lock.withLock {
+            guard !awaiters.isEmpty else { return [] }
+            // The two lists take turns, so no frame makes a new one.
+            var ready = spare
+            spare = []
+            swap(&ready, &awaiters)
             return ready
         }
         guard !ready.isEmpty else { return }
         trace("Recomposer:animation") { for f in ready { f.run(nanos) } }
+        ready.removeAll(keepingCapacity: true)
+        lock.withLock { spare = ready }
     }
 }
 
@@ -192,7 +200,9 @@ private final class FrameThrowingWait<R>: @unchecked Sendable {
 private final class FrameRun<R>: @unchecked Sendable {
     var id: Int?
     var continuation: CheckedContinuation<R?, Never>?
-    func end(_ r: R?) { nonisolated(unsafe) let r = r; continuation?.resume(returning: r); continuation = nil }
+    /// They hold this run, until it ends.
+    var tick: ((Int64) -> Void)?, fail: ((Error) -> Void)?
+    func end(_ r: R?) { nonisolated(unsafe) let r = r; tick = nil; fail = nil; continuation?.resume(returning: r); continuation = nil }
 }
 
 /// Ends a `frames` run before its next frame: the run returns nil. For what takes over from it (Compose cancels the one that ran).

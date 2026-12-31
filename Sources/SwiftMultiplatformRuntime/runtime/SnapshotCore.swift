@@ -577,7 +577,9 @@ enum SnapshotEngine {
 
     /// Applies whose observers are running.
     static var announcing = 0
-    static var applyObservers: [Int: (Set<ObjectIdentifier>, Snapshot) -> Void] = [:]
+    static var applyObservers: [Int: (Set<ObjectIdentifier>, Snapshot) -> Void] = [:] { didSet { observersInOrder = nil } }
+    /// `applyObservers` in the order they came, kept until one comes or goes: every frame of an animation asks for them.
+    private static var observersInOrder: [(Set<ObjectIdentifier>, Snapshot) -> Void]?
     static var globalWriteObservers: [Int: (StateObject) -> Void] = [:]
     static var nextObserverID = 0
     static var derivedByDependency: [ObjectIdentifier: [WeakDerived]] = [:]
@@ -596,7 +598,7 @@ enum SnapshotEngine {
         let outer = changedDerived              // an observer may deliver another change
         changedDerived = [:]
         defer { changedDerived = outer }
-        var frontier = changed
+        var frontier = withLock { derivedByDependency.isEmpty } ? [] : changed
         while !frontier.isEmpty {
             var next = Set<ObjectIdentifier>()
             for id in frontier {
@@ -621,7 +623,10 @@ enum SnapshotEngine {
         }
         let observers = withLock {
             announcing += 1
-            return applyObservers.sorted { $0.key < $1.key }.map(\.value)     // in the order they came
+            if let observersInOrder { return observersInOrder }
+            let sorted = applyObservers.sorted { $0.key < $1.key }.map(\.value)
+            observersInOrder = sorted
+            return sorted
         }
         defer { withLock { announcing -= 1 } }
         let snapshot: Snapshot = applied ?? withLock { global }

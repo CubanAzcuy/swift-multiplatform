@@ -56,6 +56,8 @@ final class HeadlessHost {
         PointerTimeoutClock.advance(to: Double(now) / 1000)
         runWaiting()
         guard let words = view.frame(nanos: now * 1_000_000) else { return false }
+        let missed = view.layersPassedBy
+        precondition(missed.isEmpty, "layers \(missed) have changed and the next frame would not look at them")
         replay.take(words)
         return true
     }

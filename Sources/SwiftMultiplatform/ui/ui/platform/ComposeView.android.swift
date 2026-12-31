@@ -799,6 +799,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public var rootLayerID: Int32 { rootNode.isolationLayer?.id ?? 0 }
     public var recordedLayers: Int { writer.recorded }
     public var changedProperties: Int { writer.propsWritten }
+    #if os(Linux)
+    /// For tests, see `FrameWriter.passedBy`. Only what is drawn: a view that waits to draw may hold anything.
+    var layersPassedBy: [Int32] { writer.passedBy(([rootNode] + overlayNodes).compactMap(\.isolationLayer).filter { sentRoots.contains($0.id) }) }
+    #endif
 
     // Touch. Compose's pointer input sees every finger; a drag past the slop scrolls.
     @WeakNode private var frontWindow: LayoutNode?

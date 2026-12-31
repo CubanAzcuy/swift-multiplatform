@@ -41,11 +41,39 @@ final class RenderNode: Linked {
     @WeakNode var node: LayoutNode?
     var props = GraphicsLayerScope() { didSet { resolved = nil; if props.movesDifferently(from: oldValue) { moved() } } }
     /// `props` or the result of `propsBlock`, kept until a state it read changes.
-    var resolved: GraphicsLayerScope?
-    var bounds: CGRect = .zero { didSet { if bounds.size != oldValue.size, propsBlock != nil { resolved = nil }; if bounds != oldValue, movesWithBounds { moved() } } }
+    var resolved: GraphicsLayerScope? { didSet { if case nil = resolved { touch() } } }
+    var bounds: CGRect = .zero { didSet { if bounds != oldValue { touch() }; if bounds.size != oldValue.size, propsBlock != nil { resolved = nil }; if bounds != oldValue, movesWithBounds { moved() } } }
     var matrixCache: LayerMatrix?
     var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil; moved() } }
-    var isDirty = true
+    var isDirty = true { didSet { if isDirty { touch() } } }
+
+    // What the frame has to look at (FrameWriter.visit). A layer that is `touched` has only touched ones above it.
+    /// This layer, or one drawn inside it, has changed since it was last written.
+    private(set) var touched = true
+    /// It holds a GraphicsLayer's recording, or a layer that is drawn in two places: neither is reached by one way up, so it is always looked at.
+    private(set) var always = false
+    /// The layer it was last drawn in.
+    @WeakNode private(set) var holder: RenderNode?
+    private var drawnTwice = false
+    private func touch() {
+        guard !touched else { return }
+        touched = true
+        var up = holder
+        while let l = up, !l.touched { l.touched = true; up = l.holder }
+    }
+    /// Begins its turn: what changes from here on is for the next frame.
+    func beginVisit() { touched = false }
+    /// Its children have had their turn.
+    func endVisit() { always = isRecorded || drawnTwice || children.contains { $0.always } }
+    /// `parent` has just drawn it.
+    func drawn(in parent: RenderNode) {
+        let before = holder
+        guard before !== parent else { return }
+        holder = parent
+        drawnTwice = before.map { b in b.children.contains { $0 === self } } ?? false
+        // The other one keeps looking at it too.
+        if drawnTwice { always = true; var up = before; while let l = up, !l.always { l.always = true; up = l.holder } }
+    }
     /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
     var edges: Int32 = 0
     var words: [Int32] = []
@@ -55,6 +83,7 @@ final class RenderNode: Linked {
     /// Op.depth as last written: rotationX, rotationY, cameraDistance, compositing strategy, then the layer's paint and outsets.
     var sentDepth: [Int32] = [0, 0, Int32(bitPattern: Float(8).bitPattern), 0, -1, 0, 0, 0, 0, 0, 0]
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
+    var writtenOrigin = CGPoint.zero              // where it was when the layers inside it were last written
 
     init(role: Role, node: LayoutNode) { self.role = role; self.node = node; isRecorded = false; id = RenderNode.nextID; RenderNode.nextID += 1; link.own = self }
 
@@ -657,15 +686,21 @@ final class Picture {
 final class FrameWriter {
     var out: [Int32] = []
     var recorded = 0, propsWritten = 0
+    /// How many layers the last frame looked at.
+    private(set) var visited = 0
+    private var scale: CGFloat = 0
     let observer: OwnerObserver, atlas: GlyphAtlas
     init(observer: OwnerObserver, atlas: GlyphAtlas) { self.observer = observer; self.atlas = atlas }
 
     func build(roots: [RenderNode], scale: CGFloat) {
-        out.removeAll(keepingCapacity: true); recorded = 0; propsWritten = 0
-        for r in roots { visit(r, parentOrigin: .zero, scale: scale) }
+        out.removeAll(keepingCapacity: true); recorded = 0; propsWritten = 0; visited = 0
+        // Everything is written in pixels.
+        let all = scale != self.scale
+        self.scale = scale
+        for r in roots { visit(r, parentOrigin: .zero, scale: scale, all: all) }
         // Recorded, but drawn nowhere: it may still be read.
         let waiting = RenderNode.waiting; RenderNode.waiting = []
-        for l in waiting { if let l = l.value, l.pending != nil { visit(l, parentOrigin: .zero, scale: scale) } }
+        for l in waiting { if let l = l.value, l.pending != nil { visit(l, parentOrigin: .zero, scale: scale, all: all) } }
         Freed.lock.lock(); defer { Freed.lock.unlock() }
         for id in Freed.layers { out.append(Op.freeLayer); out.append(id) }
         for id in Freed.texts { out.append(Op.freeText); out.append(id) }
@@ -679,9 +714,35 @@ final class FrameWriter {
     }
     /// Layers recorded or changed in this frame, while something votes for a frame rate.
     var changed: [RenderNode] = []
-    private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
+    #if os(Linux)
+    /// For tests: the layers a frame would pass by although they have something to write. It changes nothing.
+    func passedBy(_ roots: [RenderNode]) -> [Int32] {
+        var found: [Int32] = [], seen = Set<Int32>()
+        for r in roots { passedBy(r, in: nil, &found, &seen) }
+        return found
+    }
+    private func passedBy(_ l: RenderNode, in parent: RenderNode?, _ found: inout [Int32], _ seen: inout Set<Int32>) {
+        guard seen.insert(l.id).inserted else { return }
+        if l.touched || l.always {
+            // It has its turn only if the ones above it have theirs.
+            if let parent, !parent.touched, !parent.always { found.append(l.id) }
+        } else {
+            let origin = parent?.bounds.origin ?? .zero
+            func px(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float((v * scale).rounded()).bitPattern) }
+            let place = SIMD4(px(l.bounds.minX - origin.x), px(l.bounds.minY - origin.y), px(l.bounds.width), px(l.bounds.height))
+            // Below one that moved the places are written with it.
+            let moved = parent.map { $0.bounds.origin != $0.writtenOrigin } ?? false
+            if l.resolved == nil || l.pending != nil || l.isDirty && l.node != nil || !moved && place != l.sent { found.append(l.id) }
+        }
+        for c in l.children { passedBy(c, in: l, &found, &seen) }
+    }
+    #endif
+    /// `all`: the layers inside have their turn whether they changed or not.
+    private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat, all: Bool) {
         l.followSource()
+        l.beginVisit(); visited += 1
         let before = recorded + propsWritten
+        var redrawn = false
         let b = l.bounds, parentOrigin = l.isRecorded ? b.origin : parentOrigin       // a GraphicsLayer is placed where it is drawn
         @inline(__always) func f(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
         @inline(__always) func px(_ v: CGFloat) -> Int32 { f((v * s).rounded()) }
@@ -748,7 +809,7 @@ final class FrameWriter {
             propsWritten += 1
         }
         if let words = l.pending {
-            l.pending = nil; recorded += 1
+            l.pending = nil; recorded += 1; redrawn = true
             out.append(Op.record); out.append(l.id); out.append(Int32(words.count)); out += words
         }
         if l.isDirty, let node = l.node {
@@ -760,11 +821,18 @@ final class FrameWriter {
                 r.endZ()        // a section left open ends with the recording
                 #endif
             }
-            l.isDirty = false; l.children = r.children; l.words = []; recorded += 1
+            l.isDirty = false; l.children = r.children; l.words = []; recorded += 1; redrawn = true
             out.append(Op.record); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
         }
         if !FrameRateVotes.nodes.isEmpty, recorded + propsWritten != before { changed.append(l) }
-        for c in l.children { visit(c, parentOrigin: b.origin, scale: s) }
+        // Their places are written from this one's.
+        let each = all || redrawn || b.origin != l.writtenOrigin
+        l.writtenOrigin = b.origin
+        for c in l.children {
+            if redrawn { c.drawn(in: l) }
+            if each || c.touched || c.always { visit(c, parentOrigin: b.origin, scale: s, all: all) }
+        }
+        l.endVisit()
     }
 }
 #endif
