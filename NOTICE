@@ -26,7 +26,7 @@ Molecule (https://github.com/cashapp/molecule), Copyright Square, Inc., Apache L
 
 Haze (https://github.com/chrisbanes/haze), Copyright 2023 Christopher Banes and
 the Haze project contributors, Apache License 2.0: the files under
-`Sources/SwiftMultiplatform/haze/`, `haze/` and the noise picture
+`Sources/SwiftMultiplatformGlass/haze/`, `haze/` and the noise picture
 `haze_noise.webp` in swift-multiplatform-android are translated or copied from version 2.3.0.
 
 compose-placeholder (https://github.com/eygraber/compose-placeholder), Copyright 2023 Eliezer Graber, Apache License 2.0:

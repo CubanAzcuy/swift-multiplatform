@@ -59,6 +59,8 @@ two of them may have the same name. Shared code calls a function; each folder ha
 - One target for each module, not one for each platform. `module("FeatureSearch", "source/feature/search", ["Core", ui])` in `Package.swift`.
 - Another module sees only what is `public`. Features don't import each other; `source/app` knows them all.
 - On Android all Swift modules end up in one library file.
+- `SwiftMultiplatform` is the core. Controls come from a product of their own, which the module lists and imports: `SwiftMultiplatformMaterial3`
+  (Android, Linux), `SwiftMultiplatformCupertino` (Apple), `SwiftMultiplatformGlass` (haze and glass).
 - A module with Kotlin has a second half: a Gradle library named in `platform/android/settings.gradle.kts` and in the app's dependencies, by hand today.
 - In Xcode, a test bundle that the app hosts links nothing from the library: it gets the app's copy. Linking one of its
   products puts a second copy of the runtime into the app, which crashes on the first screen ("SwiftMultiplatformRuntime is

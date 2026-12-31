@@ -196,9 +196,19 @@ Packages of their own; take the ones you need:
 | `Sources/SwiftMultiplatform/ui` | `compose/ui` |
 | `Sources/SwiftMultiplatform/foundation` | `compose/foundation` |
 | `Sources/SwiftMultiplatform/animation` | `compose/animation` |
-| `Sources/SwiftMultiplatform/material3` | `compose/material3` |
-| `Sources/SwiftMultiplatform/haze` | [Haze](https://github.com/chrisbanes/haze) |
-| `Sources/SwiftMultiplatform/cupertino`, `glass` | Our own: Apple's controls and Liquid Glass |
+| `Sources/SwiftMultiplatformMaterial3` | `compose/material3` |
+| `Sources/SwiftMultiplatformGlass/haze` | [Haze](https://github.com/chrisbanes/haze) |
+| `Sources/SwiftMultiplatformCupertino`, `SwiftMultiplatformGlass/glass` | Our own: Apple's controls and Liquid Glass |
+
+Each design library is a product of its own, and each import brings the core with it:
+
+| Import | What it gives |
+|---|---|
+| `SwiftMultiplatform` | The core: runtime, ui, foundation, animation. No design library. |
+| `SwiftMultiplatformMaterial3` | Material 3, on Android and Linux. On Apple only its adaptive layouts, window size classes and colour maths. |
+| `SwiftMultiplatformCupertino` | SwiftUI's controls and containers, on Apple. On Android and Linux only `containerShape` and concentric corners. |
+| `SwiftMultiplatformGlass` | Haze and the glass controls. |
+| `SwiftMultiplatformTvMaterial` | Android TV's Material, with Material 3 behind it. |
 
 ## Differences from Compose
 
