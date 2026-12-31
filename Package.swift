@@ -10,6 +10,9 @@ func library(_ repo: String) -> Package.Dependency {
     Context.environment["SWIFT_MULTIPLATFORM_LOCAL"].map { .package(path: "\($0)/\(repo)") } ?? .package(url: "https://github.com/CubanAzcuy/\(repo).git", branch: "main")
 }
 
+// The build says whether the app has Foundation on Android, Linux and the web; where it has, its value types are used.
+let appFoundation = Context.environment["COMPOSE_FOUNDATION"] == "1"
+
 let package = Package(
     name: "SwiftMultiplatform",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
@@ -38,7 +41,7 @@ let package = Package(
         // Optional: runs a presenter without a screen, for tests.
         .target(name: "SwiftMultiplatformMolecule", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux, .wasi]))]),
         // Android, Linux and WebAssembly: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
-        .target(name: "SwiftMultiplatformFoundation"),
+        .target(name: "SwiftMultiplatformFoundation", swiftSettings: appFoundation ? [.define("COMPOSE_FOUNDATION")] : []),
         .testTarget(name: "SwiftMultiplatformRuntimeTests", dependencies: ["SwiftMultiplatformRuntime"]),
         // WebAssembly's Dispatch stand-in: its logic on every platform (a link to the source file), and the main queue's order
         // against the platform's own.

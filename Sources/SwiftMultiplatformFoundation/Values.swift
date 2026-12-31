@@ -15,6 +15,14 @@
  */
 // Modified for SwiftMultiplatform: the URL, date, percent and base64 parts of Foundation that a library needs, in plain Swift.
 #if os(Android) || os(Linux) || os(WASI)
+#if COMPOSE_FOUNDATION
+// The app has Foundation, so its values are ours too: a `Data` the app holds is the one a library takes.
+@_exported import struct Foundation.Data
+@_exported import struct Foundation.Date
+@_exported import struct Foundation.Locale
+@_exported import struct Foundation.URL
+@_exported import struct Foundation.UUID
+#else
 #if os(Android)   // Android only
 import Android
 #elseif os(WASI)
@@ -187,4 +195,5 @@ public extension Data {
         self.init(out)
     }
 }
+#endif
 #endif

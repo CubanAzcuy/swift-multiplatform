@@ -212,6 +212,7 @@ public struct NSString {
     public init(string s: String) { u = Array(s.utf16) }
 }
 
+#if !COMPOSE_FOUNDATION   // else Foundation's own, see Values.swift
 // Small stand-ins for the few remaining Foundation value types.
 public struct UUID: Hashable, Sendable {
     private let a = UInt64.random(in: .min ... .max), b = UInt64.random(in: .min ... .max)
@@ -275,6 +276,7 @@ public struct Locale: Hashable, Sendable {
     }
     public var region: Region? { language.region }
 }
+#endif
 #if os(WASI)
 private let environ: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? = nil      // a page has no environment
 #endif

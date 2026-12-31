@@ -25,7 +25,7 @@ public protocol SaveableCodec: Sendable {
 public struct BinarySaveableCodec: SaveableCodec {
     public init() {}
     public func encode<T: Encodable>(_ value: T) throws -> Data { Data(try BinaryCoder.encode(value)) }
-    public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T { try BinaryCoder.decode(type, from: data.bytes) }
+    public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T { try BinaryCoder.decode(type, from: [UInt8](data)) }
 }
 public typealias DefaultSaveableCodec = BinarySaveableCodec
 #else
