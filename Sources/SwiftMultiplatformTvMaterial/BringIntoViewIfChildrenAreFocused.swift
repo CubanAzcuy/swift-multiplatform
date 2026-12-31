@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. A node of its own instead of `composed`.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

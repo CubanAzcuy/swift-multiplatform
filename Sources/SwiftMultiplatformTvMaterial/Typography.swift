@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. Named MaterialTypography as in the phone's Material: Typography is the basic theme's here.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

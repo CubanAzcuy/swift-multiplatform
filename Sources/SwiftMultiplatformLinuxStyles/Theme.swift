@@ -8,6 +8,7 @@
 #if os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 public let LocalLinuxLook = compositionLocalOf { LinuxLook(LinuxAppearance()) }

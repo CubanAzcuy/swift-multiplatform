@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The scale is read while drawing: a card that grows is not composed again for each frame, as Google's is.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

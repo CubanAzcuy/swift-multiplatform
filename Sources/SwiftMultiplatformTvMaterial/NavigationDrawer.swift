@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. Google also measures how wide the closed drawer is, and uses that nowhere; left out.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

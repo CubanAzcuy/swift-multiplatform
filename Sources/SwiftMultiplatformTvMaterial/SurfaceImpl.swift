@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The remote's centre key is heard by a node of its own instead of a `composed` modifier, and the z-order of the focused surface is read where it is
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

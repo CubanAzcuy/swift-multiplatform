@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The background and the content are measured to the button's size in the same pass; Google writes the size into a state and composes twice.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

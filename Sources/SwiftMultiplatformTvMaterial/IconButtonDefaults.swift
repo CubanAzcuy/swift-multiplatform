@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

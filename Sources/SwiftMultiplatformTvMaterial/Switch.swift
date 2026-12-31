@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The thumb moves and grows where it is laid out; Google composes the switch again for every frame of it.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

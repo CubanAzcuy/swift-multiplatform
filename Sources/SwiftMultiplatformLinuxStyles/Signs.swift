@@ -7,6 +7,7 @@
 #if os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 
 enum Turn { case left, right, up, down }
 

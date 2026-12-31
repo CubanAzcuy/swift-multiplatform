@@ -183,7 +183,7 @@ public final class LayoutNode: Linked {
     /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
     var prefetchState: LazyLayoutPrefetchState?
     /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
-    package(set) var isolationLayer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
+    package var isolationLayer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
     /// The layers of `placeWithLayer(GraphicsLayer)`, by the chain element whose block placed with one; -1: this node, by its parent.
     private(set) var placementGraphics: [Int: GraphicsLayer]?
     /// The layer whose transform and clip a press on this node goes through.

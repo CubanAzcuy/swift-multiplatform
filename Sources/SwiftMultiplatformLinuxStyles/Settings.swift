@@ -10,6 +10,7 @@ import SwiftMultiplatformFoundation
 #if canImport(Glibc)
 import Glibc
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 #endif
 
 enum DesktopSettings {

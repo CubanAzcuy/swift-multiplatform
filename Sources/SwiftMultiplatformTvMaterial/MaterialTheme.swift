@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The current theme is read through MaterialThemeValues, as in the phone's Material.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

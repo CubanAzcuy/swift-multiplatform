@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The animated colours are read while drawing. While disabled the colours change at once, as Google's.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

@@ -9,6 +9,7 @@
 import Glibc
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 
 public struct LinuxLook: Equatable {
     public var style: LinuxStyle, dark: Bool

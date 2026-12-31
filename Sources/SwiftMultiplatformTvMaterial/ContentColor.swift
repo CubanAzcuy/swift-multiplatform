@@ -22,4 +22,5 @@ import SwiftMultiplatformRuntime
 // the library come with this module: an app for Android TV imports SwiftMultiplatformTvMaterial in place of SwiftMultiplatform, and what has the
 // same name in both (Button, Surface, MaterialTheme, ...) is the television's.
 @_exported import SwiftMultiplatform
+@_exported import SwiftMultiplatformMaterial3
 #endif

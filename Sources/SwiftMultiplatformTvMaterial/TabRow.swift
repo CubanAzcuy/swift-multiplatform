@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The indicator is composed while measuring, where the tabs' places are already known, not while placing. It moves and grows without being composed again.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

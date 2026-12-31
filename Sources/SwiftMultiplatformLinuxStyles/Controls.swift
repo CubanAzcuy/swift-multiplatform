@@ -8,6 +8,7 @@
 #if os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformRuntime
 
 public enum LinuxButtonKind { case normal, suggested, destructive, flat }

@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. Named MaterialShapes as in the phone's Material: Shapes is the basic theme's here.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

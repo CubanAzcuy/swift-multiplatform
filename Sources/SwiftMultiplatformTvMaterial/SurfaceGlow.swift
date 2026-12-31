@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. A drop shadow of the shape: Android blurs setShadowLayer's shadow and BlurMaskFilter's alike. Without a glow there is nothing to draw, and no node.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

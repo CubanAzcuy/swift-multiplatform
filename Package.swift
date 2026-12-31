@@ -65,10 +65,14 @@ let package = Package(
 package.products.append(.library(name: "SwiftMultiplatform", targets: ["SwiftMultiplatform"]))
 // For packages of their own that keep Foundation out on Android and Linux, such as Tile.
 package.products.append(.library(name: "SwiftMultiplatformFoundation", targets: ["SwiftMultiplatformFoundation"]))
+// The design libraries, each a product of its own: an app takes those whose controls it uses.
+for design in ["SwiftMultiplatformMaterial3", "SwiftMultiplatformCupertino", "SwiftMultiplatformGlass"] {
+    package.products.append(.library(name: design, targets: [design]))
+}
 // Android TV's Material. An app for a television imports it in place of SwiftMultiplatform, which comes with it.
 package.products.append(.library(name: "SwiftMultiplatformTvMaterial", targets: ["SwiftMultiplatformTvMaterial"]))
 package.targets += [
-    .target(name: "SwiftMultiplatformTvMaterial", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+    .target(name: "SwiftMultiplatformTvMaterial", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformMaterial3", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
     // and Linux compiles those that have nothing of Android in them, with .linux.swift files in place of the rest.
@@ -76,8 +80,16 @@ package.targets += [
             // Experimental: frames are encoded on a thread of their own (Apple only).
             swiftSettings: Context.environment["MC_RENDER_THREAD"] != nil ? [.define("MC_RENDER_THREAD")] : [],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
+    // Material 3: Android and Linux; on Apple only its adaptive layouts, window size classes and colour maths.
+    .target(name: "SwiftMultiplatformMaterial3", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+    // Apple's controls. Android and Linux compile only the concentric corners.
+    .target(name: "SwiftMultiplatformCupertino", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+    // Haze and glass. Their text and ripple are Cupertino's on Apple, Material 3's on Android and Linux.
+    .target(name: "SwiftMultiplatformGlass", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformCupertino",
+                                                            .target(name: "SwiftMultiplatformMaterial3", condition: .when(platforms: [.android, .linux])),
+                                                            .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
-    .testTarget(name: "SwiftMultiplatformTests", dependencies: ["SwiftMultiplatform"]),
+    .testTarget(name: "SwiftMultiplatformTests", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformMaterial3", "SwiftMultiplatformCupertino", "SwiftMultiplatformGlass"]),
 ]
 #endif
 
@@ -110,10 +122,11 @@ if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(at
         .target(name: "SwiftMultiplatformSkia", exclude: [],
                 cxxSettings: [.headerSearchPath(".")] + (defines + windowDefines).map { .define($0.0, to: $0.1) } + (flagsAreGiven ? [] : [.unsafeFlags(folders + ["-fno-rtti"])]),
                 linkerSettings: (flagsAreGiven ? [] : [.unsafeFlags(libraryFolders)]) + linked.map { .linkedLibrary($0) }),
-        .executableTarget(name: "linux-shot", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"], path: "Platforms/Linux/linux-shot"),
+        .executableTarget(name: "linux-shot", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformMaterial3", "SwiftMultiplatformCupertino", "SwiftMultiplatformGlass", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"], path: "Platforms/Linux/linux-shot"),
     ]
     package.products.append(.executable(name: "linux-shot", targets: ["linux-shot"]))
-    for t in package.targets where t.name == "SwiftMultiplatform" { t.dependencies.append("SwiftMultiplatformSkia") }
+    // The glass hands Skia its shaders itself.
+    for t in package.targets where t.name == "SwiftMultiplatform" || t.name == "SwiftMultiplatformGlass" { t.dependencies.append("SwiftMultiplatformSkia") }
     // The screen reader's side of the window, when pkg-config's folders have AccessKit (Tools/get-accesskit.sh).
     let pkgConfig: [String] = (Context.environment["PKG_CONFIG_PATH"]?.split(separator: ":").map(String.init) ?? [])
         + ["/usr/local/lib", "/usr/local/lib64", "/usr/local/share", "/usr/lib", "/usr/lib64", "/usr/share", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu"].map { "\($0)/pkgconfig" }
@@ -128,8 +141,8 @@ if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(at
 #if os(Linux)
 package.products.append(.library(name: "SwiftMultiplatformLinuxStyles", targets: ["SwiftMultiplatformLinuxStyles"]))
 package.targets += [
-    .target(name: "SwiftMultiplatformLinuxStyles", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]),
-    .testTarget(name: "SwiftMultiplatformLinuxStylesTests", dependencies: ["SwiftMultiplatformLinuxStyles", "SwiftMultiplatform", "SwiftMultiplatformRuntime"]),
+    .target(name: "SwiftMultiplatformLinuxStyles", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformMaterial3", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]),
+    .testTarget(name: "SwiftMultiplatformLinuxStylesTests", dependencies: ["SwiftMultiplatformLinuxStyles", "SwiftMultiplatform", "SwiftMultiplatformMaterial3", "SwiftMultiplatformRuntime"]),
 ]
 #endif
 

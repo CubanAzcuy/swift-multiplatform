@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. What the carousel does when its page is on its way or arrived, and which key goes where, as Google's.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

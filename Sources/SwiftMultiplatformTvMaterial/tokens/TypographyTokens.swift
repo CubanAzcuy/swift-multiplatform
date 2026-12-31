@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. TypeScaleTokens and TypefaceTokens are written into the styles.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

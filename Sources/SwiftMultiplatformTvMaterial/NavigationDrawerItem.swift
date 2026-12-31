@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The width is read where the item is measured, so opening the drawer composes an item once and not for every frame.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 

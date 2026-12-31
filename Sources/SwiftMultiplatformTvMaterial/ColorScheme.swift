@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. Named MaterialColorScheme as in the phone's Material: ColorScheme is the basic theme's here. A value, so a changed scheme is another one.
 #if os(Android) || os(Linux)
 import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
