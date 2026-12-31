@@ -1129,6 +1129,41 @@ func MenuRow(item: MenuItem, color: Color, showsCheckColumn: Bool, typography: T
     }
 }
 
+private extension PointerInputScope {
+    /// A long press on a context menu, also over something clickable inside, which then gets no click. It watches in the Initial pass,
+    /// before what is inside; a tap and a drag go on as if it were not there. A long press inside keeps the press.
+    func detectContextMenuPress(_ onLongPress: @escaping () -> Void) async throws {
+        try await awaitEachGesture { g in
+            let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .initial)
+            if down.isConsumed { return }
+            _ = try await g.awaitPointerEvent(.main)        // what is inside has had the down
+            if down.longPressWaits { return }
+            down.longPressWaits = true
+            down.consume()                                  // not for what is around
+            do {
+                try await g.withTimeout(g.viewConfiguration.longPressTimeoutMillis) { s in
+                    while true {
+                        let e = try await s.awaitPointerEvent(.initial)
+                        guard let c = e.changes.first(where: { $0.id == down.id }), c.pressed, !c.isConsumed,
+                              !c.isOutOfBounds(s.size, extendedTouchPadding: s.extendedTouchPadding),
+                              hypot(c.position.x - down.position.x, c.position.y - down.position.y) <= s.viewConfiguration.touchSlop else { return }
+                        // Taken by a scroll container, or by a drag inside.
+                        if try await s.awaitPointerEvent(.final).changes.contains(where: { $0.isConsumed }) { return }
+                    }
+                }
+            } catch is PointerEventTimeoutCancellationException {
+                onLongPress()
+                // What is inside sees these consumed, so its press is cancelled.
+                while true {
+                    let e = try await g.awaitPointerEvent(.initial)
+                    for c in e.changes { c.consume() }
+                    if !e.changes.contains(where: { $0.pressed }) { return }
+                }
+            }
+        }
+    }
+}
+
 /// On the Mac a right click opens the menu at the pointer and nothing is lifted.
 /// SwiftUI's `.contextMenu { … }`: long-press lifts the content (scale 1.03, haptic) and opens the menu
 /// below it. With `preview:`, the lifted content is replaced by a custom preview composable rendered in a
@@ -1149,10 +1184,10 @@ public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview:
     Box(modifier.onSizeChanged { size.value = $0 }
             .graphicsLayer { $0.scaleX = 1 + 0.04 * CGFloat(lift.value); $0.scaleY = 1 + 0.04 * CGFloat(lift.value) }
             .pointerInput("context-menu") { s in
-                try await s.detectTapGestures(onLongPress: { _ in
+                try await s.detectContextMenuPress {
                     CupertinoHaptics.impact(.medium)
                     open.value = true
-                })
+                }
             }
             .semantics { s in
                 s.onLongClick(label: "Show menu") { open.value = true; return true }
@@ -1208,10 +1243,10 @@ private func GlassContextMenu(items: [MenuItem], modifier: Modifier, preview: @e
     Box(modifier.then(NodeAnchor.Element(anchor: anchor))
             .graphicsLayer { $0.alpha = motion.composed.value ? 0 : 1 }
             .pointerInput("context-menu") { s in
-                try await s.detectTapGestures(onLongPress: { _ in
+                try await s.detectContextMenuPress {
                     CupertinoHaptics.impact(.medium)
                     assumeMainActor { show() }
-                })
+                }
             }
             .semantics { $0.onLongClick(label: "Show menu") { show(); return true } }) {
         content()

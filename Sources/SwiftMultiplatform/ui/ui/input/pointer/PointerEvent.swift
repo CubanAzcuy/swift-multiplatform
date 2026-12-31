@@ -39,7 +39,11 @@ public enum PointerEventPass: Equatable {
     public static let Initial = PointerEventPass.initial, Main = PointerEventPass.main, Final = PointerEventPass.final
 }
 
-final class ConsumedFlag { var value = false }
+final class ConsumedFlag {
+    var value = false
+    /// A handler waits for a long press from this down: a context menu around it leaves the press to it.
+    var longPressWaits = false
+}
 
 /// Compose's HistoricalChange: where a pointer was between the last event and this one. Android batches the screen's samples into one
 /// event a frame; on Apple's systems the list is empty.
@@ -153,6 +157,7 @@ public final class PointerInputChange {
 
     public var isConsumed: Bool { consumed.value }
     public func consume() { consumed.value = true }
+    var longPressWaits: Bool { get { consumed.longPressWaits } set { consumed.longPressWaits = newValue } }
 
     public var changedToDown: Bool { !isConsumed && !previousPressed && pressed }
     public var changedToDownIgnoreConsumed: Bool { !previousPressed && pressed }

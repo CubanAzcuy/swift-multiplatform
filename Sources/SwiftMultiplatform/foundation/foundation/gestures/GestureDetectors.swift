@@ -195,6 +195,7 @@ public extension AwaitPointerEventScope {
     /// enough, or nil when it went up, left the bounds or somebody consumed it.
     func awaitLongPressOrCancellation(_ pointerId: PointerId) async throws -> PointerInputChange? {
         guard let initial = currentEvent.changes.first(where: { $0.id == pointerId }), initial.pressed else { return nil }
+        initial.longPressWaits = true
         var held = initial
         do {
             return try await withTimeout(viewConfiguration.longPressTimeoutMillis) { scope -> PointerInputChange? in
@@ -383,6 +384,7 @@ public extension PointerInputScope {
         try await awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown()
             down.consume()
+            if onLongPress != nil { down.longPressWaits = true }
             // One for each press: an `onPress` that starts late still hears of its own.
             var press = PressGestureScope()
             press.density = scope.density
