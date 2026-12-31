@@ -91,12 +91,20 @@ if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(at
     let libraries = ["skparagraph", "skshaper", "skunicode_icu", "skunicode_core", "skia", "harfbuzz", "icu", "png", "jpeg", "webp", "webp_sse41", "zlib", "expat", "wuffs", "skcms"]
     let found = libraries.filter { FileManager.default.fileExists(atPath: "\(skia)/\(skiaLibraries)/lib\($0).a") }
     let sdl = Context.environment["SDL_DIR"].flatMap { FileManager.default.fileExists(atPath: "\($0)/lib/libSDL3.a") ? $0 : nil }
-    let windowFlags = sdl.map { ["-I\($0)/include", "-DCOMPOSE_SDL=1", "-DSK_GANESH", "-DSK_GL"] } ?? []
+    // SwiftPM takes no *version* of a package that has unsafe flags. compose-linux gives the folders and -fno-rtti itself and says so here
+    // (swift-multiplatform-tools' Linux/skia-flags.sh prints them); a plain `swift build` gets them from below, which does for a branch or a folder.
+    let flagsAreGiven = Context.environment["COMPOSE_SKIA_FLAGS"] == "given"
+    let folders = ["-I\(skia)"] + (sdl.map { ["-I\($0)/include"] } ?? [])
+    let libraryFolders = ["-L\(skia)/\(skiaLibraries)"] + (sdl.map { ["-L\($0)/lib"] } ?? [])
+    let defines = [("NDEBUG", nil), ("SK_RELEASE", nil), ("_GLIBCXX_USE_CXX11_ABI", "0"), ("SK_UNICODE_AVAILABLE", nil), ("SK_UNICODE_ICU_IMPLEMENTATION", nil)] as [(String, String?)]
+    let windowDefines = sdl == nil ? [] : [("COMPOSE_SDL", "1"), ("SK_GANESH", nil), ("SK_GL", nil)] as [(String, String?)]
+    // Skia's libraries need each other in both directions, so a linker that reads them once, in order, gets them twice.
     // Skia links EGL and OpenGL ES directly; everything else the window needs, SDL loads when it opens.
-    let windowLibraries = sdl.map { ["-L\($0)/lib", "-lSDL3", "-lEGL", "-lGLESv2", "-lm", "-ldl", "-lpthread"] } ?? []
+    let linked = found + found + ["fontconfig", "freetype"] + (sdl == nil ? [] : ["SDL3", "EGL", "GLESv2", "m", "dl", "pthread"])
     package.targets += [
-        .target(name: "SwiftMultiplatformSkia", exclude: [], cxxSettings: [.headerSearchPath("."), .unsafeFlags(["-I\(skia)", "-fno-rtti", "-DNDEBUG", "-DSK_RELEASE", "-D_GLIBCXX_USE_CXX11_ABI=0", "-DSK_UNICODE_AVAILABLE", "-DSK_UNICODE_ICU_IMPLEMENTATION"] + windowFlags)],
-                linkerSettings: [.unsafeFlags(["-L\(skia)/\(skiaLibraries)", "-Xlinker", "--start-group"] + found.map { "-l\($0)" } + ["-Xlinker", "--end-group", "-lfontconfig", "-lfreetype"] + windowLibraries)]),
+        .target(name: "SwiftMultiplatformSkia", exclude: [],
+                cxxSettings: [.headerSearchPath(".")] + (defines + windowDefines).map { .define($0.0, to: $0.1) } + (flagsAreGiven ? [] : [.unsafeFlags(folders + ["-fno-rtti"])]),
+                linkerSettings: (flagsAreGiven ? [] : [.unsafeFlags(libraryFolders)]) + linked.map { .linkedLibrary($0) }),
         .executableTarget(name: "linux-shot", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"], path: "Platforms/Linux/linux-shot"),
     ]
     package.products.append(.executable(name: "linux-shot", targets: ["linux-shot"]))
