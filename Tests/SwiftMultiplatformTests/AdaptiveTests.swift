@@ -230,6 +230,23 @@ final class AdaptiveTests: XCTestCase {
         XCTAssertEqual(NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(info(0, 900)), .NavigationBar)
         XCTAssertEqual(NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(info(840, 480)), .NavigationRail)
     }
+
+    /// Every pair of a width and a height class, held as tabletop or not.
+    func testNavigationSuiteTypeForEachSizeClass() {
+        for width in [0, 600, 840, 1200, 1600] {
+            for height in [0, 480, 900] {
+                for tabletop in [false, true] {
+                    let i = info(width, height, Posture(isTabletop: tabletop))
+                    let low = tabletop || height == 0
+                    let type: NavigationSuiteType = width == 0 ? .ShortNavigationBarCompact
+                        : low ? .ShortNavigationBarMedium : .WideNavigationRailCollapsed
+                    XCTAssertEqual(NavigationSuiteScaffoldDefaults.navigationSuiteType(i), type, "\(width)x\(height) \(tabletop)")
+                    XCTAssertEqual(NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(i),
+                                   width == 0 || low ? .NavigationBar : .NavigationRail, "\(width)x\(height) \(tabletop)")
+                }
+            }
+        }
+    }
 }
 
 /// Where an element ended up, in dp.
@@ -355,6 +372,29 @@ final class AdaptiveLayoutTests: XCTestCase {
             h.drag(from: (372, 400), to: (500, 400))
             XCTAssertGreaterThan(list.w, 450)
             XCTAssertEqual(list.w + 24 + detail.w, 900, accuracy: 1)
+        }
+    }
+
+    /// A window that is resized tells its size as LinuxWindow does on SDL's events, and the bar turns into a rail and back.
+    func testNavigationSuiteFollowsTheWindow() {
+        let body = Frame(), widthClass = Ref(-1)
+        host(width: 400, {
+            MaterialTheme {
+                NavigationSuiteScaffold(navigationItems: {
+                    NavigationSuiteItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatform.Text("Home") })
+                }) {
+                    widthClass.value = currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp
+                    Box(body.modifier) {}
+                }
+            }
+        }) { h in
+            for (width, expected) in [(400.0, 0), (900.0, 840), (400.0, 0)] {
+                h.view.update(AndroidWindow(width: width, height: 800, density: 1, fontScale: 1))
+                h.settle()
+                XCTAssertEqual(widthClass.value, expected)
+                if expected == 0 { XCTAssertEqual(body.w, width); XCTAssertEqual(body.x, 0); XCTAssertLessThan(body.h, 800) }
+                else { XCTAssertGreaterThan(body.x, 0); XCTAssertEqual(body.w, width - body.x); XCTAssertEqual(body.h, 800) }
+            }
         }
     }
 
