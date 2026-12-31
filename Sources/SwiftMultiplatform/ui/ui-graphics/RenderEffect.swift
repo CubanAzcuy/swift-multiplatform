@@ -73,7 +73,7 @@ public indirect enum RenderEffect: Equatable {
     }
 
     /// The effects in application order (innermost first).
-    var flattened: [RenderEffect] {
+    package var flattened: [RenderEffect] {
         if case let .chain(outer, inner) = self { return inner.flattened + outer.flattened }
         return [self]
     }
@@ -83,7 +83,7 @@ public indirect enum RenderEffect: Equatable {
     }
 
     /// Skia's blur radius → sigma conversion (Android's RenderEffect blur).
-    static func sigma(forRadius r: CGFloat) -> CGFloat { r > 0 ? 0.57735 * r + 0.5 : 0 }
+    package static func sigma(forRadius r: CGFloat) -> CGFloat { r > 0 ? 0.57735 * r + 0.5 : 0 }
 
     /// How far the output extends past the layer bounds, in points (Compose/RenderNode outsets).
     public var outsets: LayerOutsets {
@@ -217,7 +217,7 @@ public final class RuntimeShader: Equatable {
     let id: Int32
     /// Kotlin has compiled it, and hears when it is gone.
     var sent = false
-    var runs: Bool { agsl != nil && Self.isSupported }
+    package var runs: Bool { agsl != nil && Self.isSupported }
     private func tell(_ name: String, _ value: AndroidUniform) {
         if let i = uniforms.firstIndex(where: { $0.name == name }) { uniforms[i].value = value } else { uniforms.append((name, value)) }
         version &+= 1
@@ -225,7 +225,7 @@ public final class RuntimeShader: Equatable {
     deinit { if sent { Freed.lock.lock(); Freed.shaders.append(id); Freed.lock.unlock() } }
     private static var explained = false
     /// Once: why nothing is drawn.
-    func explain() {
+    package func explain() {
         guard !Self.explained else { return }
         Self.explained = true
         let why = !Self.isSupported ? "RuntimeShader needs Android 13 (API 33)" : "RuntimeShader has no AGSL source (RuntimeShader(msl, agsl:))"

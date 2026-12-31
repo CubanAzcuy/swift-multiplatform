@@ -19,7 +19,7 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// What Android's window of one popup or dialog gets, where it has one.
-struct AndroidWindowAttributes: Equatable {
+package struct AndroidWindowAttributes: Equatable {
     var securePolicy = SecureFlagPolicy.inherit
     var excludeFromSystemGesture = false
     var usePlatformDefaultWidth = false
@@ -29,9 +29,9 @@ struct AndroidWindowAttributes: Equatable {
     var token: JavaObject?
     #endif
     /// An edge to edge dialog's own system bars: dark icons.
-    var darkStatusBarIcons = false, darkNavigationBarIcons = false
+    package var darkStatusBarIcons = false, darkNavigationBarIcons = false
     init() {}
-    init(_ p: PopupProperties) {
+    package init(_ p: PopupProperties) {
         securePolicy = p.securePolicy; excludeFromSystemGesture = p.excludeFromSystemGesture; usePlatformDefaultWidth = p.usePlatformDefaultWidth
         blurBehindRadius = p.blurBehindRadius; scrimAlpha = p.scrimAlpha; windowType = p.windowType
         #if os(Android)
@@ -39,13 +39,13 @@ struct AndroidWindowAttributes: Equatable {
         #endif
     }
     /// A dialog darkens with its own layer, and its window covers the whole screen.
-    init(_ p: DialogProperties) {
+    package init(_ p: DialogProperties) {
         securePolicy = p.securePolicy; windowType = p.windowType; blurBehindRadius = p.blurBehindRadius
         #if os(Android)
         token = p.windowToken
         #endif
     }
-    static func == (a: AndroidWindowAttributes, b: AndroidWindowAttributes) -> Bool {
+    package static func == (a: AndroidWindowAttributes, b: AndroidWindowAttributes) -> Bool {
         #if os(Android)
         if a.token !== b.token { return false }
         #endif

@@ -222,24 +222,24 @@ struct InteropFocusElement: ModifierNodeElement {
     func create() -> InteropFocusNode { let n = InteropFocusNode(); update(n); return n }
     func update(_ node: InteropFocusNode) { node.holder = holder; holder.focusNode = node; node.pinnable = pinnable }
 }
-final class InteropFocusNode: FocusTargetNode {
+package final class InteropFocusNode: FocusTargetNode {
     weak var holder: ViewFactoryHolder?
     var pinnable: PinnableContainer? {
         didSet { if pinned != nil, pinnable !== oldValue { pinned?.release(); pinned = pinnable?.pin() } }
     }
     private var pinned: PinnedHandle?
-    override init() {
+    package override init() {
         super.init()
         onFocusChange = { [unowned self] was, now in
             guard isAttached, was.isFocused != now.isFocused else { return }
             if now.isFocused { pinned = pinnable?.pin() } else { pinned?.release(); pinned = nil }
         }
     }
-    override var isReachable: Bool {
+    package override var isReachable: Bool {
         guard let holder else { return false }
         return JavaObject.call("dev.swiftmultiplatform.Bridge", "viewHasFocusable", .int(holder.id)).bool == true
     }
-    override func onDetach() { pinned?.release(); pinned = nil; super.onDetach() }
+    package override func onDetach() { pinned?.release(); pinned = nil; super.onDetach() }
     /// onGlobalFocusChanged: the view, or something in it, took the focus or lost it.
     func viewFocusChanged(_ gained: Bool) {
         guard isAttached, let owner, let group = owner.allModifierNodes.compactMap({ $0 as? InteropGroupNode }).first else { return }

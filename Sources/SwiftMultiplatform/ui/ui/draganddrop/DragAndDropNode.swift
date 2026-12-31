@@ -44,14 +44,14 @@ public func dragAndDropTargetModifierNode(shouldStartDragAndDrop: @escaping (Dra
     DragAndDropNode(onDropTargetValidate: { shouldStartDragAndDrop($0) ? target : nil })
 }
 
-final class DragAndDropNode: ModifierNode, TraversableNode, DragAndDropSourceModifierNode, DragAndDropTargetModifierNode, DragAndDropTarget {
+package final class DragAndDropNode: ModifierNode, TraversableNode, DragAndDropSourceModifierNode, DragAndDropTargetModifierNode, DragAndDropTarget {
     private enum Key { case dragAndDrop }
     let onStartTransfer: ((DragAndDropStartTransferScope, CGPoint?) -> Void)?
     private let onDropTargetValidate: ((DragAndDropEvent) -> DragAndDropTarget?)?
     /// The root of all of them: what to look through.
     private let roots: (() -> [LayoutNode])?
     private weak var manager: DragAndDropManager?
-    var traverseKey: AnyHashable { Key.dragAndDrop }
+    package var traverseKey: AnyHashable { Key.dragAndDrop }
 
     private var lastChildDragAndDropModifierNode: DragAndDropNode?
     private var thisDragAndDropTarget: DragAndDropTarget?
@@ -66,12 +66,12 @@ final class DragAndDropNode: ModifierNode, TraversableNode, DragAndDropSourceMod
     private var dragAndDropManager: DragAndDropManager? { manager ?? owner?.rootOwner?.dragAndDropManager }
     private var isIn: Bool { roots != nil || isAttached }
 
-    override func onDetach() { thisDragAndDropTarget = nil; lastChildDragAndDropModifierNode = nil }
+    package override func onDetach() { thisDragAndDropTarget = nil; lastChildDragAndDropModifierNode = nil }
 
     // MARK: Source
 
-    var isRequestDragAndDropTransferRequired: Bool { dragAndDropManager?.isRequestDragAndDropTransferRequired ?? false }
-    func requestDragAndDropTransfer(_ offset: CGPoint?) {
+    package var isRequestDragAndDropTransferRequired: Bool { dragAndDropManager?.isRequestDragAndDropTransferRequired ?? false }
+    package func requestDragAndDropTransfer(_ offset: CGPoint?) {
         precondition(onStartTransfer != nil)
         dragAndDropManager?.requestDragAndDropTransfer(self, offset)
     }
@@ -106,13 +106,13 @@ final class DragAndDropNode: ModifierNode, TraversableNode, DragAndDropSourceMod
         return handled
     }
 
-    func onStarted(_ event: DragAndDropEvent) {
+    package func onStarted(_ event: DragAndDropEvent) {
         if let t = thisDragAndDropTarget { t.onStarted(event) } else { lastChildDragAndDropModifierNode?.onStarted(event) }
     }
-    func onEntered(_ event: DragAndDropEvent) {
+    package func onEntered(_ event: DragAndDropEvent) {
         if let t = thisDragAndDropTarget { t.onEntered(event) } else { lastChildDragAndDropModifierNode?.onEntered(event) }
     }
-    func onMoved(_ event: DragAndDropEvent) {
+    package func onMoved(_ event: DragAndDropEvent) {
         let current = lastChildDragAndDropModifierNode
         let new: DragAndDropNode? = current?.contains(event.positionInRoot) == true ? current
             : firstDescendantOrNull { dragAndDropManager?.isInterestedTarget($0) == true && $0.contains(event.positionInRoot) }
@@ -133,19 +133,19 @@ final class DragAndDropNode: ModifierNode, TraversableNode, DragAndDropSourceMod
         }
         lastChildDragAndDropModifierNode = new
     }
-    func onChanged(_ event: DragAndDropEvent) {
+    package func onChanged(_ event: DragAndDropEvent) {
         if let t = thisDragAndDropTarget { t.onChanged(event) } else { lastChildDragAndDropModifierNode?.onChanged(event) }
     }
-    func onExited(_ event: DragAndDropEvent) {
+    package func onExited(_ event: DragAndDropEvent) {
         thisDragAndDropTarget?.onExited(event)
         lastChildDragAndDropModifierNode?.onExited(event)
         lastChildDragAndDropModifierNode = nil
     }
-    func onDrop(_ event: DragAndDropEvent) -> Bool {
+    package func onDrop(_ event: DragAndDropEvent) -> Bool {
         if let c = lastChildDragAndDropModifierNode { return c.onDrop(event) }
         return thisDragAndDropTarget?.onDrop(event) ?? false
     }
-    func onEnded(_ event: DragAndDropEvent) {
+    package func onEnded(_ event: DragAndDropEvent) {
         traverseSelfAndDescendants { node in
             guard node.isIn else { return .skipSubtreeAndContinueTraversal }
             node.thisDragAndDropTarget?.onEnded(event)

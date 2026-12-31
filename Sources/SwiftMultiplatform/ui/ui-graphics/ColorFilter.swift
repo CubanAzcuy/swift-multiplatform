@@ -123,7 +123,7 @@ public struct ColorMatrix: Equatable {
 /// Compose's ColorFilter. Every filter is expressed as a color matrix on unpremultiplied color, which
 /// the image shader applies per pixel (and solid colors get on the CPU).
 public struct ColorFilter: Equatable {
-    let matrix: ColorMatrix
+    package let matrix: ColorMatrix
     /// What a tint needs besides the matrix: not every blend mode is one.
     var tint: Color?, blendMode = BlendMode.srcIn
     init(matrix: ColorMatrix) { self.matrix = matrix }

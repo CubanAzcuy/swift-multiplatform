@@ -22,7 +22,7 @@ public struct PopupProperties: Equatable {
     public var securePolicy: SecureFlagPolicy
     #if os(Android) || os(Linux)
     /// Set through Android's window flags in Compose (ExposedDropdownMenu).
-    var notTouchModal = false
+    package var notTouchModal = false
     /// A touch outside goes no further, though the popup takes no focus.
     var keepsOutsideTouches = false
     /// Android: the popup keeps the system's edge gestures away from itself.
@@ -119,15 +119,16 @@ var layoutTreeVersion = 0
 nonisolated(unsafe) var overlayClosed: () -> Void = {}
 #endif
 
-final class OverlayMarker: RememberObserver {
-    func onRemembered() { liveOverlayCount += 1 }
-    func onForgotten() {
+package final class OverlayMarker: RememberObserver {
+    package init() {}
+    package func onRemembered() { liveOverlayCount += 1 }
+    package func onForgotten() {
         liveOverlayCount -= 1
         #if os(Android) || os(Linux)
         overlayClosed()
         #endif
     }
-    func onAbandoned() {}
+    package func onAbandoned() {}
 }
 
 /// Compose's `Popup(alignment, offset, onDismissRequest, properties) { }`: positioned relative to the
@@ -239,7 +240,7 @@ func alignmentOffsetPosition(_ alignment: Alignment, _ offset: CGPoint, anchor: 
 }
 
 extension LayoutNode {
-    func setOverlay(_ spec: OverlaySpec) {
+    package func setOverlay(_ spec: OverlaySpec) {
         let wasOverlay = overlay != nil
         if overlay != spec { overlay = spec; requestLayout() }
         if !wasOverlay {
@@ -260,7 +261,7 @@ extension LayoutNode {
 }
 
 extension ComposeView {
-    var overlayNodes: [LayoutNode] {
+    package var overlayNodes: [LayoutNode] {
         guard liveOverlayCount > 0 else { foundOverlays = nil; return [] }
         // Asked several times in a frame and for every touch: the tree is searched again only when it has changed.
         if let f = foundOverlays, f.version == layoutTreeVersion { return f.nodes }

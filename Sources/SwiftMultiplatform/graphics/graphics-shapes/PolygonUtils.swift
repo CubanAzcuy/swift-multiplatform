@@ -21,7 +21,7 @@ import SwiftMultiplatformFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-typealias PolygonPoint = SIMD2<Float>
+package typealias PolygonPoint = SIMD2<Float>
 
 func polygonDistance(_ x: Float, _ y: Float) -> Float { (x * x + y * y).squareRoot() }
 func directionVector(_ x: Float, _ y: Float) -> PolygonPoint {
@@ -30,14 +30,14 @@ func directionVector(_ x: Float, _ y: Float) -> PolygonPoint {
     return PolygonPoint(x / d, y / d)
 }
 func radialToCartesian(_ radius: Float, _ angle: Float) -> PolygonPoint { PolygonPoint(Float(cos(Double(angle))), Float(sin(Double(angle)))) * radius }
-let PolygonDistanceEpsilon: Float = 1e-4, PolygonAngleEpsilon: Float = 1e-6, PolygonPi = Float(Double.pi), PolygonTwoPi = 2 * Float(Double.pi)
+package let PolygonDistanceEpsilon: Float = 1e-4, PolygonAngleEpsilon: Float = 1e-6, PolygonPi = Float(Double.pi), PolygonTwoPi = 2 * Float(Double.pi)
 func polygonAngle(_ x: Float, _ y: Float) -> Float { (Float(atan2(Double(y), Double(x))) + PolygonTwoPi).truncatingRemainder(dividingBy: PolygonTwoPi) }
 func polygonInterpolate(_ a: Float, _ b: Float, _ f: Float) -> Float { (1 - f) * a + f * b }
 func positiveModulo(_ n: Float, _ m: Float) -> Float { (n.truncatingRemainder(dividingBy: m) + m).truncatingRemainder(dividingBy: m) }
 
 extension SIMD2 where Scalar == Float {
     var rotated90: Self { Self(-y, x) }
-    var distance: Float { (x * x + y * y).squareRoot() }
+    package var distance: Float { (x * x + y * y).squareRoot() }
     func dot(_ o: Self) -> Float { x * o.x + y * o.y }
     func clockwise(_ o: Self) -> Bool { x * o.y - y * o.x > 0 }
     var direction: Self {

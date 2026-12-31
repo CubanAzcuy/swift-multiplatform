@@ -118,9 +118,9 @@ public extension MeasureScope {
 /// Receiver of a placement block (Compose's Placeable.PlacementScope). `Placeable.place` calls go to the
 /// scope of the placement block that is running.
 public final class PlacementScope {
-    static var current: PlacementScope?
+    package static var current: PlacementScope?
 
-    let origin: CGPoint
+    package let origin: CGPoint
     public let parentWidth: CGFloat
     public let layoutDirection: LayoutDirection
     let ctx: MeasureContext?
@@ -132,7 +132,7 @@ public final class PlacementScope {
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     var chainGraphics: GraphicsLayer?
     var chainZIndex: CGFloat = 0
-    @WeakNode var parent: LayoutNode?
+    @WeakNode package var parent: LayoutNode?
     /// The modifier whose block this is, by its place in the chain; the count for the layout itself.
     let level: Int
     /// The size is known, the place not yet: a block that asks for it runs again when it is placed.
@@ -455,7 +455,7 @@ public struct PrecomposedSlotHandle {
 /// Receiver of a SubcomposeLayout policy.
 public final class SubcomposeMeasureScope: MeasureScopeDensity {
     public var fontScale: CGFloat { host.node.map { LocalDensity.value(in: $0.compositionLocals).fontScale } ?? 1 }
-    unowned let host: SubcomposeHost
+    package unowned let host: SubcomposeHost
     public let layoutDirection: LayoutDirection
     public let density: CGFloat
     let ctx: MeasureContext
@@ -604,7 +604,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     /// Composes the slot again at its next `subcompose`, for content that takes something measured before it.
-    func refresh(_ slotId: AnyHashable) { slots[slotId]?.generation = -1 }
+    package func refresh(_ slotId: AnyHashable) { slots[slotId]?.generation = -1 }
 
     /// Drops a slot subcomposed in this pass that the layout decided not to use (it is disposed or
     /// pooled with the other unused slots at the end of the pass).

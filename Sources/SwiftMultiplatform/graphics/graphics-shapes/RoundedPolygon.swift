@@ -28,7 +28,7 @@ public final class RoundedPolygon: Equatable {
     /// The outline, as curves that join up.
     public let cubics: [Cubic]
     /// Made by `toShape`, by start angle.
-    var shapes: [Int: Shape] = [:]
+    package var shapes: [Int: Shape] = [:]
 
     init(_ features: [PolygonFeature], _ centerX: Float, _ centerY: Float) {
         self.features = features; self.centerX = centerX; self.centerY = centerY

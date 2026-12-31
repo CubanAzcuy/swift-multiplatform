@@ -23,7 +23,7 @@ public enum DrawStyle: Equatable {
     case styled(StrokeStyle)
 
     /// Full stroke parameters, nil for fill.
-    var strokeStyle: StrokeStyle? {
+    package var strokeStyle: StrokeStyle? {
         switch self {
         case .fill: return nil
         case .stroke(let w): return StrokeStyle(width: w)
@@ -62,9 +62,9 @@ public enum PointMode: Equatable {
 /// Immediate-mode drawing API used by drawBehind / drawWithContent / Canvas. Commands are recorded
 /// into the owning layer and replayed on the GPU until something they read changes.
 public class DrawScope {
-    var recorder: Recorder
+    package var recorder: Recorder
     /// Origin of this scope in layer points.
-    var origin: CGPoint
+    package var origin: CGPoint
     public internal(set) var size: CGSize
     /// What `drawContext` was given to say instead.
     var ownDensity: CGFloat?, ownDirection: LayoutDirection?
@@ -123,15 +123,15 @@ public class DrawScope {
         recorder.addRect(layerRect(rect.origin, rect.size), brush: brush, radii: radii)
     }
     /// An outline inside the edge, as a border's: what the system's own controls have.
-    func drawInnerStroke(_ color: Color, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
+    package func drawInnerStroke(_ color: Color, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
         drawInnerStroke(.solid(color), topLeft: topLeft, size: size, cornerRadius: cornerRadius, width: width)
     }
-    func drawInnerStroke(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
+    package func drawInnerStroke(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: brush.placed(in: area), radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), stroke: width)
     }
     /// Compose's default `size` of a draw call: what is left of the scope beyond `topLeft`.
-    func rest(_ topLeft: CGPoint) -> CGSize { CGSize(width: size.width - topLeft.x, height: size.height - topLeft.y) }
-    func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
+    package func rest(_ topLeft: CGPoint) -> CGSize { CGSize(width: size.width - topLeft.x, height: size.height - topLeft.y) }
+    package func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
         CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)
     }
 
@@ -154,31 +154,31 @@ public class DrawScope {
 
 #if canImport(UIKit)
     /// A capsule `grow` points larger than `rect` whose edge fades over `soft` points: a shadow without a layer of its own.
-    func drawSoftEdge(_ color: Color, grow: CGFloat, soft: CGFloat, around rect: CGRect) {
+    package func drawSoftEdge(_ color: Color, grow: CGFloat, soft: CGFloat, around rect: CGRect) {
         let r = rect.insetBy(dx: -grow, dy: -grow)
         recorder.addRect(layerRect(r.origin, r.size), brush: .solid(color), radii: SIMD4(repeating: Float(r.height / 2)), softEdge: soft)
     }
     /// A round rectangle whose edge fades from full at `soft / 2` inside to nothing at `soft` outside.
-    func drawRoundShadow(_ color: Color, rect: CGRect, radius: CGFloat, soft: CGFloat) {
+    package func drawRoundShadow(_ color: Color, rect: CGRect, radius: CGFloat, soft: CGFloat) {
         recorder.addRect(layerRect(rect.origin, rect.size), brush: .solid(color), radii: SIMD4(repeating: Float(radius)), softEdge: soft)
     }
 #endif
     /// A capsule with iOS' continuous corners (UISwitch, UISlider, UISegmentedControl).
-    func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
+    package func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
                          radii: SIMD4(repeating: Float(min(size.width, size.height) / 2)), cornerStyle: 1)
     }
 
     /// A rounded rectangle with iOS' continuous corners (list cards).
     /// With its own radius for each corner (tl, tr, br, bl).
-    func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>) {
+    package func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), cornerStyle: 1)
     }
     /// The outline of `drawContinuousRect`, `width` thick, inside its edge.
-    func drawContinuousRing(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>, width: CGFloat) {
+    package func drawContinuousRing(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>, width: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), stroke: width, cornerStyle: 1)
     }
-    func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
+    package func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
                          radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), cornerStyle: 1)
     }
@@ -614,7 +614,7 @@ public class DrawScope {
 #endif
     }
 #if os(Android) || os(Linux)
-    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
+    package func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
         let r = recorder, end = r.beginLayer(alpha: alpha, blendMode: blendMode)
         guard let colorFilter else { return end }
         // The player's layer takes no filter: it goes on what is recorded inside.
@@ -639,7 +639,7 @@ public class DrawScope {
 
     /// Compose's `saveLayer`: what follows (until the returned closure) is composited as a group with
     /// `alpha` / `colorFilter`. nil when not recording a layer.
-    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
+    package func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?, blendMode: BlendMode = .srcOver) -> (() -> Void)? {
         let r = recorder
         guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
         let child: RenderNode
@@ -667,7 +667,7 @@ public class DrawScope {
 #if canImport(UIKit)
     /// What follows, until the returned closure, is recorded into a layer over `rect` (scope coordinates) with `effect`, of which
     /// only `shown` is composited. The block draws as usual, in the same coordinates.
-    func beginEffectLayer(_ effect: RenderEffect?, rect: CGRect, shown: CGRect) -> (() -> Void)? {
+    package func beginEffectLayer(_ effect: RenderEffect?, rect: CGRect, shown: CGRect) -> (() -> Void)? {
         let r = recorder
         guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
         func layer(_ rect: CGRect, _ effect: RenderEffect?) -> RenderNode {
@@ -745,7 +745,7 @@ public class DrawScope {
         rotate(radians * 180 / .pi, pivot: pivot, block)
     }
 
-    func withTransform(_ change: (inout CGAffineTransform) -> Void, _ block: () -> Void) {
+    package func withTransform(_ change: (inout CGAffineTransform) -> Void, _ block: () -> Void) {
         let saved = recorder.transform
         var t = saved
         change(&t)

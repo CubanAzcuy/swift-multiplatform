@@ -79,7 +79,7 @@ struct RootWait {
 /// LayoutAwareModifierNode, GlobalPositionAwareModifierNode, ParentDataModifierNode, TraversableNode,
 /// CompositionLocalConsumerModifierNode, ObserverModifierNode. `DelegatingNode` composes nodes.
 open class ModifierNode {
-    @WeakNode var owner: LayoutNode?
+    @WeakNode package var owner: LayoutNode?
     /// Set for nodes created through `delegate(_:)`.
     weak var delegatingParent: DelegatingNode?
     public private(set) var isAttached = false
@@ -210,7 +210,7 @@ open class ModifierNode {
     }
 
     /// This node and, for a DelegatingNode, every delegate (depth first).
-    var flattened: [ModifierNode] {
+    package var flattened: [ModifierNode] {
         var out: [ModifierNode] = []
         appendFlattened(to: &out)
         return out
@@ -607,7 +607,7 @@ public extension ModifierNodeElement {
 }
 
 public struct AnyNodeElement: Equatable {
-    let typeID: ObjectIdentifier
+    package let typeID: ObjectIdentifier
     /// One object for the element and what is done with it: a chain makes these on every composition.
     private let box: NodeElementBox
     /// What this element marks its chain with (`composed`, glass ink): it goes where the element goes. Not part of ==.
@@ -620,7 +620,7 @@ public struct AnyNodeElement: Equatable {
 
     var value: Any { box.value }
     /// The element, when it is an `E`: without boxing it, as `value` does.
-    func element<E>(_: E.Type) -> E? { box.element(E.self) }
+    package func element<E>(_: E.Type) -> E? { box.element(E.self) }
     func create() -> ModifierNode { box.create() }
     func update(_ node: ModifierNode) { box.update(node) }
     func inspect() -> InspectorInfo { box.inspect() }
@@ -772,12 +772,12 @@ public struct Modifier: Equatable {
 
     public private(set) var elements: [Element] = []
     /// Which kinds of elements the chain has, so layout queries skip the scan (and the enum copies).
-    private(set) var kinds: Kinds = []
+    package private(set) var kinds: Kinds = []
     public init() {}
     public static let empty = Modifier()
 
-    struct Kinds: OptionSet, Equatable {
-        let rawValue: UInt16
+    package struct Kinds: OptionSet, Equatable {
+        package let rawValue: UInt16
         static let weight = Kinds(rawValue: 1 << 0)
         static let align = Kinds(rawValue: 1 << 1)
         static let matchParent = Kinds(rawValue: 1 << 2)
@@ -786,12 +786,12 @@ public struct Modifier: Equatable {
         static let node = Kinds(rawValue: 1 << 5)
         static let callbacks = Kinds(rawValue: 1 << 6)
         static let lambdas = Kinds(rawValue: 1 << 7)
-        static let glassInk = Kinds(rawValue: 1 << 8)            // what lies on it takes its colours from the glass
+        package static let glassInk = Kinds(rawValue: 1 << 8)            // what lies on it takes its colours from the glass
         static let composed = Kinds(rawValue: 1 << 9)           // `composed { }`: run where the node is emitted
         static let parentData: Kinds = [.weight, .align, .matchParent, .zIndex, .alignBy, .node]
 
-        init(rawValue: UInt16) { self.rawValue = rawValue }
-        init(of e: Modifier.Element) {
+        package init(rawValue: UInt16) { self.rawValue = rawValue }
+        package init(of e: Modifier.Element) {
             switch e {
             case Modifier.Element.weight: self = .weight
             case Modifier.Element.align: self = .align
@@ -820,7 +820,7 @@ public struct Modifier: Equatable {
 
     public __consuming func then<E: ModifierNodeElement>(_ element: E) -> Modifier { adding(.node(AnyNodeElement(element))) }
 
-    __consuming func adding(_ e: Element) -> Modifier {
+    __consuming package func adding(_ e: Element) -> Modifier {
         var m = self
         if m.elements.isEmpty { m.elements.reserveCapacity(4) }      // most chains: else it moves after the first, the second and the fourth
         m.elements.append(e)
@@ -828,7 +828,7 @@ public struct Modifier: Equatable {
         return m
     }
 
-    __consuming func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
+    __consuming package func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
         var n = AnyNodeElement(e)
         n.marks = kind
         return adding(.node(n))
@@ -948,7 +948,7 @@ public extension Modifier {
     /// Fades the element and clips it to its bounds; at 1 it does nothing. Use `graphicsLayer { $0.alpha = … }` for something drawn outside them, a shadow say.
     __consuming func alpha(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a; $0.clip = true } }
     /// SwiftUI's `opacity`: nothing is cut off.
-    internal __consuming func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
+    internal __consuming package func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
     __consuming func clip(_ shape: Shape) -> Modifier { layer { $0.clip = true; $0.shape = shape } }
     __consuming func clipToBounds() -> Modifier { clip(.rectangle) }
     __consuming func rotate(_ degrees: CGFloat) -> Modifier { degrees != 0 ? layer { $0.rotationZ = degrees } : self }

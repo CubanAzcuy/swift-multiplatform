@@ -28,7 +28,7 @@ public final class BringIntoViewRequester {
     }
 
     /// The first attached element's bounds in root coordinates, from the last layout.
-    var frame: CGRect? { nodes.lazy.compactMap(\.value).compactMap { $0.element?.frame }.first }
+    package var frame: CGRect? { nodes.lazy.compactMap(\.value).compactMap { $0.element?.frame }.first }
 
     /// Whether `rect` (element coordinates) is outside the visible area of some scroll container.
     @MainActor

@@ -23,7 +23,7 @@ import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-protocol DragAndDropManager: AnyObject {
+package protocol DragAndDropManager: AnyObject {
     /// True when the source itself has to notice that a drag begins; false when the system does (UIKit).
     var isRequestDragAndDropTransferRequired: Bool { get }
     func requestDragAndDropTransfer(_ node: DragAndDropNode, _ offset: CGPoint?)

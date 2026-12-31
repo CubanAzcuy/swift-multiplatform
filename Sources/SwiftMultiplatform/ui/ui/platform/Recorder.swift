@@ -101,14 +101,17 @@ public struct GlassSpec: Equatable {
     }
     /// How strongly the glass shows along a line or away from a point (Haze's masks), instead of `edgeFade`. At most two, multiplied. Not
     /// together with `more`, whose place in the shader's values they take.
-    struct Fade: Equatable {
-        static let samples = 16
+    package struct Fade: Equatable {
+        package static let samples = 16
         /// Fractions of `rect`. Of a radial one `to.x` is the radius in points.
-        var from: SIMD2<Float>, to: SIMD2<Float>, isRadial = false
+        package var from: SIMD2<Float>, to: SIMD2<Float>, isRadial = false
         /// At `samples` places from the first to the last, evenly apart.
-        var strengths: [Float]
+        package var strengths: [Float]
+        package init(from: SIMD2<Float>, to: SIMD2<Float>, isRadial: Bool = false, strengths: [Float]) {
+            self.from = from; self.to = to; self.isRadial = isRadial; self.strengths = strengths
+        }
     }
-    var fades: [Fade] = []
+    package var fades: [Fade] = []
     public static let maxShapes = 8
     public var more: [More] = []
     public var spacing: CGFloat = 0
@@ -123,7 +126,7 @@ public struct GlassSpec: Equatable {
     /// 2 = `macOS27`; < 0 = plain glass that only saturates and tints; 10 and more = one of SwiftUI's materials.
     public var tone: Float = -1
     /// `tone` of AppKit's glass since macOS 27: its own colours, edges and answer to the slider in Appearance.
-    static let macOS27: Float = 2
+    package static let macOS27: Float = 2
     /// Told how bright the backdrop is, each time this glass is drawn.
     public var probe: GlassProbe?
     /// Rim specular band width in points (grows thicker as interactive buttons rise toward the finger).
@@ -179,7 +182,7 @@ final class MeshDraw {
     }
 }
 
-final class Recorder {
+package final class Recorder {
     // `@exclusivity(unchecked)`: used for every shape and letter, and nothing here runs code of others while it changes one.
     @exclusivity(unchecked) private(set) var rects: [RectInstance] = []
     @exclusivity(unchecked) private(set) var glyphs: [GlyphInstance] = []
@@ -189,7 +192,7 @@ final class Recorder {
     /// Current DrawScope clip (layer points); `noClip` when none.
     @exclusivity(unchecked) var clip = Recorder.noClip
     static let noClip = SIMD4<Float>(0, 0, -1, -1)
-    @exclusivity(unchecked) var colorFilter: ColorFilter?
+    @exclusivity(unchecked) package var colorFilter: ColorFilter?
     /// While a picture brush draws all its tiles as one quad: 1 the sampler repeats, 2 it mirrors.
     var tileSampler: Float = 0
     @exclusivity(unchecked) private(set) var segments: [Segment] = []
@@ -206,10 +209,10 @@ final class Recorder {
     /// The density and layout direction a GraphicsLayer was recorded with, when not the window's.
     var givenDensity: CGFloat?, givenDirection: LayoutDirection?
     /// The layer being recorded and its origin in root points (GraphicsLayer readback).
-    @WeakNode var node: LayoutNode?
+    @WeakNode package var node: LayoutNode?
     var layerOrigin: CGPoint = .zero
     /// The chain element whose `drawBehind` block is running.
-    var element: (node: LayoutNode, index: Int)?
+    package var element: (node: LayoutNode, index: Int)?
     /// The layer being recorded (exact clipPath children hang off it) and the buffer pool to commit them.
     @WeakNode var renderNode: RenderNode?
     weak var pool: InstanceBufferPool?
@@ -217,7 +220,7 @@ final class Recorder {
     /// DrawScope `blendMode:` of the draw call being recorded.
     @exclusivity(unchecked) var blendMode: BlendMode = .srcOver
     /// Shader code of a vibrant foreground style; replaces `blendMode` while set.
-    @exclusivity(unchecked) var vibrancy = 0
+    @exclusivity(unchecked) package var vibrancy = 0
     @exclusivity(unchecked) private var segmentBlend = 0
 
     /// Starts a blend marker when the current draw's mode differs from the segments before it.
@@ -236,7 +239,7 @@ final class Recorder {
     }
 
     /// Records a Liquid Glass lens (`GlassSpec.rect` in DrawScope coordinates).
-    func addGlass(_ g: GlassSpec) {
+    package func addGlass(_ g: GlassSpec) {
         var g = g
         g.rect = g.rect.applying(transform)
         for i in g.more.indices { g.more[i].rect = g.more[i].rect.applying(transform) }
@@ -371,7 +374,7 @@ final class Recorder {
         }
     }
 
-    func addLayer(_ layer: RenderNode, plain: Bool = false) {
+    package func addLayer(_ layer: RenderNode, plain: Bool = false) {
         syncBlend()
         let t = plain || transform == base ? .identity : base.inverted().concatenating(transform)
         segments.append(t.isIdentity ? .layer(layer) : .placed(layer, t, own: false))

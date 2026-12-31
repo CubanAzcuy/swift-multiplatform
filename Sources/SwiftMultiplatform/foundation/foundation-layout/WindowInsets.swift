@@ -106,19 +106,19 @@ public struct WindowInsets: Equatable {
 
 #if !(os(Android) || os(Linux))
 /// Current window insets (ComposeView updates them).
-final class WindowInsetsHolder {
-    let safeArea = mutableStateOf(WindowInsets.zero)
-    let statusBar = mutableStateOf(WindowInsets.zero)
+package final class WindowInsetsHolder {
+    package let safeArea = mutableStateOf(WindowInsets.zero)
+    package let statusBar = mutableStateOf(WindowInsets.zero)
     /// Keyboard overlap in points, animated on the keyboard curve (snapshot state: readers follow it).
     let imeAnimation: Animatable<Float>
-    var ime: WindowInsets { WindowInsets(bottom: CGFloat(imeAnimation.value)) }
+    package var ime: WindowInsets { WindowInsets(bottom: CGFloat(imeAnimation.value)) }
     /// Where the running keyboard animation ends, known before it starts.
     let imeTarget: MutableState<CGFloat>
     var keyboardTarget: CGFloat { imeTarget.untrackedValue }
     /// Keyboard is fully shown (Compose's `WindowInsets.isImeVisible`).
     let imeVisible: MutableState<Bool>
     /// `parent`: a holder for part of the window, with safe areas of its own and the window's keyboard.
-    init(sharing parent: WindowInsetsHolder? = nil, imeHeight: CGFloat = 0) {
+    package init(sharing parent: WindowInsetsHolder? = nil, imeHeight: CGFloat = 0) {
         imeAnimation = parent?.imeAnimation ?? Animatable(Float(imeHeight), converter: .float)
         imeTarget = parent?.imeTarget ?? mutableStateOf(CGFloat(0))
         imeVisible = parent?.imeVisible ?? mutableStateOf(false)
@@ -127,7 +127,7 @@ final class WindowInsetsHolder {
 
 #endif
 
-let LocalWindowInsetsHolder = staticCompositionLocalOf { WindowInsetsHolder() }
+package let LocalWindowInsetsHolder = staticCompositionLocalOf { WindowInsetsHolder() }
 
 #if !(os(Android) || os(Linux))
 public extension WindowInsets {
@@ -356,7 +356,7 @@ public extension Modifier {
 #if canImport(UIKit)
 extension ComposeView {
     /// Safe area → insets state.
-    func updateSafeArea() {
+    package func updateSafeArea() {
         let h = windowInsets
         var s = WindowInsets(safeAreaInsets)
         #if targetEnvironment(macCatalyst)

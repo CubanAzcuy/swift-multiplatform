@@ -112,7 +112,7 @@ public struct Typography: Equatable {
     }
 
     /// UIFont.Weight trait (-0.8 ... 0.62) → Compose FontWeight (100 ... 900).
-    static func fontWeight(fromTrait w: CGFloat) -> FontWeight {
+    package static func fontWeight(fromTrait w: CGFloat) -> FontWeight {
         switch w {
         case ..<(-0.7): return FontWeight(100)   // ultraLight
         case ..<(-0.5): return FontWeight(200)   // thin

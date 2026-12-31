@@ -82,7 +82,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
     private var composition: Composition?
     /// ui-test drives the clock: this view's own frames lay out and draw, and send no animation frame.
-    var manualFrames = false
+    package var manualFrames = false
     /// The words of a test's own frames, for captureToImage: they go with the next frame Kotlin asks for.
     var untold: [Int32] = []
     /// Layouts and layers that moved.
@@ -156,7 +156,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return clipboard(nil).map { ClipData.newPlainText("plain text", $0).encoded }
     }
     private(set) lazy var androidDragAndDropManager = AndroidDragAndDropManager(self)
-    var dragAndDropManager: DragAndDropManager? { androidDragAndDropManager }
+    package var dragAndDropManager: DragAndDropManager? { androidDragAndDropManager }
     /// Android's magnifiers for `Modifier.magnifier`. Linux has none.
     var magnifier: MagnifierCall?
     var nestedScrollInterop: NestedScrollInterop = { _, _, _, _, _, _ in (0, 0) }
@@ -180,12 +180,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if sensitiveComponentCount > 0 { ime(.contentSensitive, 1) }
         if let dark = darkSystemBarIcons { ime(.systemBarIcons, dark ? 1 : 0) }
     }
-    func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
+    package func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
     /// Dark clock and icons in the system bars, for a light app (Android's isAppearanceLightStatusBars). They follow the phone's own theme until set.
     public func setDarkSystemBarIcons(_ dark: Bool) { darkSystemBarIcons = dark; ime(.systemBarIcons, dark ? 1 : 0) }
     /// What was last asked for; nil while they follow the phone's theme.
-    private(set) var darkSystemBarIcons: Bool?
-    var bounds: CGRect { CGRect(origin: .zero, size: size) }
+    package private(set) var darkSystemBarIcons: Bool?
+    package var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
     /// AndroidComposeView.onMeasure: the constraints of MeasureSpecs that leave a side open (`wrap_content`, a ScrollView),
     /// and the size Android was last told; nil while both sides are given.
@@ -521,15 +521,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Inside `frame` nothing is asked for: what it leaves dirty is asked for once, at its end.
     private var inFrame = false
     private func invalidated() { if !inFrame { requestFrame() } }
-    func onLayoutRequested() { needsLayout = true; invalidated() }
-    func onDrawRequested() { needsDraw = true; invalidated() }
-    private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
-    private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
-    func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(node); needsLayout = true; invalidated() }
-    func onSemanticsChanged() {}
+    package func onLayoutRequested() { needsLayout = true; invalidated() }
+    package func onDrawRequested() { needsDraw = true; invalidated() }
+    package private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
+    package private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
+    package func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(node); needsLayout = true; invalidated() }
+    package func onSemanticsChanged() {}
     /// Until the changes of this frame are in: movable content may still be put in somewhere else.
     private var removedNodes: [LayoutNode] = []
-    func onNodesRemoved(_ nodes: [LayoutNode]) { removedNodes += nodes }
+    package func onNodesRemoved(_ nodes: [LayoutNode]) { removedNodes += nodes }
     private func detachRemovedNodes() {
         while !removedNodes.isEmpty {
             let gone = removedNodes
@@ -626,8 +626,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if !down { w.onDismissRequest?() }
         return true
     }
-    var rootOffsetInWindow: CGPoint { rectWindow.inWindow }
-    var rootTransformInWindow: CGAffineTransform { rectWindow.transform }
+    package var rootOffsetInWindow: CGPoint { rectWindow.inWindow }
+    package var rootTransformInWindow: CGAffineTransform { rectWindow.transform }
     /// Where Android has the view, for RelativeLayoutBounds (RectManager.updateOffsets).
     private var rectWindow = RectWindow()
     /// Android: where the windows of popups and dialogs go, in this view's coordinates. Nil, on Linux and where no Android view
@@ -674,12 +674,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }
     /// Where the window is on the screen.
-    var windowOffsetOnScreen: CGPoint {
+    package var windowOffsetOnScreen: CGPoint {
         let p = locationOnScreen(), inWindow = rectWindow.inWindow
         return CGPoint(x: CGFloat(p.0) / scale - inWindow.x, y: CGFloat(p.1) / scale - inWindow.y)
     }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
-    var frameClock: FrameClock? { recomposer.frameClock }
+    package var frameClock: FrameClock? { recomposer.frameClock }
     #if os(Android) || os(Linux)
     /// Another number after anything that can change a content capture service's picture, or a screen reader's: a layout, a
     /// moved layer, changed semantics (Compose's onLayoutChange and onSemanticsChange).
@@ -730,7 +730,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
 
     /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.
-    func measureAndLayout() {
+    package func measureAndLayout() {
         if needsLayout, !isLayingOut { runLayout() }
     }
     private var isLayingOut = false

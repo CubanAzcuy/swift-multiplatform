@@ -49,5 +49,5 @@
 @_exported import enum SwiftMultiplatformFoundation.UITextAutocapitalizationType
 @_exported import struct SwiftMultiplatformFoundation.UITextContentType
 /// Skia has everything the newest Android level asked about (blur, shaders).
-func android_get_device_api_level() -> Int32 { 36 }
+package func android_get_device_api_level() -> Int32 { 36 }
 #endif

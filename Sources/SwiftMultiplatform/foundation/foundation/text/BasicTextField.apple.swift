@@ -18,12 +18,12 @@ struct TextCorrection: Equatable {
     let text: String
 }
 
-final class TextFieldController: PlatformTextInputClient {
-    var state: TextFieldState
+package final class TextFieldController: PlatformTextInputClient {
+    package var state: TextFieldState
     var options = KeyboardOptions.Default
     var singleLine = false
     var secure = false
-    var editable = true
+    package var editable = true
     var enabled = true
     var transformation: InputTransformation?
     var onImeAction: KeyboardActionHandler?
@@ -34,9 +34,9 @@ final class TextFieldController: PlatformTextInputClient {
     /// The interceptors around the field, and its session while one of them has a say.
     var interceptor: ChainedPlatformTextInputInterceptor?
     private var inputTask: Task<Void, Never>?
-    var layout: TextLayoutResult?
+    package var layout: TextLayoutResult?
     /// The text's origin in the root, as laid out; `textCoordinates` maps to the screen (graphicsLayers around the field).
-    var textOrigin = CGPoint.zero
+    package var textOrigin = CGPoint.zero
     var textCoordinates: LayoutCoordinates?
     /// The keyboard starts through a session, so that `InterceptPlatformTextInput` can change or keep the request. With
     /// no interceptor it starts at once, in the same turn as the focus.
@@ -59,7 +59,7 @@ final class TextFieldController: PlatformTextInputClient {
     /// A point of the text's own coordinates, on the screen.
     func onScreen(_ p: CGPoint) -> CGPoint { shown(CGPoint(x: textOrigin.x + p.x, y: textOrigin.y + p.y)) }
     /// The field's `scrollState`: how far a one line field's text is pushed left, any other's up.
-    var scrollState = ScrollState()
+    package var scrollState = ScrollState()
     /// More lines than the field shows: only then its edges cut the text and a finger scrolls it.
     let overflows = mutableStateOf(false)
     var viewportHeight: CGFloat = .infinity
@@ -73,25 +73,25 @@ final class TextFieldController: PlatformTextInputClient {
     let handlesVisible = mutableStateOf(false)
     let revealIndex = mutableStateOf(-1)
     var focused = false { didSet { if focused { wasFocused = true } } }
-    private(set) var wasFocused = false
+    package private(set) var wasFocused = false
     var onValueChange: ((TextFieldState) -> Void)?
     let correction = mutableStateOf(TextCorrection?.none)
     #if !os(tvOS)
-    weak var find: (any TextFinder)?
-    func inputFind(replace: Bool) -> Bool { guard let find else { return false }; find.present(replace: replace); return true }
-    var inputFinds: Bool { find != nil }
+    package weak var find: (any TextFinder)?
+    package func inputFind(replace: Bool) -> Bool { guard let find else { return false }; find.present(replace: replace); return true }
+    package var inputFinds: Bool { find != nil }
     #endif
 
     init(_ s: TextFieldState) { state = s }
 
-    var inputText: String { state.text }
-    var inputSelection: NSRange { NSRange(location: state.selection.min, length: state.selection.length) }
-    var inputMarked: NSRange? { state.composition.map { NSRange(location: $0.min, length: $0.length) } }
-    var inputEditable: Bool { editable }
-    var inputSecure: Bool { secure }
-    var inputSingleLine: Bool { singleLine }
+    package var inputText: String { state.text }
+    package var inputSelection: NSRange { NSRange(location: state.selection.min, length: state.selection.length) }
+    package var inputMarked: NSRange? { state.composition.map { NSRange(location: $0.min, length: $0.length) } }
+    package var inputEditable: Bool { editable }
+    package var inputSecure: Bool { secure }
+    package var inputSingleLine: Bool { singleLine }
     // The field's own options count over the transformation's.
-    var inputOptions: KeyboardOptions { transformation?.keyboardOptions.map { $0.merge(options) } ?? options }
+    package var inputOptions: KeyboardOptions { transformation?.keyboardOptions.map { $0.merge(options) } ?? options }
     private var traits: (KeyboardOptions, Bool, Bool)?
     /// UIKit reads the keyboard's traits when the input views load: a focused field whose options change loads them again.
     func reloadIfTraitsChanged() {
@@ -102,13 +102,13 @@ final class TextFieldController: PlatformTextInputClient {
         service?.host.reloadInputViews()
     }
     @WeakNode var node: LayoutNode?
-    var inputContentType: UITextContentType? { node?.ownSemantics()?.contentType?.uiTextContentType }
-    var inputLayout: TextLayoutResult? { layout }
-    var inputTextOrigin: CGPoint { shown(textOrigin) }
-    var inputCanUndo: Bool { state.undoState.canUndo }
-    var inputCanRedo: Bool { state.undoState.canRedo }
+    package var inputContentType: UITextContentType? { node?.ownSemantics()?.contentType?.uiTextContentType }
+    package var inputLayout: TextLayoutResult? { layout }
+    package var inputTextOrigin: CGPoint { shown(textOrigin) }
+    package var inputCanUndo: Bool { state.undoState.canUndo }
+    package var inputCanRedo: Bool { state.undoState.canRedo }
 
-    func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool) {
+    package func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool) {
         inputEndCorrection()
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
         b.seedStyles(state.styleBuffer)
@@ -122,7 +122,7 @@ final class TextFieldController: PlatformTextInputClient {
         bumpCaret()
         onValueChange?(state)
     }
-    func inputSetSelection(_ range: NSRange) {
+    package func inputSetSelection(_ range: NSRange) {
         // The keyboard may set the same range back; anything else ends the correction.
         if let k = correction.value, k.range != range { inputEndCorrection() }
         service?.willChange(self)
@@ -138,7 +138,7 @@ final class TextFieldController: PlatformTextInputClient {
         guard state.composition != nil else { return }
         inputReplace(NSRange(location: state.selection.min, length: 0), "", selection: inputSelection, marked: nil, typing: false)
     }
-    func inputImeAction() {
+    package func inputImeAction() {
         finishComposing()
         let action = inputOptions.imeAction
         let fm = focusManager
@@ -156,12 +156,12 @@ final class TextFieldController: PlatformTextInputClient {
         // Whatever Return did, a Mac's field that is still typed in has all its text selected (NSTextField, measured on macOS 27).
         if isMac, focused { inputSetSelection(NSRange(location: 0, length: state.text.utf16.count)); service?.notifyChanged(self) }
     }
-    func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
-    func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
+    package func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
+    package func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
 
-    var inputNode: LayoutNode? { node }
+    package var inputNode: LayoutNode? { node }
     let floating = mutableStateOf(CGPoint?.none)
-    func inputFloat(_ point: CGPoint?) {
+    package func inputFloat(_ point: CGPoint?) {
         if floating.untrackedValue == point { return }
         floating.value = point
         if point == nil { bumpCaret() }
@@ -173,11 +173,11 @@ final class TextFieldController: PlatformTextInputClient {
     let dropTarget = TextFieldDropTarget()
     let dropHovering = mutableStateOf(false)
     var interactions: MutableInteractionSource?
-    var inputCorrections: [String]? {
+    package var inputCorrections: [String]? {
         guard let k = correction.value, k.text == state.text else { return nil }
         return Array(SpellChecker.shared.guesses(k.text, k.range).prefix(3))
     }
-    func inputCorrect(_ range: NSRange, word: String, with replacement: String) {
+    package func inputCorrect(_ range: NSRange, word: String, with replacement: String) {
         let text = state.text as NSString
         guard editable, NSMaxRange(range) <= text.length, text.substring(with: range) == word else { return }
         service?.willChange(self)
@@ -185,7 +185,7 @@ final class TextFieldController: PlatformTextInputClient {
         inputReplace(range, replacement, selection: caret, marked: nil, typing: false)
         service?.notifyChanged(self)
     }
-    func inputEndCorrection() { if correction.value != nil { correction.value = nil } }
+    package func inputEndCorrection() { if correction.value != nil { correction.value = nil } }
 
     /// Spell checking applies: not in secure fields or with autocorrection off.
     var checksSpelling: Bool { !secure && inputOptions.autoCorrectEnabled != false }
@@ -219,7 +219,7 @@ final class TextFieldController: PlatformTextInputClient {
         show(l.getCursorRect(d(end)))
     }
     /// Scrolls the lines as little as it takes to show `r`, in the text's coordinates.
-    func show(_ r: CGRect) {
+    package func show(_ r: CGRect) {
         guard !singleLine, viewportHeight.isFinite else { return }
         var s = scrollState.valueState.untrackedValue
         if r.maxY - s > viewportHeight { s = r.maxY - viewportHeight }
@@ -311,7 +311,7 @@ final class TextFieldController: PlatformTextInputClient {
 
     /// Set when an OutputTransformation changes the displayed text.
     var offsetMap: OffsetMap?
-    var inputOffsetMap: OffsetMap? { offsetMap }
+    package var inputOffsetMap: OffsetMap? { offsetMap }
 
     /// The last taps on the field, on the text or beside it.
     final class Taps { var lastTapUptime: Int64 = -10_000, lastTapPos = CGPoint.zero, tapCount = 0 }
@@ -411,18 +411,18 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 
 /// Find and replace in a text field, plugged in by the editor that offers it (cupertino/FindNavigator.swift): the host
 /// that has the system's find bar, and the marks drawn behind the text.
-@preconcurrency @MainActor protocol TextFinder: AnyObject { func present(replace: Bool) }
-protocol TextFindMarks: AnyObject {
+@preconcurrency @MainActor package protocol TextFinder: AnyObject { func present(replace: Bool) }
+package protocol TextFindMarks: AnyObject {
     var shown: MutableState<Bool> { get }
     /// What darkens the page while finding.
     var dim: Color { get }
     func draw(_ s: DrawScope, _ c: TextFieldController, offset: CGPoint, light: Color)
 }
 /// The editor's say: called while the field composes.
-protocol TextFind: AnyObject {
+package protocol TextFind: AnyObject {
     func marks(_ c: TextFieldController, _ bringer: BringIntoViewRequester, file: StaticString, line: UInt, column: UInt) -> (any TextFindMarks)?
 }
-let LocalTextFind = compositionLocalOf { nil as (any TextFind)? }
+package let LocalTextFind = compositionLocalOf { nil as (any TextFind)? }
 
 private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool,
                    inputTransformation: InputTransformation?, textStyle: TextStyle, keyboardOptions: KeyboardOptions,
@@ -1186,10 +1186,10 @@ final class CaretBlink {
 
 #if canImport(UIKit)
 extension TextFieldController: TextFieldDropHost {
-    var dropNode: LayoutNode? { node }
-    var dropEditable: Bool { editable }
-    var dropInteractions: MutableInteractionSource? { interactions }
-    func dropMoved(_ positionInRoot: CGPoint?) {
+    package var dropNode: LayoutNode? { node }
+    package var dropEditable: Bool { editable }
+    package var dropInteractions: MutableInteractionSource? { interactions }
+    package func dropMoved(_ positionInRoot: CGPoint?) {
         dropHovering.value = positionInRoot != nil
         guard let positionInRoot else { return }
         let p = unshown(positionInRoot)
@@ -1197,7 +1197,7 @@ extension TextFieldController: TextFieldDropHost {
         inputSetSelection(NSRange(location: offset(at: CGPoint(x: p.x - textOrigin.x, y: p.y - textOrigin.y)), length: 0))
         service?.notifyChanged(self)
     }
-    func dropInsert(_ text: String) {
+    package func dropInsert(_ text: String) {
         let t = singleLine ? text.replacingOccurrences(of: "\n", with: " ") : text, r = state.selection
         service?.willChange(self)
         inputReplace(NSRange(location: r.min, length: r.max - r.min), t,

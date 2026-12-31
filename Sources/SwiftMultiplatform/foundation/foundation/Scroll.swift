@@ -226,7 +226,7 @@ final class FlingAnimator {
 public final class ScrollState: Scrollable, TakesTurns {
     let scrollMutex = MutatorMutex()
     private weak var mirror: MirroredScrollable?
-    let valueState: MutableState<CGFloat>
+    package let valueState: MutableState<CGFloat>
     /// How far it goes, from the last layout. Observable; `limit` is the same without being observed.
     public var maxValue: CGFloat { _ = sizeChanges.value; return limit }
     var limit: CGFloat = .infinity

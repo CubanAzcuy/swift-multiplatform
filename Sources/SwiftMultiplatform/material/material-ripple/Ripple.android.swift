@@ -42,7 +42,7 @@ public struct RippleFocusRing {
 /// Tells Kotlin about a ripple: pressed at a place (pixels), released or gone. Set by ComposeView.jni.
 nonisolated(unsafe) var changeRipple: (_ what: Int32, _ id: Int32, _ at: CGPoint, _ size: SIMD2<Int32>, _ radius: Int32, _ color: Int32, _ bounded: Bool) -> Void = { _, _, _, _, _, _, _ in }
 
-final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
+package final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
     private static var nextID: Int32 = 1
     private struct Weak { weak var node: RippleNode? }
     private static var all: [Int32: Weak] = [:]
@@ -62,7 +62,7 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
     private var states: [(id: ObjectIdentifier, alpha: Float, incoming: Int, outgoing: Int)] = []
     private let animated = Animatable(Float(0), converter: .float)
     /// The theme's focus ring, looked up when it is needed; else the one the node was made with.
-    var themeRing: (() -> RippleFocusRing?)?
+    package var themeRing: (() -> RippleFocusRing?)?
     private let ownRing: RippleFocusRing?
     private var ring: RippleFocusRing? { themeRing.map { $0() } ?? ownRing }
     /// How much of the focus ring is there.
@@ -73,8 +73,8 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
         id = RippleNode.nextID; RippleNode.nextID += 1
         super.init(source: source)
     }
-    override func onAttach() { super.onAttach(); RippleNode.all[id] = Weak(node: self) }
-    override func onDetach() {
+    package override func onAttach() { super.onAttach(); RippleNode.all[id] = Weak(node: self) }
+    package override func onDetach() {
         super.onDetach(); RippleNode.all[id] = nil
         if used { used = false; changeRipple(2, id, .zero, .zero, 0, 0, bounded) }
         states.removeAll(); pending.removeAll(); focuses.removeAll()
@@ -87,7 +87,7 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
     private var endRadius: CGFloat { radius ?? getRippleEndRadius(bounded: bounded, size) }
     private var pressedColor: Int32 { Int32(bitPattern: color.copy(alpha: alpha.pressedAlpha).toArgb()) }
 
-    override func onInteraction(_ i: Interaction) {
+    package override func onInteraction(_ i: Interaction) {
         switch i {
         case is PressInteraction.Press, is PressInteraction.Release, is PressInteraction.Cancel:
             // Without a size yet, the next drawing starts it (Compose's pendingInteractions).
@@ -192,7 +192,7 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
         invalidateDraw()
         Task { @MainActor [animated] in _ = await animated.animateTo(target, animationSpec: .tween(durationMillis: milliseconds, easing: LinearEasing)) }
     }
-    override func draw(_ scope: ContentDrawScope) {
+    package override func draw(_ scope: ContentDrawScope) {
         scope.drawContent()
         size = scope.size
         if !pending.isEmpty { let all = pending; pending.removeAll(); all.forEach(press) }

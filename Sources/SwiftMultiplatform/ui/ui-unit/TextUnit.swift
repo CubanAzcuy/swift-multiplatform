@@ -29,12 +29,12 @@ public enum TextUnit: Hashable {
     }
     /// An sp value at the text size setting `scale`, by the curve Compose uses (`Density.toDp(sp)`): large text grows less than small
     /// text. em and unspecified are as they are.
-    func scaledSp(_ scale: CGFloat) -> TextUnit {
+    package func scaledSp(_ scale: CGFloat) -> TextUnit {
         guard case .sp(let v) = self else { return self }
         return .sp(FontScaleConverterFactory.forScale(Float(scale)).map { CGFloat($0.convertSpToDp(Float(v))) } ?? v * scale)
     }
     /// An sp value multiplied by `scale`: what goes with a size Apple's own text styles scaled.
-    func timesSp(_ scale: CGFloat) -> TextUnit { if case .sp(let v) = self { return .sp(v * scale) }; return self }
+    package func timesSp(_ scale: CGFloat) -> TextUnit { if case .sp(let v) = self { return .sp(v * scale) }; return self }
     public func takeOrElse(_ other: TextUnit) -> TextUnit { isSpecified ? self : other }
     public func takeOrElse(_ block: () -> TextUnit) -> TextUnit { isSpecified ? self : block() }
     public var isUnspecified: Bool { self == .unspecified }

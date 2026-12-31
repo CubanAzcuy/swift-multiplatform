@@ -36,14 +36,14 @@ private func argument(_ a: Any) -> String {
 }
 
 /// What Kotlin's Resources.android.kt answers. Read in composition it is read again when the language, the night or the size changes.
-func androidResource(_ kind: String, _ name: String, _ arguments: [String] = []) -> String? {
+package func androidResource(_ kind: String, _ name: String, _ arguments: [String] = []) -> String? {
     if Composer.current != nil { _ = LocalConfiguration.current }
     return androidString?((["res:" + kind, name] + arguments).joined(separator: "\t"))
 }
 
 
 /// Kotlin's Bridge.string. Set in ComposeView.jni.android.swift.
-nonisolated(unsafe) var androidString: ((String) -> String?)?
+package nonisolated(unsafe) var androidString: ((String) -> String?)?
 /// One look-up for each name until the configuration changes.
 nonisolated(unsafe) private var composeStrings: [String: String] = [:]
 
@@ -55,6 +55,6 @@ func composeString(_ name: String, _ english: String) -> String {
     return s
 }
 /// Android's colours by their framework names, kept until the configuration changes: a Material 3 theme asks for dozens in every composition.
-nonisolated(unsafe) var systemColors: [String: Color?] = [:]    // the UI thread's
-func forgetComposeStrings() { composeStrings.removeAll(); systemColors.removeAll() }
+package nonisolated(unsafe) var systemColors: [String: Color?] = [:]    // the UI thread's
+package func forgetComposeStrings() { composeStrings.removeAll(); systemColors.removeAll() }
 #endif

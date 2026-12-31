@@ -15,7 +15,7 @@ import SwiftMultiplatformFoundation
 
 /// Swift's == calls "é" and "e" + a combining accent equal. An editor must not: the offsets differ.
 extension String {
-    func sameCharacters(_ o: String) -> Bool { utf8.count == o.utf8.count && utf8.elementsEqual(o.utf8) }
+    package func sameCharacters(_ o: String) -> Bool { utf8.count == o.utf8.count && utf8.elementsEqual(o.utf8) }
 }
 
 /// Compose's TextFieldState: the text, selection and IME composition of an editable field, in snapshot state.
@@ -76,7 +76,7 @@ public final class TextFieldState {
 
     /// Applies a buffer (keyboard edits go through here with the field's InputTransformation).
     @discardableResult
-    func commit(_ b: TextFieldBuffer, undoable: Bool, transformation: InputTransformation?, merge: Bool = false) -> Bool {
+    package func commit(_ b: TextFieldBuffer, undoable: Bool, transformation: InputTransformation?, merge: Bool = false) -> Bool {
 #if os(Android) || os(Linux)
         // A keyboard here composes nearly every word, and as in Compose each step is an edit of its own (BasicTextField.android.swift).
         let before = (text, selection), composing = false
@@ -218,7 +218,7 @@ public final class TextFieldBuffer {
     /// Every replace in order: (start, replaced length, inserted length) in the buffer as it was then.
     private(set) var edits: [(start: Int, old: Int, new: Int)] = []
 
-    init(text: String, selection: TextRange, composition: TextRange? = nil) {
+    package init(text: String, selection: TextRange, composition: TextRange? = nil) {
         self.text = text; self.selection = selection; self.composition = composition
         originalText = text; originalSelection = selection
     }
@@ -627,11 +627,11 @@ public struct TransformedText {
     public init(_ text: AnnotatedString, _ offsetMapping: OffsetMapping) { self.text = text; self.offsetMapping = offsetMapping }
 }
 /// A VisualTransformation where the fields take an OutputTransformation.
-struct VisualOutput: OutputTransformation {
+package struct VisualOutput: OutputTransformation {
     let visual: VisualTransformation
     /// The value's text with its styles (`TextFieldValue.annotatedString`), while the field still holds it.
     let source: AnnotatedString?
-    init?(_ v: VisualTransformation?, styled: AnnotatedString? = nil) {
+    package init?(_ v: VisualTransformation?, styled: AnnotatedString? = nil) {
         if v is PasswordVisualTransformation { return nil }
         let styled = styled.flatMap { $0.spanStyles.isEmpty && $0.paragraphStyles.isEmpty ? nil : $0 }
         if v == nil || v is NoneVisualTransformation, styled == nil { return nil }
@@ -641,8 +641,8 @@ struct VisualOutput: OutputTransformation {
         if let source, source.text.sameCharacters(text) { return source }
         return AnnotatedString(text)
     }
-    func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(input(buffer.text)).text.text) }
-    func shown(_ text: String) -> (AnnotatedString, OffsetMap) {
+    package func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(input(buffer.text)).text.text) }
+    package func shown(_ text: String) -> (AnnotatedString, OffsetMap) {
         let r = visual.filterWithValidation(input(text))
         return (r.text, OffsetMap(mapping: r.offsetMapping))
     }
@@ -679,7 +679,7 @@ public enum ImeAction: Hashable {
     case `default`, none, go, search, send, previous, next, done, unspecified
     public static let Default = ImeAction.default, None = ImeAction.none, Go = ImeAction.go, Search = ImeAction.search
     public static let Send = ImeAction.send, Previous = ImeAction.previous, Next = ImeAction.next, Done = ImeAction.done
-    var returnKey: UIReturnKeyType {
+    package var returnKey: UIReturnKeyType {
         switch self {
         case .go: return .go
         case .search: return .search
@@ -708,7 +708,7 @@ public enum KeyboardType: Hashable {
     public static let Phone = KeyboardType.phone, Uri = KeyboardType.uri, Email = KeyboardType.email
     public static let Password = KeyboardType.password, NumberPassword = KeyboardType.numberPassword
     public static let Decimal = KeyboardType.decimal
-    var ui: UIKeyboardType {
+    package var ui: UIKeyboardType {
         switch self {
         case .ascii: return .asciiCapable
         case .number, .numberPassword: return .numberPad
@@ -729,7 +729,7 @@ public enum KeyboardCapitalization: Hashable {
     case none, characters, words, sentences, unspecified
     public static let None = KeyboardCapitalization.none, Characters = KeyboardCapitalization.characters
     public static let Words = KeyboardCapitalization.words, Sentences = KeyboardCapitalization.sentences
-    var ui: UITextAutocapitalizationType {
+    package var ui: UITextAutocapitalizationType {
         switch self { case .none: return .none; case .characters: return .allCharacters; case .words: return .words
         default: return .sentences }
     }

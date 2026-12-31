@@ -52,7 +52,7 @@ func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) 
 
 extension Modifier {
     /// The `pointerInput` key of an input that lights its element up under the finger.
-    static let selfLitInput = "self-lit"
+    package static let selfLitInput = "self-lit"
     var isSelfLit: Bool {
         elements.contains {
             guard case .node(let n) = $0, let e = n.element(SuspendingPointerInputElement.self) else { return false }

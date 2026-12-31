@@ -259,6 +259,6 @@ public extension Color {
 #if canImport(UIKit) || os(Android) || os(Linux)
 extension Optional where Wrapped == Color {
     /// Compose's `takeOrElse`: an unspecified colour is none.
-    var specified: Color? { flatMap { $0.isSpecified ? $0 : nil } }
+    package var specified: Color? { flatMap { $0.isSpecified ? $0 : nil } }
 }
 #endif

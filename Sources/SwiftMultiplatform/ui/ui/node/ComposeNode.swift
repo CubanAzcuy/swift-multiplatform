@@ -12,7 +12,7 @@ import SwiftMultiplatformFoundation
 
 /// Emits a LayoutNode group (Compose's ComposeNode / ReusableComposeNode).
 /// `update` is recorded and run during apply; setters compare and only invalidate on change.
-func emitNode(_ key: Int, _ kind: NodeKind, update: @escaping (LayoutNode) -> Void, content: () -> Void) {
+package func emitNode(_ key: Int, _ kind: NodeKind, update: @escaping (LayoutNode) -> Void, content: () -> Void) {
     guard let c = Composer.current else { preconditionFailure("UI emitted outside composition") }
     let node = c.startNode(key) { LayoutNode(kind: kind) } as! LayoutNode
     let locals = c.currentLocals

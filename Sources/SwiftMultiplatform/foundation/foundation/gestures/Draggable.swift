@@ -21,7 +21,7 @@ import SwiftMultiplatformRuntime
 /// Animates one scalar with an AnimationSpec on the frame clock, calling `apply` every frame.
 /// Returns the velocity at the end (0 when finished, the current one when interrupted).
 @MainActor
-func animateScalar(from start: CGFloat, to end: CGFloat, velocity v0: CGFloat, spec: AnimationSpec,
+package func animateScalar(from start: CGFloat, to end: CGFloat, velocity v0: CGFloat, spec: AnimationSpec,
                    clock: FrameClock?, isCurrent: () -> Bool, speed: ((CGFloat) -> Void)? = nil, apply: (CGFloat) -> Void) async -> CGFloat {
     let engine = SpecEngine(spec: spec, start: [Float(start)], end: [Float(end)], startVelocity: [Float(v0)], threshold: 0.01)
     var vel: [Float] = [Float(v0)], current: [Float] = [Float(start)]
@@ -552,7 +552,7 @@ public final class AnchoredDraggableState<T: Hashable> {
     /// Compose's `AnchoredDraggableDefaults.flingBehavior`, which its sheets settle with: a spring that stays between the anchors.
     @MainActor
     @discardableResult
-    func settleWithinAnchors(_ velocity: CGFloat) async -> CGFloat {
+    package func settleWithinAnchors(_ velocity: CGFloat) async -> CGFloat {
         let proposed = computeTarget(offset: offsetState.untrackedValue, velocity: velocity)
         let target = confirmValueChange(proposed) ? proposed : currentValueState.untrackedValue
         dragTarget = nil; held = false
@@ -710,7 +710,7 @@ public extension Modifier {
 
 extension Modifier {
     /// The same with the caller's own way to settle (Compose's flingBehavior).
-    __consuming func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
+    __consuming package func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, overscrollEffect: OverscrollEffect? = nil,
                                         settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         // A state made outside of the composition settles by this window's frames too.

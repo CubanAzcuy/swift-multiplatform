@@ -20,10 +20,10 @@ public func Redacted(reason: RedactionReasons, content: () -> Void) {
     CompositionLocalProvider(LocalRedactionReasons.provides(reason), content: content)
 }
 
-enum Redaction {
-    static let alpha: Float = 0.16
+package enum Redaction {
+    package static let alpha: Float = 0.16
     /// A bar from the baseline up to the capitals, as wide as the line.
-    static func bars(_ s: DrawScope, _ t: TextLayoutResult?, _ color: Color) {
+    package static func bars(_ s: DrawScope, _ t: TextLayoutResult?, _ color: Color) {
         guard let t else { return }
         let cap = t.layoutInput.style.size * 0.7046, c = color.copy(alpha: color.alpha * alpha)
         for i in 0..<t.lineCount where t.getLineWidth(i) > 0 {
@@ -31,5 +31,5 @@ enum Redaction {
         }
     }
 }
-final class TextLayoutBox { var layout: TextLayoutResult? }
+package final class TextLayoutBox { package var layout: TextLayoutResult?; package init() {} }
 #endif

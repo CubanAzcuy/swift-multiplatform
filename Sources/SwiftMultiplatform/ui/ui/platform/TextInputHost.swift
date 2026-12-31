@@ -7,7 +7,7 @@ import UIKit
 // and the edit menu all talk to it. Compose draws the text, caret, selection and handles itself.
 
 /// What a focused text field exposes to the host. Offsets are UTF-16.
-protocol PlatformTextInputClient: AnyObject {
+package protocol PlatformTextInputClient: AnyObject {
     var inputText: String { get }
     var inputSelection: NSRange { get }
     var inputMarked: NSRange? { get }
@@ -44,17 +44,17 @@ protocol PlatformTextInputClient: AnyObject {
     func inputFloat(_ point: CGPoint?)
 }
 extension PlatformTextInputClient {
-    var inputOffsetMap: OffsetMap? { nil }
-    var inputContentType: UITextContentType? { nil }
-    var inputNode: LayoutNode? { nil }
-    var inputCorrections: [String]? { nil }
-    func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
-    func inputEndCorrection() {}
-    func inputFind(replace: Bool) -> Bool { false }
-    var inputFinds: Bool { false }
-    func inputFloat(_ point: CGPoint?) {}
+    package var inputOffsetMap: OffsetMap? { nil }
+    package var inputContentType: UITextContentType? { nil }
+    package var inputNode: LayoutNode? { nil }
+    package var inputCorrections: [String]? { nil }
+    package func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
+    package func inputEndCorrection() {}
+    package func inputFind(replace: Bool) -> Bool { false }
+    package var inputFinds: Bool { false }
+    package func inputFloat(_ point: CGPoint?) {}
     /// Source offset → offset in `inputLayout`.
-    func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
+    package func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
     /// Offset in `inputLayout` → source offset.
     func s(_ o: Int) -> Int { inputOffsetMap?.toSource(o) ?? o }
 }
@@ -64,13 +64,13 @@ final class TextPos: UITextPosition {
     init(_ o: Int) { self.o = o }
     override var description: String { "TextPos(\(o))" }
 }
-final class TextRng: UITextRange {
-    let a: Int, b: Int
-    init(_ a: Int, _ b: Int) { self.a = Swift.min(a, b); self.b = Swift.max(a, b) }
-    override var start: UITextPosition { TextPos(a) }
-    override var end: UITextPosition { TextPos(b) }
-    override var isEmpty: Bool { a == b }
-    var ns: NSRange { NSRange(location: a, length: b - a) }
+package final class TextRng: UITextRange {
+    package let a: Int, b: Int
+    package init(_ a: Int, _ b: Int) { self.a = Swift.min(a, b); self.b = Swift.max(a, b) }
+    package override var start: UITextPosition { TextPos(a) }
+    package override var end: UITextPosition { TextPos(b) }
+    package override var isEmpty: Bool { a == b }
+    package var ns: NSRange { NSRange(location: a, length: b - a) }
 }
 final class TextSelRect: UITextSelectionRect {
     let r: CGRect; let s: Bool; let e: Bool

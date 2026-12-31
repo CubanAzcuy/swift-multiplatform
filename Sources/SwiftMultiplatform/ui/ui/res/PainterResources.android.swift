@@ -63,7 +63,7 @@ enum ImageVectorCache {
 }
 
 /// `Color(0xRRGGBB)` takes a number without transparency for opaque; Android's are always 0xAARRGGBB.
-func androidColor(_ v: Int32) -> Color {
+package func androidColor(_ v: Int32) -> Color {
     let c = UInt32(bitPattern: v)
     return Color(Float(c >> 16 & 255) / 255, Float(c >> 8 & 255) / 255, Float(c & 255) / 255, Float(c >> 24) / 255)
 }

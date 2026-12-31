@@ -14,7 +14,7 @@ struct HoverTarget {
     var shape: Shape?
 }
 
-protocol HoverEffectNode: ModifierNode { var effect: HoverEffect? { get }; var shape: Shape? { get }; var disabled: Bool { get } }
+package protocol HoverEffectNode: ModifierNode { var effect: HoverEffect? { get }; var shape: Shape? { get }; var disabled: Bool { get } }
 
 #if !os(tvOS)
 extension UIPointerStyle {

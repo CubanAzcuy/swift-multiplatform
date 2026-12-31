@@ -323,16 +323,16 @@ public extension PointerIcon {
 /// One handler on a pointer's hit path.
 struct TargetKey: Hashable { let object: ObjectIdentifier; let index: Int }
 
-final class PointerTarget {
+package final class PointerTarget {
     enum Kind {
         case node(PointerInputModifierNode)
         case clickable(Callback, enabled: Bool)
         case tap(Lambda<(CGPoint) -> Void>)
         case interop(Lambda<(PlatformTouchEvent) -> Bool>)
     }
-    @WeakNode var layoutNode: LayoutNode?
+    @WeakNode package var layoutNode: LayoutNode?
     /// Where the handler stands among the node's elements. A press can put another one before it, such as a shadow that was not there.
-    var index: Int { if !stands(at: place) { find() }; return place }
+    package var index: Int { if !stands(at: place) { find() }; return place }
     private var place: Int
     let kind: Kind
     var pressed = false
@@ -496,12 +496,12 @@ final class PointerTarget {
 }
 
 /// The nodes below the start of a hit path that have handlers there, and whether these share the touch with their siblings.
-final class HitMemo { var shares: [ObjectIdentifier: Bool] = [:] }
+package final class HitMemo { var shares: [ObjectIdentifier: Bool] = [:] }
 
 extension LayoutNode {
     /// Maps a root point into the space inside the graphics layers of elements before `k`
     /// (hit testing through translation, scale and rotation).
-    func mapThroughLayers(_ p: CGPoint, upTo k: Int) -> CGPoint {
+    package func mapThroughLayers(_ p: CGPoint, upTo k: Int) -> CGPoint {
         var q = p
         var i = 0
         let elems = modifier.elements
@@ -517,7 +517,7 @@ extension LayoutNode {
 
     /// Pointer handlers hit at `p`, outermost first (the hit path).
     /// `memo` takes down which nodes inside have some.
-    func pointerHitPath(_ p: CGPoint, pen: Bool = false, memo: HitMemo? = nil) -> [PointerTarget] {
+    package func pointerHitPath(_ p: CGPoint, pen: Bool = false, memo: HitMemo? = nil) -> [PointerTarget] {
         if transformLayer?.props.clip == true, !frame.contains(p) { return [] }
         let base = transformLayer.map { $0.untransform(p) } ?? p
         if transformLayer?.clipsOut(base) == true { return [] }

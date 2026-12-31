@@ -31,7 +31,7 @@ final class ComposeFocusItem: NSObject, UIFocusItem {
 }
 
 /// A place that stands for focus targets in it: `Callback.remoteArea`.
-protocol FocusArea: AnyObject { var frame: CGRect? { get } }
+package protocol FocusArea: AnyObject { var frame: CGRect? { get } }
 
 private extension FocusTargetNode {
     /// Where the focus engine looks for it: a whole bar stands for its selected part while the focus is elsewhere.

@@ -81,7 +81,7 @@ extension BackDispatcher: Equatable {
         return true
     }
     /// For a swipe that moves pages itself: starts only when a PredictiveBackHandler (inside `scope`) would take the back.
-    func startPredictiveBack(_ e: BackEventCompat, inside scope: BackScope?) -> Bool {
+    package func startPredictiveBack(_ e: BackEventCompat, inside scope: BackScope?) -> Bool {
         let inner = handlers.last { h in h.isEnabled() && (scope.map { h.isInside($0) } ?? true) }
         guard let h = inner, h.onBack != nil else { return false }
         cancelBack()
@@ -92,7 +92,7 @@ extension BackDispatcher: Equatable {
         active = h
         h.start(); h.events?.yield(e)
     }
-    func progressBack(_ e: BackEventCompat) { active?.events?.yield(e) }
-    func cancelBack() { active?.cancel(); active = nil }
+    package func progressBack(_ e: BackEventCompat) { active?.events?.yield(e) }
+    package func cancelBack() { active?.cancel(); active = nil }
 }
 #endif

@@ -22,12 +22,12 @@ public struct LayoutCoordinates: Equatable {
     public var size: CGSize { isLookahead ? rect(attachedNode).size : laidOutSize }
     private let laidOutSize: CGSize
     /// Where layout put the element in the root, without layers: for what is drawn or compared inside those same layers.
-    let layoutRect: CGRect
+    package let layoutRect: CGRect
     private let parentOrigin: CGPoint
     /// Offset of the ComposeView in its window.
     public let rootOffsetInWindow: CGPoint
     #if os(Android) || os(Linux)
-    var parentSize = CGSize.zero
+    package var parentSize = CGSize.zero
     #endif
     @WeakNode private(set) var node: LayoutNode?
     /// Layers of the node's own chain before this index move the element.
@@ -53,7 +53,7 @@ public struct LayoutCoordinates: Equatable {
     }
 
     /// `layoutRect` relative to the parent node's origin.
-    var layoutBoundsInParent: CGRect { layoutRect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y) }
+    package var layoutBoundsInParent: CGRect { layoutRect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y) }
 
     private var attachedNode: LayoutNode? { node.flatMap { $0.rootOwner == nil ? nil : $0 } }
     public var isAttached: Bool { attachedNode != nil }
@@ -301,7 +301,7 @@ extension LayoutNode {
 
     /// `rect` of this node as it shows on screen, moved and scaled by its own and its ancestors' layers. With `clipBounds` only
     /// what those leave visible, and zero if that is nothing.
-    func shownRect(_ rect: CGRect, upTo k: Int? = nil, clipBounds: Bool = false) -> CGRect {
+    package func shownRect(_ rect: CGRect, upTo k: Int? = nil, clipBounds: Bool = false) -> CGRect {
         var acts = false
         forEachLayer(upTo: k) { if !acts { acts = $0.moves || (clipBounds && $0.clips) } }
         guard acts else { return rect }
@@ -314,7 +314,7 @@ extension LayoutNode {
     }
 
     /// Coordinates of the whole node, moved by the layers before chain element `k` (nil: all of them).
-    func coordinates(upTo k: Int?) -> LayoutCoordinates {
+    package func coordinates(upTo k: Int?) -> LayoutCoordinates {
         LayoutCoordinates(node: self, element: k ?? modifier.elements.count, wholeNode: true, rect: frame,
                           parentOrigin: parent?.frame.origin ?? .zero, rootOffsetInWindow: rootOwner?.rootOffsetInWindow ?? .zero)
     }
@@ -322,8 +322,8 @@ extension LayoutNode {
 
 /// Tells global position callbacks and popups when a `graphicsLayer` moves them without their layout changing.
 /// Does nothing on frames where no layer changed, and next to nothing when nothing asks for positions.
-final class PositionWatch: Linked {
-    let link = NodeLink()
+package final class PositionWatch: Linked {
+    package let link = NodeLink()
     deinit { link.own = nil }
     private let observer: OwnerObserver
     private let requestFrame: () -> Void

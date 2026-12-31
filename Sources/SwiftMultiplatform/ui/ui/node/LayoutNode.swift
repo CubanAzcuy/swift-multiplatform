@@ -84,7 +84,7 @@ struct TextPayload: Equatable {
     }
 }
 
-protocol LayoutOwner: AnyObject {
+package protocol LayoutOwner: AnyObject {
     func onLayoutRequested()
     func onDrawRequested()
     /// A relayout boundary (fixed constraints) needs measuring without its ancestors.
@@ -117,12 +117,12 @@ struct MeasureContext {
 }
 
 /// Persistent state for one modifier chain position (Compose keeps a Modifier.Node per element).
-final class ChainSlot {
+package final class ChainSlot {
     /// graphicsLayer, or the clip layer of a scroll container
     var layer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
     var inner: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }          // scroll content layer (moves with the scroll offset)
     var cache: DrawCacheState?
-    var custom: ModifierNode?
+    package var custom: ModifierNode?
     /// What `custom` or `cache` last had: an element that is equal to it updates nothing (Compose's NodeChain).
     var element: Modifier.Element?
     /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
@@ -164,8 +164,8 @@ public final class LayoutNode: Linked {
         link.own = nil; LayoutNode.treeVersion &+= 1
     }
 
-    private(set) var modifier = Modifier.empty
-    var slots: [ChainSlot?] = []
+    package private(set) var modifier = Modifier.empty
+    package var slots: [ChainSlot?] = []
     private(set) var text: TextPayload? {
         get { textBox?.payload }
         set { textBox = newValue.map(TextBox.init) }
@@ -183,14 +183,14 @@ public final class LayoutNode: Linked {
     /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
     var prefetchState: LazyLayoutPrefetchState?
     /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
-    private(set) var isolationLayer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
+    package(set) var isolationLayer: RenderNode? { didSet { LayoutNode.treeVersion &+= 1 } }
     /// The layers of `placeWithLayer(GraphicsLayer)`, by the chain element whose block placed with one; -1: this node, by its parent.
     private(set) var placementGraphics: [Int: GraphicsLayer]?
     /// The layer whose transform and clip a press on this node goes through.
-    var transformLayer: RenderNode? { isolationLayer ?? placementGraphics?[-1]?.render }
+    package var transformLayer: RenderNode? { isolationLayer ?? placementGraphics?[-1]?.render }
 
     // `@exclusivity(unchecked)` on what is plain numbers: read and written many times for every element in every pass.
-    @exclusivity(unchecked) private(set) var frame: CGRect = .zero
+    @exclusivity(unchecked) package private(set) var frame: CGRect = .zero
     @exclusivity(unchecked) private(set) var measured: CGSize = .zero
     /// What the outermost part that measures came to, before it was held to its constraints (Compose's `measuredSize`).
     @exclusivity(unchecked) private(set) var measuredRaw: CGSize = .zero
@@ -228,12 +228,12 @@ public final class LayoutNode: Linked {
     /// The owner's watch, once this node has a global position callback.
     private weak var positionWatch: PositionWatch?
     /// Concentric shapes this node has drawn, per chain index (Concentric.swift).
-    var concentricUses: [Int: ConcentricUse] = [:]
+    package var concentricUses: [Int: ConcentricUse] = [:]
 
     var measuredSize: CGSize { measured }
 
     /// Layout direction from LocalLayoutDirection at the node's call site.
-    @exclusivity(unchecked) private(set) var layoutDirection: LayoutDirection = .ltr
+    @exclusivity(unchecked) package private(set) var layoutDirection: LayoutDirection = .ltr
     /// Composition locals at the node's call site (CompositionLocalConsumerModifierNode).
     var compositionLocals: LocalMap = [:]
     /// Dialogs and popups: composed in place, laid out and drawn by the owner above everything else.
@@ -322,7 +322,7 @@ public final class LayoutNode: Linked {
 
     /// Shared transitions: drawn normally, hidden (the other element of a sharedElement pair is shown), or
     /// in the SharedTransitionLayout overlay.
-    var sharedRender: SharedRender = .normal
+    package var sharedRender: SharedRender = .normal
     /// Set on a SharedTransitionLayout root: records the overlay after its children.
     weak var sharedOverlayScope: SharedTransitionScope?
     /// Children that take part in layout (overlays are laid out by the owner).
@@ -379,7 +379,7 @@ public final class LayoutNode: Linked {
     }
 
     /// Every custom modifier node in chain order, delegates included.
-    var allModifierNodes: [ModifierNode] {
+    package var allModifierNodes: [ModifierNode] {
         var out: [ModifierNode] = []
         for s in slots { s?.custom?.appendFlattened(to: &out) }
         return out
@@ -442,11 +442,11 @@ public final class LayoutNode: Linked {
         return false
     }
 
-    func chainIndex(of m: ModifierNode) -> Int {
+    package func chainIndex(of m: ModifierNode) -> Int {
         slots.firstIndex { s in s?.custom.map { $0 === m || $0 is DelegatingNode && $0.anyFlattened { $0 === m } } ?? false } ?? 0
     }
 
-    var rootOwner: LayoutOwner? {
+    package var rootOwner: LayoutOwner? {
         lookUp()
         if let o = knownOwner { return o }
         if let joining = LayoutNode.joining, joining.top == knownRoot { return joining.owner }
@@ -648,7 +648,7 @@ public final class LayoutNode: Linked {
         return own
     }
     /// Children in draw order: zIndex ascending, then as they were placed (Compose's ZComparator), then as composed.
-    var drawOrder: [LayoutNode] {
+    package var drawOrder: [LayoutNode] {
         guard unplacedMask == 0 else { return [] }
         var list = layoutChildren
         if list.contains(where: { !$0.isPlaced }) { list = list.filter(\.isPlaced) }
@@ -713,14 +713,14 @@ public final class LayoutNode: Linked {
         #endif
     }
 
-    func isolate(clip: Bool = false, scrollVertical: Bool? = nil) {
+    package func isolate(clip: Bool = false, scrollVertical: Bool? = nil) {
         if isolationLayer == nil { isolationLayer = RenderNode(role: .isolation, node: self) }
         isolationLayer?.props.clip = clip
         isolationLayer?.props.scrollClipVertical = scrollVertical
     }
 
     /// This node's layers, outermost first.
-    var layers: [RenderNode] {
+    package var layers: [RenderNode] {
         var out: [RenderNode] = []
         if let iso = isolationLayer { out.append(iso) }
         if hasSlots { for s in slots {
@@ -748,7 +748,7 @@ public final class LayoutNode: Linked {
     }
 
     /// Layer holding this node's drawing that comes before its own first layer.
-    var containingLayer: RenderNode? {
+    package var containingLayer: RenderNode? {
         let version = LayoutNode.treeVersion
         if knownLayerIn != version {
             knownLayer = parent.flatMap { p in (p.innermostLayer ?? p.containingLayer).map(Unmanaged.passUnretained) }
@@ -768,7 +768,7 @@ public final class LayoutNode: Linked {
         return true   // no layer at all: everything, including content, is in the containing layer
     }
 
-    func invalidateDrawContent() {
+    package func invalidateDrawContent() {
         (innermostLayer ?? containingLayer)?.markDirty()
     }
 
@@ -795,7 +795,7 @@ public final class LayoutNode: Linked {
     private var layoutLambdas = 0, drawLambdas = 0, layerLambdas = 0
     private var sizeLambdas = 0
 
-    func setModifier(_ m: Modifier) {
+    package func setModifier(_ m: Modifier) {
         // A new onSizeChanged (one that captured other values) is told the size, also the one the last was told (OnSizeChangedNode).
         var sizes = 0
         if m.hasPlacementCallbacks { for e in m.elements { if case .onSizeChanged(let l) = e { sizes &+= l.generation } } }
@@ -2368,7 +2368,7 @@ public final class LayoutNode: Linked {
     }
 
     /// Bounds of the modifier element at chain position `k` (k == count: the content), root coordinates.
-    func elementRect(_ k: Int) -> CGRect {
+    package func elementRect(_ k: Int) -> CGRect {
         guard k < chainOffsets.count, k < chainSizes.count else { return frame }
         return CGRect(origin: CGPoint(x: frame.minX + chainOffsets[k].x, y: frame.minY + chainOffsets[k].y),
                       size: chainSizes[k])
@@ -2377,7 +2377,7 @@ public final class LayoutNode: Linked {
     var contentRect: CGRect { elementRect(modifier.elements.count) }
 
     /// Every layer holding some of this node's drawing.
-    func invalidateAllDrawing() {
+    package func invalidateAllDrawing() {
         containingLayer?.markDirty()
         markLayersDirty()
     }

@@ -26,7 +26,7 @@ nonisolated(unsafe) var androidShowsPasswords = true
 /// The same for what a physical keyboard types (Android 17 tells the two apart).
 nonisolated(unsafe) var androidShowsKeyboardPasswords = true
 /// A keyboard and a mouse are both connected.
-nonisolated(unsafe) let hasPrecisionPointer = mutableStateOf(false)
+package nonisolated(unsafe) let hasPrecisionPointer = mutableStateOf(false)
 
 /// Size in dp and Android's settings (`Configuration`, `AccessibilityManager`).
 public struct AndroidWindow {

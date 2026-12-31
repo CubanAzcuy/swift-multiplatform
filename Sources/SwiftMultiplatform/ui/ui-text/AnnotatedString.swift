@@ -66,8 +66,8 @@ public struct TextLinkStyles: Hashable {
     public var hoveredStyle: SpanStyle?
     public var pressedStyle: SpanStyle?
     /// A URL link's listener: kept here so that the `.url` case keeps its two values.
-    var listener: LinkHandler? = nil
-    var isEmpty: Bool { style == nil && focusedStyle == nil && hoveredStyle == nil && pressedStyle == nil }
+    package var listener: LinkHandler? = nil
+    package var isEmpty: Bool { style == nil && focusedStyle == nil && hoveredStyle == nil && pressedStyle == nil }
     public init(style: SpanStyle? = nil, focusedStyle: SpanStyle? = nil, hoveredStyle: SpanStyle? = nil,
                 pressedStyle: SpanStyle? = nil) {
         self.style = style; self.focusedStyle = focusedStyle; self.hoveredStyle = hoveredStyle; self.pressedStyle = pressedStyle

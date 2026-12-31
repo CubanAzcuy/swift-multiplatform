@@ -62,7 +62,7 @@ final class ScrollsToTopProxy: UIView {
 
 extension LayoutNode {
     /// The largest vertical scroll container in the tree (by on-screen area).
-    func primaryVerticalScrollable() -> Scrollable? {
+    package func primaryVerticalScrollable() -> Scrollable? {
         var best: (Scrollable, CGFloat)?
         func visit(_ n: LayoutNode) {
             let shows = n.shownRect(n.frame, clipBounds: true).intersection(frame)      // a page beside the screen is none
@@ -99,7 +99,7 @@ extension ComposeView {
 }
 
 extension Scrollable {
-    func animateToTop() {
+    package func animateToTop() {
         if let lazy = self as? LazyListState {
             // A reversed list has item 0 at the bottom.
             let top = lazy.layoutInfo.reverseLayout ? max(lazy.layoutInfo.totalItemsCount - 1, 0) : 0

@@ -416,7 +416,7 @@ public extension SemanticsConfiguration {
 }
 
 extension SemanticsConfiguration {
-    var hint: String? { get { getOrNull(LocalSemanticsProperties.UIHint) } set { update(LocalSemanticsProperties.UIHint, newValue) } }
+    package var hint: String? { get { getOrNull(LocalSemanticsProperties.UIHint) } set { update(LocalSemanticsProperties.UIHint, newValue) } }
     /// The container starts at the bottom or the right (ScrollAxisRange.reverseScrolling, or right to left).
     var scrollMirrored: Bool? { get { getOrNull(LocalSemanticsProperties.ScrollMirrored) } set { update(LocalSemanticsProperties.ScrollMirrored, newValue) } }
     /// Scrolls the way the screen counts: down and to the right.

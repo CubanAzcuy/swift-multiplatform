@@ -11,7 +11,7 @@ import SwiftMultiplatformFoundation
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 /// An element that gives what lies on it colours of its own: Liquid Glass's ink (Cupertino).
-protocol ContentInkElement { func ink(_ content: () -> Void) }
+package protocol ContentInkElement { func ink(_ content: () -> Void) }
 
 extension Modifier {
     /// What a layout with this modifier holds, with the colours its ink element gives.

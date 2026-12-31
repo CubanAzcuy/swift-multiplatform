@@ -41,7 +41,7 @@ public struct Arrangement: Equatable {
     var rtlPart: CGFloat?
     /// The gap a Row, Column or flow layout leaves: whole pixels, as Compose's `spacing.roundToPx()`.
     var pixelSpacing: CGFloat { exact ? spacing : PixelGrid.round(spacing) }
-    static func exactly(_ space: CGFloat) -> Arrangement { var a = spacedBy(space); a.exact = true; return a }
+    package static func exactly(_ space: CGFloat) -> Arrangement { var a = spacedBy(space); a.exact = true; return a }
 
     init(_ mode: Mode, spacing: CGFloat = 0, absolute: Bool = false) { self.mode = mode; self.spacing = spacing; self.absolute = absolute }
 

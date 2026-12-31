@@ -25,7 +25,7 @@ import SwiftMultiplatformRuntime
 
 public extension Shape {
     /// The four corners (topStart, topEnd, bottomEnd, bottomStart) of a rectangle with rounded or cut corners; nil otherwise.
-    internal var corners: (sizes: [CornerSize], cut: Bool, absolute: Bool)? {
+    package var corners: (sizes: [CornerSize], cut: Bool, absolute: Bool)? {
         func size(_ v: CGFloat, _ percent: Bool) -> CornerSize {
             if !percent { return CornerSize(size: v) }
             if v == v.rounded(), v >= 0, v <= 100 { return CornerSize(percent: Int(v)) }

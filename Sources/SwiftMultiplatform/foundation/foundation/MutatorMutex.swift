@@ -32,11 +32,11 @@ public enum MutatePriority: Int, Comparable {
 /// Lets one mutation of shared state run at a time: a new one cancels the one that runs, unless that has a higher priority.
 public final class MutatorMutex {
     /// One mutation's time with the state.
-    final class Turn {
+    package final class Turn {
         let priority: MutatePriority
         private let cancel: () -> Void
-        fileprivate(set) var isOver = false
-        init(_ priority: MutatePriority, _ cancel: @escaping () -> Void) { self.priority = priority; self.cancel = cancel }
+        package fileprivate(set) var isOver = false
+        package init(_ priority: MutatePriority, _ cancel: @escaping () -> Void) { self.priority = priority; self.cancel = cancel }
         fileprivate func interrupt() { isOver = true; cancel() }
     }
     private var current: Turn?
@@ -48,7 +48,7 @@ public final class MutatorMutex {
     public init() {}
 
     /// For what isn't one async function (a finger): interrupts the one that runs; nil when that one goes first.
-    func take(_ priority: MutatePriority, cancel: @escaping () -> Void = {}) -> Turn? {
+    package func take(_ priority: MutatePriority, cancel: @escaping () -> Void = {}) -> Turn? {
         if let current, current.priority > priority { return nil }
         let old = current, turn = Turn(priority, cancel)
         current = turn
@@ -56,7 +56,7 @@ public final class MutatorMutex {
         return turn
     }
 
-    func end(_ turn: Turn?) {
+    package func end(_ turn: Turn?) {
         guard let turn else { return }
         turn.isOver = true
         if current === turn { current = nil }

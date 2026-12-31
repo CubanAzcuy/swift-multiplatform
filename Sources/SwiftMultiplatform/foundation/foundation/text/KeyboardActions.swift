@@ -44,7 +44,7 @@ public struct KeyboardActions {
         self.init(onDone: onAny, onGo: onAny, onNext: onAny, onPrevious: onAny, onSearch: onAny, onSend: onAny)
     }
     public static let Default = KeyboardActions()
-    func handler(for a: ImeAction) -> (() -> Void)? {
+    package func handler(for a: ImeAction) -> (() -> Void)? {
         switch a { case .done: return onDone; case .go: return onGo; case .next: return onNext
         case .previous: return onPrevious; case .search: return onSearch; case .send: return onSend; default: return nil }
     }

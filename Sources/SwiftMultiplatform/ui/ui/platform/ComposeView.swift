@@ -168,7 +168,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private let observer = OwnerObserver()
     let frameBuilder: FrameBuilder
     /// Compose's RootMeasurePolicy: what is at the top is measured with the view's constraints, the least size too.
-    let rootNode = LayoutNode(kind: .box(.topStart, propagateMin: true))
+    package let rootNode = LayoutNode(kind: .box(.topStart, propagateMin: true))
     var scrollsToTopProxy: ScrollsToTopProxy?
     #if !os(tvOS)
     var keyboardDrag: KeyboardDragProxy?
@@ -189,7 +189,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     lazy var macScroll = MacScroll(self)
     private var toolTips: ToolTipBridge?
     /// What a Mac window look keeps on this view: put here when a page first asks, so the view names none of it.
-    var windowChrome: (any ComposeWindowChrome)?
+    package var windowChrome: (any ComposeWindowChrome)?
     #endif
     private var heldTouches = Set<ObjectIdentifier>()
     private var seenSemantics: Int32 = -1
@@ -262,7 +262,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// For as long as the view lives.
     private var observers: [NSObjectProtocol] = []
     /// While it is in a window.
-    var windowObservers: [NSObjectProtocol] = []
+    package var windowObservers: [NSObjectProtocol] = []
     /// Where the hosting scene is: foreground active → resumed, foreground inactive (another window has
     /// focus, app switcher, Control Center) → started, background → created. Per scene, so each window
     /// of a multi-window app has its own lifecycle.
@@ -280,7 +280,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// and call `goBack()` for a hardware or menu command.
     public let backDispatcher = BackDispatcher()
     lazy var pointerDispatcher = PointerInputDispatcher(root: rootNode)
-    lazy var focusOwner = FocusOwner(root: rootNode)
+    package lazy var focusOwner = FocusOwner(root: rootNode)
     /// `overlayNodes` as last collected.
     var foundOverlays: (version: Int, nodes: [LayoutNode])?
     var accessibilityBridge: AccessibilityBridge?
@@ -577,7 +577,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     /// Where nothing is drawn, what lies behind the view shows.
-    var seesThrough = false {
+    package var seesThrough = false {
         didSet {
             guard seesThrough != oldValue else { return }
             isOpaque = !seesThrough
@@ -647,7 +647,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     /// Test mode (ui-test's ComposeUiTest): no display link; frames are driven by `runTestFrame`.
-    var manualFrames = false
+    package var manualFrames = false
     private var skipDraw = false
 
     private func attach() {
@@ -744,7 +744,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     // MARK: LayoutOwner
-    var dragAndDropManager: DragAndDropManager? {
+    package var dragAndDropManager: DragAndDropManager? {
         #if os(tvOS)
         nil
         #else
@@ -754,7 +754,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// Until the next frame: movable content may still be put in somewhere else.
     private var removedNodes: [LayoutNode] = []
-    func onNodesRemoved(_ nodes: [LayoutNode]) { removedNodes += nodes }
+    package func onNodesRemoved(_ nodes: [LayoutNode]) { removedNodes += nodes }
     private func detachRemovedNodes() {
         while !removedNodes.isEmpty {
             let gone = removedNodes
@@ -763,20 +763,20 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
     }
 
-    func onLayoutRequested() { needsLayout = true; wake(); contentSizeMayHaveChanged() }
+    package func onLayoutRequested() { needsLayout = true; wake(); contentSizeMayHaveChanged() }
     private func contentSizeMayHaveChanged() {
         if intrinsicAskedWidth != nil, !ownLayoutRequest, !isLayingOut, !LayoutNode.onlyScrolls { invalidateIntrinsicContentSize() }
     }
-    func onRelayoutBoundaryRequested(_ node: LayoutNode) {
+    package func onRelayoutBoundaryRequested(_ node: LayoutNode) {
         relayoutBoundaries.append(node)
         needsLayout = true
         wake()
         contentSizeMayHaveChanged()
     }
-    func onSemanticsChanged() { semanticsDirty = true }
-    var windowOffsetOnScreen: CGPoint { window.map { $0.convert(CGPoint.zero, to: $0.screen.coordinateSpace) } ?? .zero }
-    var rootOffsetInWindow: CGPoint { window.map { convert(CGPoint.zero, to: $0) } ?? .zero }
-    var rootTransformInWindow: CGAffineTransform {
+    package func onSemanticsChanged() { semanticsDirty = true }
+    package var windowOffsetOnScreen: CGPoint { window.map { $0.convert(CGPoint.zero, to: $0.screen.coordinateSpace) } ?? .zero }
+    package var rootOffsetInWindow: CGPoint { window.map { convert(CGPoint.zero, to: $0) } ?? .zero }
+    package var rootTransformInWindow: CGAffineTransform {
         guard let window else { return .identity }
         let o = convert(CGPoint.zero, to: window), x = convert(CGPoint(x: 1000, y: 0), to: window), y = convert(CGPoint(x: 0, y: 1000), to: window)
         let t = CGAffineTransform(a: (x.x - o.x) / 1000, b: (x.y - o.y) / 1000, c: (y.x - o.x) / 1000, d: (y.y - o.y) / 1000, tx: 0, ty: 0)
@@ -784,7 +784,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let plain = abs(t.a - 1) < 1e-6 && abs(t.d - 1) < 1e-6 && abs(t.b) < 1e-6 && abs(t.c) < 1e-6
         return plain ? .identity : t
     }
-    var frameClock: FrameClock? { recomposer.frameClock }
+    package var frameClock: FrameClock? { recomposer.frameClock }
     /// Delegate of the UILargeContentViewerInteraction (the interaction holds it weakly).
     #if !os(tvOS)
     var largeContentViewerBridge: LargeContentViewerBridge? {
@@ -804,9 +804,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// The content of a `ComposeViewRepresentable` takes what SwiftUI proposes.
     var takesWhatIsProposed = false
     var semanticsDirty = true
-    func onDrawRequested() { needsDraw = true; wake() }
-    private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
-    private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
+    package func onDrawRequested() { needsDraw = true; wake() }
+    package private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
+    package private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
 
     private var wokeFromIdle = false
 
@@ -1208,7 +1208,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     /// Compose's `measureAndLayout()`: what is waiting is laid out now, not at the next frame.
-    func measureAndLayout() {
+    package func measureAndLayout() {
         guard needsLayout, !isLayingOut else { return }
         PixelGrid.scale = max(1, contentScaleFactor)
         _ = runLayout(MeasureContext(atlas: atlas, scale: contentScaleFactor, observer: observer, postLayout: postLayout))
@@ -1618,7 +1618,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     /// The keys held at the last event (⌘ and ⇧ add to a selection).
-    static var heldKeys: UIKeyModifierFlags = []
+    package static var heldKeys: UIKeyModifierFlags = []
     #if targetEnvironment(macCatalyst)
     private func scrollers() -> [ScrollIndicatorNode] { var n: [ScrollIndicatorNode] = []; rootNode.allNodes(ScrollIndicatorNode.self, into: &n); return n }
     private func pressScroller(at p: CGPoint) -> Bool {

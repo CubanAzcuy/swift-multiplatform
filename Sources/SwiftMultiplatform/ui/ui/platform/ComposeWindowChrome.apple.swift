@@ -3,7 +3,7 @@ import UIKit
 
 #if targetEnvironment(macCatalyst)
 /// A Mac window look on a `ComposeView` (cupertino/MacWindow.swift).
-@MainActor protocol ComposeWindowChrome: AnyObject {
+@MainActor package protocol ComposeWindowChrome: AnyObject {
     /// The view has come to `scene`: the observers, which the view removes when it leaves it.
     func attached(to scene: UIWindowScene?) -> [NSObjectProtocol]
     func detached()

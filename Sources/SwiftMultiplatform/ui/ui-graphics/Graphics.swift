@@ -16,7 +16,7 @@ import SwiftMultiplatformFoundation
 /// Compose's Shape for clip/background/border/shadow. Rectangles, rounded, cut and continuous corners
 /// are rendered analytically (SDF), so any size is crisp; `GenericShape` outlines are path masks.
 public struct Shape: Equatable {
-    enum Kind: Equatable {
+    package enum Kind: Equatable {
         case rectangle
         case rounded(topStart: CGFloat, topEnd: CGFloat, bottomEnd: CGFloat, bottomStart: CGFloat, percent: Bool, absolute: Bool)
         case cut(topStart: CGFloat, topEnd: CGFloat, bottomEnd: CGFloat, bottomStart: CGFloat, percent: Bool, absolute: Bool)
@@ -38,7 +38,7 @@ public struct Shape: Equatable {
         case morphing(ShapeMorph)
         #endif
     }
-    let kind: Kind
+    package let kind: Kind
 
     /// Compose's CircleShape is RoundedCornerShape(50 percent): the two are equal.
     public static func == (a: Shape, b: Shape) -> Bool {
@@ -74,7 +74,7 @@ public struct Shape: Equatable {
 
     /// Corner radii (tl, tr, br, bl) in points for a given size; circle = half the short side. Cut corners
     /// are negative. Start/end corners swap in RTL unless the shape is absolute.
-    func radii(for size: CGSize, _ layoutDirection: LayoutDirection = .ltr) -> SIMD4<Float> {
+    package func radii(for size: CGSize, _ layoutDirection: LayoutDirection = .ltr) -> SIMD4<Float> {
         let half = Float(min(size.width, size.height) / 2)
         func corners(_ ts: CGFloat, _ te: CGFloat, _ be: CGFloat, _ bs: CGFloat, _ percent: Bool, _ absolute: Bool) -> SIMD4<Float> {
             let scale: CGFloat = percent ? min(size.width, size.height) / 100 : 1
@@ -108,7 +108,7 @@ public struct Shape: Equatable {
     }
 
     /// May need a path: its outline is only known for a size.
-    var isFreeForm: Bool {
+    package var isFreeForm: Bool {
         switch kind {
         case .generic, .custom: return true
         default: return false
@@ -116,7 +116,7 @@ public struct Shape: Equatable {
     }
 
     /// 1 for continuous corners (shader corner style), else 0.
-    var cornerStyle: Float {
+    package var cornerStyle: Float {
         switch kind {
         case .continuous, .concentric, .continuousCorners: return 1
         default: return 0
@@ -211,11 +211,11 @@ public struct Shape: Equatable {
 #if os(Android) || os(Linux)
 /// Two shapes and how far it is from the first to the second.
 extension Shape { var isMorphing: Bool { if case .morphing = kind { return true } else { return false } } }
-final class ShapeMorph: Equatable {
-    var start: Shape, target: Shape
+package final class ShapeMorph: Equatable {
+    package var start: Shape, target: Shape
     let progress: () -> Float
-    init(start: Shape, target: Shape, progress: @escaping () -> Float) { self.start = start; self.target = target; self.progress = progress }
-    static func == (a: ShapeMorph, b: ShapeMorph) -> Bool { a === b }
+    package init(start: Shape, target: Shape, progress: @escaping () -> Float) { self.start = start; self.target = target; self.progress = progress }
+    package static func == (a: ShapeMorph, b: ShapeMorph) -> Bool { a === b }
     func radii(for size: CGSize, _ d: LayoutDirection) -> SIMD4<Float> {
         let p = progress(), a = start.radii(for: size, d), b = target.radii(for: size, d)
         // Rounded and cut corners have nothing in between.
@@ -242,11 +242,11 @@ public extension Shape {
 }
 
 /// A `CustomShape` of any type, compared by its own `==`.
-final class CustomOutline: Equatable {
+package final class CustomOutline: Equatable {
     let value: any CustomShape
     private let same: (any CustomShape) -> Bool
     init<S: CustomShape>(_ value: S) { self.value = value; same = { ($0 as? S) == value } }
-    static func == (a: CustomOutline, b: CustomOutline) -> Bool { a === b || a.same(b.value) }
+    package static func == (a: CustomOutline, b: CustomOutline) -> Bool { a === b || a.same(b.value) }
     func outline(_ size: CGSize, _ layoutDirection: LayoutDirection) -> Outline {
         value.createOutline(size: size, layoutDirection: layoutDirection, density: Density(density: 1))
     }
@@ -262,10 +262,10 @@ final class CustomOutline: Equatable {
 }
 
 /// Identity box for a GenericShape builder.
-final class GenericOutline: Equatable {
+package final class GenericOutline: Equatable {
     let builder: (Path, CGSize, LayoutDirection) -> Void
     init(_ b: @escaping (Path, CGSize, LayoutDirection) -> Void) { builder = b }
-    static func == (a: GenericOutline, b: GenericOutline) -> Bool { a === b }
+    package static func == (a: GenericOutline, b: GenericOutline) -> Bool { a === b }
 }
 
 /// Compose's Outline.
@@ -297,7 +297,7 @@ public enum Outline {
 
     #if os(Android) || os(Linux)
     /// The outline as a path (Compose's `Path.addOutline`).
-    var path: Path {
+    package var path: Path {
         let p = Path()
         switch self {
         case .rectangle(let r): p.addRect(r)
@@ -388,32 +388,32 @@ public struct ColorStop: Equatable, Hashable {
 public func ShaderBrush(_ shader: RuntimeShader) -> Brush { .shader(shader) }
 
 public struct Brush: Equatable {
-    enum Kind: Equatable {
+    package enum Kind: Equatable {
         case solid, linear, radial, sweep, shader
         /// A picture (ImageShader), two brushes (Brush.composite), an app's own (CustomShaderBrush).
         case image, composite, custom
     }
-    let kind: Kind
-    let start: Color
-    let end: Color
+    package let kind: Kind
+    package let start: Color
+    package let end: Color
     /// Linear: axis start/end. Radial/sweep: `from` = center, `to.x` = radius in points (0 = auto).
-    let from: SIMD2<Float>
-    let to: SIMD2<Float>
-    var stops: [ColorStop]? = nil
-    var tileMode: TileMode = .clamp
+    package let from: SIMD2<Float>
+    package let to: SIMD2<Float>
+    package var stops: [ColorStop]? = nil
+    package var tileMode: TileMode = .clamp
     /// ShaderBrush: a RuntimeShader colours the shape (output × coverage).
-    var shader: RuntimeShader? = nil
+    package var shader: RuntimeShader? = nil
     var image: ImageBitmap? = nil
     var tileModeY: TileMode = .clamp
     /// Transforms, composites and apps' own brushes (ShaderBrush.swift).
-    var extra: BrushExtra? = nil
+    package var extra: BrushExtra? = nil
     /// `from` and `to` are places in what is drawn, not fractions of the shape.
-    var absolute = false
+    package var absolute = false
     /// They count from the corner of an area that isn't known yet, and may be infinite: `placed(in:)`.
-    var open = false
+    package var open = false
 
     /// Its places in `area`, which is what the gradient belongs to: the whole drawing, not the shape that is filled (ShaderBrush.applyTo).
-    func placed(in area: CGRect) -> Brush {
+    package func placed(in area: CGRect) -> Brush {
         if let extra, extra.transform != nil || (open && (extra.custom != nil || extra.composite != nil)) { return placedExtra(extra, in: area) }
         guard open else { return self }
         func x(_ v: Float) -> Float { v.isInfinite ? Float(area.maxX) : Float(area.minX) + v }
@@ -424,7 +424,7 @@ public struct Brush: Equatable {
         return b
     }
     /// The same seen from a space that `t` maps to this one (a line is drawn as a turned rectangle).
-    func seen(through t: CGAffineTransform) -> Brush {
+    package func seen(through t: CGAffineTransform) -> Brush {
         guard absolute else { return self }
         let i = t.inverted()
         func p(_ v: SIMD2<Float>) -> SIMD2<Float> { let q = CGPoint(x: CGFloat(v.x), y: CGFloat(v.y)).applying(i); return SIMD2(Float(q.x), Float(q.y)) }
@@ -432,7 +432,7 @@ public struct Brush: Equatable {
     }
     #if !(os(Android) || os(Linux))
     /// In fractions of `rect`, as the shaders want it.
-    func fractions(of rect: CGRect) -> Brush {
+    package func fractions(of rect: CGRect) -> Brush {
         let b = placed(in: rect)
         guard b.absolute else { return b }
         func u(_ v: SIMD2<Float>) -> SIMD2<Float> {
@@ -443,14 +443,14 @@ public struct Brush: Equatable {
         return c
     }
     #endif
-    func moved(_ from: SIMD2<Float>, _ to: SIMD2<Float>) -> Brush {
+    package func moved(_ from: SIMD2<Float>, _ to: SIMD2<Float>) -> Brush {
         var b = Brush(kind: kind, start: start, end: end, from: from, to: to, stops: stops, tileMode: tileMode)
         b.shader = shader; b.absolute = absolute; b.open = open
         b.image = image; b.tileModeY = tileModeY; b.extra = extra
         return b
     }
 
-    init(kind: Kind, start: Color, end: Color, from: SIMD2<Float>, to: SIMD2<Float>,
+    package init(kind: Kind, start: Color, end: Color, from: SIMD2<Float>, to: SIMD2<Float>,
          stops: [ColorStop]? = nil, tileMode: TileMode = .clamp) {
         self.kind = kind; self.start = start; self.end = end; self.from = from; self.to = to
         self.tileMode = tileMode
@@ -609,7 +609,7 @@ public struct GraphicsLayerScope: Equatable {
     public var clip = false
     #if os(Android) || os(Linux)
     /// With `clip`: clips to this rectangle of the layer instead of all of it (a carousel item's mask).
-    var outlineRect: CGRect? = nil
+    package var outlineRect: CGRect? = nil
     #endif
     /// Scroll containers clip along their scroll axis only and leave 30 dp at the sides, so shadows of their
     /// contents aren't cut off (Compose's clipScrollableContainer). nil: an ordinary clip.
@@ -624,7 +624,7 @@ public struct GraphicsLayerScope: Equatable {
     /// Compose's `spotShadowColor` (default black; alpha scaled by Android's spot shadow alpha 0.19).
     public var spotShadowColor = Color(0, 0, 0)
     /// Leaves the shadow out inside the shape, so a translucent surface (glass) isn't darkened by its own shadow.
-    var shadowOutsideOnly = false
+    package var shadowOutsideOnly = false
     /// Sets both shadow colours (compat with the earlier single `shadowColor`).
     public var shadowColor: Color {
         get { spotShadowColor }

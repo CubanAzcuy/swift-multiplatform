@@ -32,6 +32,7 @@ public enum BackSource: Hashable {
 
 /// Compose's `OnBackPressedDispatcher`: the enabled handlers, the innermost last.
 public final class BackDispatcher {
+    package init() {}
     final class Handler {
         var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
         /// The pages it is in.
@@ -45,7 +46,7 @@ public final class BackDispatcher {
     var active: Handler?
     private(set) var handlers: [Handler] = []
     /// Of the latest back.
-    public internal(set) var lastSource = BackSource.systemBack
+    public package(set) var lastSource = BackSource.systemBack
     /// Someone inside would take a back action (so a host's own back gesture should stand down).
     public var canGoBack: Bool {
         if active != nil { return true }
@@ -82,7 +83,7 @@ public let LocalBackDispatcher = staticCompositionLocalOf { Optional<BackDispatc
 /// The pages of one display. Several may stand beside each other under one dispatcher: a back that belongs to one asks only the
 /// handlers inside it.
 public final class BackScope {
-    weak var dispatcher: BackDispatcher?
+    package weak var dispatcher: BackDispatcher?
     let parent: BackScope?
     /// Hears of each back that a handler inside takes.
     var onBack: ((BackSource) -> Void)?
@@ -111,7 +112,7 @@ public func BackHandler(enabled: Bool = true, file: StaticString = #fileID, line
 }
 
 /// `isEnabled` is asked when a back action arrives, so it needs no recomposition to change.
-func backHandler(isEnabled: @escaping () -> Bool, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
+package func backHandler(isEnabled: @escaping () -> Bool, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
     guard let dispatcher = LocalBackDispatcher.current else { return }
     let handler = remember(file: file, line: line, column: column) { BackDispatcher.Handler() }
     handler.pages = LocalBackScope.current

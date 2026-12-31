@@ -26,10 +26,11 @@ final class KeyboardDismissNode: ModifierNode {
 }
 
 /// What `automatic` means in here (TextEditor).
-struct KeyboardFollowsElement: ModifierNodeElement {
-    final class Node: ModifierNode {}
-    func create() -> Node { Node() }
-    func update(_ n: Node) {}
+package struct KeyboardFollowsElement: ModifierNodeElement {
+    package init() {}
+    package final class Node: ModifierNode {}
+    package func create() -> Node { Node() }
+    package func update(_ n: Node) {}
 }
 
 public extension Modifier {

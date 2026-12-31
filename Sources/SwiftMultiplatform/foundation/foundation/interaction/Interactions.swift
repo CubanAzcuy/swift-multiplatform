@@ -59,7 +59,7 @@ public final class MutableInteractionSource: InteractionSource {
     private var presses: [ObjectIdentifier] = [], hovers: [ObjectIdentifier] = []
     private var focuses: [ObjectIdentifier] = [], drags: [ObjectIdentifier] = []
     /// The focus that a glass text field told it of (`focusSource`).
-    var fieldFocus: FocusInteraction.Focus?
+    package var fieldFocus: FocusInteraction.Focus?
     public let pressedState = mutableStateOf(false)
     public let hoveredState = mutableStateOf(false)
     public let focusedState = mutableStateOf(false)

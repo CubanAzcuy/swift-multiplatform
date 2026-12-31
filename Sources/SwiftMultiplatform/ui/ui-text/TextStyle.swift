@@ -642,7 +642,7 @@ public struct TextStyle: Hashable {
     public var size: CGFloat { didSet { given.insert(.size); spSize = false } }
     /// On Apple's platforms: `size` was given in sp and is still to be multiplied by the text size setting. A size in points
     /// (`init(size:)`, and Typography's, which already follows the setting) is used as it is.
-    var spSize = false
+    package var spSize = false
     /// The sp of this style are multiplied by the setting already.
     private var atTextSize = false
     public var role: FontRole {
@@ -678,11 +678,12 @@ public struct TextStyle: Hashable {
     public var fontSynthesis: FontSynthesis?
     public var paragraph: ParagraphStyle
     /// The space Apple's text styles put between lines (body: 1.71, to 22 pt a line), and the size it belongs to: another size has none.
-    var styleLeading: StyleLeading?
-    struct StyleLeading: Hashable {
-        var size: CGFloat, leading: CGFloat
+    package var styleLeading: StyleLeading?
+    package struct StyleLeading: Hashable {
+        package var size: CGFloat, leading: CGFloat
         /// How much of `size` is the text size setting's doing (Typography's styles).
-        var textScale: CGFloat = 1
+        package var textScale: CGFloat = 1
+        package init(size: CGFloat, leading: CGFloat, textScale: CGFloat = 1) { self.size = size; self.leading = leading; self.textScale = textScale }
     }
     var lineGap: CGFloat { fontFamily == nil && !lineHeight.isSpecified ? styleLeading.flatMap { $0.size == size ? $0.leading : nil } ?? 0 : 0 }
 

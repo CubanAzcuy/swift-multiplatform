@@ -331,41 +331,56 @@ extension LayoutNode {
 final class Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
 
 /// How the owner lays out an overlay node (Popup, Dialog).
-struct OverlaySpec: Equatable {
-    enum Kind: Equatable {
+package struct OverlaySpec: Equatable {
+    package enum Kind: Equatable {
         case popup(Alignment, CGPoint), dialog(usePlatformDefaultWidth: Bool), fullscreen
         /// Android gives it a dialog's window: every kind but a popup.
         var hasDialogWindow: Bool { if case .popup = self { false } else { true } }
     }
-    var kind: Kind
-    var onDismissRequest: Callback?
-    var dismissOnClickOutside: Bool
-    var dismissOnBackPress: Bool
-    var focusable: Bool
+    package var kind: Kind
+    package var onDismissRequest: Callback?
+    package var dismissOnClickOutside: Bool
+    package var dismissOnBackPress: Bool
+    package var focusable: Bool
     var clipping = true
     var placing: Placing?
     #if os(Android) || os(Linux)
     /// The Back handlers of what is in this window.
-    var back: BackDispatcher?
+    package var back: BackDispatcher?
     /// Android's FLAG_NOT_TOUCH_MODAL: a focusable popup that lets a touch outside it go on to what is below.
     var notTouchModal = false
     var keepsOutsideTouches = false
     /// What Android's window of this popup or dialog gets, where it has one of its own (WindowOverlays.android.swift).
-    var window = AndroidWindowAttributes()
+    package var window = AndroidWindowAttributes()
     #endif
     /// Compared by identity: a remembered provider is the same one.
-    struct Placing: Equatable {
+    package struct Placing: Equatable {
         let provider: PopupPositionProvider
         /// PopupProperties.clippingEnabled: false lets the popup reach outside the window.
         var clipping = true
-        static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider && a.clipping == b.clipping }
+        package static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider && a.clipping == b.clipping }
     }
     /// Which touches are its own (nil: all inside its frame).
-    var touches: OverlayTouches?
+    package var touches: OverlayTouches?
+    #if os(Android) || os(Linux)
+    package init(kind: Kind, onDismissRequest: Callback? = nil, dismissOnClickOutside: Bool, dismissOnBackPress: Bool, focusable: Bool,
+                 clipping: Bool = true, placing: Placing? = nil, back: BackDispatcher? = nil, notTouchModal: Bool = false,
+                 keepsOutsideTouches: Bool = false, window: AndroidWindowAttributes = AndroidWindowAttributes(), touches: OverlayTouches? = nil) {
+        self.kind = kind; self.onDismissRequest = onDismissRequest; self.dismissOnClickOutside = dismissOnClickOutside
+        self.dismissOnBackPress = dismissOnBackPress; self.focusable = focusable; self.clipping = clipping; self.placing = placing; self.touches = touches
+        self.back = back; self.notTouchModal = notTouchModal; self.keepsOutsideTouches = keepsOutsideTouches; self.window = window
+    }
+    #else
+    package init(kind: Kind, onDismissRequest: Callback? = nil, dismissOnClickOutside: Bool, dismissOnBackPress: Bool, focusable: Bool,
+                 clipping: Bool = true, placing: Placing? = nil, touches: OverlayTouches? = nil) {
+        self.kind = kind; self.onDismissRequest = onDismissRequest; self.dismissOnClickOutside = dismissOnClickOutside
+        self.dismissOnBackPress = dismissOnBackPress; self.focusable = focusable; self.clipping = clipping; self.placing = placing; self.touches = touches
+    }
+    #endif
 }
-final class OverlayTouches: Equatable {
+package final class OverlayTouches: Equatable {
     let contains: (CGPoint) -> Bool
-    init(_ c: @escaping (CGPoint) -> Bool) { contains = c }
-    static func == (a: OverlayTouches, b: OverlayTouches) -> Bool { a === b }
+    package init(_ c: @escaping (CGPoint) -> Bool) { contains = c }
+    package static func == (a: OverlayTouches, b: OverlayTouches) -> Bool { a === b }
 }
 #endif

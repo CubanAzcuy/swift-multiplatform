@@ -30,7 +30,7 @@ public protocol CustomShaderBrush: Equatable {
 }
 
 /// What a brush needs beyond colours and places. Never changed once made.
-final class BrushExtra: Equatable {
+package final class BrushExtra: Equatable {
     /// ShaderBrush's `transform`, in the drawing's coordinates.
     var transform: CGAffineTransform?
     /// The same once placed, in the layer's coordinates, where the places alone can't say it.
@@ -49,7 +49,7 @@ final class BrushExtra: Equatable {
     }
     var isEmpty: Bool { transform == nil && local == nil && custom == nil && composite == nil && fade == 1 }
 
-    static func == (a: BrushExtra, b: BrushExtra) -> Bool {
+    package static func == (a: BrushExtra, b: BrushExtra) -> Bool {
         if a === b { return true }
         guard a.transform == b.transform, a.local == b.local, a.fade == b.fade else { return false }
         switch (a.custom, b.custom) {

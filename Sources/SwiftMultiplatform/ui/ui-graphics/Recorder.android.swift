@@ -3,11 +3,11 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// The frame list Kotlin replays. 32-bit words; floats as bits; pixels.
-enum Op {
+package enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
+    package static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
     /// Join, miter and path effect of what is drawn next; and a layer's turn in depth, how and whether it is drawn on its own first
     /// (blend mode, outsets, colour filter). `depth` comes before the layer's `props`, which place it by the outsets.
     static let stroke: Int32 = 29, depth: Int32 = 11
@@ -32,11 +32,11 @@ enum Op {
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
 
-final class RenderNode: Linked {
-    let link = NodeLink()
-    enum Role { case isolation, element(Int), scrollContent(Int) }
+package final class RenderNode: Linked {
+    package let link = NodeLink()
+    package enum Role { case isolation, element(Int), scrollContent(Int) }
     private static var nextID: Int32 = 1
-    let id: Int32
+    package let id: Int32
     var role: Role
     @WeakNode var node: LayoutNode?
     var props = GraphicsLayerScope() { didSet { resolved = nil; if props.movesDifferently(from: oldValue) { moved() } } }
@@ -135,16 +135,16 @@ enum Freed {
     static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [], shaders: [Int32] = [], meshes: [Int32] = []
 }
 
-final class Recorder {
+package final class Recorder {
     /// The chain element whose `drawBehind` block is running.
     var element: (node: LayoutNode, index: Int)?
-    var words: [Int32] = []
-    var children: [RenderNode] = []
+    package var words: [Int32] = []
+    package var children: [RenderNode] = []
     let atlas: GlyphAtlas
-    let scale: CGFloat
+    package let scale: CGFloat
     @WeakNode var node: LayoutNode?
     /// The layer being recorded.
-    @WeakNode var layer: RenderNode?
+    @WeakNode package var layer: RenderNode?
     var layerOrigin: CGPoint = .zero
     var alphaMultiplier: Float = 1
     var colorFilter: ColorFilter?
@@ -161,8 +161,8 @@ final class Recorder {
     var transform = CGAffineTransform.identity
     init(atlas: GlyphAtlas, scale: CGFloat) { self.atlas = atlas; self.scale = scale }
 
-    @inline(__always) func put(_ v: Int32) { words.append(v) }
-    @inline(__always) func put(_ v: CGFloat) { words.append(Int32(bitPattern: Float(v).bitPattern)) }
+    @inline(__always) package func put(_ v: Int32) { words.append(v) }
+    @inline(__always) package func put(_ v: CGFloat) { words.append(Int32(bitPattern: Float(v).bitPattern)) }
     func argb(_ c: Color, _ alpha: Float = 1) -> Int32 {
         var c = colorFilter?.apply(c) ?? c
         c.a *= alphaMultiplier * alpha
@@ -188,7 +188,7 @@ final class Recorder {
     /// Paint.isAntiAlias of what is drawn now.
     var isAntiAlias = true
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
-    func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
+    package func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
         defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)); drain() } }
         let smooth = isAntiAlias
@@ -284,14 +284,14 @@ final class Recorder {
         }
     }
     /// The words of a text: how many, then its UTF-16 units.
-    func putString(_ s: String) {
+    package func putString(_ s: String) {
         put(Int32(s.utf16.count))
         for u in s.utf16 { put(Int32(u)) }
     }
     /// The next shape's (`apply`) or a text span's RuntimeShader: number, whether the paint takes it, the local matrix (its
     /// coordinates start at `from`, `local` is the brush's transform around that, `by` comes after it; points), the source,
     /// the uniforms and the input shaders.
-    func putShader(_ s: RuntimeShader, apply: Bool, from o: CGPoint, local: CGAffineTransform?, by d: CGPoint) {
+    package func putShader(_ s: RuntimeShader, apply: Bool, from o: CGPoint, local: CGAffineTransform?, by d: CGPoint) {
         guard let source = s.agsl else { return }
         s.sent = true
         put(Op.runtimeShader); let start = words.count; put(Int32(0))
@@ -316,7 +316,7 @@ final class Recorder {
     }
     /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one, a composite is
     /// Android's ComposeShader. Nothing for one that android.graphics has no shader for.
-    func putBrushShader(_ b: Brush, _ size: CGSize) {
+    package func putBrushShader(_ b: Brush, _ size: CGSize) {
         var b = b
         if b.kind == .composite || b.kind == .custom { b = b.placed(in: CGRect(origin: .zero, size: size)) }
         if let c = b.extra?.composite {
@@ -838,7 +838,7 @@ final class FrameWriter {
 
 extension Recorder {
     /// A gradient after its length; 0 for none.
-    func putBrush(_ b: Brush?, _ size: CGSize) {
+    package func putBrush(_ b: Brush?, _ size: CGSize) {
         guard let b else { put(Int32(0)); return }
         let at = words.count; put(Int32(0))
         putBrushShader(b, size)

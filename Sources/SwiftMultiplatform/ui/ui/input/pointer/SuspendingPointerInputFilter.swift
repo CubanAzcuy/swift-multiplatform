@@ -95,7 +95,7 @@ final class PointerInputTaskExecutor: TaskExecutor, @unchecked Sendable {
 /// `MainActor.assumeIsolated` for async pointer handlers. They already run on the main thread (see
 /// `PointerInputExecutor`), so main-actor state is touched synchronously, in the same frame as the touch;
 /// an `await` would hop and lose the dispatch ordering. Traps off the main thread.
-func assumeMainActor<T: Sendable>(_ body: @MainActor () throws -> T) rethrows -> T {
+package func assumeMainActor<T: Sendable>(_ body: @MainActor () throws -> T) rethrows -> T {
     try MainActor.assumeIsolated(body)
 }
 
@@ -156,7 +156,7 @@ public struct GestureClaim: OptionSet, Sendable {
 /// Receiver of a `pointerInput` block (Compose's PointerInputScope).
 @PointerInputActor
 public final class PointerInputScope {
-    nonisolated(unsafe) unowned let node: SuspendingPointerInputNode
+    package nonisolated(unsafe) unowned let node: SuspendingPointerInputNode
     init(node: SuspendingPointerInputNode) { self.node = node }
 
     /// Declares that this handler takes these gestures over from enclosing scroll containers. The drag and
@@ -190,7 +190,7 @@ public final class PointerInputScope {
     }
 
     /// Whether another handler under `position` takes two fingers for itself.
-    func multiTouchIsTaken(at position: CGPoint) -> Bool {
+    package func multiTouchIsTaken(at position: CGPoint) -> Bool {
         MainActor.assumeIsolated {
             guard var root = node.owner else { return false }
             let origin = root.frame.origin
@@ -369,7 +369,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         return _claims
     }
     nonisolated func addClaim(_ c: GestureClaim) { claimLock.lock(); _claims.formUnion(c); claimLock.unlock() }
-    nonisolated func clearClaims() { claimLock.lock(); _claims = []; claimLock.unlock(); claimsWhile = nil }
+    package nonisolated func clearClaims() { claimLock.lock(); _claims = []; claimLock.unlock(); claimsWhile = nil }
     /// `claimsOnly(while:)`, asked when a pan is arbitrated.
     nonisolated(unsafe) var claimsWhile: (() -> Bool)?
 
@@ -508,21 +508,21 @@ public func SuspendingPointerInputModifierNode(_ block: @escaping @PointerInputA
     SuspendingPointerInputNode(keys: [], handler: block)
 }
 
-struct SuspendingPointerInputElement: ModifierNodeElement {
+package struct SuspendingPointerInputElement: ModifierNodeElement {
     /// Where the block is written: another block at the same place in the chain starts over, as a lambda of another class does.
     var site = 0
-    let keys: [AnyHashable]
+    package let keys: [AnyHashable]
     let shareWithSiblings: Bool
     let handler: SuspendingPointerInputNode.Handler
     var expansion = TouchBoundsExpansion.None
-    static func == (a: Self, b: Self) -> Bool { a.site == b.site && a.keys == b.keys && a.shareWithSiblings == b.shareWithSiblings && a.expansion == b.expansion }
-    func create() -> SuspendingPointerInputNode {
+    package static func == (a: Self, b: Self) -> Bool { a.site == b.site && a.keys == b.keys && a.shareWithSiblings == b.shareWithSiblings && a.expansion == b.expansion }
+    package func create() -> SuspendingPointerInputNode {
         let node = SuspendingPointerInputNode(keys: keys, shareWithSiblings: shareWithSiblings, handler: handler)
         node.touchBoundsExpansion = expansion
         node.site = site
         return node
     }
-    func update(_ node: SuspendingPointerInputNode) {
+    package func update(_ node: SuspendingPointerInputNode) {
         node.handler = handler          // latest lambda; the running coroutine keeps going (Compose 1.6+)
         node.sharePointerInputWithSiblings = shareWithSiblings
         node.touchBoundsExpansion = expansion
@@ -531,7 +531,7 @@ struct SuspendingPointerInputElement: ModifierNodeElement {
             node.resetPointerInputHandler()
         }
     }
-    func inspectableProperties(_ info: inout InspectorInfo) {
+    package func inspectableProperties(_ info: inout InspectorInfo) {
         info.name = "pointerInput"
         info.properties = [("keys", keys)]
     }

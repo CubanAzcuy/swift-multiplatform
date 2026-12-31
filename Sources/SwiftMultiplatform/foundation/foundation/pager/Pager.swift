@@ -24,7 +24,7 @@ public final class PagerState {
     }
     /// What a finger drags the pager with.
     public var interactionSource: InteractionSource { listState.interactionSource }
-    var pageCountProvider: () -> Int
+    package var pageCountProvider: () -> Int
     var lastSettled: Int
     /// Where a page rests in the viewport.
     var snapPosition: SnapPosition = SnapPositionStart()
@@ -32,7 +32,7 @@ public final class PagerState {
     private var programmaticTargetPage: Int?
     #if os(Android) || os(Linux)
     /// PageSize with its own calculateMainAxisPageSize (material3's carousel): page size from the viewport's.
-    var pageSizeProvider: ((CGFloat) -> CGFloat)?
+    package var pageSizeProvider: ((CGFloat) -> CGFloat)?
     #endif
 
     /// `currentPageOffsetFraction` is applied at the first measure, which knows how long a page is.
@@ -42,7 +42,7 @@ public final class PagerState {
     }
     var initialFraction: CGFloat = 0
 
-    init(listState: LazyListState, pageCount: @escaping () -> Int) {
+    package init(listState: LazyListState, pageCount: @escaping () -> Int) {
         self.listState = listState
         self.pageCountProvider = pageCount
         lastSettled = listState.index
@@ -269,7 +269,7 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
 
     #if os(Android) || os(Linux)
     /// How a throw slows down; it also says how many pages it reaches.
-    var decay = splineBasedDecay()
+    package var decay = splineBasedDecay()
     #endif
 
     public init(state: PagerState) { self.state = state }

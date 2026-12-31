@@ -24,7 +24,7 @@ import SwiftMultiplatformRuntime
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Tells the readers of modifier locals when a provider above them came, went or changed its value. Once for all changes of a composition.
-final class ModifierLocalManager {
+package final class ModifierLocalManager {
     private var changed: [(node: LinkedNode, key: ObjectIdentifier)] = [], new: [Weak<ModifierLocalConsumerNode>] = []
     /// Readers there are: without any, nothing is kept.
     var consumers = 0

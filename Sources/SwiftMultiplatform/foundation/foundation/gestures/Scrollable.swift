@@ -69,10 +69,10 @@ public final class DefaultScrollableState: ScrollableState, TakesTurns {
     @MainActor public func animateScrollBy(_ delta: CGFloat) async { await animateScroll(self, by: delta, clock: clock) }
 }
 
-final class RawScrollScope: ScrollScope {
+package final class RawScrollScope: ScrollScope {
     let target: Scrollable
-    init(_ t: Scrollable) { target = t }
-    func scrollBy(_ pixels: CGFloat) -> CGFloat { target.dispatchRawDelta(pixels) }
+    package init(_ t: Scrollable) { target = t }
+    package func scrollBy(_ pixels: CGFloat) -> CGFloat { target.dispatchRawDelta(pixels) }
 }
 
 /// Compose's `rememberScrollableState { delta -> consumed }`.
@@ -276,7 +276,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
         }
     }
     /// Raw (unresisted) pull distance in scroll units: negative past the start, positive past the end.
-    private(set) var raw: CGFloat = 0
+    package private(set) var raw: CGFloat = 0
     let displacementState = mutableStateOf(CGFloat(0))
     weak var clock: FrameClock?
     /// Viewport length along the axis (the rubber band's d).
@@ -393,7 +393,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
 }
 
 /// A nested-scroll parent that moves with the rubber band of the list inside it (a large title).
-protocol OverscrollFollower: AnyObject {
+package protocol OverscrollFollower: AnyObject {
     @MainActor func follow(_ effect: IOSOverscrollEffect)
 }
 

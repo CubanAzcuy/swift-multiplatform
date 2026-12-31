@@ -70,12 +70,12 @@ public typealias LazyGridItemInfo = LazyListItemInfo
 /// Scroll position as (first visible item, offset into it), like Compose's LazyListState.
 /// Anchored to the first item's key, so inserts/removes above keep the viewport stable.
 public final class LazyListState: Scrollable, TakesTurns {
-    let scrollMutex = MutatorMutex()
+    package let scrollMutex = MutatorMutex()
     private weak var mirror: MirroredScrollable?
     let indexState: MutableState<Int>
-    var index: Int
-    var offset: CGFloat
-    var anchorKey: AnyHashable?
+    package var index: Int
+    package var offset: CGFloat
+    package var anchorKey: AnyHashable?
     /// It has shown items: from then on an empty list is one that lost them.
     var hadItems = false
     /// Pagers: the item whose key is followed through data changes is the current page (Compose's PagerScrollPosition), this many
@@ -92,7 +92,7 @@ public final class LazyListState: Scrollable, TakesTurns {
     lazy var laneInfo = LazyStaggeredGridLaneInfo()
     private var hasBeenLaidOut = false
     private var layoutWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
-    var pendingScroll: CGFloat = 0
+    package var pendingScroll: CGFloat = 0
     /// How far scrolling has moved the items, in total: what animateBounds and shared bounds don't animate (Compose's motion
     /// frame of reference). Counted when a layout follows a scroll.
     var motionShift: CGFloat = 0
@@ -134,9 +134,9 @@ public final class LazyListState: Scrollable, TakesTurns {
         return m
     }
     /// Sticky headers stay below the content padding (UIKit's, under a bar) instead of at the edge of the list.
-    var headersBelowPadding = false
-    @WeakNode var node: LayoutNode? { didSet { overscroll.layoutNode = node } }
-    weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
+    package var headersBelowPadding = false
+    @WeakNode package var node: LayoutNode? { didSet { overscroll.layoutNode = node } }
+    package weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
     var overscroll: IOSOverscrollEffect { (givenOverscroll as? IOSOverscrollEffect) ?? ends.bounce }
     let ends = ContainerOverscroll()
@@ -172,7 +172,7 @@ public final class LazyListState: Scrollable, TakesTurns {
     }
     var flingBehavior: FlingBehavior?
     /// Called with the viewport's main size before each measure (a pager whose page size or first offset comes from it).
-    var beforeMeasure: ((CGFloat) -> Void)?
+    package var beforeMeasure: ((CGFloat) -> Void)?
     /// Compose's beyondViewportPageCount: items composed past each end of the viewport.
     var beyondBoundsPages = 0
 
@@ -182,7 +182,7 @@ public final class LazyListState: Scrollable, TakesTurns {
     private let friction: CGFloat = 2.0   // UIScrollView.DecelerationRate.normal ≈ 0.998/ms
 
     let offsetState: MutableState<CGFloat>
-    let layoutInfoState = mutableStateOf(LazyListLayoutInfo())
+    package let layoutInfoState = mutableStateOf(LazyListLayoutInfo())
     /// How long the content is and how far it is scrolled, for scroll bars. Read `layoutInfo` first to hear of changes.
     var extent: (() -> (content: CGFloat, position: CGFloat))?
     /// The item at a scroll position and how far into it that is.

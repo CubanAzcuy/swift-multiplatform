@@ -19,7 +19,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-final class WindowInsetsHolder {
+package final class WindowInsetsHolder {
     /// The order in which Kotlin sends them, four numbers each, then a bit for each of the first nine that is visible.
     enum Kind: Int, CaseIterable {
         case captionBar, displayCutout, ime, mandatorySystemGestures, navigationBars, statusBars, systemBars, systemGestures, tappableElement

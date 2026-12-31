@@ -12,7 +12,7 @@ import SwiftMultiplatformFoundation
 protocol Linked: AnyObject { var link: NodeLink { get } }
 
 /// Read and written on the thread that owns the tree, unlike `weak`: there its objects also go.
-final class NodeLink {
+package final class NodeLink {
     /// Emptied in the object's `deinit`.
     unowned(unsafe) var own: AnyObject?
     /// Of an object that the app holds and may let go on another thread (a `GraphicsLayer`'s): truly weak.
@@ -25,9 +25,9 @@ final class NodeLink {
 final class LinkedNode { @WeakNode var value: LayoutNode?; init(_ v: LayoutNode) { value = v } }
 
 /// `weak` for elements and layers.
-@propertyWrapper struct WeakNode<T: Linked> {
+@propertyWrapper package struct WeakNode<T: Linked> {
     private var link: NodeLink?
-    init(wrappedValue: T?) { link = wrappedValue?.link }
+    package init(wrappedValue: T?) { link = wrappedValue?.link }
     var wrappedValue: T? {
         @inline(__always) get {
             guard let link else { return nil }

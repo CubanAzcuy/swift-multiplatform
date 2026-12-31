@@ -153,12 +153,12 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
 extension TextFieldState {
     /// The app's own text for a value-based field keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`).
     /// Applied here and now, also while the keyboard is composing, as Compose's EditProcessor.reset.
-    func take(_ value: String) {
+    package func take(_ value: String) {
         if !text.sameCharacters(value) { replaceByApp(value, selection.coerceIn(0, value.utf16.count)) }
     }
     /// Compose's EditProcessor.reset: another text ends what is being composed, another selection does not, and a value without a
     /// composition commits it.
-    func take(_ value: TextFieldValue) {
+    package func take(_ value: TextFieldValue) {
         if !text.sameCharacters(value.text) {
             replaceByApp(value.text, value.selection)
         } else if selection != value.selection || value.composition == nil && composition != nil {
@@ -167,7 +167,7 @@ extension TextFieldState {
     }
     /// What a value-based field tells the app, whose last value was `value`: an edit drops the styles, as Compose's EditProcessor does;
     /// a moved cursor keeps them.
-    func value(after value: TextFieldValue) -> TextFieldValue {
+    package func value(after value: TextFieldValue) -> TextFieldValue {
         var annotated = text.sameCharacters(value.text) ? value.annotatedString : AnnotatedString(text)
 #if os(Android) || os(Linux)
         // Cut, paste and undo keep them, as TextFieldSelectionManager does.

@@ -47,7 +47,7 @@ public struct Cubic: Equatable {
     var zeroLength: Bool { abs(anchor0X - anchor1X) < PolygonDistanceEpsilon && abs(anchor0Y - anchor1Y) < PolygonDistanceEpsilon }
 
     /// Left, top, right, bottom. Approximate: the box around the control points too.
-    func calculateBounds(approximate: Bool = false) -> SIMD4<Float> {
+    package func calculateBounds(approximate: Bool = false) -> SIMD4<Float> {
         if zeroLength { return SIMD4(anchor0X, anchor0Y, anchor0X, anchor0Y) }
         func range(_ k: Int) -> (Float, Float) {
             let a0 = points[k], c0 = points[k + 2], c1 = points[k + 4], a1 = points[k + 6]

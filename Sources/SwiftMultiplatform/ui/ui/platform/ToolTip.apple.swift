@@ -3,16 +3,17 @@ import UIKit
 
 // Tooltips: the node that holds one and what the host view shows of it (`Modifier.help` is in cupertino/MacExtras.swift).
 
-struct HelpElement: ModifierNodeElement {
-    let text: String
-    func create() -> HelpNode { HelpNode(text) }
-    func update(_ node: HelpNode) { node.text = text }
+package struct HelpElement: ModifierNodeElement {
+    package init(text: String) { self.text = text }
+    package let text: String
+    package func create() -> HelpNode { HelpNode(text) }
+    package func update(_ node: HelpNode) { node.text = text }
 }
-final class HelpNode: ModifierNode { var text: String; init(_ t: String) { text = t } }
+package final class HelpNode: ModifierNode { package var text: String; package init(_ t: String) { text = t } }
 
 extension LayoutNode {
     /// The innermost tooltip at `p` and its place.
-    func help(at p: CGPoint) -> (text: String, rect: CGRect)? {
+    package func help(at p: CGPoint) -> (text: String, rect: CGRect)? {
         if transformLayer?.props.clip == true, !frame.contains(p) { return nil }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.help(at: inner) { return r } }
@@ -24,10 +25,10 @@ extension LayoutNode {
 }
 
 #if targetEnvironment(macCatalyst)
-final class ToolTipBridge: NSObject, UIToolTipInteractionDelegate {
+package final class ToolTipBridge: NSObject, UIToolTipInteractionDelegate {
     private weak var view: ComposeView?
-    init(_ v: ComposeView) { view = v; super.init(); let i = UIToolTipInteraction(); i.delegate = self; v.addInteraction(i) }
-    func toolTipInteraction(_ interaction: UIToolTipInteraction, configurationAt point: CGPoint) -> UIToolTipConfiguration? {
+    package init(_ v: ComposeView) { view = v; super.init(); let i = UIToolTipInteraction(); i.delegate = self; v.addInteraction(i) }
+    package func toolTipInteraction(_ interaction: UIToolTipInteraction, configurationAt point: CGPoint) -> UIToolTipConfiguration? {
         guard let view else { return nil }
         for n in view.overlayNodes.reversed() + [view.rootNode] { if let h = n.help(at: point) { return UIToolTipConfiguration(toolTip: h.text, in: h.rect) } }
         return nil

@@ -3,7 +3,7 @@ import UIKit
 
 // `BasicTextField` on an Apple TV, and the keyboard it and Cupertino's fields open.
 
-final class TVKeyboard: NSObject, UITextFieldDelegate {
+package final class TVKeyboard: NSObject, UITextFieldDelegate {
     private final class Field: UITextField { override var canBecomeFocused: Bool { false } }
     private static var current: TVKeyboard?
     private let field = Field(), done: (String, Bool) -> Void
@@ -11,7 +11,7 @@ final class TVKeyboard: NSObject, UITextFieldDelegate {
     private weak var view: ComposeView?
     private weak var target: FocusTargetNode?
 
-    static func open(in host: UIView, text: String, placeholder: String, secure: Bool, options: KeyboardOptions, done: @escaping (String, Bool) -> Void) {
+    package static func open(in host: UIView, text: String, placeholder: String, secure: Bool, options: KeyboardOptions, done: @escaping (String, Bool) -> Void) {
         current?.field.resignFirstResponder()
         let k = TVKeyboard(done: done), f = k.field
         k.view = host as? ComposeView
@@ -27,8 +27,8 @@ final class TVKeyboard: NSObject, UITextFieldDelegate {
     }
     private init(done: @escaping (String, Bool) -> Void) { self.done = done }
 
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool { returned = true; textField.resignFirstResponder(); return true }
-    func textFieldDidEndEditing(_ textField: UITextField) {
+    package func textFieldShouldReturn(_ textField: UITextField) -> Bool { returned = true; textField.resignFirstResponder(); return true }
+    package func textFieldDidEndEditing(_ textField: UITextField) {
         done(textField.text ?? "", returned)
         // The keyboard took the focus; it goes back to the field.
         DispatchQueue.main.async { [self] in

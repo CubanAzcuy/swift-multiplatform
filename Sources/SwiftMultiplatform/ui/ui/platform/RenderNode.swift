@@ -10,17 +10,17 @@ import simd
 /// only the per-frame matrix and uniforms. With offscreen compositing, the rasterized texture is reused
 /// across frames until the content (or anything nested inside it) changes, so an alpha or transform
 /// animation re-runs nothing but the final composite.
-final class RenderNode: Linked {
-    let link = NodeLink()
-    enum Role { case isolation, element(Int), scrollContent(Int) }
+package final class RenderNode: Linked {
+    package let link = NodeLink()
+    package enum Role { case isolation, element(Int), scrollContent(Int) }
 
-    var role: Role
+    package var role: Role
     @WeakNode var node: LayoutNode?
-    var props = GraphicsLayerScope() { didSet { if props.movesDifferently(from: oldValue) { moved() } } }
+    package var props = GraphicsLayerScope() { didSet { if props.movesDifferently(from: oldValue) { moved() } } }
     /// Layer bounds in root coordinates (from the latest placement).
     var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
     var matrixCache: LayerMatrix?
-    var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { moved() } }
+    package var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { moved() } }
 
     // Recording
     private(set) var segments: [Segment] = []
@@ -95,7 +95,7 @@ final class RenderNode: Linked {
     /// What is inside may show elsewhere now: position callbacks have to hear of it.
     private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
 
-    func markDirty() {
+    package func markDirty() {
         guard !isDirty else { return }
         isDirty = true
         node?.requestDraw()

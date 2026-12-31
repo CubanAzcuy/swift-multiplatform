@@ -26,13 +26,13 @@ public final class PullToRefreshState: NestedScrollConnection {
     let baseState = mutableStateOf(CGFloat(0))
     /// Unresisted pull beyond the base.
     let rawState = mutableStateOf(CGFloat(0))
-    var containerHeight: CGFloat = 600
+    package var containerHeight: CGFloat = 600
     var isRefreshing = false
-    var enabled = true
-    var onRefresh: () -> Void = {}
+    package var enabled = true
+    package var onRefresh: () -> Void = {}
     private var triggered = false
     private var settleToken = 0
-    weak var clock: FrameClock?
+    package weak var clock: FrameClock?
 
     public init() {}
 
@@ -88,7 +88,7 @@ public final class PullToRefreshState: NestedScrollConnection {
     }
 
     /// isRefreshing changed: hold at the spinner height, or spring back once done.
-    @MainActor func refreshingChanged(_ refreshing: Bool) async {
+    @MainActor package func refreshingChanged(_ refreshing: Bool) async {
         isRefreshing = refreshing
         if refreshing {
             if rawState.untrackedValue == 0 { await settle(to: PullToRefreshDefaults.refreshingOffset) }

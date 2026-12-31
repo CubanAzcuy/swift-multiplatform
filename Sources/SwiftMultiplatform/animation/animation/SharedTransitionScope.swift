@@ -98,7 +98,7 @@ public enum ResizeMode: Equatable {
     public static let RemeasureToBounds = ResizeMode.remeasureToBounds
 }
 
-enum SharedRender: Equatable {
+package enum SharedRender: Equatable {
     case normal
     case hidden
     case overlay(CGFloat)

@@ -8,37 +8,38 @@ import SwiftMultiplatformFoundation
 
 // How a layout node draws concentric corners (the public API is in cupertino/Concentric.swift).
 
-struct ContainerShapeElement: ModifierNodeElement {
-    let shape: Shape
-    func create() -> ContainerShapeNode { ContainerShapeNode(shape) }
-    func update(_ node: ContainerShapeNode) {
+package struct ContainerShapeElement: ModifierNodeElement {
+    package init(shape: Shape) { self.shape = shape }
+    package let shape: Shape
+    package func create() -> ContainerShapeNode { ContainerShapeNode(shape) }
+    package func update(_ node: ContainerShapeNode) {
         guard node.shape != shape else { return }
         node.shape = shape
         node.refresh()
     }
 }
 
-final class ContainerShapeNode: ModifierNode, GlobalPositionAwareModifierNode {
-    var shape: Shape
+package final class ContainerShapeNode: ModifierNode, GlobalPositionAwareModifierNode {
+    package var shape: Shape
     private var size = CGSize.zero
-    init(_ shape: Shape) { self.shape = shape }
+    package init(_ shape: Shape) { self.shape = shape }
 
     /// Shapes inside that haven't moved aren't placed again, so they are told when the container's size changes.
-    func onGloballyPositioned(_ coordinates: LayoutCoordinates) {
+    package func onGloballyPositioned(_ coordinates: LayoutCoordinates) {
         guard coordinates.size != size else { return }
         size = coordinates.size
         refresh()
     }
 
-    func refresh() { owner?.refreshConcentric() }
+    package func refresh() { owner?.refreshConcentric() }
 }
 
 /// What a node last drew a concentric shape with.
-struct ConcentricUse { var minimum: CGFloat; var radii: SIMD4<Float> }
+package struct ConcentricUse { package var minimum: CGFloat; package var radii: SIMD4<Float> }
 
 extension LayoutNode {
     /// `shape` as drawn by chain element `k`: concentric corners get their radii.
-    func resolved(_ shape: Shape, element k: Int) -> Shape {
+    package func resolved(_ shape: Shape, element k: Int) -> Shape {
         guard case let .concentric(minimum, _) = shape.kind else { return shape }
         let radii = concentricRadii(minimum: minimum, element: k)
         concentricUses[k] = ConcentricUse(minimum: minimum, radii: radii)
@@ -47,7 +48,7 @@ extension LayoutNode {
 
     /// Each corner: the container's radius there less the distance from the container's corner (the larger of the two
     /// insets), and never under `minimum`. (tl, tr, br, bl), physical.
-    func concentricRadii(minimum: CGFloat, element k: Int) -> SIMD4<Float> {
+    package func concentricRadii(minimum: CGFloat, element k: Int) -> SIMD4<Float> {
         let floor = SIMD4(repeating: Float(minimum))
         var node: LayoutNode? = self, end = k
         while let x = node {
@@ -69,7 +70,7 @@ extension LayoutNode {
     }
 
     /// After layout: redraw if the corners drawn are no longer the ones the frames call for.
-    func checkConcentric() {
+    package func checkConcentric() {
         var changed = false
         for (k, use) in concentricUses {
             let radii = concentricRadii(minimum: use.minimum, element: k)
@@ -78,7 +79,7 @@ extension LayoutNode {
         if changed { invalidateAllDrawing() }
     }
 
-    func refreshConcentric() {
+    package func refreshConcentric() {
         if !concentricUses.isEmpty { checkConcentric() }
         children.forEach { $0.refreshConcentric() }
     }
@@ -86,7 +87,7 @@ extension LayoutNode {
 
 extension DrawScope {
     /// `shape` with concentric corners resolved, for `drawBehind` blocks that draw it themselves.
-    func resolved(_ shape: Shape) -> Shape {
+    package func resolved(_ shape: Shape) -> Shape {
         guard let e = recorder.element else { return shape }
         return e.node.resolved(shape, element: e.index)
     }

@@ -20,7 +20,7 @@ import SwiftMultiplatformRuntime
 
 /// A clickable element's focus target: takes the focus from a keyboard (never in touch mode),
 /// tells its interaction source, and clicks on Enter, numpad Enter, Space and the D-pad's centre.
-final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, IndirectPointerInputModifierNode, CompositionLocalConsumerModifierNode {
+package final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, IndirectPointerInputModifierNode, CompositionLocalConsumerModifierNode {
     var source: MutableInteractionSource?
     var click: () -> Void = {}
     var longClick: (() -> Void)?
@@ -36,7 +36,7 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, IndirectP
     }
     private var doubleKeyClickStates: [Key: DoubleKeyClickState] = [:]
 
-    override init() {
+    package override init() {
         super.init()
         focusability = .systemDefined
         onFocusChange = { [weak self] old, new in if old.isFocused != new.isFocused { self?.changed(new.isFocused) } }
@@ -69,7 +69,7 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, IndirectP
     private var indirectLongPressTriggered = false, indirectIsSecondTap = false, indirectIgnoreNextUp = false
     private var indirectFirstTapUpTime: Int64 = -1
 
-    func onIndirectPointerEvent(_ event: IndirectPointerEvent, pass: PointerEventPass) {
+    package func onIndirectPointerEvent(_ event: IndirectPointerEvent, pass: PointerEventPass) {
         if pass == .main {
             guard let down = indirectDown else {
                 if let c = event.changes.first, event.changes.contains(where: \.changedToDownIgnoreConsumed) { indirectStart(c) }
@@ -90,7 +90,7 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, IndirectP
             if event.changes.contains(where: { $0.isConsumed && $0 !== down }) { indirectCancel() }
         }
     }
-    func onCancelIndirectPointerInput() { indirectCancel() }
+    package func onCancelIndirectPointerInput() { indirectCancel() }
 
     private func indirectStart(_ down: IndirectPointerInputChange) {
         down.consume()
@@ -159,10 +159,10 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode, IndirectP
         if let p = indirectPress { indirectPress = nil; interactions?.emit(PressInteraction.Cancel(press: p)) }
     }
 
-    override func onDetach() { release(); indirectCancel(); super.onDetach() }
-    override func onReset() { release(); super.onReset() }
+    package override func onDetach() { release(); indirectCancel(); super.onDetach() }
+    package override func onReset() { release(); super.onReset() }
 
-    func onKeyEvent(_ event: KeyEvent) -> Bool {
+    package func onKeyEvent(_ event: KeyEvent) -> Bool {
         let key = event.key
         guard key == .Enter || key == .NumPadEnter || key == .Spacebar || key == .DirectionCenter else { return false }
         if event.type == .keyDown {

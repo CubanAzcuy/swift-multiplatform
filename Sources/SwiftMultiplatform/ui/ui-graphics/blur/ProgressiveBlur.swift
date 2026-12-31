@@ -134,9 +134,9 @@ public struct ProgressiveBlurEffect: Equatable {
     }
 
     /// The largest radius in points (the shader holds it to 150 pixels), and where which share of it goes. Nil: nothing to blur.
-    let mask: ProgressiveBlurMask?
+    package let mask: ProgressiveBlurMask?
 
-    var isDecal: Bool { edgeTreatment == .decal }
+    package var isDecal: Bool { edgeTreatment == .decal }
     /// How far the result reaches past the layer's bounds, in points.
     var outset: CGFloat { isDecal ? min(mask?.maxRadius ?? 0, 150 / density.density).rounded(.up) : 0 }
 
@@ -203,12 +203,12 @@ public struct ProgressiveBlurEffect: Equatable {
     }
 }
 
-struct ProgressiveBlurMask {
-    enum Source { case linear(CGPoint, CGPoint), radial(CGPoint, CGFloat), brush(Brush) }
-    var maxRadius: CGFloat
-    var source: Source
-    var intensities: [Float], positions: [Float]
+package struct ProgressiveBlurMask {
+    package enum Source { case linear(CGPoint, CGPoint), radial(CGPoint, CGFloat), brush(Brush) }
+    package var maxRadius: CGFloat
+    package var source: Source
+    package var intensities: [Float], positions: [Float]
     /// A vertical or horizontal gradient between two radii, which Compose does without a mask.
-    var twoPoint = false
+    package var twoPoint = false
 }
 #endif
