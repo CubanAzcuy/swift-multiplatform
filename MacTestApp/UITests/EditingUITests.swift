@@ -109,7 +109,11 @@ final class EditingUITests: XCTestCase {
             touch("tap under the text") { _, f in place(f, 85).tap(); Thread.sleep(forTimeInterval: 0.6); place(f, 40, 90).tap() },
             touch("two taps under the text") { _, f in place(f, 85, 90).doubleTap() },
             touch("double tap") { _, f in place(f, 85).doubleTap() },
-            touch("three taps") { _, f in f.tap(withNumberOfTaps: 3, numberOfTouches: 1) },
+            touch("three taps") { _, f in
+                #if !targetEnvironment(macCatalyst)     // XCUITest has no tap(withNumberOfTaps:) in a Mac app
+                f.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+                #endif
+            },
             touch("hold and slide") { _, f in place(f, 85).press(forDuration: 0.8, thenDragTo: place(f, 145)) },
             touch("hold after the end and slide back") { _, f in place(f, 300).press(forDuration: 0.8, thenDragTo: place(f, 85)) },
             touch("space bar to the left") { app, _ in
