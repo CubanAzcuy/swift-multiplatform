@@ -1,3 +1,5 @@
+import CoreText
+import UIKit
 import XCTest
 
 /// How a person edits text: the keys of a hardware keyboard, fingers on the text, and the keyboard's space bar. Every case is done in
@@ -32,8 +34,6 @@ final class EditingUITests: XCTestCase {
         guard theirs.count == cases.count, ours.count == cases.count else { return }
         for (i, c) in cases.enumerated() {
             print("editing | \(c.name) | \(theirs[i]) | \(ours[i])")
-            // Apple puts a space between two words where one is pasted after the other; ours doesn't yet (DECISIONS.md).
-            if c.name.hasPrefix("copy") { continue }
             XCTAssertEqual(ours[i].lowercased(), theirs[i].lowercased(), c.name)
         }
     }
@@ -73,8 +73,27 @@ final class EditingUITests: XCTestCase {
                 app.typeKey(left, modifierFlags: .shift); app.typeKey(left, modifierFlags: .shift); app.typeKey("c", modifierFlags: .command)
                 app.typeKey(up, modifierFlags: .command); app.typeKey(right, modifierFlags: .option); app.typeKey("v", modifierFlags: .command)
             },
+            Case(name: "copy a word, paste in a word", text: "one two") { app, _ in
+                app.typeKey(left, modifierFlags: [.option, .shift]); app.typeKey("c", modifierFlags: .command); app.typeKey(up, modifierFlags: .command)
+                app.typeKey(right, modifierFlags: []); app.typeKey("v", modifierFlags: .command)
+            },
+            Case(name: "copy a word, paste before a word", text: "one two") { app, _ in
+                app.typeKey(left, modifierFlags: [.option, .shift]); app.typeKey("c", modifierFlags: .command); app.typeKey(up, modifierFlags: .command)
+                app.typeKey("v", modifierFlags: .command)
+            },
             letters("cut, undo", [("a", .command), ("x", .command), ("z", .command)]),
         ])
+    }
+
+    /// Where Apple puts the cursor for a tap: printed, to find the rule. The letters' places are from the same font.
+    @MainActor func testWhereTapsGo() {
+        let text = "a one wonderful three", xs = Array(stride(from: CGFloat(4), through: 284, by: 8))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 28)]))
+        print("taps | letters | " + (0...text.count).map { "\($0):\(Int(CTLineGetOffsetForStringIndex(line, $0, nil).rounded()))" }.joined(separator: " "))
+        let cases = xs.map { x in Case(name: "\(x)", text: text) { _, f in f.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 17)).tap() } }
+        let at = result("native-ime", cases).map { r in r.firstIndex(of: "X").map { r.distance(from: r.startIndex, to: $0) } ?? -1 }
+        print("taps | native | " + zip(xs, at).map { "\(Int($0)):\($1)" }.joined(separator: " "))
+        XCTAssertEqual(at.count, xs.count)
     }
 
     /// Fingers on the text. `at` is from the field's top left corner, in points; the text is 28 high.
