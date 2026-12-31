@@ -60,7 +60,9 @@ two of them may have the same name. Shared code calls a function; each folder ha
 - Another module sees only what is `public`. Features don't import each other; `source/app` knows them all.
 - On Android all Swift modules end up in one library file.
 - A module with Kotlin has a second half: a Gradle library named in `platform/android/settings.gradle.kts` and in the app's dependencies, by hand today.
-- In Xcode, an app and its test bundle should link the same one product of a package, or the app gets two copies of the library.
+- In Xcode, a test bundle that the app hosts links nothing from the library: it gets the app's copy. Linking one of its
+  products puts a second copy of the runtime into the app, which crashes on the first screen ("SwiftMultiplatformRuntime is
+  loaded 2 times"), or the build fails on a framework that is missing.
 
 ## Apps made before `platform/` and `source/`
 
