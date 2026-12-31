@@ -50,6 +50,7 @@ final class TextFieldController: PlatformTextInputClient {
     }
     func stopInput(_ service: TextInputService?) {
         inputTask?.cancel(); inputTask = nil
+        inputFloat(nil)
         service?.stop(self)
     }
     func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
@@ -159,6 +160,16 @@ final class TextFieldController: PlatformTextInputClient {
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
 
     var inputNode: LayoutNode? { node }
+    let floating = mutableStateOf(CGPoint?.none)
+    func inputFloat(_ point: CGPoint?) {
+        if floating.untrackedValue == point { return }
+        floating.value = point
+        if point == nil { bumpCaret() }
+    }
+    /// The floating cursor where `size` is the room for text: its middle at the finger, kept inside.
+    static func floatingCaret(at p: CGPoint, height: CGFloat, in size: CGSize) -> CGRect {
+        CGRect(x: min(max(p.x - 1, -1), max(-1, size.width - 1)), y: min(max(p.y - height / 2, 0), max(0, size.height - height)), width: 2, height: height)
+    }
     let dropTarget = TextFieldDropTarget()
     let dropHovering = mutableStateOf(false)
     var interactions: MutableInteractionSource?
@@ -814,6 +825,14 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                 _ = c.scrollState.value; _ = overscroll?.displacement
                 let sel = c.state.selection
                 if sel.collapsed {
+                    // The space bar as a trackpad: a cursor under the finger, and a gray one where it will land.
+                    if let p = c.floating.value {
+                        let r = l.getCursorRect(c.d(sel.start)), at = c.unshown(p)
+                        if c.isShown(r) { s.drawRect(.solid(Color(0.56, 0.56, 0.58, 0.6)), topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height)) }
+                        let f = TextFieldController.floatingCaret(at: CGPoint(x: at.x - c.innerOrigin.x, y: at.y - c.innerOrigin.y), height: r.height, in: CGSize(width: c.viewportWidth.isFinite ? max(s.size.width, c.viewportWidth) : s.size.width, height: s.size.height))
+                        s.drawRect(caretColor, topLeft: f.origin, size: f.size)
+                        return
+                    }
                     _ = c.caretEpoch.value
                     let isManual = (hostView.view as? ComposeView)?.manualFrames == true
                     guard dropping || CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,

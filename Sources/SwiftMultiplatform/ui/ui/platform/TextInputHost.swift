@@ -40,6 +40,8 @@ protocol PlatformTextInputClient: AnyObject {
     /// Opens the find bar, where the field has one.
     func inputFind(replace: Bool) -> Bool
     var inputFinds: Bool { get }
+    /// Where the finger on the keyboard's space bar has the floating cursor, in ComposeView coordinates; nil: it landed.
+    func inputFloat(_ point: CGPoint?)
 }
 extension PlatformTextInputClient {
     var inputOffsetMap: OffsetMap? { nil }
@@ -50,6 +52,7 @@ extension PlatformTextInputClient {
     func inputEndCorrection() {}
     func inputFind(replace: Bool) -> Bool { false }
     var inputFinds: Bool { false }
+    func inputFloat(_ point: CGPoint?) {}
     /// Source offset → offset in `inputLayout`.
     func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
     /// Offset in `inputLayout` → source offset.
@@ -282,6 +285,11 @@ final class TextInputHostView: UIView, UITextInput {
         client.inputReplace(NSRange(location: r.location, length: 0), "", selection: NSRange(location: r.location, length: 0), marked: nil, typing: false)
         isApplying = false
     }
+
+    // MARK: Floating cursor (a long press on the space bar). UIKit moves the real cursor; the field draws the one under the finger.
+    func beginFloatingCursor(at point: CGPoint) { hideEditMenu(); client?.inputFloat(point) }
+    func updateFloatingCursor(at point: CGPoint) { client?.inputFloat(point) }
+    func endFloatingCursor() { client?.inputFloat(nil) }
 
     var beginningOfDocument: UITextPosition { TextPos(0) }
     var endOfDocument: UITextPosition { TextPos(len) }

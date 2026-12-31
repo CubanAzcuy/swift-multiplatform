@@ -157,6 +157,45 @@ final class TextInputBridgeTests: XCTestCase {
         }
     }
 
+    /// The space bar's trackpad: the field knows where the floating cursor is, and draws it in its own color.
+    func testFloatingCursor() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 80)) { t in
+            try t.setContent {
+                let s = rememberTextFieldState("one two three")
+                BasicTextField(state: s, modifier: Modifier.testTag("field").fillMaxWidth().background(Color.white),
+                               textStyle: TextStyle(size: 20), cursorBrush: .solid(Color(1, 0, 0)))
+            }
+            try t.onNodeWithTag("field").performTextInput("")
+            try t.waitForIdle()
+            let host = try XCTUnwrap(t.view).textInputService.host
+            let field = try XCTUnwrap(host.client as? TextFieldController)
+            // The farthest right that is red: far past the text only the floating cursor can be.
+            func redFarRight() throws -> Int {
+                guard let (px, w, h) = GoldenSnapshot.rgba(try t.onNodeWithTag("field").captureToImage()) else { return 0 }
+                var red = 0
+                for y in 0..<h { for x in (w * 2 / 3)..<w {
+                    let i = (y * w + x) * 4
+                    if px[i] > 200 && px[i + 1] < 80 && px[i + 2] < 80 { red += 1 }
+                } }
+                return red
+            }
+            let at = field.onScreen(CGPoint(x: 260, y: 10))
+            host.beginFloatingCursor(at: field.onScreen(CGPoint(x: 20, y: 10)))
+            host.updateFloatingCursor(at: at)
+            try t.waitForIdle()
+            XCTAssertEqual(field.floating.value, at)
+            XCTAssertGreaterThan(try redFarRight(), 0, "the floating cursor")
+            host.endFloatingCursor()
+            try t.waitForIdle()
+            XCTAssertNil(field.floating.value)
+            XCTAssertEqual(try redFarRight(), 0)
+        }
+        let size = CGSize(width: 100, height: 40)
+        XCTAssertEqual(TextFieldController.floatingCaret(at: CGPoint(x: 50, y: 20), height: 20, in: size), CGRect(x: 49, y: 10, width: 2, height: 20))
+        XCTAssertEqual(TextFieldController.floatingCaret(at: CGPoint(x: -30, y: 90), height: 20, in: size), CGRect(x: -1, y: 20, width: 2, height: 20))
+        XCTAssertEqual(TextFieldController.floatingCaret(at: CGPoint(x: 300, y: -5), height: 20, in: size), CGRect(x: 99, y: 0, width: 2, height: 20))
+    }
+
     func testSpellCheckUnderlinesMisspelledWords() throws {
         let ranges = SpellChecker.shared.misspelled("Thiss is wrng okay")
         XCTAssertEqual(ranges.map { $0.location }, [0, 9])
