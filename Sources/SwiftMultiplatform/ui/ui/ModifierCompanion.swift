@@ -17,31 +17,6 @@ public extension Modifier {
     static func renderInSharedTransitionScopeOverlay(_ scope: SharedTransitionScope, zIndexInOverlay: CGFloat = 0, renderInOverlay: (() -> Bool)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.renderInSharedTransitionScopeOverlay(scope, zIndexInOverlay: zIndexInOverlay, renderInOverlay: renderInOverlay, file: file, line: line, column: column) }
     static func skipToLookaheadSize(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.skipToLookaheadSize(scope, enabled: enabled, file: file, line: line, column: column) }
     static func skipToLookaheadPosition(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.skipToLookaheadPosition(scope, enabled: enabled, file: file, line: line, column: column) }
-#if canImport(UIKit)
-    static func backgroundExtensionEffect(isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.backgroundExtensionEffect(isEnabled: isEnabled, file: file, line: line, column: column) }
-#endif
-    static func containerShape(_ shape: Shape) -> Modifier { empty.containerShape(shape) }
-    static func background(_ color: Color, in shape: Shape) -> Modifier { empty.background(color, in: shape) }
-#if canImport(UIKit)
-    static func foregroundStyle(_ style: HierarchicalShapeStyle) -> Modifier { empty.foregroundStyle(style) }
-    static func background(_ material: Material, shape: Shape = .rectangle) -> Modifier { empty.background(material, shape: shape) }
-    static func glassEffect(_ shape: Shape, tint: Color? = nil, prominent: Bool = false, interactive: Bool = false) -> Modifier { empty.glassEffect(shape, tint: tint, prominent: prominent, interactive: interactive) }
-    static func glassEffect(_ glass: Glass = .regular, in shape: Shape = .capsule, isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.glassEffect(glass, in: shape, isEnabled: isEnabled, file: file, line: line, column: column) }
-    static func glassEffectID(_ id: AnyHashable, in namespace: AnyHashable) -> Modifier { empty.glassEffectID(id, in: namespace) }
-    static func glassEffectUnion(id: AnyHashable?, namespace: AnyHashable) -> Modifier { empty.glassEffectUnion(id: id, namespace: namespace) }
-    static func glassEffectTransition(_ transition: GlassEffectTransition) -> Modifier { empty.glassEffectTransition(transition) }
-    static func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier { empty.hoverEffect(effect, isEnabled: isEnabled, in: shape) }
-    static func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier { empty.hoverEffectDisabled(disabled) }
-    static func badge(_ count: Int, prominence: BadgeProminence = .standard) -> Modifier { empty.badge(count, prominence: prominence) }
-    static func badge(_ text: String?, prominence: BadgeProminence = .standard) -> Modifier { empty.badge(text, prominence: prominence) }
-    static func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier { empty.listRow(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground) }
-    static func listRowInsets(_ insets: EdgeInsets) -> Modifier { empty.listRowInsets(insets) }
-    static func listRowSeparator(_ visibility: Visibility) -> Modifier { empty.listRowSeparator(visibility) }
-    static func listRowBackground(_ color: Color) -> Modifier { empty.listRowBackground(color) }
-    static func help(_ text: String) -> Modifier { empty.help(text) }
-    static func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier { empty.sensoryFeedback(feedback, trigger: trigger) }
-    static func matchedTransitionSource(id: AnyHashable, in namespace: AnyHashable, cornerRadius: CGFloat = 16, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.matchedTransitionSource(id: id, in: namespace, cornerRadius: cornerRadius, file: file, line: line, column: column) }
-#endif
     static func flex(_ flexConfig: FlexConfig) -> Modifier { empty.flex(flexConfig) }
     static func flex(_ flexConfig: @escaping (FlexConfigScope) -> Void) -> Modifier { empty.flex(flexConfig) }
     static func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxRowHeight(fraction) }
@@ -165,6 +140,7 @@ public extension Modifier {
     static func fillParentMaxSize(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxSize(fraction) }
     static func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxWidth(fraction) }
     static func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxHeight(fraction) }
+    static func placeholder(visible: Bool, color: Color, shape: Shape = .rectangle, highlight: PlaceholderHighlight? = PlaceholderHighlight.gradient(), placeholderFadeTransitionSpec: AnimationSpec = .spring(), contentFadeTransitionSpec: AnimationSpec = .spring()) -> Modifier { empty.placeholder(visible: visible, color: color, shape: shape, highlight: highlight, placeholderFadeTransitionSpec: placeholderFadeTransitionSpec, contentFadeTransitionSpec: contentFadeTransitionSpec) }
     static func bringIntoViewRequester(_ requester: BringIntoViewRequester) -> Modifier { empty.bringIntoViewRequester(requester) }
     static func bringIntoViewResponder(_ responder: BringIntoViewResponder) -> Modifier { empty.bringIntoViewResponder(responder) }
     static func appearance(_ block: @escaping (AppearanceScope) -> Void) -> Modifier { empty.appearance(block) }
@@ -188,43 +164,11 @@ public extension Modifier {
     static func handwritingDetector(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping () -> Void) -> Modifier { empty.handwritingDetector(file: file, line: line, column: column, callback) }
     static func handwritingHandler() -> Modifier { empty.handwritingHandler() }
 #endif
-    static func hazeBlur(_ input: HazeInput, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeBlur(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
-    static func hazeBlur(_ state: HazeState, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier { empty.hazeBlur(state, style: style, performanceMode: performanceMode) }
-    static func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeGlass(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
-    static func hazeGlass(_ state: HazeState, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier { empty.hazeGlass(state, style: style, performanceMode: performanceMode) }
-    static func hazeSource(_ state: HazeState, zIndex: CGFloat = 0, key: AnyHashable? = nil) -> Modifier { empty.hazeSource(state, zIndex: zIndex, key: key) }
-    static func paneExpansionDraggable(_ state: PaneExpansionState, minTouchTargetSize: Dp, interactionSource: MutableInteractionSource, semanticsProperties: ((SemanticsPropertyReceiver) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.paneExpansionDraggable(state, minTouchTargetSize: minTouchTargetSize, interactionSource: interactionSource, semanticsProperties: semanticsProperties, file: file, line: line, column: column) }
-    static func preferredWidth(_ width: Dp) -> Modifier { empty.preferredWidth(width) }
-    static func preferredWidth(proportion: Float) -> Modifier { empty.preferredWidth(proportion: proportion) }
-    static func preferredHeight(_ height: Dp) -> Modifier { empty.preferredHeight(height) }
-    static func preferredHeight(proportion: Float) -> Modifier { empty.preferredHeight(proportion: proportion) }
-    static func paneMargins(_ fixedMargins: EdgeInsets, _ insets: RectRulers...) -> Modifier { empty.paneMargins(fixedMargins, insets) }
-    static func paneMargins(_ fixedMargins: EdgeInsets, _ insets: [RectRulers]) -> Modifier { empty.paneMargins(fixedMargins, insets) }
-    static func paneMargins(_ insets: RectRulers...) -> Modifier { empty.paneMargins(insets) }
-    static func paneMargins(_ insets: [RectRulers]) -> Modifier { empty.paneMargins(insets) }
-#if os(Android) || os(Linux)
-    static func buttonGroupWeight(_ weight: Float) -> Modifier { empty.buttonGroupWeight(weight) }
-    static func animateButtonGroupWidth(_ source: InteractionSource, compressionLimit: CGFloat = ButtonDefaults.ContentPadding.right) -> Modifier { empty.animateButtonGroupWidth(source, compressionLimit: compressionLimit) }
-    static func buttonGroupAlign(_ alignment: VAlign) -> Modifier { empty.buttonGroupAlign(alignment) }
-    static func animateFloatingActionButton(visible: Bool, alignment: Alignment, targetScale: Float = FloatingActionButtonDefaults.ShowHideTargetScale, scaleAnimationSpec: AnimationSpec? = nil, alphaAnimationSpec: AnimationSpec? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.animateFloatingActionButton(visible: visible, alignment: alignment, targetScale: targetScale, scaleAnimationSpec: scaleAnimationSpec, alphaAnimationSpec: alphaAnimationSpec, file: file, line: line, column: column) }
-    static func animateIcon(_ checkedProgress: @escaping () -> Float, color: ((Float) -> Color)? = nil, size: ((Float) -> CGFloat)? = nil) -> Modifier { empty.animateIcon(checkedProgress, color: color, size: size) }
-    static func floatingToolbarVerticalNestedScroll(expanded: Bool, onExpand: @escaping () -> Void, onCollapse: @escaping () -> Void, expandScrollDistanceThreshold: CGFloat = 40, collapseScrollDistanceThreshold: CGFloat = 40, reverseLayout: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.floatingToolbarVerticalNestedScroll(expanded: expanded, onExpand: onExpand, onCollapse: onCollapse, expandScrollDistanceThreshold: expandScrollDistanceThreshold, collapseScrollDistanceThreshold: collapseScrollDistanceThreshold, reverseLayout: reverseLayout, file: file, line: line, column: column) }
-    static func minimumInteractiveComponentSize(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.minimumInteractiveComponentSize(file: file, line: line, column: column) }
-    static func nonInteractiveScrollbar(_ state: ScrollIndicatorState, orientation: Orientation, thumbColor: Color? = nil, trackColor: Color = .clear, thickness: Dp = NonInteractiveScrollbarDefaults.Thickness, thumbMinLength: Dp = NonInteractiveScrollbarDefaults.ThumbMinLength, thumbMaxLengthFraction: Float = NonInteractiveScrollbarDefaults.ThumbMaxLengthFraction, isFadeEnabled: Bool = true, fadeDurationMillis: Int = NonInteractiveScrollbarDefaults.ThumbFadeDurationMillis, fadeDelayMillis: Int = NonInteractiveScrollbarDefaults.ThumbFadeDelayMillis, mainAxisTrackInset: Dp = NonInteractiveScrollbarDefaults.MainAxisTrackInset, crossAxisTrackInset: Dp = NonInteractiveScrollbarDefaults.CrossAxisTrackInset) -> Modifier { empty.nonInteractiveScrollbar(state, orientation: orientation, thumbColor: thumbColor, trackColor: trackColor, thickness: thickness, thumbMinLength: thumbMinLength, thumbMaxLengthFraction: thumbMaxLengthFraction, isFadeEnabled: isFadeEnabled, fadeDurationMillis: fadeDurationMillis, fadeDelayMillis: fadeDelayMillis, mainAxisTrackInset: mainAxisTrackInset, crossAxisTrackInset: crossAxisTrackInset) }
-    static func tabIndicatorOffset(_ currentTabPosition: TabPosition, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.tabIndicatorOffset(currentTabPosition, file: file, line: line, column: column) }
-    static func indicatorLine(enabled: Bool, isError: Bool, interactionSource: InteractionSource, colors: TextFieldColors? = nil, textFieldShape: Shape? = nil, focusedIndicatorLineThickness: CGFloat = TextFieldDefaults.FocusedIndicatorThickness, unfocusedIndicatorLineThickness: CGFloat = TextFieldDefaults.UnfocusedIndicatorThickness, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.indicatorLine(enabled: enabled, isError: isError, interactionSource: interactionSource, colors: colors, textFieldShape: textFieldShape, focusedIndicatorLineThickness: focusedIndicatorLineThickness, unfocusedIndicatorLineThickness: unfocusedIndicatorLineThickness, file: file, line: line, column: column) }
-    static func maskClip(_ scope: CarouselItemScope, _ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.maskClip(scope, shape, file: file, line: line, column: column) }
-    static func maskBorder(_ scope: CarouselItemScope, _ border: BorderStroke, _ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.maskBorder(scope, border, shape, file: file, line: line, column: column) }
-    static func carouselParallaxScrollEffect(index: Int, state: CarouselParallaxScrollEffectState, shape: Shape, border: BorderStroke? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.carouselParallaxScrollEffect(index: index, state: state, shape: shape, border: border, file: file, line: line, column: column) }
-    static func placeholder(visible: Bool, shape: Shape? = nil, highlight: PlaceholderHighlight? = PlaceholderHighlight.gradient(), placeholderFadeTransitionSpec: AnimationSpec = .spring(), contentFadeTransitionSpec: AnimationSpec = .spring()) -> Modifier { empty.placeholder(visible: visible, shape: shape, highlight: highlight, placeholderFadeTransitionSpec: placeholderFadeTransitionSpec, contentFadeTransitionSpec: contentFadeTransitionSpec) }
-    static func pullToRefresh(isRefreshing: Bool, state: PullToRefreshState, enabled: Bool = true, threshold: CGFloat = PullToRefreshDefaults.PositionalThreshold, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onRefresh: @escaping () -> Void) -> Modifier { empty.pullToRefresh(isRefreshing: isRefreshing, state: state, enabled: enabled, threshold: threshold, file: file, line: line, column: column, onRefresh: onRefresh) }
-#endif
 #if canImport(UIKit)
     static func recomposeHighlighter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.recomposeHighlighter(file: file, line: line, column: column) }
 #endif
     static func composed(_ factory: @escaping (Modifier) -> Modifier) -> Modifier { empty.composed(factory) }
     static func composed(_ fullyQualifiedName: String, _ keys: AnyHashable?..., factory: @escaping (Modifier) -> Modifier) -> Modifier { empty.composed(fullyQualifiedName, keys, factory: factory) }
-    static func placeholder(visible: Bool, color: Color, shape: Shape = .rectangle, highlight: PlaceholderHighlight? = PlaceholderHighlight.gradient(), placeholderFadeTransitionSpec: AnimationSpec = .spring(), contentFadeTransitionSpec: AnimationSpec = .spring()) -> Modifier { empty.placeholder(visible: visible, color: color, shape: shape, highlight: highlight, placeholderFadeTransitionSpec: placeholderFadeTransitionSpec, contentFadeTransitionSpec: contentFadeTransitionSpec) }
     static func keepScreenOn() -> Modifier { empty.keepScreenOn() }
     static func drawBehind(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onDraw: @escaping (DrawScope) -> Void) -> Modifier { empty.drawBehind(file: file, line: line, column: column, onDraw) }
     static func drawWithContent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onDraw: @escaping (ContentDrawScope) -> Void) -> Modifier { empty.drawWithContent(file: file, line: line, column: column, onDraw) }

@@ -1,7 +1,8 @@
 // Usage: swift Tools/Codegen/GenModifierCompanion.swift [--check]   (from the package root; --check writes nothing and
 // exits 1 when the file is out of date)
-// Writes Sources/SwiftMultiplatform/ui/ui/ModifierCompanion.swift: static `Modifier.xxx()` starters for every
+// Writes the ModifierCompanion.swift files under Sources/SwiftMultiplatform: static `Modifier.xxx()` starters for every
 // public non-generic `func xxx(...) -> Modifier` in a `public extension Modifier { }` block. Generic ones have none.
+// Cupertino, Material 3 and Haze (with Glass) get theirs in their own folders; all others are in ui/ui.
 // Each starter is guarded for the platforms whose `#if` lines let the original through.
 import Foundation
 
@@ -11,7 +12,14 @@ let fm = FileManager.default
 let rootURL = fm.fileExists(atPath: pkg.appendingPathComponent("Sources/SwiftMultiplatform").path)
     ? pkg : URL(fileURLWithPath: fm.currentDirectoryPath)
 let root = rootURL.appendingPathComponent("Sources/SwiftMultiplatform")
-let outURL = root.appendingPathComponent("ui/ui/ModifierCompanion.swift")
+/// Where the starters go: the shared ones ("") and each module's own.
+let outputs = ["": "ui/ui", "cupertino": "cupertino", "material3": "material3", "haze": "haze"]
+let outURLs = outputs.mapValues { root.appendingPathComponent("\($0)/ModifierCompanion.swift") }
+/// The output of the folder a source file is in.
+func module(_ f: URL) -> String {
+    let top = String(f.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1).prefix { $0 != "/" })
+    return top == "glass" ? "haze" : outputs[top] == nil ? "" : top
+}
 
 /// Splits on top-level commas. `->` is not a closing bracket.
 func splitTop(_ s: String) -> [String] {
@@ -85,14 +93,14 @@ func systems(_ text: NSString, at location: Int) -> Set<String> {
     return all.reduce(every) { $0.intersection($1.now) }
 }
 
-let funcRegex = try! NSRegularExpression(pattern: #"(?m)^    (private |fileprivate |internal )?func (\w+)(<[^>]*>)?\("#)
+let funcRegex = try! NSRegularExpression(pattern: #"(?m)^    (private |fileprivate |internal )?(?:__consuming )?func (\w+)(<[^>]*>)?\("#)
 let returnsModifier = try! NSRegularExpression(pattern: #"^\s*->\s*Modifier\b"#)
 let defaultRegex = try! NSRegularExpression(pattern: #"\s*=\s*[^,]*"#)
 
-var sigs: [(line: String, systems: Set<String>)] = []
+var sigs: [(line: String, systems: Set<String>, module: String)] = []
 var seen: [String: Int] = [:]
 let files = (fm.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
-    .filter { $0.pathExtension == "swift" && $0.standardizedFileURL != outURL.standardizedFileURL }
+    .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "ModifierCompanion.swift" }
     .sorted { $0.path < $1.path }
 
 for f in files {
@@ -118,14 +126,22 @@ for f in files {
             let normNS = norm as NSString
             let key = name + "|" + defaultRegex.stringByReplacingMatches(in: norm, range: NSRange(location: 0, length: normNS.length), withTemplate: "")
             let on = systems(text as NSString, at: start + m.range.location)
-            if let known = seen[key] { sigs[known].systems.formUnion(on); continue }
+            if let known = seen[key] {
+                sigs[known].systems.formUnion(on)
+                // Declared per platform in the shared code and in a module: the shared starter serves both.
+                if sigs[known].module != module(f) {
+                    if !sigs[known].module.isEmpty && !module(f).isEmpty { fatalError("GenModifierCompanion: \(name) is in two modules") }
+                    sigs[known].module = ""
+                }
+                continue
+            }
             seen[key] = sigs.count
             let args = splitTop(norm).map { p -> String in
                 let head = p.split(separator: ":", maxSplits: 1)[0].split(separator: " ").map(String.init).filter { !$0.hasPrefix("@") }
                 let (label, pname) = head.count == 2 ? (head[0], head[1]) : (head[0], head[0])
                 return label == "_" ? pname : "\(label): \(pname)"
             }
-            sigs.append(("    static func \(name)(\(norm)) -> Modifier { empty.\(name)(\(args.joined(separator: ", "))) }", on))
+            sigs.append(("    static func \(name)(\(norm)) -> Modifier { empty.\(name)(\(args.joined(separator: ", "))) }", on, module(f)))
         }
     }
 }
@@ -133,22 +149,32 @@ for f in files {
 /// Systems the runtime of the UI exists for at all: those some shared starter reaches.
 let used = platforms.filter { p in sigs.contains { $0.systems.contains(p.1) && $0.systems.count > 1 } }
 func guardLine(_ s: Set<String>) -> String { "#if " + used.filter { s.contains($0.1) }.map(\.0).joined(separator: " || ") }
-var body: [String] = [], open: Set<String>? = nil
-for s in sigs {
-    let on = s.systems.intersection(used.map(\.1)), want = on.count == used.count ? nil : on
-    if want != open { if open != nil { body.append("#endif") }; if let want { body.append(guardLine(want)) }; open = want }
-    body.append(s.line)
-}
-if open != nil { body.append("#endif") }
 let others = used.dropFirst().map(\.0).joined(separator: " || ")
-let out = ["#if canImport(UIKit)", "import UIKit", "#elseif \(others)", "import SwiftMultiplatformFoundation", "#endif", guardLine(Set(used.map(\.1))), "",
-           "// GENERATED by Tools/Codegen/GenModifierCompanion.swift: do not edit. Compose-style starters so a chain can begin",
-           "// `Modifier.fillMaxWidth()` (or `.fillMaxWidth()` where a Modifier is expected).", "",
-           "public extension Modifier {"] + body + ["}", "#endif", ""]
-let result = out.joined(separator: "\n")
-if CommandLine.arguments.contains("--check") {
-    if (try? String(contentsOf: outURL, encoding: .utf8)) != result { print("ModifierCompanion.swift is out of date"); exit(1) }
-    exit(0)
+
+/// The file of one module.
+func render(_ module: String) -> String {
+    let mine = sigs.filter { $0.module == module }
+    let whole = mine.reduce(into: Set<String>()) { $0.formUnion($1.systems) }.intersection(used.map(\.1))
+    var body: [String] = [], open: Set<String>? = nil
+    for s in mine {
+        let on = s.systems.intersection(used.map(\.1)), want = on == whole ? nil : on
+        if want != open { if open != nil { body.append("#endif") }; if let want { body.append(guardLine(want)) }; open = want }
+        body.append(s.line)
+    }
+    if open != nil { body.append("#endif") }
+    let out = ["#if canImport(UIKit)", "import UIKit", "#elseif \(others)", "import SwiftMultiplatformFoundation", "#endif", guardLine(whole), "",
+               "// GENERATED by Tools/Codegen/GenModifierCompanion.swift: do not edit. Compose-style starters so a chain can begin",
+               "// `Modifier.fillMaxWidth()` (or `.fillMaxWidth()` where a Modifier is expected).", "",
+               "public extension Modifier {"] + body + ["}", "#endif", ""]
+    return out.joined(separator: "\n")
 }
-try! result.write(to: outURL, atomically: true, encoding: .utf8)
+
+let check = CommandLine.arguments.contains("--check")
+var stale = false
+for (module, url) in outURLs.sorted(by: { $0.key < $1.key }) {
+    let result = render(module)
+    if !check { try! result.write(to: url, atomically: true, encoding: .utf8) }
+    else if (try? String(contentsOf: url, encoding: .utf8)) != result { print("\(outputs[module]!)/ModifierCompanion.swift is out of date"); stale = true }
+}
+if check { exit(stale ? 1 : 0) }
 print(sigs.count, "statics")
