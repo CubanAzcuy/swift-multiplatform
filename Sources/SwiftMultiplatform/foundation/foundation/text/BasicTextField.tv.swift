@@ -73,7 +73,13 @@ func TVBasicField(state: TextFieldState, modifier: Modifier, enabled: Bool, read
         if mask != nil { $0.password() }
         if !enabled { $0.disabled() }
     }
-    let inner = { Text(shown, modifier: .fillMaxWidth(), style: textStyle, overflow: .ellipsis, maxLines: lineLimits == .singleLine ? 1 : .max) }
+    // As a theme's `Text` draws it: in the content colour, as a bar while redacted.
+    let inner = {
+        let ink = textStyle.color ?? LocalContentColor.current, redacted = LocalRedactionReasons.current.contains(.placeholder)
+        let box = remember(file: file, line: line, column: column) { TextLayoutBox() }
+        BasicText(shown, modifier: redacted ? Modifier.fillMaxWidth().drawBehind { Redaction.bars($0, box.layout, ink) } : .fillMaxWidth(), style: textStyle,
+                  onTextLayout: { box.layout = $0 }, overflow: .ellipsis, maxLines: lineLimits == .singleLine ? 1 : .max, color: { redacted ? .transparent : ink })
+    }
     // Focus and the select button are told to the app's source, as the phone's field tells them.
     let pressable = interactionSource.map {
         base.clickable(interactionSource: $0, indication: nil, file: file, line: line, column: column, onClick: press.fn)
