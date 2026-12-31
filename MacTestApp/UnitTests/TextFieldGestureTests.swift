@@ -331,8 +331,10 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
-    /// The same in every kind of field there is.
-    func testEveryFieldMovesItsCursorByAHoldBesideTheText() throws {
+    /// The same in every kind of field there is. Two tests: one of both takes longer than the Android runner waits for a test.
+    func testEveryFieldMovesItsCursorByAHoldBesideTheText() throws { try everyFieldMovesItsCursor(scrolls: false) }
+    func testEveryFieldInAScrollingPageMovesItsCursorByAHold() throws { try everyFieldMovesItsCursor(scrolls: true) }
+    private func everyFieldMovesItsCursor(scrolls: Bool) throws {
         let wide = Modifier.empty.testTag("field").width(280), text = "one two three"
         let kinds: [(String, () -> Void)] = [
             ("BasicTextField, state, many lines", { BasicTextField(state: rememberTextFieldState(text), modifier: wide) }),
@@ -345,28 +347,26 @@ final class TextFieldGestureTests: XCTestCase {
             ("OutlinedTextField, state", { SwiftMultiplatform.OutlinedTextField(state: rememberTextFieldState(text), modifier: wide) }),
             ("OutlinedSecureTextField", { OutlinedSecureTextField(state: rememberTextFieldState(text), modifier: wide) }),
         ]
-        for scrolls in [false, true] {
-            for (name, field) in kinds {
-                try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
-                    try t.setContent {
-                        // Also in a page that scrolls, which would take the finger's way sideways or up.
-                        Column(scrolls ? Modifier.empty.verticalScroll(rememberScrollState()) : .empty) { field(); if scrolls { Box(Modifier.empty.size(10, 900)) } }
+        for (name, field) in kinds {
+            try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+                try t.setContent {
+                    // Also in a page that scrolls, which would take the finger's way sideways or up.
+                    Column(scrolls ? Modifier.empty.verticalScroll(rememberScrollState()) : .empty) { field(); if scrolls { Box(Modifier.empty.size(10, 900)) } }
+                }
+                try t.waitForIdle()
+                let node = t.onNodeWithTag("field")
+                func selection() throws -> TextRange { try XCTUnwrap(node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange)) }
+                // Twice: the first finds the field without the focus.
+                // The third time without a hold: the finger moves at once.
+                for round in 1...3 {
+                    try node.performTouchInput { i in
+                        i.down(CGPoint(x: 250, y: i.centerY)); if round < 3 { i.advanceEventTime(800) }
+                        for k in 1...10 { i.moveTo(CGPoint(x: 250 - 21 * CGFloat(k), y: i.centerY + CGFloat(k % 3))) }
+                        i.up()
                     }
-                    try t.waitForIdle()
-                    let node = t.onNodeWithTag("field")
-                    func selection() throws -> TextRange { try XCTUnwrap(node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange)) }
-                    // Twice: the first finds the field without the focus.
-                    // The third time without a hold: the finger moves at once.
-                    for round in 1...3 {
-                        try node.performTouchInput { i in
-                            i.down(CGPoint(x: 250, y: i.centerY)); if round < 3 { i.advanceEventTime(800) }
-                            for k in 1...10 { i.moveTo(CGPoint(x: 250 - 21 * CGFloat(k), y: i.centerY + CGFloat(k % 3))) }
-                            i.up()
-                        }
-                        t.mainClock.advanceTimeBy(700)
-                        let r = try selection()
-                        XCTAssertTrue(r.collapsed && r.start < text.utf16.count, "\(name), scrolls: \(scrolls), round \(round): \(r)")
-                    }
+                    t.mainClock.advanceTimeBy(700)
+                    let r = try selection()
+                    XCTAssertTrue(r.collapsed && r.start < text.utf16.count, "\(name), scrolls: \(scrolls), round \(round): \(r)")
                 }
             }
         }
