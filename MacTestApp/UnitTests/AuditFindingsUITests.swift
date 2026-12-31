@@ -324,6 +324,29 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    /// What is composed while its layout measures knows at its first measure what is consumed around it: a list's row, a slot.
+    func testARowKnowsAtOnceWhatIsConsumedAround() throws {
+        let row = Runs(), slot = Runs()
+        try run { t in
+            try t.setContent {
+                Column(Modifier.size(200).consumeWindowInsets(WindowInsets(left: 0, top: 30, right: 0, bottom: 0))) {
+                    LazyColumn(Modifier.size(100)) { s in
+                        s.item { Box(Modifier.windowInsetsPadding(WindowInsets(left: 0, top: 40, right: 0, bottom: 0))) { Box(Modifier.size(10).onPlaced { row.at = $0.positionInRoot.y }) } }
+                    }
+                    SubcomposeLayout { scope, c in
+                        let p = scope.subcompose(0) {
+                            Box(Modifier.windowInsetsPadding(WindowInsets(left: 0, top: 40, right: 0, bottom: 0))) { Box(Modifier.size(10).onPlaced { slot.at = $0.positionInRoot.y }) }
+                        }.map { $0.measure(Constraints(maxW: c.maxW, maxH: 100)) }
+                        return scope.layout(100, 100) { _ in p.forEach { $0.place(x: 0, y: 0) } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(row.at, 10, accuracy: 0.5)
+            XCTAssertEqual(slot.at, 110, accuracy: 0.5)
+        }
+    }
+
     /// 012-15
     func testAListKeepsItsPlaceUntilItsItemsCome() throws {
         let count = mutableStateOf(0), state = LazyListState(firstVisibleItemIndex: 20)

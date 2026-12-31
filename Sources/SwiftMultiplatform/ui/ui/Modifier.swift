@@ -557,7 +557,9 @@ extension ModifierNode {
                 if before, let p = m as? ModifierLocalModifierNode, let v = p.provided(id) as? T { return v }
             }
             first = false
-            node = n.isOverlay ? nil : n.parent          // a popup or dialog is a window of its own: what is around it provides nothing to it
+            // A popup or dialog is a window of its own: what is around it provides nothing to it. A slot composed while its layout measures
+            // (a scaffold's bar, a list's row) joins the tree after that: until then it knows who it was made for.
+            node = n.isOverlay ? nil : n.parent ?? n.madeFor
         }
         return local.defaultFactory()
     }
