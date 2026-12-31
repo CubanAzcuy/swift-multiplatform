@@ -189,6 +189,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// The window's title bar, while a page draws its own (`MacTitlebar`).
     var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
     let windowButtons = mutableStateOf(CGFloat(0))
+    var sceneGeometry: NSKeyValueObservation?
     /// The window behind is a see-through sheet (`NavigationSplitViewStyle.window`): how many ask for it, and what it takes to undo it.
     var sheetClaims = 0, windowSheet: WindowSheet?, sheetRetry = false
     let seesThroughState = mutableStateOf(false)
@@ -678,6 +679,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             sceneState = Self.lifecycleState(scene.activationState)
         }
         if sceneState > .created { wake() } else { link?.isPaused = true }
+        #if targetEnvironment(macCatalyst)
+        windowObservers += watchFullScreen(scene)
+        #endif
         func on(_ name: Notification.Name, _ state: Lifecycle.State) {
             windowObservers.append(nc.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in
                 self?.setSceneState(state)
@@ -730,6 +734,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         purgeWork?.cancel()
         windowObservers.forEach(NotificationCenter.default.removeObserver)
         windowObservers.removeAll()
+        #if targetEnvironment(macCatalyst)
+        sceneGeometry = nil
+        #endif
         updateLifecycle()
         if compositionStrategy == .disposeOnDetachedFromWindow {
             composition?.dispose()

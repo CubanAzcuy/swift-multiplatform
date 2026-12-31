@@ -89,7 +89,8 @@ public func MacTitlebar(_ on: Bool = true, file: StaticString = #fileID, line: U
     }
     #endif
 }
-/// The room the window's three buttons take at the start of a toolbar that begins at the window's edge; 0 without `MacTitlebar`. Read it in a composable.
+/// The room the window's three buttons take at the start of a toolbar that begins at the window's edge; 0 without `MacTitlebar` and in full screen, where
+/// there are none. Read it in a composable.
 public var macWindowButtons: CGFloat {
     #if targetEnvironment(macCatalyst)
     (LocalView.current as? ComposeView)?.windowButtons.value ?? 0
@@ -108,7 +109,7 @@ extension ComposeView {
     }
     /// At the window's top the view takes the title bar's place; anywhere else it leaves it alone.
     @MainActor func placeTitlebar() {
-        guard let window, let bar = window.windowScene?.titlebar else { return }
+        guard let window, let scene = window.windowScene, let bar = scene.titlebar else { return }
         let at = convert(bounds, to: nil), mine = titlebarClaims > 0 && at.minY < 1
         if mine, !ownsTitlebar {
             ownsTitlebar = true
@@ -125,9 +126,21 @@ extension ComposeView {
             if bar.toolbar?.identifier == "SwiftMultiplatform" { bar.toolbar = nil }
         }
         // A sidebar of the app's own may stand under them: the page begins beside it.
-        let start = at.minX + safeAreaInsets.left, room = mine ? max(0, 84 - start) : 0
+        // In full screen the buttons are gone.
+        let start = at.minX + safeAreaInsets.left, room = mine && !scene.isFullScreen ? max(0, 84 - start) : 0
         if windowButtons.value != room { windowButtons.value = room }
         placeSheet()
+    }
+
+    /// Full screen changes nothing that would place the title bar again. The scene's geometry (documented as observable) changes on the way in and out,
+    /// but may do so before `isFullScreen` does; AppKit's notifications (not linked on Catalyst: by name) come when the window has arrived. Both, one turn
+    /// later, so that the scene has taken in the whole change.
+    @MainActor func watchFullScreen(_ scene: UIWindowScene?) -> [NSObjectProtocol] {
+        let place: @Sendable () -> Void = { [weak self] in DispatchQueue.main.async { self?.updateSafeArea() } }
+        sceneGeometry = scene?.observe(\.effectiveGeometry) { _, _ in place() }
+        return ["NSWindowDidEnterFullScreenNotification", "NSWindowDidExitFullScreenNotification"].map {
+            NotificationCenter.default.addObserver(forName: Notification.Name($0), object: nil, queue: .main) { _ in place() }
+        }
     }
 
     @MainActor func claimSheet(_ n: Int) { sheetClaims += n; placeSheet() }
