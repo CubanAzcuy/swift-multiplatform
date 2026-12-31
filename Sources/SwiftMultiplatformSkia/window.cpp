@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 #include <poll.h>
 #include <unistd.h>
+#include <atomic>
 #include <ctime>
 #include <thread>
 
@@ -38,6 +39,28 @@ namespace {
 Uint32 wakeEvent = 0;
 SDL_Semaphore *drained = nullptr;
 SDL_Cursor *cursors[4] = {};
+
+// File dialogs that have not answered. SDL reads the portal's answer only when it pumps events, and an idle wait pumps every
+// few seconds, so the wait is short while one is open.
+std::atomic<int> choosing{0};
+
+struct Choice {
+    std::vector<std::string> names, patterns;
+    std::vector<SDL_DialogFileFilter> filters;      // point into the two above; SDL wants them until it answers
+    std::string location;
+    cw_files_done done;
+    void *user;
+};
+
+void SDLCALL chosen(void *data, const char *const *files, int) {
+    auto choice = static_cast<Choice *>(data);
+    int32_t count = -1;
+    if (files) for (count = 0; files[count]; count++) {}
+    else SDL_Log("File dialog: %s", SDL_GetError());
+    choice->done(choice->user, files, count);
+    delete choice;
+    choosing--;
+}
 
 int64_t monotonicMs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 
@@ -192,6 +215,7 @@ void cw_get_metrics(cw_window *w, cw_metrics *out) {
 bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
     SDL_Event e;
     *out = {};
+    if (choosing > 0 && (timeout < 0 || timeout > 50)) timeout = 50;
     if (!SDL_WaitEventTimeout(&e, timeout)) return false;
     out->time = monotonicMs() - int64_t(SDL_GetTicksNS() - e.common.timestamp) / 1000000;
     float pixel = SDL_GetWindowPixelDensity(w->window);
@@ -352,6 +376,17 @@ void cw_text_area(cw_window *w, int32_t x, int32_t y, int32_t width, int32_t hei
 }
 bool cw_is_dark(void) { return SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK; }
 bool cw_open_url(const char *url) { return SDL_OpenURL(url); }
+void cw_choose_files(cw_window *w, int32_t kind, bool many, const char *const *names, const char *const *patterns, int32_t filters,
+                     const char *location, cw_files_done done, void *user) {
+    auto choice = new Choice{{names, names + filters}, {patterns, patterns + filters}, {}, location ? location : "", done, user};
+    for (int32_t i = 0; i < filters; i++) choice->filters.push_back({choice->names[i].c_str(), choice->patterns[i].c_str()});
+    const SDL_DialogFileFilter *list = filters ? choice->filters.data() : nullptr;
+    const char *start = location ? choice->location.c_str() : nullptr;
+    choosing++;
+    if (kind == 1) SDL_ShowSaveFileDialog(chosen, choice, w->window, list, filters, start);
+    else if (kind == 2) SDL_ShowOpenFolderDialog(chosen, choice, w->window, start, many);
+    else SDL_ShowOpenFileDialog(chosen, choice, w->window, list, filters, start, many);
+}
 
 #else
 cw_window *cw_create(const char *, const char *, int32_t, int32_t, bool) { return nullptr; }
@@ -378,4 +413,7 @@ void cw_text_input(cw_window *, bool) {}
 void cw_text_area(cw_window *, int32_t, int32_t, int32_t, int32_t) {}
 bool cw_is_dark(void) { return false; }
 bool cw_open_url(const char *) { return false; }
+void cw_choose_files(cw_window *, int32_t, bool, const char *const *, const char *const *, int32_t, const char *, cw_files_done done, void *user) {
+    done(user, nullptr, -1);
+}
 #endif

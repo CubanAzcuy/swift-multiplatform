@@ -43,7 +43,19 @@ final class LinuxWindow: WindowSystem {
         view.requestFrame = { [unowned self] in needsFrame = true }
         input = LinuxInput(view: view, system: self)
         view.moveLifecycle(3)
+        LinuxDesktop.chooser = { [weak self] request, result in
+            MainActor.assumeIsolated { if let self { self.choose(request, result) } else { result(nil) } }
+        }
         readDesktop()
+    }
+
+    private func choose(_ request: LinuxFileRequest, _ result: @escaping ([String]?) -> Void) {
+        let names = request.filters.map { strdup($0.name) }, patterns = request.filters.map { strdup($0.pattern) }
+        defer { (names + patterns).forEach { free($0) } }
+        let namePointers = names.map { $0.map { UnsafePointer($0) } }, patternPointers = patterns.map { $0.map { UnsafePointer($0) } }
+        let waiting = Unmanaged.passRetained(FileResult(result)).toOpaque()
+        cw_choose_files(window, request.kind.rawValue, request.multiple, namePointers, patternPointers, Int32(names.count),
+                        request.location, filesChosen, waiting)
     }
 
     /// The portal is asked off the main thread. It is asked again when the window gets the focus, after a visit to the settings.
@@ -215,6 +227,20 @@ final class LinuxWindow: WindowSystem {
         sc_player_free(player)
         cw_destroy(window)
     }
+}
+
+/// Who waits for a file dialog's answer.
+private final class FileResult: @unchecked Sendable {
+    let call: ([String]?) -> Void
+    init(_ call: @escaping ([String]?) -> Void) { self.call = call }
+}
+
+/// The dialog's answer, maybe on a thread of its own: the paths are copied and handed on on the main one.
+private func filesChosen(_ user: UnsafeMutableRawPointer?, _ files: UnsafePointer<UnsafePointer<CChar>?>?, _ count: Int32) {
+    guard let user else { return }
+    let waiting = Unmanaged<FileResult>.fromOpaque(user).takeRetainedValue()
+    let paths: [String]? = count < 0 ? nil : (0..<Int(count)).compactMap { i in files?[i].map { String(cString: $0) } }
+    DispatchQueue.main.async { waiting.call(paths) }
 }
 
 /// libdispatch's descriptor for the main queue, and its own way to run what waits there.

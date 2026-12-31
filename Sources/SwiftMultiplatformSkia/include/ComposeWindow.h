@@ -84,6 +84,13 @@ bool cw_is_dark(void);
 // False when the desktop could not be asked.
 bool cw_open_url(const char *url);
 
+// The desktop's file dialog over the window. `kind`: 0 open, 1 save, 2 folder. A filter is a name and "png;jpg" or "*".
+// `location`: the folder or file to start at, or null. `done` is called once, maybe on another thread: `count` files (0 when
+// the user closed the dialog), or -1 when none could be shown. The strings are copied; `files` is valid only during `done`.
+typedef void (*cw_files_done)(void *user, const char *const *files, int32_t count);
+void cw_choose_files(cw_window *window, int32_t kind, bool many, const char *const *names, const char *const *patterns, int32_t filters,
+                     const char *location, cw_files_done done, void *user);
+
 #ifdef __cplusplus
 }
 #endif

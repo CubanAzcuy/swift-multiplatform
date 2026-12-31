@@ -52,5 +52,25 @@ final class LinuxDesktopTests: XCTestCase {
         LinuxDesktop.shared.apply(.init())
         XCTAssertEqual(dynamicLightColorScheme().primary, baseline)
     }
+
+    func testFileFilterPatterns() {
+        XCTAssertEqual(LinuxFileFilter("Pictures", ["png", "*.jpg", ".tar.gz"]).pattern, "png;jpg;tar.gz")
+        XCTAssertEqual(LinuxFileFilter("All", ["png", "*"]).pattern, "*")
+        XCTAssertEqual(LinuxFileFilter("Bad", ["a;b", "c d", ""]).pattern, "*")
+    }
+    /// Without a window there is no dialog, and the app hears it.
+    func testFileDialogWithoutAWindow() {
+        let before = LinuxDesktop.chooser
+        defer { LinuxDesktop.chooser = before }
+        LinuxDesktop.chooser = nil
+        var answers: [[String]?] = [], asked: [LinuxFileRequest] = []
+        LinuxDesktop.shared.openFiles { answers.append($0) }
+        XCTAssertEqual(answers, [nil])
+        LinuxDesktop.chooser = { request, result in asked.append(request); result([]) }
+        LinuxDesktop.shared.saveFile(startingAt: "/tmp/a.txt") { answers.append($0) }
+        LinuxDesktop.shared.chooseFolder(multiple: true) { answers.append($0) }
+        XCTAssertEqual(asked, [.init(kind: .save, location: "/tmp/a.txt"), .init(kind: .folder, multiple: true)])
+        XCTAssertEqual(answers, [nil, [], []])
+    }
 }
 #endif
