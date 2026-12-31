@@ -215,25 +215,6 @@ enum SheetGlass {
     static func cell(_ dark: Bool) -> Color { dark ? Color(0.463, 0.463, 0.502, 0.155) : Color(0.463, 0.463, 0.502, 0.12) }
 }
 
-/// The corner radius of the screen, from UIKit's concentric corners.
-@MainActor enum ScreenCorner {
-    private static var known: [ObjectIdentifier: (CGSize, CGFloat)] = [:]
-    static func radius(_ window: UIWindow?) -> CGFloat {
-        guard #available(iOS 26.0, tvOS 26.0, *), let window else { return 0 }
-        let id = ObjectIdentifier(window), size = window.bounds.size
-        if let k = known[id], k.0 == size { return k.1 }
-        let probe = UIView(frame: window.bounds)
-        probe.isUserInteractionEnabled = false
-        probe.cornerConfiguration = .corners(radius: .containerConcentric())
-        window.insertSubview(probe, at: 0)
-        probe.layoutIfNeeded()
-        let r = probe.effectiveRadius(corner: .bottomLeft)
-        probe.removeFromSuperview()
-        known = [id: (size, r)]
-        return r
-    }
-}
-
 extension Modifier {
     /// The card behind a list's rows: on a sheet it is see-through until the sheet is solid.
     __consuming func sheetCard(_ color: Color, shape: Shape, dark: Bool, _ sheet: SheetState?) -> Modifier {

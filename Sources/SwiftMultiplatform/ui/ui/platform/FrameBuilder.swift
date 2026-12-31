@@ -346,6 +346,19 @@ final class FrameBuilder {
         }
     }
 
+    #if os(tvOS)
+    /// How far above its own top the scroller of `node` shows its content.
+    private static func raisedClip(of node: LayoutNode?) -> CGFloat {
+        guard let node else { return 0 }
+        var n = node.parent
+        while let cur = n {
+            for case let s as NestedScrollNode in cur.allModifierNodes { if let c = s.connection as? any RaisedClipConnection { return abs(node.frame.minY - c.top) < 1 ? c.top : 0 } }
+            n = cur.parent
+        }
+        return 0
+    }
+    #endif
+
     private func emitContent(_ layer: RenderNode, _ p: GraphicsLayerScope, world: simd_float4x4, alpha: Float,
                              scissor: CGRect, target: CGRect, into commands: inout [DrawCommand],
                              signature: inout Hasher) {
@@ -357,7 +370,7 @@ final class FrameBuilder {
         if p.clip {
             var shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
             #if os(tvOS)
-            if p.clipReach.width > 0 { let up = TVBarScroll.reach(of: layer.node); shown.origin.y -= up; shown.size.height += up }
+            if p.clipReach.width > 0 { let up = Self.raisedClip(of: layer.node); shown.origin.y -= up; shown.size.height += up }
             #endif
             u.clipRect = SIMD4(Float(shown.minX), Float(shown.minY), Float(shown.width), Float(shown.height))
             u.clipRadii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)

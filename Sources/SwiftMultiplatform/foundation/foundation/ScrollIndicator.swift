@@ -301,4 +301,26 @@ extension Modifier {
         return then(e)
     }
 }
+
+/// Heights the scroll indicator's track leaves free at the start and end of a scroll container.
+let LocalScrollIndicatorInsets = compositionLocalOf { EdgeInsets() }
+
+/// The corner radius of the screen, from UIKit's concentric corners.
+@MainActor enum ScreenCorner {
+    private static var known: [ObjectIdentifier: (CGSize, CGFloat)] = [:]
+    static func radius(_ window: UIWindow?) -> CGFloat {
+        guard #available(iOS 26.0, tvOS 26.0, *), let window else { return 0 }
+        let id = ObjectIdentifier(window), size = window.bounds.size
+        if let k = known[id], k.0 == size { return k.1 }
+        let probe = UIView(frame: window.bounds)
+        probe.isUserInteractionEnabled = false
+        probe.cornerConfiguration = .corners(radius: .containerConcentric())
+        window.insertSubview(probe, at: 0)
+        probe.layoutIfNeeded()
+        let r = probe.effectiveRadius(corner: .bottomLeft)
+        probe.removeFromSuperview()
+        known = [id: (size, r)]
+        return r
+    }
+}
 #endif

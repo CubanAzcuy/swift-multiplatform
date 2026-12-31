@@ -757,16 +757,21 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     .glassTouch(state)
 }
 
+public extension DrawScope {
+    /// iOS 26 Liquid Glass over whatever is drawn beneath (`glassEffect`): backdrop refraction, blur and rim.
+    /// Falls back to a frosted fill where no backdrop can be read (inside an offscreen layer or a stencil clip).
+    func drawGlass(_ spec: GlassSpec, topLeft: CGPoint = .zero, size: CGSize? = nil) {
+        var g = LiquidGlass.apply(to: spec)
+        g.rect = layerRect(topLeft, size ?? rest(topLeft))
+        for i in g.more.indices { g.more[i].rect = layerRect(g.more[i].rect.origin, g.more[i].rect.size) }
+        recorder.addGlass(g)
+    }
+}
+
 extension Modifier {
     /// Follows the finger for an interactive glass shape, until it lifts or a scroller takes the touch. SwiftUI's glass gives it up
     /// at any time, buttons too, however long they were held (measured on iOS 26.5).
-    var hasInteractiveGlass: Bool {
-        elements.contains {
-            guard case .node(let n) = $0, let e = n.element(SuspendingPointerInputElement.self) else { return false }
-            return e.keys == ["glass-interactive"]
-        }
-    }
-    __consuming func glassTouch(_ state: InteractiveGlassState) -> Modifier { pointerInput("glass-interactive") { p in
+    __consuming func glassTouch(_ state: InteractiveGlassState) -> Modifier { pointerInput(Modifier.selfLitInput) { p in
         // Track the active touch continuously until ACTUAL finger lift (`!ch.pressed`), even if the finger
         // drags outside the button's bounds! Dragging past the edge keeps the button raised and stretches
         // it in the finger's direction instead of cancelling!

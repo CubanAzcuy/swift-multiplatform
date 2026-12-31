@@ -16,9 +16,4 @@ extension Modifier {
     __consuming func lazyScrollIndicator(_ s: LazyListState, vertical: Bool) -> Modifier { self }
 }
 public let LocalContentColor = compositionLocalOf { Color(0, 0, 0) }
-
-extension Modifier {
-    /// Liquid Glass is Apple's; nothing here lights up by itself.
-    var hasInteractiveGlass: Bool { false }
-}
 #endif

@@ -113,7 +113,7 @@ public func PosterButton(_ title: String? = nil, modifier: Modifier = .empty, en
 // MARK: Tabs
 
 /// The tab bar goes up with what is scrolled in the page below it.
-final class TVBarScroll: NestedScrollConnection {
+final class TVBarScroll: NestedScrollConnection, RaisedClipConnection {
     let y = mutableStateOf(CGFloat(0))
     /// Where the page starts: a list that starts there too goes on to the edge of the screen when scrolled.
     let top: CGFloat
@@ -121,16 +121,6 @@ final class TVBarScroll: NestedScrollConnection {
     func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
         if consumed.y != 0 { y.value = min(0, y.value + consumed.y) }
         return .zero
-    }
-    /// How far above its own top the scroller of `node` shows its content.
-    static func reach(of node: LayoutNode?) -> CGFloat {
-        guard let node else { return 0 }
-        var n = node.parent
-        while let cur = n {
-            for case let s as NestedScrollNode in cur.allModifierNodes { if let c = s.connection as? TVBarScroll { return abs(node.frame.minY - c.top) < 1 ? c.top : 0 } }
-            n = cur.parent
-        }
-        return 0
     }
     func reset() { if y.value != 0 { y.value = 0 } }
 }

@@ -103,6 +103,9 @@ struct NestedScrollElement: ModifierNodeElement {
     }
 }
 
+/// A connection under a bar that moves away: a scroller that starts at `top` goes on to the edge above it.
+protocol RaisedClipConnection: AnyObject { var top: CGFloat { get } }
+
 final class NestedScrollNode: ModifierNode {
     var connection: NestedScrollConnection?
     var dispatcher: NestedScrollDispatcher?

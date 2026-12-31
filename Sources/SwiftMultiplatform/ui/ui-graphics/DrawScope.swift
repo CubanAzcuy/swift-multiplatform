@@ -130,8 +130,8 @@ public class DrawScope {
         recorder.addRect(layerRect(topLeft, size), brush: brush.placed(in: area), radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), stroke: width)
     }
     /// Compose's default `size` of a draw call: what is left of the scope beyond `topLeft`.
-    private func rest(_ topLeft: CGPoint) -> CGSize { CGSize(width: size.width - topLeft.x, height: size.height - topLeft.y) }
-    private func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
+    func rest(_ topLeft: CGPoint) -> CGSize { CGSize(width: size.width - topLeft.x, height: size.height - topLeft.y) }
+    func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
         CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)
     }
 
@@ -153,15 +153,6 @@ public class DrawScope {
     }
 
 #if canImport(UIKit)
-    /// iOS 26 Liquid Glass over whatever is drawn beneath (`glassEffect`): backdrop refraction, blur and rim.
-    /// Falls back to a frosted fill where no backdrop can be read (inside an offscreen layer or a stencil clip).
-    public func drawGlass(_ spec: GlassSpec, topLeft: CGPoint = .zero, size: CGSize? = nil) {
-        var g = LiquidGlass.apply(to: spec)
-        g.rect = layerRect(topLeft, size ?? rest(topLeft))
-        for i in g.more.indices { g.more[i].rect = layerRect(g.more[i].rect.origin, g.more[i].rect.size) }
-        recorder.addGlass(g)
-    }
-
     /// A capsule `grow` points larger than `rect` whose edge fades over `soft` points: a shadow without a layer of its own.
     func drawSoftEdge(_ color: Color, grow: CGFloat, soft: CGFloat, around rect: CGRect) {
         let r = rect.insetBy(dx: -grow, dy: -grow)

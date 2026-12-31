@@ -50,6 +50,17 @@ func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) 
     return h
 }
 
+extension Modifier {
+    /// The `pointerInput` key of an input that lights its element up under the finger.
+    static let selfLitInput = "self-lit"
+    var isSelfLit: Bool {
+        elements.contains {
+            guard case .node(let n) = $0, let e = n.element(SuspendingPointerInputElement.self) else { return false }
+            return e.keys == [Modifier.selfLitInput]
+        }
+    }
+}
+
 public extension Modifier {
     /// Inside composition the lambda is remembered at this call site, so the Modifier stays equal
     /// across recompositions and the latest closure is still the one invoked.
@@ -67,8 +78,8 @@ public extension Modifier {
         let cb = Composer.current!.rememberCallback(siteKey(file, line, column), action)
         #endif
         var visuals = captureInteractionVisuals(LocalIndication.current)
-        // Interactive glass lights up under the finger by itself.
-        if hasInteractiveGlass, var h = visuals as? HighlightIndication { h.pressedAlpha = 0; h.hoveredAlpha = 0; visuals = h }
+        // What lights up under the finger by itself (interactive glass) gets no highlight.
+        if isSelfLit, var h = visuals as? HighlightIndication { h.pressedAlpha = 0; h.hoveredAlpha = 0; visuals = h }
         let m = enabled ? then(LazyIndicationElement(callback: cb, indication: visuals)) : self
         #if os(Android) || os(Linux)
         let touched = m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))

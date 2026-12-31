@@ -4,11 +4,8 @@ import UIKit
 // Lists scroll under the navigation bar, as UIKit's do with `contentInsetAdjustmentBehavior`: the viewport reaches up
 // behind the bar and the content starts below it. Other content is laid out in the free area under the bar.
 
-/// Heights the scroll indicator's track leaves free at the start and end of a scroll container.
-let LocalScrollIndicatorInsets = compositionLocalOf { EdgeInsets() }
-
 /// The live position of an element, read outside composition.
-final class NodeAnchor {
+final class NodeAnchor: FocusArea {
     final class Node: ModifierNode {}
     fileprivate weak var node: Node?
     /// The bounds of its whole element in the root, with the padding around it.

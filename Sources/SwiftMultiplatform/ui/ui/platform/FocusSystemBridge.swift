@@ -30,11 +30,14 @@ final class ComposeFocusItem: NSObject, UIFocusItem {
     #endif
 }
 
+/// A place that stands for focus targets in it: `Callback.remoteArea`.
+protocol FocusArea: AnyObject { var frame: CGRect? { get } }
+
 private extension FocusTargetNode {
     /// Where the focus engine looks for it: a whole bar stands for its selected part while the focus is elsewhere.
     var remoteFrame: CGRect? {
         #if os(tvOS)
-        if let area = (self as? RemoteTargetNode)?.callback.remoteArea as? NodeAnchor, let f = area.frame { return f }
+        if let area = (self as? RemoteTargetNode)?.callback.remoteArea as? any FocusArea, let f = area.frame { return f }
         #endif
         return owner == nil ? nil : focusRect      // the target's place in the chain, or its own focus rect, as the focus search has it
     }
