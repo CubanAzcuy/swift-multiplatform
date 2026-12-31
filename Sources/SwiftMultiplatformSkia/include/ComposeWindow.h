@@ -18,6 +18,8 @@ enum {
 };
 // Modifiers, as Android's meta state has them.
 enum { CW_SHIFT = 1, CW_ALT = 2, CW_CTRL = 0x1000, CW_META = 0x10000 };
+// Set in `mods` of a key that repeats because it is held; ComposeView.key counts repeats in bits 24 and 25.
+enum { CW_REPEAT = 1 << 24 };
 
 typedef struct {
     int32_t type;

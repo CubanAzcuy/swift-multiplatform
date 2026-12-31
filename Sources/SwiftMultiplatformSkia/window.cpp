@@ -160,7 +160,10 @@ const char *cw_error(void) { return SDL_GetError(); }
 
 cw_window *cw_create(const char *title, const char *app_id, int32_t width, int32_t height, bool software) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, SDL_getenv("SDL_VIDEO_DRIVER") ? SDL_getenv("SDL_VIDEO_DRIVER") : "wayland,x11");
+    // Each device says one thing: a finger is no mouse, a mouse is no finger, and a pen is a mouse.
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");       // we draw the composing text; the candidates are the system's
     SDL_SetAppMetadata(title, nullptr, app_id);
@@ -253,7 +256,7 @@ bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
             break;
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
             out->type = e.key.down ? CW_KEY_DOWN : CW_KEY_UP;
-            out->code = androidKey(e.key.key); out->mods = meta(e.key.mod);
+            out->code = androidKey(e.key.key); out->mods = meta(e.key.mod) | (e.key.repeat ? CW_REPEAT : 0);
             SDL_Keycode typed = SDL_GetKeyFromScancode(e.key.scancode, e.key.mod, false);
             if (typed >= 32 && typed != 127 && !(typed & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK))) out->unicode = typed;
             out->id = e.key.repeat ? 1 : 0;
@@ -261,10 +264,14 @@ bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
         }
         case SDL_EVENT_TEXT_INPUT: w->text = e.text.text; out->type = CW_TEXT; out->text = w->text.c_str(); break;
         case SDL_EVENT_TEXT_EDITING: w->text = e.edit.text; out->type = CW_EDITING; out->text = w->text.c_str(); out->code = e.edit.start; break;
-        case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_CANCELED:
+        case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_CANCELED: {
+            // A touchpad's fingers move the pointer and scroll; they are not touches of the window.
+            SDL_TouchDeviceType device = SDL_GetTouchDeviceType(e.tfinger.touchID);
+            if (device == SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE || device == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) return true;
             out->type = e.type == SDL_EVENT_FINGER_DOWN ? CW_FINGER_DOWN : e.type == SDL_EVENT_FINGER_UP ? CW_FINGER_UP
                 : e.type == SDL_EVENT_FINGER_MOTION ? CW_FINGER_MOVE : CW_FINGER_CANCEL;
             out->id = int64_t(e.tfinger.fingerID); out->x = e.tfinger.x * width; out->y = e.tfinger.y * height; out->pressure = e.tfinger.pressure; break;
+        }
         case SDL_EVENT_DROP_FILE: case SDL_EVENT_DROP_TEXT:
             w->text = e.drop.data ? e.drop.data : ""; out->type = e.type == SDL_EVENT_DROP_FILE ? CW_DROP_FILE : CW_DROP_TEXT;
             out->text = w->text.c_str(); out->x = e.drop.x * pixel; out->y = e.drop.y * pixel; break;
