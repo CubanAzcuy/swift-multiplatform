@@ -46,6 +46,8 @@ void sc_glass_shaders(const char *glass, const char *rim);
 // Ascent and descent in whole pixels of the default font that is really there, read from the font itself. For tests.
 float sc_font_line_height(float size);
 void sc_font_face(int32_t code, const char *spec);
+// The family tried first for text with none of its own, the desktop's interface font; "" for the usual ones.
+void sc_font_default(const char *family);
 // Whether a family of this name is installed, or one that fontconfig puts in its place under the same name.
 bool sc_font_has(const char *family);
 // `spans` has nine words each, as Kotlin's styled(); `extra` is what Bridge.kt's Extra reads. Returns the paragraph's number.

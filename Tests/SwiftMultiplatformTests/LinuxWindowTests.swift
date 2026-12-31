@@ -263,8 +263,10 @@ final class LinuxWindowTests: XCTestCase {
         XCTAssertEqual(desktop.fontScale, 1.25)
         XCTAssertNotNil(desktop.accentColor)
         XCTAssertTrue(desktop.isHighContrast && desktop.buttonsOnLeft)
-        XCTAssertFalse(desktop.apply(.init(fontScale: 1.25)))
+        XCTAssertFalse(desktop.apply(.init(fontScale: 1.25, fontName: "A 11")))
         XCTAssertNil(desktop.accentColor)
+        XCTAssertTrue(desktop.apply(.init(fontScale: 1.25, fontName: "B 11")), "another font")
+        XCTAssertEqual(desktop.fontFamily, "B")
     }
     /// A cancelled finger clicks nothing, and the next tap works.
     func testACancelledFingerClicksNothing() {

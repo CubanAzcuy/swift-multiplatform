@@ -54,6 +54,7 @@ struct Fonts {
     sk_sp<FontCollection> collection = sk_make_sp<FontCollection>();
     sk_sp<SkUnicode> unicode = SkUnicodes::ICU::Make();
     std::map<int32_t, std::string> faces;
+    std::string desktop;        // the desktop's interface font; empty when it names none
     Fonts() {
         collection->setAssetFontManager(own);
         collection->setDefaultFontManager(manager);
@@ -66,6 +67,7 @@ std::vector<SkString> families(int32_t face) {
     if (face == 1) return named({"Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono", "monospace"});
     if (face == 2) return named({"Noto Serif", "DejaVu Serif", "serif"});
     auto v = named({"Roboto", "Noto Sans", "sans-serif"});
+    if (!fonts().desktop.empty()) v.insert(v.begin(), SkString(fonts().desktop.c_str()));
     auto it = fonts().faces.find(face);
     if (it != fonts().faces.end()) v.insert(v.begin(), SkString(it->second.c_str()));
     return v;
@@ -422,6 +424,11 @@ float sc_font_line_height(float size) {
     SkFontMetrics m;
     font.getMetrics(&m);
     return std::lround(-m.fAscent) + std::lround(m.fDescent);
+}
+
+void sc_font_default(const char *family) {
+    std::lock_guard<std::mutex> g(lock);
+    fonts().desktop = family;
 }
 
 bool sc_font_has(const char *family) {

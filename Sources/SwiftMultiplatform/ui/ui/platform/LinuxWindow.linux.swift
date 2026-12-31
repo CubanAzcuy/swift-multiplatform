@@ -23,6 +23,7 @@ final class LinuxWindow: WindowSystem {
     private let savedState: String?
     private let environment: (log: Bool, shot: String?, quitAfter: Int)
     private var frames = 0
+    private var fontFamily: String?
     private var dropped: (files: [String], text: String?, x: Float, y: Float) = ([], nil, 0, 0)
 
     /// nil when no window can be opened; `cw_error` says why.
@@ -47,10 +48,19 @@ final class LinuxWindow: WindowSystem {
 
     /// The portal is asked off the main thread. It is asked again when the window gets the focus, after a visit to the settings.
     private func readDesktop() {
+        let kind = LinuxDesktop.shared.kind
         DispatchQueue.global().async { [weak self] in
-            let settings = LinuxDesktop.read()
-            DispatchQueue.main.async { MainActor.assumeIsolated { if LinuxDesktop.shared.apply(settings) { self?.update() } } }
+            let settings = LinuxDesktop.read(kind)
+            DispatchQueue.main.async { MainActor.assumeIsolated { if LinuxDesktop.shared.apply(settings) { self?.textChanged() } } }
         }
+    }
+    private func textChanged() {
+        if fontFamily != LinuxDesktop.shared.fontFamily {
+            fontFamily = LinuxDesktop.shared.fontFamily
+            sc_font_default(fontFamily ?? "")
+            view.remeasureText()
+        }
+        update()
     }
 
     // WindowSystem

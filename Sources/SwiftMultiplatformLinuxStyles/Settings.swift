@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 // Modified for SwiftMultiplatform: reads the desktop's settings from the settings portal, kdeglobals and COSMIC's config, and says
-// when they may have changed. The linux-window branch's LinuxDesktop asks the same portal; merge the two when both are in.
+// when they may have changed.
 #if os(Linux)
 import SwiftMultiplatformFoundation
 #if canImport(Glibc)
@@ -21,17 +21,7 @@ enum DesktopSettings {
         return [configHome + "/cosmic"] + data.split(separator: ":").map { $0 + "/cosmic" }
     }
 
-    static func file(_ path: String) -> String? {
-        guard let f = fopen(path, "r") else { return nil }
-        defer { fclose(f) }
-        var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 4096)
-        while out.count < 1 << 20 {
-            let n = fread(&buffer, 1, buffer.count, f)
-            if n <= 0 { break }
-            out += buffer[0..<n]
-        }
-        return String(decoding: out, as: UTF8.self)
-    }
+    static func file(_ path: String) -> String? { LinuxPortal.file(path) }
     /// A key the user never set comes from the system's folders.
     static func cosmicKey(_ name: String, _ version: Int, _ key: String) -> String? {
         for dir in cosmicDirs { if let text = file("\(dir)/\(name)/v\(version)/\(key)") { return text } }

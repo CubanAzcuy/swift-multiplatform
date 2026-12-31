@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// The desktop's settings from what the portal and the desktop's own files answer.
+#if os(Linux)
+import XCTest
+@testable import SwiftMultiplatform
+
+final class LinuxDesktopTests: XCTestCase {
+    private func portal(_ answers: [String: String]) -> (String, String) -> String { { _, key in answers[key] ?? "" } }
+
+    func testGnomeSettings() {
+        let s = LinuxDesktop.settings(.gnome, portal: portal([
+            "accent-color": "variant variant struct { double 0.2 double 0.5 double 0.9 }",
+            "contrast": "variant variant uint32 1", "text-scaling-factor": "variant variant double 1.25",
+            "font-name": "variant variant Cantarell 11"]), kdeglobals: nil, cinnamon: { _ in "" })
+        XCTAssertEqual(s, .init(accent: [0.2, 0.5, 0.9], highContrast: true, fontScale: 1.25, fontName: "Cantarell 11"))
+    }
+    func testKdeFontIsNameAndScale() {
+        let text = "[General]\nfont=Noto Sans,12,-1,5,400,0\nfixed=Hack,10\n[WM]\nactiveFont=Other,20\n"
+        let s = LinuxDesktop.settings(.kde, portal: portal([:]), kdeglobals: text, cinnamon: { _ in "" })
+        XCTAssertEqual(s.fontName, "Noto Sans 12")
+        XCTAssertEqual(s.fontScale ?? 0, 1.2, accuracy: 0.001)
+        XCTAssertNil(LinuxDesktop.kdeFont("[WM]\nfont=Other,20\n"))
+        XCTAssertNil(LinuxDesktop.kdeFont("[General]\nfont=,10\n"))
+    }
+    /// Cinnamon's own settings come before the portal's, which may answer with GNOME's defaults.
+    func testCinnamonSettings() {
+        let own = ["font-name": "'Ubuntu 10'\n", "text-scaling-factor": "1.5\n"]
+        let s = LinuxDesktop.settings(.cinnamon, portal: portal(["font-name": "variant variant Cantarell 11"]), kdeglobals: nil,
+                                      cinnamon: { own[$0] ?? "" })
+        XCTAssertEqual(s.fontName, "Ubuntu 10")
+        XCTAssertEqual(s.fontScale, 1.5)
+    }
+    func testFamilyOfAFontName() {
+        XCTAssertEqual(LinuxDesktop.family("Cantarell 11"), "Cantarell")
+        XCTAssertEqual(LinuxDesktop.family("Ubuntu Medium 10"), "Ubuntu")
+        XCTAssertEqual(LinuxDesktop.family("Source Sans 3 10"), "Source Sans 3")
+        XCTAssertEqual(LinuxDesktop.family("Noto Sans, Bold Italic 9.5"), "Noto Sans")
+        XCTAssertNil(LinuxDesktop.family("11"))
+    }
+}
+#endif

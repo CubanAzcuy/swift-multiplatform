@@ -414,8 +414,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // Another Bold text: every text is measured and drawn anew (Compose makes a new FontFamily.Resolver).
         if fontWeightAdjustment != window.fontWeightAdjustment {
             fontWeightAdjustment = window.fontWeightAdjustment
-            for root in [rootNode] + overlayNodes { root.forEachInSubtree { $0.requestLayout(); $0.invalidateAllDrawing() } }
-            needsLayout = true; needsDraw = true
+            remeasureText()
         }
         forgetComposeStrings()      // the language may be another
         var values = window.values
@@ -426,6 +425,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         requestFrame()
     }
     private var fontWeightAdjustment = 0
+    /// The fonts changed: every text is measured and drawn anew.
+    func remeasureText() {
+        TextLayouter.shared.clear()
+        for root in [rootNode] + overlayNodes { root.forEachInSubtree { $0.requestLayout(); $0.invalidateAllDrawing() } }
+        needsLayout = true; needsDraw = true
+    }
     /// WindowRecomposer's MotionDurationScale: the phone's animator duration scale, also while it changes; 0 ("Remove
     /// animations") sends every animation to its end at once.
     private func applyMotionScale(_ window: AndroidWindow) {

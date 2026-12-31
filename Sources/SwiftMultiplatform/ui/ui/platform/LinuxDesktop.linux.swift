@@ -20,6 +20,8 @@ public final class LinuxDesktop {
     public var fontScale: Float { scale.value }
     /// The desktop's interface font, such as "Cantarell 11"; nil when it says none.
     public var fontName: String? { font.value }
+    /// The family of `fontName`, "Cantarell": text with no family of its own is drawn with it.
+    public var fontFamily: String? { font.value.flatMap(Self.family) }
     /// The close button is on the left of title bars.
     public var buttonsOnLeft: Bool { leftButtons.value }
 
@@ -33,17 +35,49 @@ public final class LinuxDesktop {
     struct Settings: Equatable {
         var accent: [Double]?, highContrast: Bool?, fontScale: Float?, fontName: String?, buttonsOnLeft: Bool?
     }
-    /// Asks the portal. It takes a few milliseconds, so it is for a thread of its own; `apply` is for the main one.
-    static func read() -> Settings {
-        let appearance = "org.freedesktop.appearance", interface = "org.gnome.desktop.interface"
-        return Settings(accent: parseColor(ask(appearance, "accent-color")),
-                        highContrast: parseNumber(ask(appearance, "contrast")).map { $0 == 1 },
-                        fontScale: parseNumber(ask(interface, "text-scaling-factor")).map { Float($0) },
-                        fontName: parseText(ask(interface, "font-name")),
-                        buttonsOnLeft: parseText(ask("org.gnome.desktop.wm.preferences", "button-layout")).map(closeIsLeft))
+    /// Asks the portal, and the desktop's own settings where the portal has none. It takes a few milliseconds, so it is for a
+    /// thread of its own; `apply` is for the main one.
+    static func read(_ kind: Kind) -> Settings {
+        let home = getenv("HOME").map { String(cString: $0) } ?? ""
+        let config = getenv("XDG_CONFIG_HOME").map { String(cString: $0) } ?? ""
+        return settings(kind, portal: LinuxPortal.read,
+                        kdeglobals: kind == .kde ? LinuxPortal.file((config.isEmpty ? home + "/.config" : config) + "/kdeglobals") : nil,
+                        cinnamon: { kind == .cinnamon ? LinuxPortal.output("gsettings get org.cinnamon.desktop.interface \($0) 2>/dev/null") : "" })
     }
-    private static func ask(_ namespace: String, _ key: String) -> String {
-        LinuxPortal.read(namespace, key)
+    static func settings(_ kind: Kind, portal: (String, String) -> String, kdeglobals: String?, cinnamon: (String) -> String) -> Settings {
+        let appearance = "org.freedesktop.appearance", interface = "org.gnome.desktop.interface"
+        var s = Settings(accent: parseColor(portal(appearance, "accent-color")),
+                         highContrast: parseNumber(portal(appearance, "contrast")).map { $0 == 1 },
+                         fontScale: (parseNumber(cinnamon("text-scaling-factor")) ?? parseNumber(portal(interface, "text-scaling-factor"))).map { Float($0) },
+                         fontName: parseText(cinnamon("font-name")) ?? parseText(portal(interface, "font-name")),
+                         buttonsOnLeft: parseText(portal("org.gnome.desktop.wm.preferences", "button-layout")).map(closeIsLeft))
+        // KDE has no text scale: a larger interface font than its own 10 points is how its user asks for larger text.
+        if kind == .kde, let font = kdeglobals.flatMap(kdeFont) {
+            s.fontName = font.name
+            if let points = font.points { s.fontName = "\(font.name) \(Int(points.rounded()))"; s.fontScale = Float(points / 10) }
+        }
+        return s
+    }
+    /// "font=Noto Sans,10,-1,5,400,0" in kdeglobals' [General].
+    static func kdeFont(_ text: String) -> (name: String, points: Double?)? {
+        var general = false
+        for line in text.split(whereSeparator: \.isNewline) {
+            if line.hasPrefix("[") { general = line.hasPrefix("[General]") }
+            guard general, line.hasPrefix("font=") else { continue }
+            let parts = line.dropFirst(5).split(separator: ",", omittingEmptySubsequences: false)
+            guard let name = parts.first, !name.isEmpty else { return nil }
+            return (String(name), parts.count > 1 ? Double(parts[1]).flatMap { $0 > 0 ? $0 : nil } : nil)
+        }
+        return nil
+    }
+    private static let styles: Set<String> = ["Regular", "Medium", "Light", "Book", "Bold", "SemiBold", "Semi-Bold", "Italic", "Oblique", "Thin"]
+    /// "Ubuntu Medium 10" to "Ubuntu": the size and the style words go.
+    static func family(_ fontName: String) -> String? {
+        var w = words(fontName)
+        if w.last.flatMap({ Double($0) }) != nil { w.removeLast() }
+        while w.count > 1, styles.contains(w[w.count - 1]) { w.removeLast() }
+        let name = w.joined(separator: " ").split(separator: ",").first.map { String($0) }
+        return name
     }
     private static func words(_ reply: String) -> [String] { reply.split(whereSeparator: { $0 == " " || $0 == "\n" }).map { String($0) } }
     /// "variant variant double 1.25" and the like.
@@ -56,20 +90,23 @@ public final class LinuxDesktop {
     static func parseText(_ reply: String) -> String? {
         var w = words(reply)
         while w.first == "variant" { w.removeFirst() }
-        return w.isEmpty ? nil : w.joined(separator: " ")
+        // gsettings puts the text in quotes.
+        let text = w.joined(separator: " ").filter { $0 != "'" }
+        return text.isEmpty ? nil : text
     }
     /// GNOME's button-layout is "left:right".
     static func closeIsLeft(_ layout: String) -> Bool { layout.split(separator: ":", omittingEmptySubsequences: false).first?.contains("close") == true }
 
-    /// True when the text size changed, which the window has to hear.
+    /// True when the text size or the font changed, which the window has to hear.
     @discardableResult func apply(_ s: Settings) -> Bool {
         let color = s.accent.map { Color(Float($0[0]), Float($0[1]), Float($0[2])) }
         if accent.value != color { accent.value = color }
         if contrast.value != (s.highContrast ?? false) { contrast.value = s.highContrast ?? false }
-        if font.value != s.fontName { font.value = s.fontName }
+        let newFont = font.value != s.fontName
+        if newFont { font.value = s.fontName }
         if leftButtons.value != (s.buttonsOnLeft ?? false) { leftButtons.value = s.buttonsOnLeft ?? false }
         let size = s.fontScale.map { min(max($0, 0.5), 3) } ?? 1
-        if scale.value == size { return false }
+        if scale.value == size { return newFont }
         scale.value = size
         return true
     }
@@ -103,6 +140,18 @@ package enum LinuxPortal {
             return "variant variant struct { " + parts.joined(separator: " ") + " }"
         }
         return "variant variant " + body
+    }
+    /// A small file's text; nil when it can't be opened.
+    package static func file(_ path: String) -> String? {
+        guard let f = fopen(path, "r") else { return nil }
+        defer { fclose(f) }
+        var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 4096)
+        while out.count < 1 << 20 {
+            let n = fread(&buffer, 1, buffer.count, f)
+            if n <= 0 { break }
+            out += buffer[0..<n]
+        }
+        return String(decoding: out, as: UTF8.self)
     }
     /// What a command prints.
     package static func output(_ command: String) -> String {
