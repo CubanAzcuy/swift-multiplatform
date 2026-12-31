@@ -33,10 +33,11 @@ extension FocusTargetNode {
     func saveFocusedChild() -> Bool {
         guard focusState.hasFocus, let child = activeChild, let hash = child.owner?.compositeKeyHash else { return false }
         let same = focusChildren.filter { $0.owner?.compositeKeyHash == hash }
-        previouslyFocusedChild = [hash, same.firstIndex { $0 === child } ?? 0]
+        let saved = [hash, same.firstIndex { $0 === child } ?? 0]
+        previouslyFocusedChild = saved
         focusRestorationEntry?()
         focusRestorationEntry = registry.map { r in
-            let key = restorationKey, id = r.register(key) { [weak self] in self?.previouslyFocusedChild }
+            let key = restorationKey, id = r.register(key) { saved }
             return { [weak r] in r?.unregister(key, id) }
         }
         return true

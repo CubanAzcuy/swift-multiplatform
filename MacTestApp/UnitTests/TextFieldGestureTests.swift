@@ -185,6 +185,14 @@ final class TextFieldGestureTests: XCTestCase {
         var on: [Int] = []
         for _ in 0..<6 { at = TextWords.stop(from: at, back: false, in: t); on.append(at) }
         XCTAssertEqual(on, [3, 9, 15, 18, 23, 23])
+        let d = "one, two - 3.5 (four)" as NSString
+        at = d.length; back = []
+        for _ in 0..<5 { at = TextWords.stop(from: at, back: true, in: d); back.append(at) }
+        XCTAssertEqual(back, [16, 11, 9, 5, 0], "a dash between spaces is one, a comma or bracket on a word is not")
+        XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 3, length: 0), in: "one"), " two")
+        XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 0, length: 0), in: "one"), "two ")
+        XCTAssertEqual(TextWords.apart(", two", over: NSRange(location: 3, length: 0), in: "one"), ", two")
+        XCTAssertEqual(TextWords.apart("two", over: NSRange(location: 1, length: 0), in: "one"), "two", "in a word")
         XCTAssertNil(TextWords.around(3, in: t)); XCTAssertEqual(TextWords.around(6, in: t), NSRange(location: 4, length: 5))
         XCTAssertNil(TextWords.around(2, in: "\u{4ECA}\u{65E5}\u{306F}\u{5929}\u{6C17}" as NSString), "no spaces between words: a tap goes between any two letters")
     }

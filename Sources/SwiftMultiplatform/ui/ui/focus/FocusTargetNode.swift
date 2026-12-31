@@ -108,7 +108,8 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode, ObserverModifierNo
     override func onDetach() {
         if let o = focusOwner, o.focused === self { _ = o.clearFocus(forced: true, refreshFocusEvents: true) }
         previouslyFocusedChild = nil
-        focusRestorationEntry?()
+        // A page that leaves is saved after its nodes are gone, in the same turn: what this one had to say stays until then.
+        if let forget = focusRestorationEntry { Task { @MainActor in forget() } }
         focusRestorationEntry = nil
     }
 

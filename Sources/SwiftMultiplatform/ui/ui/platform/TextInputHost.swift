@@ -509,6 +509,8 @@ final class TextInputHostView: UIView, UITextInput {
         var s2 = s
         if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
         let r = c.inputSelection
+        // Not in a password, an address or a number, nor where the app wants no correction.
+        if !c.inputSecure, c.inputOptions.autoCorrectEnabled != false, [.unspecified, .text].contains(c.inputOptions.keyboardType) { s2 = TextWords.apart(s2, over: r, in: text) }
         apply(r, s2, selection: NSRange(location: r.location + (s2 as NSString).length, length: 0), marked: nil, typing: false)
         reported = nil
         clientDidChangeForced()
@@ -923,26 +925,45 @@ final class ClientUndoManager: UndoManager {
 #if canImport(UIKit)
 /// The words of a text, for the keys that go by word and for taps.
 enum TextWords {
-    /// The words and the emoji of `text`, in order.
+    /// The words of `text` and what else is a stop, in order.
     private static func each(_ text: NSString, _ found: @escaping (NSRange) -> Bool) {
         var at = 0, going = true
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byWords, .substringNotRequired]) { _, r, _, stop in
-            going = emoji(text, NSRange(location: at, length: r.location - at), found) && found(r)
+            going = between(text, NSRange(location: at, length: r.location - at), found) && found(r)
             at = NSMaxRange(r)
             if !going { stop.pointee = true }
         }
-        if going { _ = emoji(text, NSRange(location: at, length: text.length - at), found) }
+        if going { _ = between(text, NSRange(location: at, length: text.length - at), found) }
     }
-    /// The emoji between two words; false when `found` has enough.
-    private static func emoji(_ text: NSString, _ range: NSRange, _ found: @escaping (NSRange) -> Bool) -> Bool {
-        var going = true
-        guard range.length > 1 else { return going }
+    /// What else is a stop between two words: an emoji, and signs that stand alone between spaces (a dash). False when `found` has enough.
+    private static func between(_ text: NSString, _ range: NSRange, _ found: @escaping (NSRange) -> Bool) -> Bool {
+        var going = true, signs: NSRange?
+        guard range.length > 0 else { return going }
+        func alone(_ r: NSRange) -> Bool { (r.location == 0 || isSpace(text, r.location - 1)) && (NSMaxRange(r) == text.length || isSpace(text, NSMaxRange(r))) }
         text.enumerateSubstrings(in: range, options: .byComposedCharacterSequences) { s, r, _, stop in
-            guard let first = s?.unicodeScalars.first, first.properties.isEmojiPresentation || first.properties.isEmoji && r.length > 1 else { return }
-            going = found(r)
+            guard let first = s?.unicodeScalars.first else { return }
+            let isEmoji = first.properties.isEmojiPresentation || first.properties.isEmoji && r.length > 1
+            if isEmoji || first.properties.isWhitespace {
+                if let k = signs, alone(k) { going = found(k) }
+                signs = nil
+                if going, isEmoji { going = found(r) }
+            } else { signs = signs.map { NSUnionRange($0, r) } ?? r }
             if !going { stop.pointee = true }
         }
+        if going, let k = signs, alone(k) { going = found(k) }
         return going
+    }
+    private static func isSpace(_ text: NSString, _ i: Int) -> Bool { UnicodeScalar(text.character(at: i))?.properties.isWhitespace == true }
+    private static func isWord(_ text: NSString, _ i: Int) -> Bool {
+        text.substring(with: text.rangeOfComposedCharacterSequence(at: i)).unicodeScalars.first.map { $0.properties.isAlphabetic || $0.properties.numericType != nil } ?? false
+    }
+    /// What is pasted, with a space where it would run into a word before or after it, as UIKit's smart insertion. Inside a word it is left as it is.
+    static func apart(_ pasted: String, over r: NSRange, in text: NSString) -> String {
+        let new = pasted as NSString, end = NSMaxRange(r)
+        guard new.length > 0 else { return pasted }
+        let before = r.location > 0 && isWord(text, r.location - 1), after = end < text.length && isWord(text, end)
+        if before, after, r.length == 0 { return pasted }
+        return (before && isWord(new, 0) ? " " : "") + pasted + (after && isWord(new, new.length - 1) ? " " : "")
     }
     /// Where the cursor at `o` goes by a word: the start of the one before, or the end of the next.
     static func stop(from o: Int, back: Bool, in text: NSString) -> Int {

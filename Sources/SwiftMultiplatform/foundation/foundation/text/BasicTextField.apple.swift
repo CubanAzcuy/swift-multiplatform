@@ -305,6 +305,17 @@ final class TextFieldController: PlatformTextInputClient {
     /// The last taps on the field, on the text or beside it.
     final class Taps { var lastTapUptime: Int64 = -10_000, lastTapPos = CGPoint.zero, tapCount = 0 }
     let taps = Taps()
+    /// A tap's menu waits until no other tap can follow: an open menu takes the next one for itself.
+    private var menuSoon: Task<Void, Never>?
+    func menuAfterTaps(_ millis: Int64, _ show: @escaping @MainActor () -> Void) {
+        menuSoon?.cancel()
+        menuSoon = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, millis)) * 1_000_000)
+            if !Task.isCancelled { show() }
+        }
+    }
+    func noMenuAfterTaps() { menuSoon?.cancel(); menuSoon = nil }
+
     /// The latest touch that began on the text itself.
     var touchOnText: PointerId?
 
@@ -512,15 +523,20 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
 
     // Text-selection gestures: taps, long presses, double / triple taps, and the drag on a caret or
     // selection handle. A helper is shared with the hit targets below.
-    func selectWord(at p: CGPoint) {
+    func selectWord(at p: CGPoint, menuAfter millis: Int64? = nil) {
         guard let l = c.layout else { return }
         c.inputEndCorrection()
         let w = l.getWordBoundary(c.d(c.offset(at: p)))
         let (wa, wb) = (c.s(w.min), c.s(w.max))
         c.inputSetSelection(NSRange(location: wa, length: wb - wa))
         service?.notifyChanged(c)
-        service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p),
-                          targetRect: c.selectionBounds(expandedForHandles: true))
+        let show = { @MainActor in
+            service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p), targetRect: c.selectionBounds(expandedForHandles: true))
+            return
+        }
+        guard let millis else { return assumeMainActor { show() } }
+        let selected = c.state.selection
+        c.menuAfterTaps(millis) { if c.focused, c.state.selection == selected { show() } }
     }
     /// Third tap: the paragraph / line under the tap (whole text in a single-line field).
     func selectLine(at p: CGPoint) {
@@ -582,6 +598,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
     @PointerInputActor func touch(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping (PointerInputChange) -> CGPoint) async throws {
         let taps = c.taps, start = at(down)
         guard c.enabled else { return }
+        c.noMenuAfterTaps()
         let nearCaret: Bool = assumeMainActor {
             guard c.focused, c.state.selection.collapsed, let l = c.layout else { return false }
             let r = l.getCursorRect(c.d(c.state.selection.start))
@@ -636,15 +653,17 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                     return
                 }
                 if wasFocused && c.state.selection.collapsed && c.state.selection.start == o {
-                    service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p),
-                                      targetRect: c.selectionBounds())
+                    c.menuAfterTaps(s.viewConfiguration.doubleTapTimeoutMillis) {
+                        guard c.focused, c.state.selection.collapsed, c.state.selection.start == o else { return }
+                        service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p), targetRect: c.selectionBounds())
+                    }
                 } else {
                     service?.hideMenu()
                 }
                 c.inputSetSelection(NSRange(location: o, length: 0))
                 service?.notifyChanged(c)
             } else if taps.tapCount == 2 {
-                selectWord(at: p)
+                selectWord(at: p, menuAfter: s.viewConfiguration.doubleTapTimeoutMillis)
             } else {
                 selectLine(at: p)
                 taps.tapCount = 0
@@ -726,6 +745,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                 try await scope.awaitEachGesture { s in
                     let down = try await s.awaitFirstDown(requireUnconsumed: false)
                     c.touchOnText = down.id
+                    defer { c.touchOnText = nil }       // the next touch may have the same id
                     try await touch(scope, s, down) { $0.position }
                 }
             }
