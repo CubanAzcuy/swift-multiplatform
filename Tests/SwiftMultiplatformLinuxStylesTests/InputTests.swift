@@ -16,6 +16,7 @@ private final class Desk: WindowSystem {
     var focused = true
     func setCursor(_ icon: Int32) {}
     func textInput(_ on: Bool) {}
+    func resetComposition() {}
     func textArea(_ caret: CGRect) {}
     func clipboard(primary: Bool) -> String? { nil }
     func setClipboard(_ text: String, primary: Bool) {}

@@ -260,7 +260,7 @@ bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
             break;
         }
         case SDL_EVENT_TEXT_INPUT: w->text = e.text.text; out->type = CW_TEXT; out->text = w->text.c_str(); break;
-        case SDL_EVENT_TEXT_EDITING: w->text = e.edit.text; out->type = CW_EDITING; out->text = w->text.c_str(); out->unicode = e.edit.start < 0 ? 0 : e.edit.start; break;
+        case SDL_EVENT_TEXT_EDITING: w->text = e.edit.text; out->type = CW_EDITING; out->text = w->text.c_str(); out->code = e.edit.start; break;
         case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_CANCELED:
             out->type = e.type == SDL_EVENT_FINGER_DOWN ? CW_FINGER_DOWN : e.type == SDL_EVENT_FINGER_UP ? CW_FINGER_UP
                 : e.type == SDL_EVENT_FINGER_MOTION ? CW_FINGER_MOVE : CW_FINGER_CANCEL;
@@ -368,6 +368,13 @@ void cw_free(char *text) { SDL_free(text); }
 void cw_text_input(cw_window *w, bool on) {
     if (on != SDL_TextInputActive(w->window)) on ? SDL_StartTextInput(w->window) : SDL_StopTextInput(w->window);
 }
+void cw_text_reset(cw_window *w) {
+    if (!SDL_TextInputActive(w->window)) return;
+    SDL_ClearComposition(w->window);
+    // Not every video driver can clear: stopping and starting does it on all of them.
+    SDL_StopTextInput(w->window);
+    SDL_StartTextInput(w->window);
+}
 void cw_text_area(cw_window *w, int32_t x, int32_t y, int32_t width, int32_t height) {
     float pixel = SDL_GetWindowPixelDensity(w->window);
     if (pixel <= 0) pixel = 1;
@@ -410,6 +417,7 @@ char *cw_clipboard_get(bool) { return nullptr; }
 void cw_clipboard_set(bool, const char *) {}
 void cw_free(char *) {}
 void cw_text_input(cw_window *, bool) {}
+void cw_text_reset(cw_window *) {}
 void cw_text_area(cw_window *, int32_t, int32_t, int32_t, int32_t) {}
 bool cw_is_dark(void) { return false; }
 bool cw_open_url(const char *) { return false; }

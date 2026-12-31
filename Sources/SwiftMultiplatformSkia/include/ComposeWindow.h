@@ -22,9 +22,10 @@ enum { CW_SHIFT = 1, CW_ALT = 2, CW_CTRL = 0x1000, CW_META = 0x10000 };
 typedef struct {
     int32_t type;
     // Buttons: PointerButtons bits (primary 1, secondary 2, tertiary 4). Keys: Android's key code.
+    // Editing: the caret in the composing text, in characters (code points), -1 when the input method shows none.
     int32_t code;
     int32_t mods;
-    // Keys: the character of the key, 0 when it types none. Editing: the caret in the composing text.
+    // Keys: the character of the key, 0 when it types none.
     uint32_t unicode;
     // Pixels for the pointer and fingers, notches for the wheel (right and down are positive).
     float x, y;
@@ -79,6 +80,8 @@ void cw_clipboard_set(bool primary, const char *text);
 void cw_free(char *text);
 // Text input: on or off, and where the caret is in pixels, for the input method's candidate window.
 void cw_text_input(cw_window *window, bool on);
+// Drops what the input method is composing.
+void cw_text_reset(cw_window *window);
 void cw_text_area(cw_window *window, int32_t x, int32_t y, int32_t width, int32_t height);
 bool cw_is_dark(void);
 // False when the desktop could not be asked.

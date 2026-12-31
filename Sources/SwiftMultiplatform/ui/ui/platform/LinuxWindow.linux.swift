@@ -88,6 +88,7 @@ final class LinuxWindow: WindowSystem {
     }
     func setCursor(_ icon: Int32) { cw_set_cursor(icon) }
     func textInput(_ on: Bool) { cw_text_input(window, on) }
+    func resetComposition() { cw_text_reset(window) }
     func textArea(_ caret: CGRect) { cw_text_area(window, Int32(caret.minX), Int32(caret.minY), Int32(caret.width), Int32(caret.height)) }
     func clipboard(primary: Bool) -> String? {
         guard let text = cw_clipboard_get(primary) else { return nil }
@@ -127,6 +128,8 @@ final class LinuxWindow: WindowSystem {
         if needsFrame {
             needsFrame = false
             if let words = view.frame(nanos: start) { sc_play(player, words, Int32(words.count)); changed = true }
+            // The caret may have moved, by typing or by scrolling; it is known once the text is laid out.
+            input.placeInput()
         }
         guard changed else { return }
         let composed = CACurrentMediaTime() * 1000
@@ -198,7 +201,7 @@ final class LinuxWindow: WindowSystem {
             input.handle(.finger(action, id: e.id, x: e.x, y: e.y, pressure: e.pressure, time: e.time))
         case CW_KEY_DOWN, CW_KEY_UP: input.handle(.key(down: Int(e.type) == CW_KEY_DOWN, code: e.code, meta: e.mods, unicode: e.unicode))
         case CW_TEXT: input.handle(.text(text))
-        case CW_EDITING: input.handle(.editing(text))
+        case CW_EDITING: input.handle(.editing(text, cursor: Int(e.code)))
         case CW_DROP_FILE: dropped.files.append(text); (dropped.x, dropped.y) = (e.x, e.y)
         case CW_DROP_TEXT: dropped.text = (dropped.text.map { $0 + "\n" } ?? "") + text; (dropped.x, dropped.y) = (e.x, e.y)
         case CW_DROP_END:

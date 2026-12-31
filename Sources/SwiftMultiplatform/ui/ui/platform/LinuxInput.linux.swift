@@ -20,8 +20,8 @@ enum WindowEvent {
     case key(down: Bool, code: Int32, meta: Int32, unicode: UInt32)
     /// Typed or chosen in the input method.
     case text(String)
-    /// The input method's composing text.
-    case editing(String)
+    /// The input method's composing text and its caret in it, in code points; -1 for the end.
+    case editing(String, cursor: Int = -1)
     case focus(Bool), minimized(Bool), hidden(Bool)
     /// Let go here by another app: files' paths, or a text.
     case dropped(files: [String], text: String?, x: Float, y: Float)
@@ -31,6 +31,8 @@ enum WindowEvent {
 @MainActor protocol WindowSystem: AnyObject {
     func setCursor(_ icon: Int32)
     func textInput(_ on: Bool)
+    /// The input method forgets what it is composing.
+    func resetComposition()
     /// Where the caret is, pixels, for the input method's candidates.
     func textArea(_ caret: CGRect)
     func clipboard(primary: Bool) -> String?
@@ -53,6 +55,15 @@ final class LinuxInput {
     private var pressed = 0
     private var fingers: [AndroidFinger] = []
     private(set) var isTextInputOn = false
+    /// The input method has composing text.
+    private var composing = false
+    /// Keys kept from the view while composing: their release is kept too.
+    private var composingKeys: Set<Int32> = []
+    /// Where the candidates were last put.
+    private var placed: CGRect?
+    /// Android's codes of the keys an input method works with: the arrows, Tab, Space, Enter, the deleting keys, Escape,
+    /// Page Up and Down, Home, End and the keypad's Enter.
+    private static let inputMethodKeys: Set<Int32> = [19, 20, 21, 22, 61, 62, 66, 67, 92, 93, 111, 112, 122, 123, 160]
     /// A drag of this app's own. SDL can't hand one to other apps, so it is carried here, from source to target in the same window.
     private struct Drag { var clip: ClipData, begun = false, accepted = false }
     private var drag: Drag?
@@ -75,23 +86,54 @@ final class LinuxInput {
             return true
         }
         view.openUri = { [unowned system] in system.openUri($0) }
-        view.callIme = { [unowned self] what, _, _, _, _ in
-            switch ImeCall(rawValue: what) {
-            case .start?, .showKeyboard?, .restart?: isTextInputOn = true; self.system.textInput(true); placeInput()
-            case .stop?, .hideKeyboard?: isTextInputOn = false; self.system.textInput(false)
-            case .updateSelection?: placeInput()
-            default: break
-            }
-        }
+        view.callIme = { [unowned self] what, _, _, _, _ in ime(ImeCall(rawValue: what)) }
         hasPrecisionPointer.value = true
         // A desktop begins in keyboard mode, as Compose's does: whatever can be clicked can be reached with Tab.
         InputModeManager.shared.set(.keyboard)
     }
 
+    /// Text input is on only while something takes text. A desktop has no keyboard to hide: a call to hide it, or Done on a
+    /// field that keeps the focus, leaves the input method on.
+    private func ime(_ call: ImeCall?) {
+        let wanted = view.textField != nil || view.inputRequest != nil
+        switch call {
+        case .start?, .showKeyboard?, .restart?:
+            guard wanted else { return }
+            if !isTextInputOn {
+                isTextInputOn = true; composing = false; placed = nil
+                system.textInput(true)
+            } else if call != .showKeyboard {
+                // Another field, or the text was changed under the input method.
+                dropComposition()
+            }
+            placeInput()
+        case .stop?:
+            guard !wanted, isTextInputOn else { return }
+            isTextInputOn = false; composing = false
+            system.textInput(false)
+        default: break
+        }
+    }
+    private func dropComposition() {
+        composing = false
+        system.resetComposition()
+        if let f = view.textField, f.state.composition != nil { f.commands.finishComposingText() }
+    }
+    /// A press elsewhere keeps what was composed as it is, and the input method starts over.
+    private func finishComposing() {
+        guard composing else { return }
+        if view.textField == nil { _ = view.inputConnection?.finishComposingText() }
+        dropComposition()
+    }
+
+    /// The candidates go by the caret. Called after each layout.
     func placeInput() {
-        guard isTextInputOn, let f = view.textField else { return }
+        guard isTextInputOn, let f = view.textField, f.state.selection.collapsed else { return }
         let r = f.shown(f.cursorRect().offsetBy(dx: f.textOrigin.x, dy: f.textOrigin.y)), d = view.scale
-        system.textArea(CGRect(x: r.minX * d, y: r.minY * d, width: max(1, r.width * d), height: r.height * d))
+        let area = CGRect(x: r.minX * d, y: r.minY * d, width: max(1, r.width * d), height: r.height * d)
+        guard area != placed else { return }
+        placed = area
+        system.textArea(area)
     }
 
     func updateCursor() { system.setCursor(view.pointerIconCode(xPx: pointer.x, yPx: pointer.y)) }
@@ -184,6 +226,7 @@ final class LinuxInput {
             pointer = (x, y)
             view.mouseButtons = buttons
             if down {
+                finishComposing()
                 InputModeManager.shared.set(.keyboard)
                 view.stopWheel()
                 // A second button while one is held is a change of the buttons, not another touch.
@@ -196,7 +239,7 @@ final class LinuxInput {
                 // As on a Linux desktop: what the mouse selects is the primary selection, and the middle button puts it in
                 // where it clicks (the field has moved its caret there).
                 if middle {
-                    if let f = view.textField, f.editable, let t = system.clipboard(primary: true), !t.isEmpty { f.commands.commitText(t, 1); placeInput() }
+                    if let f = view.textField, f.editable, let t = system.clipboard(primary: true), !t.isEmpty { f.commands.commitText(t, 1) }
                 } else if buttons == 0, let t = view.primaryText, !t.isEmpty {
                     system.setClipboard(t, primary: true)
                 }
@@ -211,6 +254,7 @@ final class LinuxInput {
             view.mouseButtons = 0
             switch action {
             case .down:
+                finishComposing()
                 InputModeManager.shared.set(.touch)
                 fingers.append(finger)
                 send(.down, id, fingers, time, 0)
@@ -224,29 +268,39 @@ final class LinuxInput {
             }
         case let .key(down, code, meta, unicode):
             InputModeManager.shared.set(.keyboard)
-            // While text input is on, what a key types arrives as text.
+            // Keys belong to the input method while it composes: Enter must not end the line, nor Escape go back.
             let shortcut = meta & (0x1000 | 0x10000) != 0
+            if down, composing, !shortcut, Self.inputMethodKeys.contains(code) { composingKeys.insert(code); return }
+            if composingKeys.remove(code) != nil, !down { return }
+            // While text input is on, what a key types arrives as text.
             let used = view.key(code, meta: meta, unicode: isTextInputOn && !shortcut ? 0 : unicode, down: down)
             // Compose for desktop: Escape is Back.
             if !used, !down, code == 111 { _ = view.goBack(from: .escapeKey) }
         // The input method also says "nothing is being composed" when the caret or the selection moved. Without a composition that
         // changes nothing: put in as text, it would replace what is selected, and selecting with the mouse deleted it.
         case let .text(text):
+            composing = false
             if view.textField == nil { _ = connection()?.commitText(text, 1); return }      // an editor of the app's own
             guard let f = view.textField, !text.isEmpty || f.state.composition != nil else { return }
             f.commands.commitText(text, 1)
-            placeInput()
-        case let .editing(composing):
+        case let .editing(marked, cursor):
+            composing = !marked.isEmpty
             if view.textField == nil {
                 guard let c = connection() else { return }
-                _ = c.setComposingText(composing, 1)
-                if composing.isEmpty { _ = c.finishComposingText() }
+                _ = c.setComposingText(marked, 1)
+                if marked.isEmpty { _ = c.finishComposingText() }
                 return
             }
-            guard let f = view.textField, !composing.isEmpty || f.state.composition != nil else { return }
-            f.commands.setComposingText(composing, 1)
-            if composing.isEmpty { f.commands.finishComposingText() }
-            placeInput()
+            guard let f = view.textField, !marked.isEmpty || f.state.composition != nil else { return }
+            _ = f.commands.beginBatchEdit()
+            f.commands.setComposingText(marked, 1)
+            if marked.isEmpty {
+                f.commands.finishComposingText()
+            } else if cursor >= 0 {
+                let into = String(marked.unicodeScalars.prefix(cursor)).utf16.count
+                f.commands.edit { b in if let c = b.composition { b.selection = TextRange(c.min + into) } }
+            }
+            _ = f.commands.endBatchEdit()
         case let .focus(on):
             focused = on
             if !on, pressed != 0 { send(.cancel, 0, [mouseFinger()], Int64(CACurrentMediaTime() * 1000), 0); pressed = 0 }

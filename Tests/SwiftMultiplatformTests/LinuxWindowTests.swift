@@ -10,6 +10,8 @@ final class FakeWindow: WindowSystem {
     var focused = true
     func setCursor(_ icon: Int32) { cursor = icon }
     func textInput(_ on: Bool) { texting = on }
+    var resets = 0
+    func resetComposition() { resets += 1 }
     func textArea(_ caret: CGRect) { self.caret = caret }
     func clipboard(primary: Bool) -> String? { primary ? self.primary : board }
     func setClipboard(_ text: String, primary: Bool) { if primary { self.primary = text } else { board = text } }
@@ -33,7 +35,9 @@ struct Windowed {
         window = FakeWindow()
         input = LinuxInput(view: host.view, system: window)
     }
-    func send(_ events: WindowEvent...) { for e in events { input.handle(e); host.frame() }; host.settle() }
+    func send(_ events: WindowEvent...) { for e in events { input.handle(e); frame() }; host.settle(); input.placeInput() }
+    /// As LinuxWindow draws one.
+    func frame() { host.frame(); input.placeInput() }
     func click(_ x: Float, _ y: Float, buttons: Int = 1) {
         send(.move(x: x, y: y, buttons: 0, meta: 0, time: host.now),
              .button(down: true, x: x, y: y, buttons: buttons, meta: 0, time: host.now),
@@ -180,6 +184,85 @@ final class LinuxWindowTests: XCTestCase {
             let before = field.text
             w.send(.editing("に"), .editing(""))
             XCTAssertEqual(field.text, before)
+        }
+    }
+
+    /// Offsets are UTF-16; the input method's caret counts code points.
+    func testComposition() {
+        let field = TextFieldState(initialText: "ab")
+        window({ BasicTextField(state: field, modifier: Modifier.empty.size(400, 50), lineLimits: .SingleLine) }) { w in
+            w.click(390, 25)
+            w.send(.editing("にほん"))
+            XCTAssertEqual(field.text, "abにほん")
+            XCTAssertEqual(field.composition, TextRange(2, 5))
+            XCTAssertEqual(field.selection, TextRange(5), "no caret said: at the end")
+            let atEnd = w.window.caret
+            w.send(.editing("にほん", cursor: 1))
+            XCTAssertEqual(field.composition, TextRange(2, 5))
+            XCTAssertEqual(field.selection, TextRange(3))
+            XCTAssertLessThan(w.window.caret.minX, atEnd.minX, "the candidates follow the caret")
+            XCTAssertEqual(w.window.caret.minY, atEnd.minY)
+            w.send(.editing("𠮷野", cursor: 1))
+            XCTAssertEqual(field.composition, TextRange(2, 5))
+            XCTAssertEqual(field.selection, TextRange(4), "one code point, two units")
+            w.send(.editing(""), .text("吉野"))
+            XCTAssertEqual(field.text, "ab吉野")
+            XCTAssertNil(field.composition)
+            XCTAssertEqual(field.selection, TextRange(4))
+            XCTAssertEqual(w.window.resets, 0)
+        }
+    }
+    /// Enter, Escape and the arrows are the input method's while it composes.
+    func testKeysWhileComposing() {
+        var seen = 0
+        let field = TextFieldState(initialText: "")
+        window({ BasicTextField(state: field, modifier: Modifier.empty.size(400, 100).onPreviewKeyEvent { _ in seen += 1; return false }) }) { w in
+            w.click(200, 25)
+            w.send(.editing("か"))
+            w.press(66); w.press(111); w.press(67); w.press(21)
+            XCTAssertEqual(seen, 0)
+            XCTAssertEqual(field.text, "か")
+            XCTAssertEqual(field.selection, TextRange(1))
+            // Given up between a key's press and its release: the release is kept too.
+            w.send(.key(down: true, code: 111, meta: 0, unicode: 0), .editing(""), .key(down: false, code: 111, meta: 0, unicode: 0))
+            XCTAssertEqual(seen, 0)
+            w.press(66)
+            XCTAssertEqual(seen, 2)
+            XCTAssertEqual(field.text, "\n")
+        }
+    }
+    func testAPressKeepsTheComposition() {
+        let field = TextFieldState(initialText: "")
+        window({ BasicTextField(state: field, modifier: Modifier.empty.size(400, 50), lineLimits: .SingleLine) }) { w in
+            w.click(200, 25)
+            w.send(.editing("にほ"))
+            w.click(1, 25)
+            XCTAssertEqual(field.text, "にほ")
+            XCTAssertNil(field.composition)
+            XCTAssertEqual(w.window.resets, 1)
+            w.send(.text("x"))
+            XCTAssertEqual(field.text, "xにほ")
+        }
+    }
+    /// On with a field's focus, off when it goes. Done alone, which would hide a phone's keyboard, keeps it.
+    func testTextInputGoesWithTheFocus() {
+        let field = TextFieldState(initialText: "")
+        let shown = mutableStateOf(true)
+        window({
+            if shown.value {
+                BasicTextField(state: field, modifier: Modifier.empty.size(400, 50),
+                               keyboardOptions: KeyboardOptions(imeAction: .done), lineLimits: .SingleLine)
+            }
+        }) { w in
+            XCTAssertFalse(w.window.texting)
+            w.click(200, 25)
+            XCTAssertTrue(w.window.texting)
+            w.press(66)
+            XCTAssertTrue(w.window.texting)
+            shown.value = false
+            Snapshot.sendApplyNotifications()
+            w.host.settle()
+            XCTAssertFalse(w.window.texting)
         }
     }
 
