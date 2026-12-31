@@ -57,5 +57,59 @@ final class MenuExtrasTests: XCTestCase {
             XCTAssertEqual(chosen.value, "Copy")
         }
     }
+
+    /// A long press over a clickable opens the menu and does not click it; a short tap clicks and opens nothing; a drag does neither open.
+    func testContextMenuOverAClickable() throws {
+        for custom in [false, true] {
+            let clicks = mutableStateOf(0)
+            let preview: (() -> Void)? = custom ? { Box(Modifier.size(100, 100)) {} } : nil
+            try runComposeUiTest(size: CGSize(width: 402, height: 800)) { t in
+                try t.setContent {
+                    CompositionLocalProvider(LocalControlLook.provides(.iOS)) {
+                        Box(Modifier.fillMaxSize(), contentAlignment: .center) {
+                            ContextMenu(items: [MenuItem("Copy") {}], preview: preview) {
+                                Box(Modifier.size(200, 60).testTag("card").clickable { clicks.value += 1 }) {}
+                            }
+                        }
+                    }
+                }
+                try t.onNodeWithTag("card").performTouchInput { $0.click() }; try self.settle(t)
+                XCTAssertEqual(clicks.value, 1)
+                try t.onNodeWithText("Copy").assertDoesNotExist()
+                try t.onNodeWithTag("card").performTouchInput { $0.swipe(start: $0.center, end: CGPoint(x: $0.center.x + 60, y: $0.center.y), durationMillis: 900) }
+                try self.settle(t)
+                try t.onNodeWithText("Copy").assertDoesNotExist()
+                clicks.value = 0
+                try t.onNodeWithTag("card").performTouchInput { $0.longClick(durationMillis: 1200) }; try self.settle(t)
+                XCTAssertEqual(clicks.value, 0, "preview: \(custom)")
+                try t.onNodeWithText("Copy").assertExists()
+            }
+        }
+    }
+
+    /// What is inside and has a long press of its own keeps it: a `combinedClickable`, or another context menu.
+    func testContextMenuLeavesAnInnerLongPress() throws {
+        let held = mutableStateOf(0)
+        try runComposeUiTest(size: CGSize(width: 402, height: 800)) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalControlLook.provides(.iOS)) {
+                    Column(Modifier.fillMaxSize().padding(top: 182)) {
+                        ContextMenu(items: [MenuItem("Outer") {}]) {
+                            Column {
+                                Box(Modifier.size(200, 60).testTag("own").combinedClickable(onLongClick: { held.value += 1 }) {}) {}
+                                ContextMenu(items: [MenuItem("Inner") {}]) { Box(Modifier.size(200, 60).testTag("inner").clickable {}) {} }
+                            }
+                        }
+                    }
+                }
+            }
+            try t.onNodeWithTag("own").performTouchInput { $0.longClick(durationMillis: 1200) }; try self.settle(t)
+            XCTAssertEqual(held.value, 1)
+            try t.onNodeWithText("Outer").assertDoesNotExist()
+            try t.onNodeWithTag("inner").performTouchInput { $0.longClick(durationMillis: 1200) }; try self.settle(t)
+            try t.onNodeWithText("Inner").assertExists()
+            try t.onNodeWithText("Outer").assertDoesNotExist()
+        }
+    }
 }
 #endif
