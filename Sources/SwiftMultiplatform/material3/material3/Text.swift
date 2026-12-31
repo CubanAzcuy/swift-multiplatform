@@ -60,6 +60,11 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
         s = s.copy(fontWeight: fontWeight, italic: italic, design: fontDesign, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
                    textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight)
         let resolved = color ?? s.color ?? LocalContentColor.current
+        if LocalRedactionReasons.current.contains(.placeholder) {      // bars instead of the letters
+            let box = remember(file: file, line: line, column: column) { TextLayoutBox() }
+            return BasicText(text, modifier: modifier.drawBehind { Redaction.bars($0, box.layout, resolved) }, style: s, onTextLayout: { box.layout = $0; onTextLayout?($0) },
+                             overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines, color: { .transparent }, autoSize: autoSize, file: file, line: line, column: column)
+        }
         BasicText(withThemeLinkStyles(text), modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines,
                   color: { resolved }, autoSize: autoSize, inlineContent: inlineContent, file: file, line: line, column: column)
     }

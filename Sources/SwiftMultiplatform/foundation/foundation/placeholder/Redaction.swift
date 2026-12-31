@@ -1,5 +1,10 @@
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// SwiftUI's `RedactionReasons`.
 public struct RedactionReasons: OptionSet, Hashable {

@@ -40,6 +40,10 @@ public func Icon(painter: Painter, contentDescription: String?, modifier: Modifi
         let color = tint ?? LocalContentColor.current, size = painter.intrinsicSize
         var m = modifier
         if !size.isSpecified || (size.width.isInfinite && size.height.isInfinite) { m = m.size(SmallIconButtonTokens.iconSize) }
+        if LocalRedactionReasons.current.contains(.placeholder) {      // a box instead of the picture
+            let c = color.isSpecified ? color : LocalContentColor.current
+            m = m.drawWithContent { s in s.drawRoundRect(c.copy(alpha: c.alpha * Redaction.alpha), topLeft: .zero, size: s.size, cornerRadius: 2) }
+        }
         m = m.paint(painter, contentScale: .fit, colorFilter: color.isSpecified ? .tint(color) : nil)
         if let contentDescription { m = m.semantics(file: file, line: line, column: column) { $0.contentDescription = contentDescription; $0.role = .image } }
         Box(m, file: file, line: line, column: column) {}
