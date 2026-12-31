@@ -685,6 +685,7 @@ public struct Modifier: Equatable {
             switch self {
             case .graphicsLayer, .graphicsLayerBlock, .scroll, .drawWithCache, .node: return true
             case .layout: return true       // may get a layer from placeWithLayer
+            case .approachLayout: return true       // its placement block gives a zIndex or a layer, as a layout modifier's does
             default: return false
             }
         }

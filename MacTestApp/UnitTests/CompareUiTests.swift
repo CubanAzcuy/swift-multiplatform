@@ -203,6 +203,45 @@ final class CompareUiTests: XCTestCase {
         }
     }
 #endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+    // approachLayout places through a coordinator as Modifier.layout does: the zIndex of its placement counts.
+    func testAZIndexFromApproachLayoutsPlacement() throws {
+        let front = mutableStateOf(CGFloat(1))
+        try run({
+            LookaheadScope { _ in
+                Box(Modifier.empty.testTag("box")) {
+                    Box(Modifier.empty.approachLayout(isMeasurementApproachInProgress: { _ in false }) { s, m, c in
+                        let p = m.measure(c)
+                        return s.layout(p.width, p.height) { _ in p.place(x: 0, y: 0, zIndex: front.value) }
+                    }.size(40, 40).background(Color(1, 0, 0))) {}
+                    Box(Modifier.empty.size(40, 40).background(Color(0, 0, 1))) {}
+                }
+            }
+        }) { t in
+            XCTAssertGreaterThan(try colour(t, "box")[0], 200, "red is in front by its own modifier")
+            front.value = -1; try t.waitForIdle()
+            XCTAssertGreaterThan(try colour(t, "box")[2], 200, "and behind again")
+        }
+    }
+
+    // And the layer of a placeWithLayer there.
+    func testALayerFromApproachLayoutsPlacement() throws {
+        try run({
+            LookaheadScope { _ in
+                Box(Modifier.empty.testTag("box")) {
+                    Box(Modifier.empty.size(40, 40).background(Color(0, 0, 1))) {}
+                    Box(Modifier.empty.approachLayout(isMeasurementApproachInProgress: { _ in false }) { s, m, c in
+                        let p = m.measure(c)
+                        return s.layout(p.width, p.height) { _ in p.placeWithLayer(x: 0, y: 0) { $0.alpha = 0 } }
+                    }.size(40, 40).background(Color(1, 0, 0))) {}
+                }
+            }
+        }) { t in
+            XCTAssertGreaterThan(try colour(t, "box")[2], 200, "red is see-through")
+            XCTAssertLessThan(try colour(t, "box")[0], 60)
+        }
+    }
+#endif
 #if os(Android) || os(Linux)
     // The same for what is inside the slots of a SubcomposeLayout, with nothing placed anew.
     func testAZIndexInsideASlotThatChanges() throws {
