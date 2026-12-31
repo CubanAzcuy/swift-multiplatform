@@ -360,7 +360,7 @@ extension ComposeView {
         let h = windowInsets
         var s = WindowInsets(safeAreaInsets)
         #if targetEnvironment(macCatalyst)
-        placeTitlebar()
+        let ownsTitlebar = windowChrome?.placeTitlebar() ?? false
         if ownsTitlebar { s = s.only([.left, .right, .bottom]) }
         #endif
         if h.safeArea.value != s { h.safeArea.value = s }

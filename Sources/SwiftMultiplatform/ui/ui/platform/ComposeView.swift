@@ -188,13 +188,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// The touchpad and the wheel (DesktopScrollable.apple.swift).
     lazy var macScroll = MacScroll(self)
     private var toolTips: ToolTipBridge?
-    /// The window's title bar, while a page draws its own (`MacTitlebar`).
-    var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
-    let windowButtons = mutableStateOf(CGFloat(0))
-    var sceneGeometry: NSKeyValueObservation?
-    /// The window behind is a see-through sheet (`NavigationSplitViewStyle.window`): how many ask for it, and what it takes to undo it.
-    var sheetClaims = 0, windowSheet: WindowSheet?, sheetRetry = false
-    let seesThroughState = mutableStateOf(false)
+    /// What a Mac window look keeps on this view: put here when a page first asks, so the view names none of it.
+    var windowChrome: (any ComposeWindowChrome)?
     #endif
     private var heldTouches = Set<ObjectIdentifier>()
     private var seenSemantics: Int32 = -1
@@ -267,7 +262,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// For as long as the view lives.
     private var observers: [NSObjectProtocol] = []
     /// While it is in a window.
-    private var windowObservers: [NSObjectProtocol] = []
+    var windowObservers: [NSObjectProtocol] = []
     /// Where the hosting scene is: foreground active → resumed, foreground inactive (another window has
     /// focus, app switcher, Control Center) → started, background → created. Per scene, so each window
     /// of a multi-window app has its own lifecycle.
@@ -682,7 +677,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
         if sceneState > .created { wake() } else { link?.isPaused = true }
         #if targetEnvironment(macCatalyst)
-        windowObservers += watchFullScreen(scene)
+        windowObservers += windowChrome?.attached(to: scene) ?? []
         #endif
         func on(_ name: Notification.Name, _ state: Lifecycle.State) {
             windowObservers.append(nc.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in
@@ -737,7 +732,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         windowObservers.forEach(NotificationCenter.default.removeObserver)
         windowObservers.removeAll()
         #if targetEnvironment(macCatalyst)
-        sceneGeometry = nil
+        windowChrome?.detached()
         #endif
         updateLifecycle()
         if compositionStrategy == .disposeOnDetachedFromWindow {

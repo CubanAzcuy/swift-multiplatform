@@ -84,8 +84,8 @@ public func MacTitlebar(_ on: Bool = true, file: StaticString = #fileID, line: U
     guard let view = LocalView.current as? ComposeView else { return }
     DisposableEffect(on, ObjectIdentifier(view), file: file, line: line, column: column) { [weak view] in
         guard on else { return {} }
-        MainActor.assumeIsolated { view?.claimTitlebar(1) }
-        return { MainActor.assumeIsolated { view?.claimTitlebar(-1) } }
+        MainActor.assumeIsolated { if let view { MacWindowChrome.of(view).claimTitlebar(1) } }
+        return { MainActor.assumeIsolated { if let view { MacWindowChrome.of(view).claimTitlebar(-1) } } }
     }
     #endif
 }
@@ -93,29 +93,50 @@ public func MacTitlebar(_ on: Bool = true, file: StaticString = #fileID, line: U
 /// there are none. Read it in a composable.
 public var macWindowButtons: CGFloat {
     #if targetEnvironment(macCatalyst)
-    (LocalView.current as? ComposeView)?.windowButtons.value ?? 0
+    guard let view = LocalView.current as? ComposeView else { return 0 }
+    return MainActor.assumeIsolated { MacWindowChrome.of(view).windowButtons.value }
     #else
     0
     #endif
 }
 
 #if targetEnvironment(macCatalyst)
-extension ComposeView {
-    @MainActor func claimTitlebar(_ n: Int) {
+/// The window's title bar while a page draws its own (`MacTitlebar`), and the see-through sheet behind the window. The view
+/// gets one the first time a page asks.
+@MainActor final class MacWindowChrome: ComposeWindowChrome {
+    private unowned let view: ComposeView
+    var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
+    let windowButtons = mutableStateOf(CGFloat(0))
+    var sceneGeometry: NSKeyValueObservation?
+    /// The window behind is a see-through sheet (`NavigationSplitViewStyle.window`): how many ask for it, and what it takes to undo it.
+    var sheetClaims = 0, windowSheet: WindowSheet?, sheetRetry = false
+    let seesThroughState = mutableStateOf(false)
+
+    private init(_ view: ComposeView) { self.view = view }
+
+    static func of(_ view: ComposeView) -> MacWindowChrome {
+        if let chrome = view.windowChrome as? MacWindowChrome { return chrome }
+        let chrome = MacWindowChrome(view)
+        view.windowChrome = chrome
+        if let window = view.window, !view.manualFrames { view.windowObservers += chrome.attached(to: window.windowScene) }
+        return chrome
+    }
+
+    func claimTitlebar(_ n: Int) {
         let before = titlebarClaims
         titlebarClaims += n
         guard (before > 0) != (titlebarClaims > 0) else { return }
-        placeTitlebar(); updateSafeArea()
+        _ = placeTitlebar(); view.updateSafeArea()
     }
     /// At the window's top the view takes the title bar's place; anywhere else it leaves it alone.
-    @MainActor func placeTitlebar() {
-        guard let window, let scene = window.windowScene, let bar = scene.titlebar else { return }
-        let at = convert(bounds, to: nil), mine = titlebarClaims > 0 && at.minY < 1
+    func placeTitlebar() -> Bool {
+        guard let window = view.window, let scene = window.windowScene, let bar = scene.titlebar else { return ownsTitlebar }
+        let at = view.convert(view.bounds, to: nil), mine = titlebarClaims > 0 && at.minY < 1
         if mine, !ownsTitlebar {
             ownsTitlebar = true
             keptTitle = bar.titleVisibility
             bar.titleVisibility = .hidden
-            MacTitlebarClicks.shared.add(self)
+            MacTitlebarClicks.shared.add(view)
             bar.toolbarStyle = .unified
             if bar.toolbar == nil { let t = NSToolbar(identifier: "SwiftMultiplatform"); t.displayMode = .iconOnly; bar.toolbar = t; bar.separatorStyle = .none }
             MacTitlebarClicks.shared.moves(bar.toolbar, itself: false)
@@ -127,34 +148,36 @@ extension ComposeView {
         }
         // A sidebar of the app's own may stand under them: the page begins beside it.
         // In full screen the buttons are gone.
-        let start = at.minX + safeAreaInsets.left, room = mine && !scene.isFullScreen ? max(0, 84 - start) : 0
+        let start = at.minX + view.safeAreaInsets.left, room = mine && !scene.isFullScreen ? max(0, 84 - start) : 0
         if windowButtons.value != room { windowButtons.value = room }
         placeSheet()
+        return ownsTitlebar
     }
 
     /// Full screen changes nothing that would place the title bar again. The scene's geometry (documented as observable) changes on the way in and out,
     /// but may do so before `isFullScreen` does; AppKit's notifications (not linked on Catalyst: by name) come when the window has arrived. Both, one turn
     /// later, so that the scene has taken in the whole change.
-    @MainActor func watchFullScreen(_ scene: UIWindowScene?) -> [NSObjectProtocol] {
-        let place: @Sendable () -> Void = { [weak self] in DispatchQueue.main.async { self?.updateSafeArea() } }
+    func attached(to scene: UIWindowScene?) -> [NSObjectProtocol] {
+        let place: @Sendable () -> Void = { [weak view] in DispatchQueue.main.async { view?.updateSafeArea() } }
         sceneGeometry = scene?.observe(\.effectiveGeometry) { _, _ in place() }
         return ["NSWindowDidEnterFullScreenNotification", "NSWindowDidExitFullScreenNotification"].map {
             NotificationCenter.default.addObserver(forName: Notification.Name($0), object: nil, queue: .main) { _ in place() }
         }
     }
+    func detached() { sceneGeometry = nil }
 
-    @MainActor func claimSheet(_ n: Int) { sheetClaims += n; placeSheet() }
+    func claimSheet(_ n: Int) { sheetClaims += n; placeSheet() }
     /// Only a view that has the window's title bar has the window to itself.
-    @MainActor func placeSheet() {
+    func placeSheet() {
         let on = sheetClaims > 0 && ownsTitlebar
         guard on != (windowSheet != nil) else { return }
-        if on, let window, let sheet = WindowSheet(of: window, toolbar: window.windowScene?.titlebar?.toolbar, view: self) {
+        if on, let window = view.window, let sheet = WindowSheet(of: window, toolbar: window.windowScene?.titlebar?.toolbar, view: view) {
             windowSheet = sheet
-            seesThrough = true; seesThroughState.value = true
+            view.seesThrough = true; seesThroughState.value = true
         } else if !on {
             windowSheet?.remove()
             windowSheet = nil
-            seesThrough = false; seesThroughState.value = false
+            view.seesThrough = false; seesThroughState.value = false
         } else if on, !sheetRetry {
             // The window gets its toolbar a moment later. One look ahead at a time, however often this is called.
             sheetRetry = true
@@ -244,7 +267,7 @@ extension ComposeView {
         guard event.value(forKey: "clickCount") as? Int == 1, let window = event.value(forKey: "window") as? NSObject, window.value(forKey: "movable") as? Bool == false,
               let content = window.value(forKey: "contentView") as? NSObject, let frame = content.value(forKey: "superview") as? NSObject,
               let p = (event.value(forKey: "locationInWindow") as? NSValue)?.cgPointValue, let hit = hit(frame, p), let control = NSClassFromString("NSControl"), !hit.isKind(of: control),
-              views.allObjects.contains(where: { $0.ownsTitlebar }) else { return }
+              views.allObjects.contains(where: { Self.owns($0) }) else { return }
         var v: NSObject? = hit
         while let u = v { if u === content { return }; v = u.value(forKey: "superview") as? NSObject }
         let edge: CGFloat = 4, size = (frame.value(forKey: "bounds") as? NSValue)?.cgRectValue.size ?? .zero       // there the pointer resizes
@@ -260,7 +283,7 @@ extension ComposeView {
               let hit = hit(frame, p), let control = NSClassFromString("NSControl"), !hit.isKind(of: control) else { return nil }
         var v: NSObject? = hit
         while let u = v { if u === content { return nil }; v = u.value(forKey: "superview") as? NSObject }
-        for view in views.allObjects where view.ownsTitlebar && view.traitCollection.activeAppearance == .active {
+        for view in views.allObjects where Self.owns(view) && view.traitCollection.activeAppearance == .active {
             guard let own = view.window else { continue }
             let k = own.bounds.width / size.width       // an app in the iPad's scale counts in larger points
             guard abs(own.bounds.height - size.height * k) < 2 else { continue }
@@ -268,6 +291,7 @@ extension ComposeView {
         }
         return nil
     }
+    private static func owns(_ view: ComposeView) -> Bool { (view.windowChrome as? MacWindowChrome)?.ownsTitlebar == true }
     private func hit(_ view: NSObject, _ p: CGPoint) -> NSObject? {
         let test = NSSelectorFromString("hitTest:")
         typealias Test = @convention(c) (AnyObject, Selector, CGPoint) -> Unmanaged<NSObject>?
@@ -461,10 +485,10 @@ func MacSheetSplitView(visibility b: Binding<NavigationSplitViewVisibility>, wid
     left.visibility = b; right.visibility = b
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: tween(durationMillis: 230, easing: EaseInOut), file: file, line: line, column: column)
     #if targetEnvironment(macCatalyst)
-    let view = LocalView.current as? ComposeView, through = view?.seesThroughState.value == true
+    let view = LocalView.current as? ComposeView, through = MainActor.assumeIsolated { view.map { MacWindowChrome.of($0).seesThroughState.value } == true }
     DisposableEffect(view.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { [weak view] in
-        MainActor.assumeIsolated { view?.claimSheet(1) }
-        return { MainActor.assumeIsolated { view?.claimSheet(-1) } }
+        MainActor.assumeIsolated { if let view { MacWindowChrome.of(view).claimSheet(1) } }
+        return { MainActor.assumeIsolated { if let view { MacWindowChrome.of(view).claimSheet(-1) } } }
     }
     #else
     let through = false
