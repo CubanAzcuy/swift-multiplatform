@@ -302,6 +302,24 @@ final class TextFieldController: PlatformTextInputClient {
     var offsetMap: OffsetMap?
     var inputOffsetMap: OffsetMap? { offsetMap }
 
+    /// The last taps on the field, on the text or beside it.
+    final class Taps { var lastTapUptime: Int64 = -10_000, lastTapPos = CGPoint.zero, tapCount = 0 }
+    let taps = Taps()
+    /// The latest touch that began on the text itself.
+    var touchOnText: PointerId?
+
+    /// Where a tap puts the cursor: as UITextView at the nearer edge of the word, at the end for one under the text. A long press goes
+    /// between any two letters.
+    func tapOffset(at p: CGPoint) -> Int {
+        guard let l = layout, l.lineCount > 0 else { return state.text.utf16.count }
+        if p.y > l.getLineBottom(l.lineCount - 1) { return state.text.utf16.count }
+        let o = offset(at: p)
+        guard !secure, let w = TextWords.around(o, in: state.text as NSString) else { return o }
+        let from = l.getCursorRect(d(w.location)), to = l.getCursorRect(d(NSMaxRange(w)))
+        guard abs(from.midY - to.midY) < 1 else { return o }       // broken over two lines
+        return abs(p.x - from.midX) <= abs(p.x - to.midX) ? w.location : NSMaxRange(w)
+    }
+
     func offset(at p: CGPoint) -> Int {
         guard let l = layout else { return state.text.utf16.count }
         return min(max(0, s(l.getOffsetForPosition(p))), state.text.utf16.count)
@@ -521,7 +539,7 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
                           targetRect: c.selectionBounds(expandedForHandles: true))
     }
     /// Long press (UITextField): the cursor goes to the finger and follows it under the loupe; the menu opens on release.
-    func longPressCursor(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange) async throws {
+    func longPressCursor(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping @MainActor (PointerInputChange) -> CGPoint) async throws {
         guard !c.state.text.isEmpty else { return }
         // Claimed at once, so a scroll container's pan never takes the drag.
         scope.claimGestures(.drag)
@@ -531,13 +549,13 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             service?.hideMenu()
             Haptics.impact(.light)
         }
-        try await moveCursor(s, down, from: down.position)
+        try await moveCursor(s, down, from: at(down), at)
         assumeMainActor {
             service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin), targetRect: c.selectionBounds())
         }
     }
     /// The cursor follows the finger under the loupe until it lifts.
-    func moveCursor(_ s: AwaitPointerEventScope, _ down: PointerInputChange, from start: CGPoint) async throws {
+    func moveCursor(_ s: AwaitPointerEventScope, _ down: PointerInputChange, from start: CGPoint, _ at: @escaping @MainActor (PointerInputChange) -> CGPoint) async throws {
         @MainActor func put(_ p: CGPoint) {
             c.inputSetSelection(NSRange(location: c.offset(at: p), length: 0))
             service?.notifyChanged(c)
@@ -552,7 +570,90 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
         defer { assumeMainActor { loupe.end() } }
         _ = try await s.drag(down.id) { change in
             change.consume()
-            MainActor.assumeIsolated { put(change.position) }
+            MainActor.assumeIsolated { put(at(change)) }
+        }
+    }
+
+    // Taps: the caret moves on the frame the finger lifts (no 300 ms double-tap delay), a
+    // second tap selects the word, a third the line. A long press moves the cursor under the loupe.
+    // Dragging near the focused caret moves the caret smoothly with loupe!
+    /// One touch anywhere in the field, on the text or beside it (TextFieldDecoratorModifier listens on all of it too). `at` gives a
+    /// touch in the text's coordinates.
+    func touch(_ scope: PointerInputScope, _ s: AwaitPointerEventScope, _ down: PointerInputChange, _ at: @escaping @MainActor (PointerInputChange) -> CGPoint) async throws {
+        let taps = c.taps, start = at(down)
+        guard c.enabled else { return }
+        let nearCaret: Bool = assumeMainActor {
+            guard c.focused, c.state.selection.collapsed, let l = c.layout else { return false }
+            let r = l.getCursorRect(c.d(c.state.selection.start))
+            return abs(start.x - r.minX) < 22 && start.y > r.minY - 22 && start.y < r.maxY + 22
+        }
+        if nearCaret { scope.claimGestures(.horizontal) }
+        switch try await s.awaitPressOutcome(down.id, longPressTimeoutMillis: TextLongPressMillis) {
+        case .moved:
+            taps.tapCount = 0
+            // If the drag started on the focused collapsed caret and moved horizontally, scrub the caret!
+            if nearCaret, let cur = s.currentEvent.changes.first(where: { $0.id == down.id }), cur.pressed, !cur.isConsumed {
+                let to = at(cur), dx = abs(to.x - start.x), dy = abs(to.y - start.y)
+                if dx >= dy {
+                    cur.consume()
+                    assumeMainActor { service?.hideMenu() }
+                    try await moveCursor(s, down, from: at(cur), at)
+                }
+            }
+            return
+        case .up(let up):
+            up.consume()
+            let p = at(up)
+            let dt = down.uptimeMillis - taps.lastTapUptime
+            let near = hypot(p.x - taps.lastTapPos.x, p.y - taps.lastTapPos.y) <= 24
+            // No minimum gap (Compose waits 40 ms after the first tap): UIKit counts quick taps too.
+            if dt >= 0, dt <= s.viewConfiguration.doubleTapTimeoutMillis, near {
+                taps.tapCount += 1
+            } else {
+                taps.tapCount = 1
+            }
+            taps.lastTapUptime = up.uptimeMillis
+            taps.lastTapPos = p
+            let wasFocused = c.focused
+            if !wasFocused { requester.requestFocus() }
+            if taps.tapCount == 1 {
+                let o = c.tapOffset(at: p)
+                let sel = c.state.selection
+                // A tap on the selected text keeps it and brings the menu back.
+                if wasFocused, !sel.collapsed, let l = c.layout,
+                   l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains(where: { $0.contains(p) }) {
+                    service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin),
+                                      targetRect: c.selectionBounds(expandedForHandles: true))
+                    return
+                }
+                // A tap on an underlined word selects it and offers replacements.
+                if wasFocused, let word = c.misspelledWord(at: p) {
+                    service?.hideMenu()
+                    c.inputSetSelection(word)
+                    service?.notifyChanged(c)
+                    c.correction.value = TextCorrection(range: word, text: c.state.text)
+                    service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin), targetRect: c.selectionBounds())
+                    return
+                }
+                if wasFocused && c.state.selection.collapsed && c.state.selection.start == o {
+                    service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p),
+                                      targetRect: c.selectionBounds())
+                } else {
+                    service?.hideMenu()
+                }
+                c.inputSetSelection(NSRange(location: o, length: 0))
+                service?.notifyChanged(c)
+            } else if taps.tapCount == 2 {
+                selectWord(at: p)
+            } else {
+                selectLine(at: p)
+                taps.tapCount = 0
+            }
+        case .held:
+            taps.tapCount = 0
+            // It rests on a handle before it moves it.
+            if onHandle(c, c.unshown(down.rootPosition)) { return }
+            try await longPressCursor(scope, s, down, at)
         }
     }
 
@@ -622,85 +723,10 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             .onGloballyPositioned { coords in c.textCoordinates = coords; c.textOrigin = coords.layoutRect.origin }
             .pointerInput(ObjectIdentifier(c)) { scope in
                 if isMac { try await selectWithMouse(scope); return }
-                // Taps: the caret moves on the frame the finger lifts (no 300 ms double-tap delay), a
-                // second tap selects the word, a third the line. A long press moves the cursor under the loupe.
-                // Dragging near the focused caret moves the caret smoothly with loupe!
-                var lastTapUptime: Int64 = -10_000
-                var lastTapPos: CGPoint = .zero
-                var tapCount = 0
                 try await scope.awaitEachGesture { s in
                     let down = try await s.awaitFirstDown(requireUnconsumed: false)
-                    guard c.enabled else { return }
-                    let nearCaret: Bool = assumeMainActor {
-                        guard c.focused, c.state.selection.collapsed, let l = c.layout else { return false }
-                        let r = l.getCursorRect(c.d(c.state.selection.start))
-                        return abs(down.position.x - r.minX) < 22 && down.position.y > r.minY - 22 && down.position.y < r.maxY + 22
-                    }
-                    if nearCaret { scope.claimGestures(.horizontal) }
-                    switch try await s.awaitPressOutcome(down.id, longPressTimeoutMillis: TextLongPressMillis) {
-                    case .moved:
-                        tapCount = 0
-                        // If the drag started on the focused collapsed caret and moved horizontally, scrub the caret!
-                        if nearCaret, let cur = s.currentEvent.changes.first(where: { $0.id == down.id }), cur.pressed, !cur.isConsumed {
-                            let dx = abs(cur.position.x - down.position.x), dy = abs(cur.position.y - down.position.y)
-                            if dx >= dy {
-                                cur.consume()
-                                assumeMainActor { service?.hideMenu() }
-                                try await moveCursor(s, down, from: cur.position)
-                            }
-                        }
-                        return
-                    case .up(let up):
-                        up.consume()
-                        let dt = down.uptimeMillis - lastTapUptime
-                        let near = hypot(up.position.x - lastTapPos.x, up.position.y - lastTapPos.y) <= 24
-                        // No minimum gap (Compose waits 40 ms after the first tap): UIKit counts quick taps too.
-                        if dt >= 0, dt <= s.viewConfiguration.doubleTapTimeoutMillis, near {
-                            tapCount += 1
-                        } else {
-                            tapCount = 1
-                        }
-                        lastTapUptime = up.uptimeMillis
-                        lastTapPos = up.position
-                        let wasFocused = c.focused
-                        if !wasFocused { requester.requestFocus() }
-                        if tapCount == 1 {
-                            let o = c.offset(at: up.position)
-                            let sel = c.state.selection
-                            // A tap on the selected text keeps it and brings the menu back.
-                            if wasFocused, !sel.collapsed, let l = c.layout,
-                               l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains(where: { $0.contains(up.position) }) {
-                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin),
-                                                  targetRect: c.selectionBounds(expandedForHandles: true))
-                                return
-                            }
-                            // A tap on an underlined word selects it and offers replacements.
-                            if wasFocused, let word = c.misspelledWord(at: up.position) {
-                                service?.hideMenu()
-                                c.inputSetSelection(word)
-                                service?.notifyChanged(c)
-                                c.correction.value = TextCorrection(range: word, text: c.state.text)
-                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin), targetRect: c.selectionBounds())
-                                return
-                            }
-                            if wasFocused && c.state.selection.collapsed && c.state.selection.start == o {
-                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(up.position),
-                                                  targetRect: c.selectionBounds())
-                            } else {
-                                service?.hideMenu()
-                            }
-                            c.inputSetSelection(NSRange(location: o, length: 0))
-                            service?.notifyChanged(c)
-                        } else if tapCount == 2 {
-                            selectWord(at: up.position)
-                        } else {
-                            selectLine(at: up.position)
-                            tapCount = 0
-                        }
-                    case .held:
-                        tapCount = 0
-                        try await longPressCursor(scope, s, down)
-                    }
+                    c.touchOnText = down.id
+                    try await touch(scope, s, down) { $0.position }
                 }
             }
         // The text's own node never draws selection, caret or handles again: they live on the isolated
@@ -867,13 +893,18 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             }
         }
         .pointerInput(ObjectIdentifier(c), "outer") { scope in
-            // Taps in decorator padding outside the inner BasicText box focus the field and place the
-            // caret at the end; if the inner BasicText already consumed the up event, `awaitFirstDown` +
-            // `waitForUpOrCancellation` returns nil so we never clobber the inner tap's caret offset!
+            // Touches beside the text: the decoration, the padding and the empty part of the field. The text, which is asked first, has its own.
             try await scope.awaitEachGesture { s in
                 let down = try await s.awaitFirstDown()
-                guard c.enabled, let up = try await s.waitForUpOrCancellation() else { return }
-                _ = down; up.consume()
+                guard c.enabled, c.touchOnText != down.id else { return }
+                if !isMac {
+                    // A finger on a selection's knob, which stands out of the text, is the handle's.
+                    guard !onHandle(c, c.unshown(down.rootPosition)) else { return }
+                    try await touch(scope, s, down) { let p = c.unshown($0.rootPosition); return CGPoint(x: p.x - c.textOrigin.x, y: p.y - c.textOrigin.y) }
+                    return
+                }
+                guard let up = try await s.waitForUpOrCancellation() else { return }
+                up.consume()
                 if !c.focused { requester.requestFocus() }
                 c.inputSetSelection(NSRange(location: c.state.text.utf16.count, length: 0))
                 service?.notifyChanged(c)
@@ -962,6 +993,11 @@ private func knob(_ c: TextFieldController, isEnd: Bool) -> CGPoint? {
     return CGPoint(x: c.textOrigin.x + r.minX, y: c.textOrigin.y + (isEnd ? r.maxY + 8 : r.minY - 8))
 }
 
+/// A finger where one of the selection's handles takes it.
+private func onHandle(_ c: TextFieldController, _ p: CGPoint) -> Bool {
+    guard c.focused, !c.state.selection.collapsed, c.correction.value == nil else { return false }
+    return [false, true].contains { end in knob(c, isEnd: end).map { abs(p.x - $0.x) <= 22 && abs(p.y - $0.y) <= 22 } ?? false }
+}
 /// true = the end handle.
 private func nearerHandle(_ c: TextFieldController, _ p: CGPoint) -> Bool {
     guard let a = knob(c, isEnd: false) else { return true }

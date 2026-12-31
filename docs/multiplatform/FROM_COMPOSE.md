@@ -58,6 +58,8 @@ As in Compose, Back does not bring the focus back by itself. The app says it in 
 1. The list: `Modifier.focusRequester(rows).focusRestorer().focusGroup()`. It remembers the row the focus leaves.
 2. The page that opens takes the focus when it comes: a button, or the page itself with `focusRequester(page).focusable()` and
    `LaunchedEffect(true) { _ in page.requestFocus() }`. Without this the list never hears that the focus left.
+   This needs the list to be there still, as it is during a transition. If the pages change at once, call `rows.saveFocusedChild()`
+   before the change.
 3. The list asks for it when it is back and has its rows: `LaunchedEffect(true) { _ in rows.requestFocus() }`.
 
 Ask only when `LocalInputModeManager.current.inputMode == .keyboard`, which a remote is too; by finger nothing should be marked.
