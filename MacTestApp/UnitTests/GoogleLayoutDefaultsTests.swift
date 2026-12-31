@@ -180,11 +180,27 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
     /// AbstractComposeView's content: values of the view that arrive after the first composition run only what reads them.
     func testAPageIsBuiltOnceAtTheStart() throws {
         var runs = 0
+        // The locals that run the whole page when they change (static ones), as each run saw them.
+        var densities: [Density] = [], directions: [LayoutDirection] = []
+        #if canImport(UIKit)
+        var schemes: [ColorScheme] = [], types: [Typography] = []
+        #endif
         try run { t in
-            try t.setContent { runs += 1; Box(Modifier.size(10, 10)) {} }
+            try t.setContent {
+                runs += 1
+                densities.append(LocalDensity.current); directions.append(LocalLayoutDirection.current)
+                #if canImport(UIKit)
+                schemes.append(LocalColorScheme.current); types.append(LocalTypography.current)
+                #endif
+                Box(Modifier.size(10, 10)) {}
+            }
             try t.waitForIdle()
         }
-        XCTAssertEqual(runs, 1)
+        var changed = "density \(densities), direction \(directions)"
+        #if canImport(UIKit)
+        changed += ", colors changed: \(schemes.first != schemes.last) (tint \(schemes.map(\.tint))), typography changed: \(types.first != types.last)"
+        #endif
+        XCTAssertEqual(runs, 1, changed)
     }
 
     #if canImport(UIKit)
@@ -307,6 +323,7 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
             let scale = mutableStateOf(CGFloat(1))
             var seen: [String: CGFloat] = [:]
+            let body = Typography.default.body.size           // 17 on an iPhone, 13 on the Mac
             try t.setContent {
                 let d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity.provides(Density(density: d.density, fontScale: d.fontScale * scale.value))) {
@@ -314,15 +331,16 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
                         Text("a", size: 17, onTextLayout: { seen["size"] = $0.layoutInput.style.size })
                         Text("a", fontSize: .sp(17), onTextLayout: { seen["sp"] = $0.layoutInput.style.size })
                         Text("a", onTextLayout: { seen["body"] = $0.layoutInput.style.size })
+                        Text("a", size: body, onTextLayout: { seen["body size"] = $0.layoutInput.style.size })
                     }
                 }
             }
             let before = seen
             scale.value = 2
             try t.waitForIdle()
-            for k in ["size", "sp", "body"] {
+            for (k, same) in [("size", "size"), ("sp", "size"), ("body", "body size")] {
                 XCTAssertGreaterThan(try XCTUnwrap(seen[k]), try XCTUnwrap(before[k]) * 1.5, k)
-                XCTAssertEqual(try XCTUnwrap(seen[k]), try XCTUnwrap(seen["size"]), accuracy: 0.01, k)
+                XCTAssertEqual(try XCTUnwrap(seen[k]), try XCTUnwrap(seen[same]), accuracy: 0.01, k)
             }
         }
         #endif
@@ -331,9 +349,10 @@ final class GoogleLayoutDefaultsTests: XCTestCase {
     func testATypographySizeIsNotScaledTwice() {
         #if canImport(UIKit)
         let body = Typography.resolve(UITraitCollection(preferredContentSizeCategory: .extraExtraLarge)).body
-        let scale = body.size / 17
+        let plain = Typography.default.body.size              // 17 on an iPhone, 13 on the Mac
+        let scale = body.size / plain
         XCTAssertEqual(body.atTextSize(scale).size, body.size)
-        XCTAssertEqual(body.fontSize.value, 17, accuracy: 0.01)
+        XCTAssertEqual(body.fontSize.value, plain, accuracy: 0.01)
         // Plain sp take Google's curve instead of Apple's.
         XCTAssertEqual(TextStyle(fontSize: .sp(17)).atTextSize(scale).size, Density(density: 1, fontScale: scale).toDp(.sp(17)), accuracy: 0.01)
         #endif
