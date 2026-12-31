@@ -676,9 +676,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
-    #if os(Android)
-    /// Another number after anything that can change a content capture service's picture: a layout, a moved layer, changed
-    /// semantics (Compose's onLayoutChange and onSemanticsChange).
+    #if os(Android) || os(Linux)
+    /// Another number after anything that can change a content capture service's picture, or a screen reader's: a layout, a
+    /// moved layer, changed semantics (Compose's onLayoutChange and onSemanticsChange).
     var contentVersion: Int32 { layoutChanges &+ LayoutNode.semanticsChanges }
     #endif
 

@@ -12,6 +12,7 @@ final class LinuxWindow: WindowSystem {
     let window: OpaquePointer
     private(set) var view: ComposeView!
     private var input: LinuxInput!
+    private var accessibility: LinuxAccessibility!
     let state: WindowState
     private let player = sc_player_new()
     private var metrics = cw_metrics()
@@ -42,6 +43,7 @@ final class LinuxWindow: WindowSystem {
         sc_player_window(player, Float(metrics.width), metrics.density)
         view.requestFrame = { [unowned self] in needsFrame = true }
         input = LinuxInput(view: view, system: self)
+        accessibility = LinuxAccessibility(view: view, title: title)
         view.moveLifecycle(3)
         LinuxDesktop.chooser = { [weak self] request, result in
             MainActor.assumeIsolated { if let self { self.choose(request, result) } else { result(nil) } }
@@ -103,13 +105,15 @@ final class LinuxWindow: WindowSystem {
         while running {
             // Nothing to draw: sleep until something happens. Otherwise until the next frame is due.
             let period = 1000 / Double(metrics.refresh)
-            let due = drawing ? max(0, lastFrame + period - 1.5 - CACurrentMediaTime() * 1000) : -1
+            var due = drawing ? max(0, lastFrame + period - 1.5 - CACurrentMediaTime() * 1000) : -1
+            if let told = accessibility.wait(CACurrentMediaTime() * 1000) { due = due < 0 ? told : min(due, told) }
             if cw_wait(window, &event, Int32(due.rounded(.up))) {
                 repeat { handle(event) } while cw_wait(window, &event, 0)
             }
             apply()
             let now = CACurrentMediaTime() * 1000
             if drawing && now >= lastFrame + period - 2 { frame(now) }
+            accessibility.update(CACurrentMediaTime() * 1000)
         }
         close()
     }
@@ -169,7 +173,9 @@ final class LinuxWindow: WindowSystem {
         }
         switch Int(e.type) {
         case CW_CLOSE: running = false
-        case CW_WAKE: drainMainQueue(nil); cw_watch_done()
+        case CW_WAKE:
+            drainMainQueue(nil); cw_watch_done()
+            if accessibility.handleRequests() { needsFrame = true }
         case CW_METRICS: update()
         // Exposed is also how a window that was covered, or behind a blanked screen, comes back: no "shown" follows.
         case CW_EXPOSED: input.handle(.hidden(false)); needsShow = true
@@ -179,8 +185,8 @@ final class LinuxWindow: WindowSystem {
             update()
         case CW_HIDDEN: input.handle(.hidden(true)); save()
         case CW_MINIMIZED: input.handle(.minimized(true)); state.isMinimized = true; applied.minimized = true; save()
-        case CW_FOCUS: input.handle(.focus(true)); readDesktop()
-        case CW_BLUR: input.handle(.focus(false)); save()
+        case CW_FOCUS: input.handle(.focus(true)); accessibility.focus(true); readDesktop()
+        case CW_BLUR: input.handle(.focus(false)); accessibility.focus(false); save()
         case CW_THEME: LinuxDesktop.shared.isDark = cw_is_dark(); update(); readDesktop()
         case CW_MOTION: input.handle(.move(x: e.x, y: e.y, buttons: Int(e.code), meta: e.mods, time: e.time))
         case CW_LEAVE: input.handle(.leave)
@@ -223,6 +229,7 @@ final class LinuxWindow: WindowSystem {
 
     private func close() {
         save()
+        accessibility.close()
         view.dispose()
         sc_player_free(player)
         cw_destroy(window)

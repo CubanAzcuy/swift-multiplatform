@@ -61,7 +61,7 @@ controller.view = ComposeView(frame: window.bounds) { Counter() }
 |---|---|---|
 | iPhone, iPad, Mac (Catalyst), Apple TV | Metal | Works |
 | Android 9 and later, Android TV | Android's own `RenderNode` and `Canvas` | Works, tested on real phones and a SHIELD TV. On Android 9 there is no live blur, and some blend modes draw as the usual one |
-| Linux (arm64) | Skia in an SDL 3 window, on Wayland or X11 | Window, input, text and images work, mostly tried on KDE. Scroll bars are there to add (`VerticalScrollbar`). Missing: system services, screen readers |
+| Linux (arm64) | Skia in an SDL 3 window, on Wayland or X11 | Window, input, text and images work, mostly tried on KDE. Scroll bars are there to add (`VerticalScrollbar`). Screen readers through AccessKit (`Tools/get-accesskit.sh`), not tried with Orca yet. Missing: system services |
 | Windows | | Not started |
 
 Apple platforms start at iOS 17, tvOS 17 and macOS 14. There are no version tags yet: an app follows each library's `main`, so an update can change it.

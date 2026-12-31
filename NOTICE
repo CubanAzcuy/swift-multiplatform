@@ -46,3 +46,7 @@ Expat, each under its own license, which a distributed program has to carry.
 Linux only: the window uses SDL (https://libsdl.org), built from its official source release by
 `Linux/get-sdl.sh` of swift-multiplatform-tools and linked statically. It is not part of this repository. Copyright (C) 1997-2026 Sam
 Lantinga <slouken@libsdl.org>, zlib License.
+
+Linux only, and only in a program built where pkg-config finds it: screen reader support uses AccessKit's C API
+(https://github.com/AccessKit/accesskit-c), built by `Tools/get-accesskit.sh` or installed by hand and linked statically. It is not
+part of this repository. Copyright The AccessKit Authors, MIT or Apache License 2.0; parts after Chromium, BSD-style license.

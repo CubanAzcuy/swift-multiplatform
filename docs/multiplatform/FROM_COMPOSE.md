@@ -70,6 +70,6 @@ Ask only when `LocalInputModeManager.current.inputMode == .keyboard`, which a re
 
 - What Google has marked as given up (deprecated), and experiments it keeps switched off.
 - Material 3 alphas: only the stable version is ported.
-- On Linux: scroll bars, dragging to other apps (dropping from them works) and screen readers.
+- On Linux: scroll bars and dragging to other apps (dropping from them works). Screen readers need AccessKit (`Tools/get-accesskit.sh`, then `PKG_CONFIG_PATH`).
 
 Something else differs? That is a bug: please open an issue with Compose's behaviour beside ours.

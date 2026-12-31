@@ -109,6 +109,13 @@ if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(at
     ]
     package.products.append(.executable(name: "linux-shot", targets: ["linux-shot"]))
     for t in package.targets where t.name == "SwiftMultiplatform" { t.dependencies.append("SwiftMultiplatformSkia") }
+    // The screen reader's side of the window, when pkg-config's folders have AccessKit (Tools/get-accesskit.sh).
+    let pkgConfig: [String] = (Context.environment["PKG_CONFIG_PATH"]?.split(separator: ":").map(String.init) ?? [])
+        + ["/usr/local/lib", "/usr/local/lib64", "/usr/local/share", "/usr/lib", "/usr/lib64", "/usr/share", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu"].map { "\($0)/pkgconfig" }
+    if pkgConfig.contains(where: { FileManager.default.fileExists(atPath: "\($0)/accesskit.pc") }) {
+        package.targets.append(.systemLibrary(name: "CAccessKit", pkgConfig: "accesskit"))
+        for t in package.targets where t.name == "SwiftMultiplatform" { t.dependencies.append("CAccessKit") }
+    }
 }
 #endif
 
