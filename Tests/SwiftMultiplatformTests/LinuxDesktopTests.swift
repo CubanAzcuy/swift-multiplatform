@@ -37,5 +37,20 @@ final class LinuxDesktopTests: XCTestCase {
         XCTAssertEqual(LinuxDesktop.family("Noto Sans, Bold Italic 9.5"), "Noto Sans")
         XCTAssertNil(LinuxDesktop.family("11"))
     }
+    /// The dynamic schemes are made from the desktop's accent, and are the baseline's without one.
+    func testDynamicColorSchemeFollowsTheAccent() {
+        let baseline = dynamicLightColorScheme().primary
+        defer { LinuxDesktop.shared.apply(.init()) }
+        LinuxDesktop.shared.apply(.init(accent: [0.9, 0.2, 0.1]))
+        let red = dynamicLightColorScheme().primary, dark = dynamicDarkColorScheme().primary
+        XCTAssertNotEqual(red, baseline)
+        XCTAssertNotEqual(red, dark)
+        XCTAssertGreaterThan(Cam.fromInt(red.toArgb()).chroma, 20)
+        XCTAssertLessThan(abs(Cam.fromInt(red.toArgb()).hue - Cam.fromInt(Color(Float(0.9), Float(0.2), Float(0.1)).toArgb()).hue), 5)
+        LinuxDesktop.shared.apply(.init(accent: [0.5, 0.5, 0.5]))
+        XCTAssertLessThan(Cam.fromInt(dynamicLightColorScheme().primary.toArgb()).chroma, 8, "a grey accent stays grey")
+        LinuxDesktop.shared.apply(.init())
+        XCTAssertEqual(dynamicLightColorScheme().primary, baseline)
+    }
 }
 #endif

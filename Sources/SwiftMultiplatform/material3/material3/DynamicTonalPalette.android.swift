@@ -125,10 +125,20 @@ func dynamicTonalPalette() -> TonalPalette {
         tertiary0: c("system_accent3_1000", BaselineTonalPalette.tertiary0))
 }
 
-/// The user's wallpaper colours (Material You), light.
-public func dynamicLightColorScheme() -> MaterialColorScheme { hasSchemeColors ? dynamicLightColorScheme34() : dynamicLightColorScheme31(dynamicTonalPalette()) }
+/// The user's wallpaper colours (Material You), light. On Linux, made from the desktop's accent; the baseline's without one.
+public func dynamicLightColorScheme() -> MaterialColorScheme {
+#if os(Linux)
+    if let accent = LinuxDesktop.shared.accentColor { return dynamicLightColorScheme31(desktopTonalPalette(accent)) }
+#endif
+    return hasSchemeColors ? dynamicLightColorScheme34() : dynamicLightColorScheme31(dynamicTonalPalette())
+}
 /// The user's wallpaper colours (Material You), dark.
-public func dynamicDarkColorScheme() -> MaterialColorScheme { hasSchemeColors ? dynamicDarkColorScheme34() : dynamicDarkColorScheme31(dynamicTonalPalette()) }
+public func dynamicDarkColorScheme() -> MaterialColorScheme {
+#if os(Linux)
+    if let accent = LinuxDesktop.shared.accentColor { return dynamicDarkColorScheme31(desktopTonalPalette(accent)) }
+#endif
+    return hasSchemeColors ? dynamicDarkColorScheme34() : dynamicDarkColorScheme31(dynamicTonalPalette())
+}
 
 extension Color {
     /// The same hue and chroma with another L*.
