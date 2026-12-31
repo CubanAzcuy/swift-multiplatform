@@ -2,7 +2,7 @@
 
 What GNOME, KDE Plasma, COSMIC and Cinnamon do for the common controls, read from their
 sources and guidelines on 2026-12-23. It feeds the optional looks in
-[PLATFORM_FEATURES.md](PLATFORM_FEATURES.md), section 5.
+`SwiftMultiplatformLinuxStyles`.
 
 Sizes are logical pixels as written in the source. Nothing here was measured on screen.
 "Not read" means nobody looked, not that the desktop has nothing.
@@ -239,7 +239,7 @@ KDE asks for as few dialogs as possible and never one from another ([HIG][khig-i
 | Cinnamon | 5 and 8 | 2 to 3 | Not read | 200 ms ([style][mint]) |
 
 Dark mode, accent and contrast come from the desktop for all four, through the settings
-portal (PLATFORM_FEATURES.md, section 5).
+portal.
 
 ## COSMIC: what a user can change, and frosted glass
 

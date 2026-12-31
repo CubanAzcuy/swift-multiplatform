@@ -20,5 +20,3 @@ Keep the phone unlocked with the app in front: the checks send touches, and stop
 The Swift app is an ordinary app on the library: `swift/Sources/Mini` has its screens, `swift-app` its activity and tests.
 
 Left out: images, blur, glass and the Cupertino components.
-
-Results and what they mean for the port: `docs/multiplatform/ANDROID_PORT.md`.
