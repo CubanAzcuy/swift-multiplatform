@@ -30,7 +30,7 @@ let hasDatabase = platform == "android" || platform == "linux"
 let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime"]
     .map { .product(name: $0, package: "swift-multiplatform") }
     + ["SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI"].map { .product(name: $0, package: "swift-multiplatform-navigation") }
-    + [.product(name: "SwiftMultiplatformVideo", package: "swift-multiplatform-video"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformStorage", package: "swift-multiplatform-storage"),
+    + [.product(name: "SwiftMultiplatformVideo", package: "swift-multiplatform-video"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformLocation", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformBluetooth", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformCapture", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformStorage", package: "swift-multiplatform-storage"),
        .product(name: "SwiftMultiplatformHttp", package: "swift-multiplatform-http"), .product(name: "TileUI", package: "tile")]
     // The page "Linux styles" needs the module of the desktops' looks, which only Linux has.
     + (platform == "linux" ? [.product(name: "SwiftMultiplatformLinuxStyles", package: "swift-multiplatform")] : [])

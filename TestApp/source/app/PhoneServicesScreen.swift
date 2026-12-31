@@ -4,6 +4,9 @@ import SwiftMultiplatformFoundation
 import Foundation
 #endif
 import SwiftMultiplatformPlatformBridge
+import SwiftMultiplatformLocation
+import SwiftMultiplatformBluetooth
+import SwiftMultiplatformCapture
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 
