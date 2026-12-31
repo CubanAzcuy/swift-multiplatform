@@ -59,6 +59,7 @@ NestedPrefetchTests
 NewPartsTests
 ObservationCostTests
 OverlayHostTests
+PlaceholderTests
 PressFeedbackTests
 PressReentryTests
 TouchWalkTests
