@@ -336,8 +336,10 @@ final class TextInputHostView: UIView, UITextInput {
         return TextPos(direction == .left || direction == .up ? r.a : r.b)
     }
     func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
-        let o = off(position)
-        return direction == .left || direction == .up ? TextRng(Swift.max(0, o - 1), o) : TextRng(o, Swift.min(len, o + 1))
+        let o = off(position), back = direction == .left || direction == .up
+        if back ? o == 0 : o == len { return TextRng(o, o) }
+        let r = text.rangeOfComposedCharacterSequence(at: back ? o - 1 : o)      // never half an emoji
+        return back ? TextRng(r.location, o) : TextRng(o, NSMaxRange(r))
     }
     func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection {
         client?.inputLayout?.getParagraphDirection(client?.d(off(position)) ?? off(position)) == .rtl ? .rightToLeft : .leftToRight

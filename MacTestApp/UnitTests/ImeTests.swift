@@ -75,6 +75,35 @@ final class ImeTests: XCTestCase {
 #endif
 
 #if canImport(UIKit)
+    /// An emoji of several parts, a flag and a Korean syllable are each one character for the cursor and for delete.
+    func testCharactersOfSeveralParts() throws {
+        for one in ["👍🏽", "👨‍👩‍👧‍👦", "👩🏻‍💻", "🇱🇻", "1️⃣", "한", "\u{1112}\u{1161}\u{11AB}"] {
+            let n = (one as NSString).length
+            try field("a" + one + "b", caret: 1 + n) { _, state, host in
+                let left = try XCTUnwrap(host.position(from: TextPos(1 + n), in: .left, offset: 1))
+                XCTAssertEqual(host.offset(from: host.beginningOfDocument, to: left), 1, one)
+                for (p, d, a) in [(1 + n, UITextLayoutDirection.left, 1), (1, .right, 1)] {
+                    let r = try XCTUnwrap(host.characterRange(byExtending: TextPos(p), in: d))
+                    XCTAssertEqual(host.offset(from: host.beginningOfDocument, to: r.start), a, one)
+                    XCTAssertEqual(host.offset(from: r.start, to: r.end), n, one)
+                }
+                host.deleteBackward()
+                XCTAssertEqual(state.text, "ab", one); XCTAssertEqual(state.selection, TextRange(1), one)
+            }
+        }
+    }
+
+    /// Apple's Korean keyboard marks nothing: it takes the syllable back and types it again as it grows, also over to the next one.
+    func testKoreanSyllablesAreRebuilt() throws {
+        try field("", caret: 0) { _, state, host in
+            host.insertText("ㅎ")
+            for s in ["하", "한"] { host.deleteBackward(); host.insertText(s) }
+            XCTAssertEqual(state.text, "한")
+            host.deleteBackward(); host.insertText("하"); host.insertText("나")
+            XCTAssertEqual(state.text, "하나"); XCTAssertEqual(state.selection, TextRange(2)); XCTAssertNil(state.composition)
+        }
+    }
+
     /// One undo takes back the whole word, not the kana it was made from; while composing it takes back what is there so far.
     func testUndo() throws {
         try field { _, state, host in
