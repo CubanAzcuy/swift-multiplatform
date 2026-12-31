@@ -116,6 +116,85 @@ final class TextFieldGestureTests: XCTestCase {
         }
     }
 
+#if canImport(UIKit)
+    /// UITextView: a tap goes to the nearer edge of the word, a long press between any two letters.
+    func testATapGoesToTheEdgeOfAWord() throws {
+        try field { t, s, node in
+            let l = try self.layout(node)
+            for (from, to) in [(0, 5), (6, 11), (12, 17)] {
+                let a = l.getCursorRect(from).midX, b = l.getCursorRect(to).midX
+                for (part, want) in [(0.2, from), (0.4, from), (0.6, to), (0.8, to)] as [(CGFloat, Int)] {
+                    try node.performTouchInput { $0.click(CGPoint(x: a + (b - a) * part, y: $0.centerY)) }
+                    t.mainClock.advanceTimeBy(1000)
+                    XCTAssertEqual(s.selection, TextRange(want, want), "\(part) of \(from)")
+                }
+            }
+        }
+    }
+
+    /// The empty part of a field takes every touch the text takes, as in Compose, whose field listens on all of it.
+    func testTouchesBesideAndUnderTheText() throws {
+        var state: TextFieldState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                let s = rememberTextFieldState("one two three")
+                state = s
+                BasicTextField(state: s, modifier: Modifier.testTag("field").size(300, 200), textStyle: TextStyle(size: 17))
+            }
+            let s = try XCTUnwrap(state), node = t.onNodeWithTag("field"), l = try self.layout(node), mid = l.getLineBottom(0) / 2, end = s.text.utf16.count
+            let inTwo = (l.getCursorRect(5).midX + l.getCursorRect(6).midX) / 2 - 1
+            try node.performTouchInput { $0.click(CGPoint(x: 280, y: mid)) }
+            t.mainClock.advanceTimeBy(1000)
+            XCTAssertEqual(s.selection, TextRange(end, end), "a tap beside it")
+            try node.performTouchInput { $0.click(CGPoint(x: 10, y: 150)) }
+            t.mainClock.advanceTimeBy(1000)
+            XCTAssertEqual(s.selection, TextRange(end, end), "a tap under it")
+            try node.performTouchInput { i in
+                i.down(CGPoint(x: 280, y: mid)); i.advanceEventTime(800)
+                for k in 1...12 { i.moveTo(CGPoint(x: 280 + (inTwo - 280) * CGFloat(k) / 12, y: mid)) }
+                i.up()
+            }
+            t.mainClock.advanceTimeBy(700)
+            XCTAssertEqual(s.selection, TextRange(5, 5), "held beside it and moved into a word")
+            try node.performTouchInput { i in for _ in 0..<3 { i.click(CGPoint(x: 150, y: 120)); i.advanceEventTime(90) } }
+            t.mainClock.advanceTimeBy(700)
+            XCTAssertEqual(self.text(s), s.text, "three taps under it")
+        }
+    }
+
+    /// A finger that rests on the knob under a selected word before it moves keeps the selection.
+    func testRestingOnAHandleKeepsTheSelection() throws {
+        try field { t, s, node in
+            try node.performTouchInput { $0.doubleClick(CGPoint(x: 65, y: $0.centerY), delayMillis: 90) }
+            t.mainClock.advanceTimeBy(700)
+            let root = try node.fetchSemanticsNode().boundsInRoot, end = try self.layout(node).getCursorRect(11).midX
+            try t.onRoot().performTouchInput { i in
+                i.down(CGPoint(x: root.minX + end, y: root.maxY - 1)); i.advanceEventTime(900); i.up()
+            }
+            t.mainClock.advanceTimeBy(700)
+            XCTAssertEqual(self.text(s), "brave")
+        }
+    }
+
+    /// UITextView's stops, seen in EditingUITests: an emoji is one, "don't" is one word.
+    func testStopsOfTheKeysThatGoByWord() {
+        let t = "one don't three \u{1F600} five" as NSString
+        var at = t.length, back: [Int] = []
+        for _ in 0..<6 { at = TextWords.stop(from: at, back: true, in: t); back.append(at) }
+        XCTAssertEqual(back, [19, 16, 10, 4, 0, 0])
+        var on: [Int] = []
+        for _ in 0..<6 { at = TextWords.stop(from: at, back: false, in: t); on.append(at) }
+        XCTAssertEqual(on, [3, 9, 15, 18, 23, 23])
+        XCTAssertNil(TextWords.around(3, in: t)); XCTAssertEqual(TextWords.around(6, in: t), NSRange(location: 4, length: 5))
+        XCTAssertNil(TextWords.around(2, in: "\u{4ECA}\u{65E5}\u{306F}\u{5929}\u{6C17}" as NSString), "no spaces between words: a tap goes between any two letters")
+    }
+    private func layout(_ node: SemanticsNodeInteraction) throws -> TextLayoutResult {
+        var found: [TextLayoutResult] = []
+        _ = try node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?(&found)
+        return try XCTUnwrap(found.first)
+    }
+#endif
+
     func testTripleTapSelectsEverything() throws {
         try field { t, s, node in
             try node.performTouchInput { i in for _ in 0..<3 { i.click(CGPoint(x: 65, y: i.centerY)); i.advanceEventTime(90) } }

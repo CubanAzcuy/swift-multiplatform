@@ -169,15 +169,12 @@ final class CompareFocusTests: XCTestCase {
                     LaunchedEffect(true) { _ in g.requestFocus() }
                 }
             }
-            if page.value != 0 {
-                self.box(other)
-                DisposableEffect(true) { other.requestFocus(); return {} }
-            }
+            self.box(other)     // the other page's: there while the list goes, as in a transition
         }) { t, _ in
             func on(_ r: FocusRequester) -> Bool { r.findFocusTarget { $0.focusState.isFocused } }
             XCTAssertTrue(on(rows[0]), "the first time: the first row")
             rows[2].requestFocus(); XCTAssertTrue(on(rows[2]))
-            other.requestFocus()
+            other.requestFocus(); XCTAssertTrue(on(other))
             page.value = 1; try t.waitForIdle(); XCTAssertTrue(on(other))
             page.value = 0; try t.waitForIdle()
             XCTAssertTrue(on(rows[2]), "back where it was")

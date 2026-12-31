@@ -86,7 +86,7 @@ extension TextInputHostView: UIEditMenuInteractionDelegate {}
 final class TextInputHostView: UIView, UITextInput {
     weak var client: PlatformTextInputClient?
     weak var inputDelegate: UITextInputDelegate?
-    lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+    lazy var tokenizer: UITextInputTokenizer = LineTokenizer(self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
     /// Genmoji and the stickers of the keyboard: offered where a `contentReceiver` can take them.
     @objc var supportsAdaptiveImageGlyph = false
@@ -594,6 +594,18 @@ final class TextInputHostView: UIView, UITextInput {
         }
         clientDidChangeForced()
     }
+    /// The line or paragraph around a position, without the break that ends it.
+    fileprivate func unit(at position: UITextPosition, line: Bool) -> UITextRange? {
+        let o = off(position)
+        if line {
+            guard let c = client, let l = c.inputLayout, l.lineCount > 0 else { return nil }
+            let n = l.getLineForOffset(c.d(o))
+            return TextRng(c.s(l.getLineStart(n)), c.s(l.getLineEnd(n, visibleEnd: true)))
+        }
+        var from = 0, end = 0
+        text.getParagraphStart(&from, end: nil, contentsEnd: &end, for: NSRange(location: o, length: 0))
+        return TextRng(from, end)
+    }
     private func lineEdge(start: Bool, extend: Bool) {
         guard let c = client, let l = c.inputLayout, l.lineCount > 0 else { return }
         move(back: start, extend: extend) { o in
@@ -601,15 +613,11 @@ final class TextInputHostView: UIView, UITextInput {
             return c.s(start ? l.getLineStart(line) : l.getLineEnd(line, visibleEnd: true))
         }
     }
-    /// Words as the system takes them: "don't" is one, and languages without spaces have them too.
+    /// Words as the system takes them: "don't" is one, and languages without spaces have them too. An emoji is one too.
     private func word(back: Bool, extend: Bool = false) {
-        let text = text, len = len
+        let text = text
         move(back: back, extend: extend) { o in
-            var to = back ? 0 : len
-            text.enumerateSubstrings(in: NSRange(location: 0, length: len), options: back ? [.byWords, .reverse, .substringNotRequired] : [.byWords, .substringNotRequired]) { _, r, _, stop in
-                if back ? r.location < o : NSMaxRange(r) > o { to = back ? r.location : NSMaxRange(r); stop.pointee = true }
-            }
-            return to
+            TextWords.stop(from: o, back: back, in: text)
         }
     }
     @objc private func extendLineStart() { if !taken(.DirectionLeft, [.command, .shift]) { lineEdge(start: true, extend: true) } }
@@ -944,5 +952,67 @@ private struct TranslationSheetHost: SwiftUI.View {
 #elseif canImport(UIKit)
 enum TranslateAction {
     static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? { nil }
+}
+
+/// The words of a text, for the keys that go by word and for taps.
+enum TextWords {
+    /// The words and the emoji of `text`, in order.
+    private static func each(_ text: NSString, _ found: @escaping (NSRange) -> Bool) {
+        var at = 0, going = true
+        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byWords, .substringNotRequired]) { _, r, _, stop in
+            going = emoji(text, NSRange(location: at, length: r.location - at), found) && found(r)
+            at = NSMaxRange(r)
+            if !going { stop.pointee = true }
+        }
+        if going { _ = emoji(text, NSRange(location: at, length: text.length - at), found) }
+    }
+    /// The emoji between two words; false when `found` has enough.
+    private static func emoji(_ text: NSString, _ range: NSRange, _ found: @escaping (NSRange) -> Bool) -> Bool {
+        var going = true
+        guard range.length > 1 else { return going }
+        text.enumerateSubstrings(in: range, options: .byComposedCharacterSequences) { s, r, _, stop in
+            guard let first = s?.unicodeScalars.first, first.properties.isEmojiPresentation || first.properties.isEmoji && r.length > 1 else { return }
+            going = found(r)
+            if !going { stop.pointee = true }
+        }
+        return going
+    }
+    /// Where the cursor at `o` goes by a word: the start of the one before, or the end of the next.
+    static func stop(from o: Int, back: Bool, in text: NSString) -> Int {
+        var to = back ? 0 : text.length
+        each(text) { r in
+            if back { if r.location < o { to = r.location }; return r.location < o }
+            if NSMaxRange(r) > o { to = NSMaxRange(r); return false }
+            return true
+        }
+        return to
+    }
+    /// The word that has `o` inside it, not at an edge. None where words aren't set apart by spaces: there a tap goes between any two letters.
+    static func around(_ o: Int, in text: NSString) -> NSRange? {
+        guard o > 0, o < text.length else { return nil }
+        let line = text.paragraphRange(for: NSRange(location: o, length: 0))
+        var word: NSRange?
+        text.enumerateSubstrings(in: line, options: [.byWords, .substringNotRequired]) { _, r, _, stop in
+            if r.location < o, o < NSMaxRange(r) { word = r }
+            if NSMaxRange(r) >= o { stop.pointee = true }
+        }
+        return word.flatMap { text.substring(with: $0).unicodeScalars.contains { $0.value >= 0x2E80 } ? nil : $0 }
+    }
+}
+
+/// Apple's own finds lines by where the cursor stands, and took the place behind an emoji for the start of one (Control-A).
+private final class LineTokenizer: UITextInputStringTokenizer {
+    private weak var host: TextInputHostView?
+    init(_ host: TextInputHostView) { self.host = host; super.init(textInput: host) }
+
+    private static func isBack(_ d: UITextDirection) -> Bool {
+        d.rawValue == UITextStorageDirection.backward.rawValue || d.rawValue == UITextLayoutDirection.left.rawValue || d.rawValue == UITextLayoutDirection.up.rawValue
+    }
+    override func position(from position: UITextPosition, toBoundary granularity: UITextGranularity, inDirection direction: UITextDirection) -> UITextPosition? {
+        guard granularity == .line || granularity == .paragraph, let r = host?.unit(at: position, line: granularity == .line) else {
+            return super.position(from: position, toBoundary: granularity, inDirection: direction)
+        }
+        return Self.isBack(direction) ? r.start : r.end
+    }
 }
 #endif
