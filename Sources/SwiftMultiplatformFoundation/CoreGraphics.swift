@@ -1,6 +1,8 @@
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 #if os(Android)   // Android only
 @_exported import Android
+#elseif os(WASI)
+@_exported import WASILibc
 #else
 @_exported import Glibc
 #endif
@@ -8,8 +10,16 @@
 // Stand-ins for the few Apple types the shared UI code uses.
 
 public typealias CFTimeInterval = Double
+// WASI's libc has the clocks as pointers that Swift does not bring in; Swift's own clock and gettimeofday do there.
+#if os(WASI)
+@inline(__always) func monotonicClock() -> timespec { let n = DispatchTime.now().uptimeNanoseconds; return timespec(tv_sec: Int64(n / 1_000_000_000), tv_nsec: Int(n % 1_000_000_000)) }
+@inline(__always) func wallClock() -> timespec { var v = timeval(); gettimeofday(&v, nil); return timespec(tv_sec: v.tv_sec, tv_nsec: Int(v.tv_usec) * 1000) }
+#else
+@inline(__always) func monotonicClock() -> timespec { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return t }
+@inline(__always) func wallClock() -> timespec { var t = timespec(); clock_gettime(CLOCK_REALTIME, &t); return t }
+#endif
 public func CACurrentMediaTime() -> CFTimeInterval {
-    var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t)
+    let t = monotonicClock()
     return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
 }
 

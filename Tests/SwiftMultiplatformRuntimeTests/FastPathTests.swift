@@ -26,6 +26,16 @@ final class FastPathTests: XCTestCase {
         XCTAssertTrue(areEqual(Optional(a) as Any, a)); XCTAssertFalse(areEqual(Optional<Thing>.none as Any, a))
     }
 
+    /// Two boxes of one number are equal: with 32-bit pointers an `Any` keeps a `Double` in a box, not in itself.
+    func testEqualDoublesInTwoBoxes() {
+        let parsed = Double("12345.5")!
+        XCTAssertTrue(areEqual(12345.5 as Any, parsed as Any)); XCTAssertFalse(areEqual(12345.5 as Any, 12346.5 as Any))
+        #if !os(WASI)      // there CGFloat is Double, and XCTest's Foundation has another of the name
+        XCTAssertTrue(areEqual(CGFloat(12345.5) as Any, CGFloat(parsed) as Any))
+        XCTAssertFalse(areEqual(CGFloat(1.5) as Any, CGFloat(2.5) as Any))
+        #endif
+    }
+
     func testTheObjectOfASlot() {
         weak var gone: Thing?
         do {

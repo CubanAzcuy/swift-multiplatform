@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: ported to Swift from compose.runtime 1.13.1's ComputedState.kt. A composition's scope keeps the value it
 // read, as Compose does; the state itself keeps the one its other readers were told about.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation

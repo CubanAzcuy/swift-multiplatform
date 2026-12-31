@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; `Codable` is the serializer.
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation

@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -502,11 +502,11 @@ public final class Recomposer {
         }
     }
 
-    #if os(Android) || os(Linux)
+    #if os(Android) || os(Linux) || os(WASI)
     private var frameNumber = 0
     #endif
 
-    #if os(Android) || os(Linux)
+    #if os(Android) || os(Linux) || os(WASI)
     /// No cap: it ends, since every pass composes another composition (or moves content).
     private func passLimit(_ maxPasses: Int) -> Int { .max }
     private func takeInvalid() -> [Composition] {
@@ -533,7 +533,7 @@ public final class Recomposer {
         frameEndCallbacks.markFrameStarted()
         defer { frameEndCallbacks.markFrameComplete() }
         var didWork = false
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         frameNumber &+= 1
         #endif
         var passes = 0
@@ -550,7 +550,7 @@ public final class Recomposer {
             didWork = true
         }
         if !deferMovableContent, finishMovableContent() { didWork = true }
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         if hasPendingWork { requestFrame() }
         #endif
         return didWork
@@ -655,11 +655,13 @@ public enum HotReloader {
 
     /// Calls `hotReload()` after each InjectionIII injection ("INJECTION_BUNDLE_NOTIFICATION").
     public static func observeInjection() {
+        #if !os(WASI)      // no InjectionIII in a browser, and Foundation there has no queue to deliver on
         guard injectionToken == nil else { return }
         injectionToken = NotificationCenter.default.addObserver(
             forName: Notification.Name("INJECTION_BUNDLE_NOTIFICATION"), object: nil, queue: .main) { _ in
             hotReload()
         }
+        #endif
     }
 }
 

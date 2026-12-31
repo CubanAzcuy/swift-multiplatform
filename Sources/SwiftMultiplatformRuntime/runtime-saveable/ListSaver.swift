@@ -26,7 +26,7 @@ public func listSaver<Original>(save: @escaping (SaverScope, Original) -> [Any],
     Saver(save: { (scope: SaverScope, value: Original) -> [Any]? in
         let list = save(scope, value)
         // Compose's `require`. Items it keeps as `Serializable` and we can't (an enum) are left out on Apple, as before.
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         for (index, item) in list.enumerated() { precondition(scope.canBeSaved(item), "item at index \(index) can't be saved: \(item)") }
         #else
         for (index, item) in list.enumerated() {

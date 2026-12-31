@@ -41,7 +41,7 @@ public final class SaveableStateHolder {
     public func SaveableStateProvider(_ key: AnyHashable, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
         keyed(key, file: file, line: line, column: column) {
             let registry = remember(file: file, line: line, column: column) {
-                #if os(Android) || os(Linux)
+                #if os(Android) || os(Linux) || os(WASI)
                 precondition((parentSaveableStateRegistry?.canBeSaved(key.base) ?? true) || SaveableStateHolder.writtenName(key) != nil, "Type of the key \(key) is not supported: it can't be saved.")
                 #endif
                 let page = SaveableStateRegistry(restored: restoredState(key) ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
@@ -66,7 +66,7 @@ public final class SaveableStateHolder {
     /// Compose's ReusableContent: another key at the same place reuses the nodes. On Apple's platforms it stays a group of its own,
     /// new nodes and all, as what is animated there was tuned with, unless the holder is told otherwise.
     private func keyed(_ key: AnyHashable, file: StaticString, line: UInt, column: UInt, content: () -> Void) {
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         ReusableContent(key, file: file, line: line, column: column, content: content)
         #else
         if reusesNodes { ReusableContent(key, file: file, line: line, column: column, content: content) }

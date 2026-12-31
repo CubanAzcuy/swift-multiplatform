@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift: states and scopes by identity, a stack trace is the call stack's symbols, and it is installed on a recomposer (or on all) instead of following a coroutine context's
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -202,7 +202,9 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
 
     /// The call stack without the tracer's own frames.
     private func stackTrace() -> [String] {
-        #if os(Android) || os(Linux)
+        #if os(WASI)
+        return []       // no call stack to read in WebAssembly
+        #elseif os(Android) || os(Linux)
         let frames = callStackSymbols()
         // The frames up to the tracer's last one are its own; where names are missing, its few stay at the top.
         let own = frames.prefix(8).lastIndex { $0.contains("RecompositionFlowObserver") } ?? -1

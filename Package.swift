@@ -34,12 +34,15 @@ let package = Package(
             ]
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
-        .target(name: "SwiftMultiplatformRuntime", dependencies: ["SwiftMultiplatformMacros", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+        .target(name: "SwiftMultiplatformRuntime", dependencies: ["SwiftMultiplatformMacros", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux, .wasi]))]),
         // Optional: runs a presenter without a screen, for tests.
-        .target(name: "SwiftMultiplatformMolecule", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
-        // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
+        .target(name: "SwiftMultiplatformMolecule", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux, .wasi]))]),
+        // Android, Linux and WebAssembly: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "SwiftMultiplatformFoundation"),
         .testTarget(name: "SwiftMultiplatformRuntimeTests", dependencies: ["SwiftMultiplatformRuntime"]),
+        // WebAssembly's Dispatch stand-in: its logic on every platform (a link to the source file), and the main queue's order
+        // against the platform's own.
+        .testTarget(name: "SwiftMultiplatformFoundationTests", dependencies: [.target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.wasi]))], swiftSettings: [.define("WASI_DISPATCH_TESTS")]),
         .testTarget(name: "SwiftMultiplatformMoleculeTests", dependencies: ["SwiftMultiplatformMolecule", "SwiftMultiplatformRuntime"]),
         .testTarget(
             name: "SwiftMultiplatformMacrosTests",

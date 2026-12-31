@@ -25,7 +25,7 @@ public func mapSaver<Original>(save: @escaping (Original) -> [String: Any], rest
 public func mapSaver<Original>(save: @escaping (SaverScope, Original) -> [String: Any], restore: @escaping ([String: Any]) -> Original?) -> Saver<Original, [String: Any]> {
     Saver(save: { (scope: SaverScope, value: Original) -> [String: Any]? in
         let map = save(scope, value)
-        #if os(Android) || os(Linux)
+        #if os(Android) || os(Linux) || os(WASI)
         for (name, item) in map { precondition(scope.canBeSaved(item), "value of \(name) can't be saved: \(item)") }
         #else
         for (name, item) in map {

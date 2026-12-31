@@ -49,7 +49,8 @@ public struct ComposableMacro: BodyMacro {
         // The type it stands in too: `A.Content()` and `B.Content()` of one file are two groups.
         let owners = context.lexicalContext.map { $0.as(StructDeclSyntax.self)?.name.text ?? $0.as(ClassDeclSyntax.self)?.name.text
             ?? $0.as(EnumDeclSyntax.self)?.name.text ?? $0.as(ExtensionDeclSyntax.self)?.extendedType.trimmedDescription ?? "" }.joined(separator: ".")
-        let key = stableKey("\(fileText)|\(owners)|\(fn.name.text)|\(fn.genericWhereClause?.trimmedDescription ?? "")|\(fn.signature.trimmedDescription)")
+        // As an expression: the macro runs on the computer that builds, and the key has to fit an Int of the one that runs (32 bits in WebAssembly, which keeps the low half).
+        let key = "Int(truncatingIfNeeded: \(stableKey("\(fileText)|\(owners)|\(fn.name.text)|\(fn.genericWhereClause?.trimmedDescription ?? "")|\(fn.signature.trimmedDescription)")) as Int64)"
         let fileName = fileText.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).split(separator: "/").last.map(String.init) ?? "?"
         let location = "\(fileName):\(loc?.line.trimmedDescription ?? "?")"
         let attributeNames = Set(fn.attributes.compactMap { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription })
@@ -187,7 +188,7 @@ public struct ComposableMacro: BodyMacro {
         return fnType
     }
 
-    /// FNV-1a, masked positive so it prints as a plain integer literal.
+    /// FNV-1a, cut to 60 bits so that it is a positive Int64 literal. Where `Int` has 32 bits the key is its low half, which may be negative.
     private static func stableKey(_ s: String) -> Int {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for b in s.utf8 {

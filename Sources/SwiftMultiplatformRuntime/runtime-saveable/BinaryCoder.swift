@@ -69,7 +69,7 @@ public indirect enum BinaryValue: Equatable, Sendable {
             return n
         }
         func take() -> ArraySlice<UInt8>? {
-            guard let n = number(4), Int(n) <= b.count - i else { return nil }
+            guard let n = number(4), n <= UInt64(b.count - i) else { return nil }
             defer { i += Int(n) }
             return b[i..<(i + Int(n))]
         }
@@ -82,12 +82,12 @@ public indirect enum BinaryValue: Equatable, Sendable {
         case 4: return take().map { .string(String(decoding: $0, as: UTF8.self)) }
         case 5: return take().map { .bytes(Array($0)) }
         case 6:
-            guard let n = number(4), Int(n) <= b.count - i else { return nil }
+            guard let n = number(4), n <= UInt64(b.count - i) else { return nil }
             var list: [BinaryValue] = []
             for _ in 0..<n { guard let v = read(b, &i, depth + 1) else { return nil }; list.append(v) }
             return .list(list)
         case 7:
-            guard let n = number(4), Int(n) <= b.count - i else { return nil }
+            guard let n = number(4), n <= UInt64(b.count - i) else { return nil }
             var map: [String: BinaryValue] = [:]
             for _ in 0..<n {
                 guard let k = take(), let v = read(b, &i, depth + 1) else { return nil }

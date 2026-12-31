@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if os(Android) || os(Linux) || os(WASI)
 import SwiftMultiplatformFoundation
 #else
 import Foundation
@@ -48,7 +48,7 @@ public enum CallSite {
     public static func enterTurn(_ count: inout Int) -> Turns {
         let t = ComposeThreadState.current
         let saved = t.turns
-        t.turns = Turns(all: saved.all &* 1_000_003 &+ count &* 0x2545_F491_4F6C_DD1D, outer: saved.all)
+        t.turns = Turns(all: saved.all &* 1_000_003 &+ count &* Int(truncatingIfNeeded: 0x2545_F491_4F6C_DD1D as UInt64), outer: saved.all)
         count &+= 1
         return saved
     }

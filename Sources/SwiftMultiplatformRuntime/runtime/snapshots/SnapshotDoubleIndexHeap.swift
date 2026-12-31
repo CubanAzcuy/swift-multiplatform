@@ -23,7 +23,7 @@ struct SnapshotDoubleIndexHeap {
     private(set) var size = 0
 
     /// Heap ordered values.
-    private var values = [Int](repeating: 0, count: INITIAL_CAPACITY)
+    private var values = [SnapshotId](repeating: 0, count: INITIAL_CAPACITY)
     /// The handle of the value at the same position in `values`.
     private var index = [Int](repeating: 0, count: INITIAL_CAPACITY)
     /// The position of a handle's value; for a free handle, the next free one.
@@ -31,10 +31,10 @@ struct SnapshotDoubleIndexHeap {
     private var firstFreeHandle = 0
 
     /// The lowest value in the heap, or `defaultValue` when it is empty.
-    func lowestOrDefault(_ defaultValue: Int = 0) -> Int { size > 0 ? values[0] : defaultValue }
+    func lowestOrDefault(_ defaultValue: SnapshotId = 0) -> SnapshotId { size > 0 ? values[0] : defaultValue }
 
     /// Adds `value` and returns the handle that removes it.
-    mutating func add(_ value: Int) -> Int {
+    mutating func add(_ value: SnapshotId) -> Int {
         ensure(size + 1)
         let i = size
         size += 1
@@ -64,7 +64,7 @@ struct SnapshotDoubleIndexHeap {
     }
 
     /// For tests.
-    func validateHandle(_ handle: Int, _ value: Int) {
+    func validateHandle(_ handle: Int, _ value: SnapshotId) {
         let i = handles[handle]
         precondition(index[i] == handle, "Index for handle \(handle) is corrupted")
         precondition(values[i] == value, "Value for handle \(handle) was \(values[i]) but was supposed to be \(value)")

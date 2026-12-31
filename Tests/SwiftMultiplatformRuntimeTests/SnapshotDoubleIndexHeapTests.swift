@@ -38,9 +38,9 @@ final class SnapshotDoubleIndexHeapTests: XCTestCase {
     func testCanAddAndRemoveNumbersInSequence() {
         var heap = SnapshotDoubleIndexHeap()
         var handles = [Int](repeating: 0, count: 100)
-        for i in 0..<100 { handles[i] = heap.add(i) }
+        for i in 0..<100 { handles[i] = heap.add(SnapshotId(i)) }
         for i in 0..<100 {
-            XCTAssertEqual(i, heap.lowestOrDefault(-1))
+            XCTAssertEqual(SnapshotId(i), heap.lowestOrDefault(-1))
             heap.remove(handles[i])
         }
         XCTAssertEqual(0, heap.size)
@@ -49,8 +49,8 @@ final class SnapshotDoubleIndexHeapTests: XCTestCase {
     func testCanInsertAndRemoveRandomNumbersWithDuplicate() {
         var heap = SnapshotDoubleIndexHeap()
         var random = Random(state: 1377)
-        var toAdd = (0..<5000).map { _ in Int.random(in: 0..<300, using: &random) }
-        var toRemove: [(value: Int, handle: Int)] = []
+        var toAdd = (0..<5000).map { _ in SnapshotId(Int.random(in: 0..<300, using: &random)) }
+        var toRemove: [(value: SnapshotId, handle: Int)] = []
 
         while toAdd.count > 0 || toRemove.count > 0 {
             let shouldAdd = Int.random(in: 0..<(toAdd.count + toRemove.count), using: &random) < toAdd.count
