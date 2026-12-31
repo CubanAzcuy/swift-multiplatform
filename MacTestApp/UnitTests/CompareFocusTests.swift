@@ -61,6 +61,8 @@ final class CompareFocusTests: XCTestCase {
             }
         }) { t, _ in
             a.requestFocus()
+            // What gains focus is brought into sight by a task: it runs while the item is still in sight, or it would scroll back.
+            try t.waitForIdle()
             list.requestScrollToItem(50)
             try t.waitForIdle()
             XCTAssertEqual(list.firstVisibleItemIndex, 50)
