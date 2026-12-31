@@ -45,8 +45,12 @@ public class TestActivity extends TestBase {         // generate.py writes TestB
         root.postDelayed(() -> {
             plan(filter == null ? "" : filter, after == null ? "" : after);
             long end = android.os.SystemClock.uptimeMillis() + seconds * 1000;
+            long focusBy = android.os.SystemClock.uptimeMillis() + 10_000;
             handler.post(new Runnable() {
                 @Override public void run() {
+                    // A test holds the main thread for seconds. While the window's focus event still waits for that
+                    // thread, Android takes the app for stuck after 5 s and kills it, so the first test lets it in.
+                    if (!hasWindowFocus() && android.os.SystemClock.uptimeMillis() < focusBy) { handler.postDelayed(this, 50); return; }
                     int state = runNext(android.os.SystemClock.uptimeMillis() < end);
                     if (state == 2) { handler.postDelayed(this, 1); return; }
                     removeHosts();
