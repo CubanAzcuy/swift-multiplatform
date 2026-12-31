@@ -244,43 +244,6 @@ func TVField(_ placeholder: String, text: Binding<String>, secure: Bool, systemI
 }
 
 /// UIKit's hidden text field behind the TV's full-screen keyboard.
-final class TVKeyboard: NSObject, UITextFieldDelegate {
-    private final class Field: UITextField { override var canBecomeFocused: Bool { false } }
-    private static var current: TVKeyboard?
-    private let field = Field(), done: (String, Bool) -> Void
-    private var returned = false
-    private weak var view: ComposeView?
-    private weak var target: FocusTargetNode?
-
-    static func open(in host: UIView, text: String, placeholder: String, secure: Bool, options: KeyboardOptions, done: @escaping (String, Bool) -> Void) {
-        current?.field.resignFirstResponder()
-        let k = TVKeyboard(done: done), f = k.field
-        k.view = host as? ComposeView
-        k.target = k.view?.focusOwner.focused
-        f.text = text; f.placeholder = placeholder; f.isSecureTextEntry = secure; f.delegate = k
-        f.keyboardType = options.keyboardType.ui; f.returnKeyType = options.imeAction.returnKey; f.textContentType = options.textContentType
-        f.autocapitalizationType = options.capitalization.ui
-        f.autocorrectionType = options.autoCorrectEnabled.map { $0 ? .yes : .no } ?? .default
-        f.alpha = 0; f.isAccessibilityElement = false
-        host.addSubview(f)
-        current = k
-        f.becomeFirstResponder()
-    }
-    private init(done: @escaping (String, Bool) -> Void) { self.done = done }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool { returned = true; textField.resignFirstResponder(); return true }
-    func textFieldDidEndEditing(_ textField: UITextField) {
-        done(textField.text ?? "", returned)
-        // The keyboard took the focus; it goes back to the field.
-        DispatchQueue.main.async { [self] in
-            field.removeFromSuperview()
-            if Self.current === self { Self.current = nil }
-            if let target, view?.focusOwner.focused == nil { target.requestFocus() }
-            view?.setNeedsFocusUpdate(); view?.updateFocusIfNeeded()
-        }
-    }
-}
-
 // MARK: Alert
 
 /// Inside a card a button that destroys is tinted red.
