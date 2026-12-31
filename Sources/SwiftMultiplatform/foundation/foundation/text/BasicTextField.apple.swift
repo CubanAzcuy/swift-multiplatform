@@ -411,7 +411,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 
 /// Find and replace in a text field, plugged in by the editor that offers it (cupertino/FindNavigator.swift): the host
 /// that has the system's find bar, and the marks drawn behind the text.
-protocol TextFinder: AnyObject { func present(replace: Bool) }
+@preconcurrency @MainActor protocol TextFinder: AnyObject { func present(replace: Bool) }
 protocol TextFindMarks: AnyObject {
     var shown: MutableState<Bool> { get }
     /// What darkens the page while finding.

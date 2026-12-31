@@ -158,7 +158,7 @@ public var macWindowButtons: CGFloat {
     /// but may do so before `isFullScreen` does; AppKit's notifications (not linked on Catalyst: by name) come when the window has arrived. Both, one turn
     /// later, so that the scene has taken in the whole change.
     func attached(to scene: UIWindowScene?) -> [NSObjectProtocol] {
-        let place: @Sendable () -> Void = { [weak view] in DispatchQueue.main.async { view?.updateSafeArea() } }
+        let place: @Sendable () -> Void = { [weak view = self.view] in DispatchQueue.main.async { view?.updateSafeArea() } }
         sceneGeometry = scene?.observe(\.effectiveGeometry) { _, _ in place() }
         return ["NSWindowDidEnterFullScreenNotification", "NSWindowDidExitFullScreenNotification"].map {
             NotificationCenter.default.addObserver(forName: Notification.Name($0), object: nil, queue: .main) { _ in place() }

@@ -74,7 +74,7 @@ func TVBasicField(state: TextFieldState, modifier: Modifier, enabled: Bool, read
         if !enabled { $0.disabled() }
     }
     // As a theme's `Text` draws it: in the content colour, as a bar while redacted.
-    let inner = {
+    let inner: () -> Void = {
         let ink = textStyle.color ?? LocalContentColor.current, redacted = LocalRedactionReasons.current.contains(.placeholder)
         let box = remember(file: file, line: line, column: column) { TextLayoutBox() }
         BasicText(shown, modifier: redacted ? Modifier.fillMaxWidth().drawBehind { Redaction.bars($0, box.layout, ink) } : .fillMaxWidth(), style: textStyle,
