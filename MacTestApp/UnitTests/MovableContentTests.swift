@@ -299,6 +299,67 @@ final class MovableContentLazyTests: XCTestCase {
         }
     }
 
+    /// A node added while movable content is between its two places has no root: its side effect waits for one.
+    @MainActor func testSideEffectInMovedContent() throws {
+        let place = mutableStateOf(0), shown = mutableStateOf(false)
+        var effects = 0
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let content = remember { movableContentOf {
+                    BoxWithConstraints { _ in
+                        if shown.value { Box(Modifier.size(50, 20).then(EffectOnAttach { effects += 1 })) }
+                    }
+                } }
+                Column {
+                    Box(.fillMaxWidth().height(100)) { if place.value == 0 { content() } }
+                    Box(.fillMaxWidth().height(100)) { if place.value == 1 { content() } }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(effects, 0)
+            // In one frame: the content leaves its place, and its subcomposition adds the node.
+            place.value = 1; shown.value = true
+            try t.waitForIdle()
+            XCTAssertEqual(effects, 1)
+            place.value = 0
+            try t.waitForIdle()
+            XCTAssertEqual(effects, 1)
+        }
+    }
+
+    /// `onVisibilityChanged` added while movable content is between its two places is told when its element is no longer placed.
+    @MainActor func testVisibilityInMovedContentIsToldWhenUnplaced() throws {
+        let place = mutableStateOf(0), shown = mutableStateOf(false), hidden = mutableStateOf(false)
+        var told: [Bool] = []
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let content = remember { movableContentOf {
+                    BoxWithConstraints { _ in
+                        if shown.value {
+                            Layout(content: { Box(.size(50, 20).onVisibilityChanged(minFractionVisible: 0) { told.append($0) }) }) { s, m, c in
+                                let p = m[0].measure(c), gone = hidden.value
+                                return s.layout(50, 20) { _ in if !gone { p.place(x: 0, y: 0) } }
+                            }
+                        }
+                    }
+                } }
+                Column {
+                    Box(.fillMaxWidth().height(100)) { if place.value == 0 { content() } }
+                    Box(.fillMaxWidth().height(100)) { if place.value == 1 { content() } }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(told, [])
+            // In one frame: the content leaves its place, and its subcomposition adds the node.
+            place.value = 1; shown.value = true
+            try t.waitForIdle()
+            XCTAssertEqual(told, [true], "seen at the new place")
+            hidden.value = true
+            try t.waitForIdle()
+            XCTAssertEqual(told, [true, false], "told it is no longer placed")
+        }
+    }
+
     /// A slot kept for reuse gives its nodes to the next one, not its state, and its effects end when it leaves (as a lazy list's rows).
     @MainActor func testAPooledSlotKeepsNoStateForAnotherId() throws {
         let id = mutableStateOf("a")
@@ -328,5 +389,19 @@ final class MovableContentLazyTests: XCTestCase {
             XCTAssertEqual(made, ["a", "b", "c", "a"])
             XCTAssertEqual(disposed, ["a", "b", "c"])
         }
+    }
+}
+
+/// Asks for a side effect as it is attached.
+private struct EffectOnAttach: ModifierNodeElement {
+    let effect: () -> Void
+    init(_ effect: @escaping () -> Void) { self.effect = effect }
+    static func == (a: Self, b: Self) -> Bool { true }
+    func create() -> Node { Node(effect) }
+    func update(_ n: Node) {}
+    final class Node: ModifierNode {
+        let effect: () -> Void
+        init(_ effect: @escaping () -> Void) { self.effect = effect }
+        override func onAttach() { sideEffect(effect) }
     }
 }
