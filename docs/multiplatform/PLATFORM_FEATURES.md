@@ -297,3 +297,15 @@ appears over the maximize button. Narrator reads both pages.
 4. Linux: desktop settings, mouse selection, clipboard and IME with the window; then AccessKit; then the four looks; native views
    last.
 5. Windows follows Linux: window and system settings, then text and accessibility, then the Fluent look.
+
+## A top bar of the app's own on the Mac
+
+`NavigationStack`, `TabView` and `NavigationSplitView` share the window's title bar by themselves. An app that draws its own bar there says so, or the
+title bar takes every click:
+
+```swift
+MacTitlebar()
+Row(Modifier.fillMaxWidth().height(52).padding(start: macWindowButtons)) { /* tabs, buttons */ }
+```
+
+Controls up to 50 points high get their clicks. A press beside them moves the window.

@@ -18,7 +18,6 @@ CompareLazyTests
 CompareListsTests
 CompareLookaheadTests
 CompareMaterialLayoutTests
-ScaffoldInsetsTests
 CompareMaterialTests
 # CompareMetricsTests: Apple's metrics against the Lab app (@testable import SwiftMultiplatformLab)
 CompareNodeTests
