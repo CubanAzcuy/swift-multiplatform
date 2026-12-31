@@ -23,8 +23,10 @@ import WinSDK
 import CoreGraphics     // CGPoint; Foundation has it elsewhere
 #endif
 
+#if os(Windows)
 /// Windows' own headers also declare a `UUID`: here it is always Foundation's.
 fileprivate typealias UUID = Foundation.UUID
+#endif
 
 // MARK: - Lambdas
 
