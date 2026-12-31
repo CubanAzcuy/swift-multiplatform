@@ -124,10 +124,18 @@ final class TextFieldGestureTests: XCTestCase {
             // The first letter counts for the word's start, the others for its end, and the end for the next word.
             for (from, to, next) in [(0, 5, 6), (6, 11, 12), (12, 17, 17)] {
                 for (o, want) in [(from, from), (from + 1, from), (from + 2, to), (to - 1, to), (to, next)] {
+                    try node.performTouchInput { $0.click(CGPoint(x: l.getCursorRect(o < 6 ? 17 : 0).midX, y: $0.centerY)) }
+                    t.mainClock.advanceTimeBy(1000)
                     try node.performTouchInput { $0.click(CGPoint(x: l.getCursorRect(o).midX, y: $0.centerY)) }
                     t.mainClock.advanceTimeBy(1000)
                     XCTAssertEqual(s.selection, TextRange(want, want), "at \(o)")
                 }
+            }
+            // Where the cursor already is, it stays (UITextView): after a word too.
+            for o in [10, 11] {
+                try node.performTouchInput { $0.click(CGPoint(x: l.getCursorRect(o).midX, y: $0.centerY)) }
+                t.mainClock.advanceTimeBy(1000)
+                XCTAssertEqual(s.selection, TextRange(11, 11), "again at \(o)")
             }
         }
     }

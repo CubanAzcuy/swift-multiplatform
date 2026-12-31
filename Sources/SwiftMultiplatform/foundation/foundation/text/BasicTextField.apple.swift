@@ -635,8 +635,9 @@ private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: B
             let wasFocused = c.focused
             if !wasFocused { requester.requestFocus() }
             if taps.tapCount == 1 {
-                let o = c.tapOffset(at: p)
                 let sel = c.state.selection
+                // A tap where the cursor already is leaves it there (UITextView), also after a word, where any other tap goes on to the next.
+                let o = wasFocused && sel.collapsed && sel.start == c.offset(at: p) ? sel.start : c.tapOffset(at: p)
                 // A tap on the selected text keeps it and brings the menu back.
                 if wasFocused, !sel.collapsed, let l = c.layout,
                    l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains(where: { $0.contains(p) }) {
