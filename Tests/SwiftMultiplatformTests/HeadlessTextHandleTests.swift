@@ -127,13 +127,21 @@ final class HeadlessTextHandleTests: XCTestCase {
             XCTAssertEqual(missing, [])
         }
     }
-    /// A long press in the empty space after the text, then the same finger back over it.
-    func testSelectingFromAfterTheText() {
+    /// A finger held in the empty space after the text and moved back over it takes the cursor along, as in Android's own fields (Compose
+    /// selects words); held on a word it selects.
+    func testHoldingAfterTheTextAndOnIt() {
         let state = TextFieldState(initialText: "alpha beta")
         field(state) { h, _ in
             h.tap(20, 10); h.advance(600)
             h.touch(.down, 150, 10); h.advance(800)
+            XCTAssertEqual(state.selection, TextRange(10), "held after the text")
             for x in stride(from: 140.0, through: 20, by: -10) { h.touch(.move, x, 10); h.frame() }
+            h.touch(.up, 20, 10); h.settle()
+            XCTAssertEqual(state.selection, TextRange(3), "and moved into the first word")
+            h.advance(600)
+            h.touch(.down, 52, 10); h.advance(800)
+            XCTAssertEqual(state.selection, TextRange(6, 10), "held on the second word")
+            for x in stride(from: 45.0, through: 20, by: -5) { h.touch(.move, x, 10); h.frame() }
             h.touch(.up, 20, 10); h.settle()
             XCTAssertEqual(state.selection.min, 0); XCTAssertEqual(state.selection.max, 10)
         }
