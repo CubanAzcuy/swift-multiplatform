@@ -15,6 +15,7 @@
 #include "include/effects/SkRuntimeEffect.h"
 
 namespace {
+int64_t filteredPixels = 0;     // read by a test on the thread that draws
 const char *kCombinedNoiseTint = R"SKSL(
   uniform shader content;
   uniform shader noise;
@@ -466,6 +467,8 @@ protected:
             drawing = false;
             return;
         }
+        SkRect device = canvas->getTotalMatrix().mapRect(all);
+        if (filter) filteredPixels += (int64_t)std::ceil(device.width()) * (int64_t)std::ceil(device.height());
         SkPaint paint;
         paint.setAlphaf(z.f(10));
         paint.setImageFilter(filter);
@@ -495,6 +498,7 @@ private:
         input->getCanvas()->clipRect(all);
         drawSources(input->getCanvas(), width, height);
         output->getCanvas()->clear(SK_ColorTRANSPARENT);
+        if (filter) filteredPixels += (int64_t)info.width() * info.height();
         SkPaint filtered;
         filtered.setImageFilter(filter);
         output->getCanvas()->clipRect(all);
@@ -515,6 +519,7 @@ private:
 }  // namespace
 
 void sc_glass_shaders(const char *glass, const char *rim) { glassSource[0] = glass; glassSource[1] = rim; }
+int64_t sc_haze_filtered_pixels(void) { return filteredPixels; }
 
 namespace sc {
 // HazeBlur.android.swift writes the words: kind, decal, width, height, largest radius (pixels), then the mask.

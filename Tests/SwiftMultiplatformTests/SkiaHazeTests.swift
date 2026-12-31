@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Blur and glass as the Skia player draws them: what lies behind is mixed where they are, and nowhere else.
 #if os(Linux) && canImport(SwiftMultiplatformSkia)
-import Dispatch
 import XCTest
+import SwiftMultiplatformSkia
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
 
@@ -134,19 +134,17 @@ final class SkiaHazeTests: XCTestCase {
             }
             defer { hosts.forEach { $0.close() } }
             hosts.forEach { $0.advance(100); _ = $0.rgba() }
-            var times: [[Double]] = [[], [], []]
-            for _ in 0..<25 {
-                for (i, host) in hosts.enumerated() {
-                    let start = DispatchTime.now().uptimeNanoseconds
-                    _ = host.rgba()
-                    times[i].append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
-                }
+            // The work is counted, not timed: the processor draws here, enlarging the result costs it about as much as the blur,
+            // and on a busy machine the times of the two came too close to tell apart.
+            let filtered = hosts.map { host -> Int64 in
+                let before = sc_haze_filtered_pixels()
+                _ = host.rgba()
+                return sc_haze_filtered_pixels() - before
             }
-            // The quickest of each: other work on the machine only ever adds to a time. The processor draws here, and enlarging
-            // the result costs it about as much as the blur, so the saving is a quarter to a third.
-            let ms = times.map { $0.min()! }
-            print("BLUR none \(ms[0]) ms, full \(ms[1]) ms, a quarter of the pixels \(ms[2]) ms")
-            XCTAssertLessThan(ms[2] - ms[0], (ms[1] - ms[0]) * 0.95, "\(ms)")
+            XCTAssertEqual(filtered[0], 0, "\(filtered)")
+            XCTAssertGreaterThanOrEqual(filtered[1], 1000 * 800, "\(filtered)")
+            XCTAssertGreaterThan(filtered[2], 0, "\(filtered)")
+            XCTAssertLessThan(Double(filtered[2]), Double(filtered[1]) * 0.3, "\(filtered)")
             let seams = hosts.dropFirst().map { host in [470, 490, 510, 530].map { blue(host.pixel($0, 400)) } }
             for (a, b) in zip(seams[0], seams[1]) { XCTAssertLessThan(abs(a - b), 12, "\(seams)") }
         }
