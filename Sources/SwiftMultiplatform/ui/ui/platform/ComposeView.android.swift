@@ -740,7 +740,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 if swiftTimes.count > 32 { swiftTimes.removeFirst() }
             }
         }
-        AndroidPrefetchScheduler.shared.doFrame(nanos)
+        trace("compose:lazy:prefetch") { AndroidPrefetchScheduler.shared.doFrame(nanos) }
         frameMillis = Double(nanos) / 1e6
         ComposeView.framing = self
         inFrame = true
@@ -751,19 +751,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         MainActor.assumeIsolated { stepWheel() }
         if !manualFrames { sharing?.viewFrame(nanos) }       // nothing where the window's clock sends the frames
-        recomposer.performRecompose(deferMovableContent: true)
+        trace("Recomposer:recompose") { recomposer.performRecompose(deferMovableContent: true) }
         focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
         if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
         let t1 = CACurrentMediaTime()
-        runLayout()
+        trace("AndroidOwner:measureAndLayout") { runLayout() }
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         // With the window's clock, it asks for the next frame itself: one view's animation doesn't draw the others.
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork, sharing?.usesClock != true { requestFrame() }
         writer.changed.removeAll(keepingCapacity: true)
-        let new = record()
+        let new = trace("AndroidOwner:draw") { record() }
         // -4: the high category, which also beats a rate that was asked for, as Compose's two votes do.
         let rate = LayoutNode.movedSinceFrame ? -4 : FrameRateVotes.vote(writer.changed) ?? .nan
         LayoutNode.movedSinceFrame = false

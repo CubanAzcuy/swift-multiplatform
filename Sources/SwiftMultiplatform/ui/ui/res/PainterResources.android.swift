@@ -55,7 +55,8 @@ enum ImageVectorCache {
     static func resource(_ name: String, _ generation: Int) -> AndroidResource {
         let key = "\(generation)/\(name)"
         if let r = vectors[key] { return r }
-        let r = AndroidResource(name)
+        // A picture is decoded here, on the main thread, as Compose's painterResource does.
+        let r = trace("painterResource:\(name)") { AndroidResource(name) }
         if r.vector != nil { vectors[key] = r }
         return r
     }

@@ -121,13 +121,13 @@ final class ViewFactoryHolder: RememberObserver {
         ViewFactoryHolder.all[id] = Weak(self)
         let make = { [unowned self] in
             // Not observed: Compose runs `factory` when the node is made, so state read there recomposes nothing.
-            view = ViewFactoryHolder.kept[key]?.popLast()?.view ?? Snapshot.withoutReadObservation { factory(context) }
+            view = ViewFactoryHolder.kept[key]?.popLast()?.view ?? trace("AndroidView:factory") { Snapshot.withoutReadObservation { factory(context) } }
             if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
             // What the view finds on its way into the window: the owners of this place in the content.
             let host = ComposeView.current
             if let lifecycle, lifecycle !== host?.lifecycle { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewLifecycle", .int(Int32(lifecycle.currentStateUntracked.rawValue))) }
             if let savedStateOwner, savedStateOwner !== host?.javaSavedStateOwner { JavaObject.call("dev.swiftmultiplatform.Bridge", "nextViewSavedStateOwner", .object(savedStateOwner)) }
-            AndroidViews.add(id, view)
+            trace("AndroidView:add") { AndroidViews.add(id, view) }
             saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
         }
         if reusing {
@@ -162,13 +162,14 @@ final class ViewFactoryHolder: RememberObserver {
         // Never made: abandoned before it was remembered.
         if view == nil { ViewFactoryHolder.awaited[key] = waiting > 1 ? waiting - 1 : nil; return }
         ComposeView.current?.forgetView(id)
-        AndroidViews.remove(id)
+        // A SurfaceView that leaves the window can keep the main thread until its player lets go of the surface.
+        trace("AndroidView:remove") { AndroidViews.remove(id) }
         let handedOn = waiting > 0
         if handedOn { ViewFactoryHolder.awaited[key] = waiting > 1 ? waiting - 1 : nil }
         if handedOn || reusable && ViewFactoryHolder.kept[key, default: []].count < ViewFactoryHolder.mostKept, let onReset {
             onReset(view)
             ViewFactoryHolder.kept[key, default: []].append((view, onRelease))
-        } else { onRelease(view) }
+        } else { trace("AndroidView:release") { onRelease(view) } }
     }
     func onAbandoned() { onForgotten() }
     /// The lazy layout left: nothing of its is used again.
