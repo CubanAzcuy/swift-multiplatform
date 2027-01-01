@@ -2489,15 +2489,15 @@ public final class LayoutNode: Linked {
                 if let l = slots[k]?.layer { r.addLayer(l) }
                 return
             case .node:
-                if let n = slots[k]?.custom {
-                    // A delegating node's delegates draw in their order, each around the next.
-                    let next = k + 1, drawing = n.drawNodes
-                    func draw(_ i: Int) {
-                        if i < drawing.count { drawing[i].draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { draw(i + 1) }); return }
-                        if let l = placementLayer(at: next - 1) { r.addLayer(l); return }
-                        recordChain(next, r, origin, ctx)
+                if let n = slots[k]?.custom, n.kinds.contains(.draw) {
+                    let next = k + 1
+                    // A node that draws itself, as most do: no list of one is made.
+                    if let d = n as? DrawModifierNode {
+                        d.draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { self.recordDrawn(next, r, origin, ctx) })
+                    } else {
+                        recordDelegates(n.drawNodes, 0, next, rect, r, origin, ctx)
                     }
-                    if !drawing.isEmpty { draw(0); return }
+                    return
                 }
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
                 if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
@@ -2523,6 +2523,18 @@ public final class LayoutNode: Linked {
         for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }
         if let scope = sharedOverlayScope { scope.recordOverlay(into: r) }
         if LayoutNode.showsBounds { r.addRect(local(frame), brush: .solid(Color(1, 0, 0)), radii: .zero, stroke: 1 / PixelGrid.scale) }
+    }
+
+    /// A delegating node's delegates draw in their order, each around the next.
+    private func recordDelegates(_ drawing: [DrawModifierNode], _ i: Int, _ next: Int, _ rect: CGRect, _ r: Recorder, _ origin: CGPoint, _ ctx: RecordContext) {
+        guard i < drawing.count else { return recordDrawn(next, r, origin, ctx) }
+        drawing[i].draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { self.recordDelegates(drawing, i + 1, next, rect, r, origin, ctx) })
+    }
+
+    /// What is inside the drawing node before `next`.
+    private func recordDrawn(_ next: Int, _ r: Recorder, _ origin: CGPoint, _ ctx: RecordContext) {
+        if let l = placementLayer(at: next - 1) { r.addLayer(l); return }
+        recordChain(next, r, origin, ctx)
     }
 
     // MARK: Hit testing

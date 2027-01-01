@@ -71,4 +71,50 @@ final class ModifierUpdateTests: XCTestCase {
         XCTAssertEqual(node.layers.count, 0)
     }
 }
+
+#if os(Linux)
+private final class Draws: ModifierNode, DrawModifierNode {
+    var name = "", log: Log?
+    func draw(_ scope: ContentDrawScope) {
+        log?.all.append("\(name)<")
+        scope.drawContent()
+        log?.all.append(">\(name)")
+    }
+}
+private struct DrawsElement: ModifierNodeElement {
+    let name: String, log: Log
+    static func == (a: DrawsElement, b: DrawsElement) -> Bool { a.name == b.name }
+    func create() -> Draws { let n = Draws(); n.name = name; n.log = log; return n }
+    func update(_ node: Draws) {}
+}
+private final class TwoDraws: DelegatingNode {
+    var log: Log?
+    override func onAttach() {
+        for name in ["b", "c"] {
+            let n = Draws()
+            n.name = name; n.log = log
+            delegate(n)
+        }
+    }
+}
+private struct TwoDrawsElement: ModifierNodeElement {
+    let log: Log
+    static func == (a: TwoDrawsElement, b: TwoDrawsElement) -> Bool { true }
+    func create() -> TwoDraws { let n = TwoDraws(); n.log = log; return n }
+    func update(_ node: TwoDraws) {}
+}
+
+final class ModifierDrawOrderTests: XCTestCase {
+    /// A node that draws, and one that draws through two delegates: each around what follows it.
+    @MainActor func testDrawNodesAreAroundWhatFollows() {
+        let log = Log()
+        let host = HeadlessHost(width: 100, height: 100) {
+            Box(Modifier.empty.then(DrawsElement(name: "a", log: log)).then(TwoDrawsElement(log: log)).then(Tag(value: 1, log: Log()))
+                .then(DrawsElement(name: "d", log: log)).size(10, 10)) {}
+        }
+        XCTAssertEqual(Array(log.all.suffix(8)), ["a<", "b<", "c<", "d<", ">d", ">c", ">b", ">a"])
+        host.close()
+    }
+}
+#endif
 #endif
