@@ -16,7 +16,7 @@ let product = Product.executable(name: "UiTests", targets: ["UiTests"])
 #else
 let product = Product.library(name: "UiTests", type: .dynamic, targets: ["UiTests"])
 #endif
-let runnerDependencies: [Target.Dependency] = ["XCTest"] + ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]
+let runnerDependencies: [Target.Dependency] = ["XCTest"] + ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation", "SwiftMultiplatformMaterial3", "SwiftMultiplatformCupertino", "SwiftMultiplatformGlass"]
     .map { .product(name: $0, package: "swift-multiplatform") } + packages.flatMap { p in p.products.map { .product(name: $0, package: p.package) } }
 // As Xcode builds tests. The library stays optimized, as an app has it.
 let runnerSettings: [SwiftSetting] = [.unsafeFlags(["-Onone"]), .define("DEBUG")]
