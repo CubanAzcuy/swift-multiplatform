@@ -22,6 +22,16 @@ The library is built optimized, the tests are not and have `DEBUG` set (as Xcode
 - `xctest/` is a small module named XCTest: the Android SDK has no static XCTest.
 - `CompareMetricsTests` is left out: it needs SwiftMultiplatformLab.
 
+## Picture tests
+
+`try node.assertAgainstGolden("name")` compares the node's picture with `__goldens__/name.android.png` beside the test files
+(here `MacTestApp/UnitTests/__goldens__`). The goldens go into the test app, and what the tests write comes back: a golden that
+was missing (its test fails once), and for a picture that differs `name.android.actual.png` and `name.android.diff.png`.
+`MC_RECORD_GOLDENS=1 ./run.sh -s SERIAL` writes all of them anew. The pictures depend on the phone's graphics and screen and on
+`-d`, so record and compare on the same kind of phone or emulator.
+
+An app's tests run the same way with `swift-multiplatform android test`.
+
 ## The packages' tests
 
 The tests of `http`, `storage` and `platform` need an app too: they talk to Kotlin. The same app takes them in place of the unit tests:

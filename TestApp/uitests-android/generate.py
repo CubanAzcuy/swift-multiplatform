@@ -5,6 +5,8 @@ import glob, os, re, shutil, sys
 
 # With UITESTS_PACKAGES="http storage" it lists the tests of those packages instead, from their folders in SWIFT_MULTIPLATFORM_LOCAL.
 # `generate.py linux` lists them for the program that runs on Linux (run-linux.sh).
+# With UITESTS_TESTS=folder it lists the tests of that folder: an app's, for `swift-multiplatform android test`, which also names the
+# app's assets in UITESTS_ASSETS. The goldens in the tests' __goldens__ folder go into the test app's assets.
 SYSTEM = 'Linux' if sys.argv[1:] == ['linux'] else 'Android'
 here = os.path.dirname(os.path.abspath(__file__))
 unit = os.path.join(here, '../../MacTestApp/UnitTests')
@@ -12,6 +14,8 @@ unit = os.path.join(here, '../../MacTestApp/UnitTests')
 
 def paths():
     """The files with the tests, and the helpers that belong to them."""
+    if folder := os.environ.get('UITESTS_TESTS'):
+        return sorted(glob.glob(os.path.join(glob.escape(folder), '**/*.swift'), recursive=True)) or sys.exit(f'no tests in {folder}')
     if packages := os.environ.get('UITESTS_PACKAGES', '').split():
         local = os.environ.get('SWIFT_MULTIPLATFORM_LOCAL') or sys.exit('UITESTS_PACKAGES needs SWIFT_MULTIPLATFORM_LOCAL')
         out = [f for p in packages for f in sorted(glob.glob(f'{local}/swift-multiplatform-{p}/Tests/**/*.swift', recursive=True))]
@@ -144,6 +148,35 @@ def part(files, number, count):
     return own, [f for f in files if f in out]
 
 
+def goldens():
+    """The folder with the pictures the tests compare with (GoldenSnapshot.android.swift)."""
+    return os.path.join(os.environ.get('UITESTS_TESTS') or unit, '__goldens__')
+
+
+def test_classes(files):
+    """The classes that are test cases: those of XCTestCase, of a class named ...TestCase, or of one of these."""
+    parents = {}
+    for path in files:
+        parents.update(re.findall(r'class\s+(\w+)(?:<[^>{]*>)?\s*:\s*([\w.]+)', code_only(open(path).read())))
+    found = {c for c, p in parents.items() if p.endswith('TestCase')}
+    while more := {c for c, p in parents.items() if p in found} - found:
+        found |= more
+    return found
+
+
+def copy_assets():
+    """The app's assets, and the Android goldens in the folder goldens."""
+    assets = os.path.join(here, 'platform/android/app/src/main/assets')
+    shutil.rmtree(assets, ignore_errors=True)
+    if folder := os.environ.get('UITESTS_ASSETS'):
+        if os.path.isdir(folder):
+            shutil.copytree(folder, assets)
+    os.makedirs(os.path.join(assets, 'goldens'), exist_ok=True)
+    for picture in glob.glob(os.path.join(glob.escape(goldens()), '*.android.png')):
+        shutil.copy(picture, os.path.join(assets, 'goldens'))
+    return assets
+
+
 def main():
     files = paths()
     own = files
@@ -165,8 +198,7 @@ def main():
     if os.path.exists(kept):
         os.remove(kept)
     # The media files of a package's tests: the app's assets.
-    assets = os.path.join(here, 'platform/android/app/src/main/assets')
-    shutil.rmtree(assets, ignore_errors=True)
+    assets = copy_assets()
     for path in files:
         folder = os.path.join(os.path.dirname(path), 'Media')
         if os.environ.get('UITESTS_PACKAGES') and os.path.isdir(folder):
@@ -174,12 +206,12 @@ def main():
     for f in os.listdir(linked):
         os.remove(os.path.join(linked, f))
     lines, total = [], 0
+    cases = test_classes(files)
     for path in files:
         name = os.path.splitext(os.path.basename(path))[0]
         os.symlink(os.path.relpath(path, linked), os.path.join(linked, name + '.swift'))
-        classes = set(re.findall(r'class\s+(\w+)\s*:\s*(?:XCTestCase|\w+TestCase)\b', code_only(open(path).read())))
         for cls, func, is_async, why in tests(path) if path in own else []:
-            if cls not in classes:
+            if cls not in cases:
                 sys.exit(f'{name}: {cls}.{func} is in a class this script does not know as a test case')
             total += 1
             if why:

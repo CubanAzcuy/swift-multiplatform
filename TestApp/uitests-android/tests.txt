@@ -39,6 +39,7 @@ CompareUiTestTests
 CompareVectorTests
 CompareViewTests
 ComposeUiTestTests
+GoldenSnapshotAndroidTests
 AnimatedImageVectorTests
 BringIntoViewTests
 CompareHtmlCasesTests

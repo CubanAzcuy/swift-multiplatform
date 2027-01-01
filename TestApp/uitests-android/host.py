@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 # The computer's side of run.sh: installs the app, starts it, reads what it says, and starts it again after the test it
 # died in or hung in. One start takes under two minutes; UITESTS_LOCK names a lock file to share the phone by.
-import fcntl, glob, os, queue, re, subprocess, sys, threading, time
+#
+# Golden pictures: the goldens are in the app (generate.py); what the tests write comes back into their __goldens__ folder, which
+# UITESTS_TESTS or MacTestApp/UnitTests holds. MC_RECORD_GOLDENS=1 writes all of them anew.
+import fcntl, glob, os, queue, re, shutil, subprocess, sys, tempfile, threading, time
 
 APP = 'dev.swiftmultiplatform.uitests.android'
 HERE = os.path.dirname(os.path.abspath(__file__))
 APK = os.path.join(HERE, 'platform/android/app/build/outputs/apk/debug/app-debug.apk')
 SECONDS, HANG = 75, 40
+GOLDENS = os.path.join(os.environ.get('UITESTS_TESTS') or os.path.join(HERE, '../../MacTestApp/UnitTests'), '__goldens__')
+RESULTS = f'/sdcard/Android/data/{APP}/files/golden-results'
+RECORD = os.environ.get('MC_RECORD_GOLDENS') == '1'
 # These take as long as they take: one measures, the other does 130 million conversions (49 s on a Pixel 3).
 LONG, LONG_HANG = ('ObservationCostTests.', 'FontScaleConverterFactoryTest.testAllFeasibleScales'), 600
 
@@ -48,7 +54,8 @@ def start(st):
                            stdout=subprocess.PIPE, text=True, errors='replace')
     q = lines_of(log)
     running, last, tail = None, time.time(), []
-    adb('shell', f"am start -n {APP}/.TestActivity --es filter '{wanted}' --es after '{st.after}' --ei density {dpi} --ei seconds {SECONDS}")
+    adb('shell', f"am start -n {APP}/.TestActivity --es filter '{wanted}' --es after '{st.after}' --ei density {dpi} --ei seconds {SECONDS}"
+        f" --ez record {'true' if RECORD else 'false'}")
     try:
         while True:
             try:
@@ -118,6 +125,7 @@ def died(st, running, how, tail):
         print('The app stopped outside a test: ' + how)
         for line in tail[-15:]:
             print('    ' + line)
+        bring_goldens()
         sys.exit(1)
     printed = adb('shell', 'cat', f'/sdcard/Android/data/{APP}/files/output.txt', check=False).splitlines()
     said = [l for l in printed if 'Fatal error' in l or 'error:' in l][-3:]
@@ -151,7 +159,24 @@ def unheard(st):
     return [f'{c}.{t}' for c, t in listed if (not names or c in names or f'{c}.{t}' in names) and f'{c}.{t}' not in heard]
 
 
+def bring_goldens():
+    """What the tests wrote: new goldens, and for those that differ the picture and where."""
+    with tempfile.TemporaryDirectory() as folder:
+        adb('pull', RESULTS + '/.', folder, check=False)
+        written = sorted(glob.glob(os.path.join(folder, '*.png')))
+        if not written:
+            return
+        os.makedirs(GOLDENS, exist_ok=True)
+        for picture in written:
+            shutil.copy(picture, GOLDENS)
+            print(f'Wrote {os.path.abspath(os.path.join(GOLDENS, os.path.basename(picture)))}')
+
+
 st = State()
+# What an earlier run left, here and on the phone.
+for old in glob.glob(os.path.join(glob.escape(GOLDENS), '*.android.actual.png')) + glob.glob(os.path.join(glob.escape(GOLDENS), '*.android.diff.png')):
+    os.remove(old)
+adb('shell', 'rm', '-rf', RESULTS, check=False)
 
 
 def install_and_start():
@@ -177,6 +202,7 @@ if st.done and missing:
             if st.done:
                 break
     st.selected = selected
+bring_goldens()
 ran = len(st.passed) + len(st.failed) + len(st.crashed)
 print(f'\n{st.bundle} tests in the bundle, {st.selected} selected, {ran} ran: {len(st.passed)} passed, {len(st.failed)} failed, '
       f'{len(st.crashed)} crashed; {len(st.skipped)} skipped')

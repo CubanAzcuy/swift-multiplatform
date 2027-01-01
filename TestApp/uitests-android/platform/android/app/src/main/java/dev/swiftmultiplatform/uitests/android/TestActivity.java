@@ -14,7 +14,7 @@ import java.util.ArrayList;
 /**
  * Runs the tests, one per message of the main thread's Looper, so that a test can drain Swift's main queue itself.
  * Extras: "filter" (classes or Class.test, comma separated), "after" (start after this Class.test), "density" (dpi), "seconds"
- * (stop and say so after that long).
+ * (stop and say so after that long), "record" (write all golden pictures anew).
  */
 public class TestActivity extends TestBase {         // generate.py writes TestBase
     private static TestActivity current;
@@ -32,6 +32,7 @@ public class TestActivity extends TestBase {         // generate.py writes TestB
             android.system.Os.dup2(output.getFD(), 1);
             android.system.Os.dup2(output.getFD(), 2);
         } catch (java.io.IOException | android.system.ErrnoException e) { android.util.Log.w("MCTEST", "no output file: " + e); }
+        goldenFolders();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
         setContentView(root);
@@ -58,6 +59,30 @@ public class TestActivity extends TestBase {         // generate.py writes TestB
                 }
             });
         }, 500);
+    }
+
+    /**
+     * For GoldenSnapshot.android.swift: the goldens come out of the assets into files/goldens, and what is written goes to
+     * files/golden-results, which host.py empties before a run and reads after it.
+     */
+    private void goldenFolders() {
+        java.io.File goldens = new java.io.File(getExternalFilesDir(null), "goldens"), results = new java.io.File(getExternalFilesDir(null), "golden-results");
+        goldens.mkdirs();
+        results.mkdirs();
+        java.io.File[] old = goldens.listFiles();
+        if (old != null) for (java.io.File f : old) f.delete();
+        try {
+            for (String name : getAssets().list("goldens")) {
+                try (java.io.InputStream in = getAssets().open("goldens/" + name);
+                     java.io.OutputStream out = new java.io.FileOutputStream(new java.io.File(goldens, name))) {
+                    byte[] part = new byte[65536];
+                    for (int n = in.read(part); n > 0; n = in.read(part)) out.write(part, 0, n);
+                }
+            }
+            android.system.Os.setenv("MC_GOLDENS_DIR", goldens.getPath(), true);
+            android.system.Os.setenv("MC_GOLDEN_RESULTS_DIR", results.getPath(), true);
+            android.system.Os.setenv("MC_RECORD_GOLDENS", getIntent().getBooleanExtra("record", false) ? "1" : "0", true);
+        } catch (java.io.IOException | android.system.ErrnoException e) { android.util.Log.e("MCTEST", "no goldens: " + e); }
     }
 
     /** A ComposeView of at most this size in dp, at the tests' density, showing the screen "uitest"; its number. */
