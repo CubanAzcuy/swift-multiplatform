@@ -75,6 +75,16 @@ final class LinuxSurfaceTests: XCTestCase {
                                 CGRect(x: 0, y: 10, width: 10, height: 10), CGRect(x: 20, y: 10, width: 10, height: 10)])
     }
 
+    /// What the surface's ancestors clip it to, for a failure's message.
+    @MainActor private func clips(_ host: HeadlessHost) -> String {
+        var out: [String] = [], queue = [host.view.rootNode]
+        while let n = queue.popLast() {
+            for step in SemanticsGeometry.steps(n) { out.append("\(n.frame): \(step)") }
+            queue.append(contentsOf: n.children)
+        }
+        return out.joined(separator: "; ")
+    }
+
     @MainActor private func sync(_ host: HeadlessHost) {
         host.settle()
         _ = host.view.nativeSurfaces.sync(host.view, window: window, density: 1)
@@ -111,7 +121,7 @@ final class LinuxSurfaceTests: XCTestCase {
             XCTAssertEqual(heard.frames.count, 1, "a move alone is nothing to the renderer")
             y.value = 200
             sync(host)
-            XCTAssertEqual(heard.frames.last?.isVisible, false)
+            XCTAssertEqual(heard.frames.last?.isVisible, false, "placed \(String(describing: fake.placed[1])), clips \(self.clips(host))")
             XCTAssertEqual(fake.hidden, [1])
             y.value = 0
             sync(host)
