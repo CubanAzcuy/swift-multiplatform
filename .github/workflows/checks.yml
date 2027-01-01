@@ -65,6 +65,7 @@ jobs:
           repository: CubanAzcuy/swift-multiplatform-tools
           path: swift-multiplatform-tools
           persist-credentials: false
+      - run: swift-multiplatform-tools/Linux/get-swift.sh
       # What `swift-multiplatform linux check` asks for to build.
       - name: Install system packages
         run: |
@@ -110,6 +111,7 @@ jobs:
           repository: CubanAzcuy/swift-multiplatform-tools
           path: swift-multiplatform-tools
           persist-credentials: false
+      - run: swift-multiplatform-tools/Linux/get-swift.sh
       # Swift's Android SDK, with its checksum. The runner has the NDK, the Android SDK and Java.
       - run: swift-multiplatform-tools/setup --yes
       - name: Build the template app
