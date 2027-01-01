@@ -71,7 +71,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config unzip fonts-noto-core libfontconfig-dev libfreetype-dev libssl-dev libcurl4-openssl-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libsqlite3-dev \
-            libegl-dev libgles-dev libdbus-1-dev libibus-1.0-dev libudev-dev libdecor-0-dev
+            libegl-dev libgles-dev libgl-dev libdbus-1-dev libibus-1.0-dev libudev-dev libdecor-0-dev
       # Each script checks the SHA-256 of what it downloads.
       - name: Get Skia, SDL and AccessKit
         run: |
@@ -93,6 +93,8 @@ jobs:
     env:
       # The app takes the libraries from these folders, not from GitHub: so it is built against the change.
       SWIFT_MULTIPLATFORM_LOCAL: ${{ github.workspace }}
+      # The NDK the library is developed with. The runner's default, 27, has other nullability in its C headers.
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/30.0.16248370
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

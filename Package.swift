@@ -86,8 +86,10 @@ package.targets += [
 #if os(Linux)
 #if arch(arm64)
 let skiaLibraries = "out/Release-linux-arm64"
+let skiaSystemLibraries: [String] = []
 #else
 let skiaLibraries = "out/Release-linux-x64"
+let skiaSystemLibraries = ["GL"]        // the x86_64 Skia has GLX in it as well
 #endif
 // Only with a Skia built for this processor there: without its libraries the link would end in a long list of missing symbols.
 if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(atPath: "\(skia)/\(skiaLibraries)/libskia.a") {
@@ -103,7 +105,7 @@ if let skia = Context.environment["SKIA_DIR"], FileManager.default.fileExists(at
     let windowDefines = sdl == nil ? [] : [("COMPOSE_SDL", "1"), ("SK_GANESH", nil), ("SK_GL", nil)] as [(String, String?)]
     // Skia's libraries need each other in both directions, so a linker that reads them once, in order, gets them twice.
     // Skia links EGL and OpenGL ES directly; everything else the window needs, SDL loads when it opens.
-    let linked = found + found + ["fontconfig", "freetype"] + (sdl == nil ? [] : ["SDL3", "EGL", "GLESv2", "m", "dl", "pthread"])
+    let linked = found + found + ["fontconfig", "freetype"] + (sdl == nil ? [] : ["SDL3", "EGL", "GLESv2"] + skiaSystemLibraries + ["m", "dl", "pthread"])
     package.targets += [
         .target(name: "SwiftMultiplatformSkia", exclude: [],
                 cxxSettings: [.headerSearchPath(".")] + (defines + windowDefines).map { .define($0.0, to: $0.1) } + (flagsAreGiven ? [] : [.unsafeFlags(folders + ["-fno-rtti"])]),
