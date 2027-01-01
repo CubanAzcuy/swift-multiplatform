@@ -74,10 +74,10 @@ func PhoneServicesScreen() {
         SwiftMultiplatformMaterial3.Text("Linux has none of the phone's services yet: these buttons do nothing or say so.")
         #endif
         #else
-        SwiftMultiplatformMaterial3.Text(result.value, color: Color.blue)
+        SwiftMultiplatformCupertino.Text(result.value, color: Color.blue)
         #endif
         let network = connectivity.map { $0.isConnected ? ($0.isMetered ? "connected, metered" : "connected") : "no network" }
-        SwiftMultiplatformMaterial3.Text("Network: \(network ?? "unknown")")
+        Text("Network: \(network ?? "unknown")")
         ServiceButton("Camera permission (\(camera.status?.rawValue ?? "unknown"))") { camera.launchPermissionRequest() }
         ServiceButton("Notification permission (\(notifications.status?.rawValue ?? "unknown"))") { notifications.launchPermissionRequest() }
         ServiceButton("Microphone permission (\(microphone.status?.rawValue ?? "unknown"))") { microphone.launchPermissionRequest() }
