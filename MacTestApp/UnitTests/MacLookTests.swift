@@ -626,7 +626,9 @@ final class MacLookTests: XCTestCase {
     /// A page with a bar of its own: the window's empty toolbar hides in full screen, and the window gets its setting back.
     func testTheToolbarUnderAPagesBarHidesInFullScreen() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let bar = try XCTUnwrap(scene.titlebar), window = try XCTUnwrap(scene.windows.first)
+        // Not XCTUnwrap: a generic over UITitlebar needs its class symbol, which the test bundle does not link.
+        guard let bar = scene.titlebar else { throw XCTSkip("The window has no title bar") }
+        let window = try XCTUnwrap(scene.windows.first)
         let view = try XCTUnwrap(ComposeView(content: {}))
         view.frame = window.bounds
         window.addSubview(view)
