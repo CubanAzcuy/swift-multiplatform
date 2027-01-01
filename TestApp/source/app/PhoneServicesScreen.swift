@@ -9,6 +9,9 @@ import SwiftMultiplatformBluetooth
 import SwiftMultiplatformCapture
 import SwiftMultiplatform
 import SwiftMultiplatformMaterial3
+#if !os(Android) && !os(Linux)
+import SwiftMultiplatformCupertino
+#endif
 import SwiftMultiplatformRuntime
 
 /// One button for each of the platform bridge's services, and a line that says what came back.
@@ -54,10 +57,10 @@ func PhoneServicesScreen() {
     let bluetooth = rememberPermissionState(.bluetooth) { result.value = "Bluetooth: \($0.rawValue)" }
     let taken = rememberSaveable { mutableStateOf("") }
     let picture = rememberPlatformLauncher(ActivityResultContracts.TakePicture(), onError: failed) { written in
-        Task<Void, Never> { @MainActor in result.value = written ? await outcome("picture") { try await kindAndSize(taken.value) } : "No picture" }
+        _ = Task<Void, Never> { @MainActor in result.value = written ? await outcome("picture") { try await kindAndSize(taken.value) } : "No picture" }
     }
     let film = rememberPlatformLauncher(ActivityResultContracts.CaptureVideo(), onError: failed) { written in
-        Task<Void, Never> { @MainActor in result.value = written ? await outcome("film") { try await kindAndSize(taken.value) } : "No film" }
+        _ = Task<Void, Never> { @MainActor in result.value = written ? await outcome("film") { try await kindAndSize(taken.value) } : "No film" }
     }
     NotificationTapEffect { result.value = "Notification \($0) was tapped" }
     let connectivity = rememberConnectivity()
