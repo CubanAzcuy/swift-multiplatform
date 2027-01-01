@@ -56,8 +56,8 @@ import SwiftUI
                         Box(Modifier.empty.size(140, 60).glassEffect(.clear)) { }
                         Box(Modifier.empty.size(140, 60).glassEffect(.regular.tint(LocalColorScheme.current.blue))) { }
                         Box(Modifier.empty.size(140, 60).glassEffect(.regular.interactive())) { }
-                        SwiftMultiplatform.Button(action: { }, style: .glass) { Spacer(Modifier.empty.size(100, 40)) }
-                        SwiftMultiplatform.Button(action: { }, style: .glassProminent) { Spacer(Modifier.empty.size(100, 40)) }
+                        SwiftMultiplatformCupertino.Button(action: { }, style: .glass) { Spacer(Modifier.empty.size(100, 40)) }
+                        SwiftMultiplatformCupertino.Button(action: { }, style: .glassProminent) { Spacer(Modifier.empty.size(100, 40)) }
                         Box(Modifier.empty.size(160, 160).glassEffect(.regular, in: .rect(cornerRadius: 30))) { }
                     }
                 }
@@ -68,13 +68,13 @@ import SwiftUI
         Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(0, 0, 0))) {
             Column(Modifier.empty.padding(start: 5, top: 40), spacing: 10) {
                 for h in [30, 44, 64, 65, 90, 150] {
-                    Row(spacing: 10) { for w in [30, 60, 90, 120, 200, 240] { Box(Modifier.empty.size(CGFloat(w), CGFloat(h)).glassEffect(.regular, in: .rect(cornerRadius: 12)), contentAlignment: .center) { SwiftMultiplatform.Text("A") } } }
+                    Row(spacing: 10) { for w in [30, 60, 90, 120, 200, 240] { Box(Modifier.empty.size(CGFloat(w), CGFloat(h)).glassEffect(.regular, in: .rect(cornerRadius: 12)), contentAlignment: .center) { SwiftMultiplatformCupertino.Text("A") } } }
                 }
-                Row { for i in 0..<13 { let l = Float(i) * 0.04 + 0.12; Box(Modifier.empty.size(62, 100).background(SwiftMultiplatform.Color(l, l, l)), contentAlignment: .center) { Box(Modifier.empty.size(44, 44).glassEffect(), contentAlignment: .center) { SwiftMultiplatform.Text("A") } } } }
+                Row { for i in 0..<13 { let l = Float(i) * 0.04 + 0.12; Box(Modifier.empty.size(62, 100).background(SwiftMultiplatform.Color(l, l, l)), contentAlignment: .center) { Box(Modifier.empty.size(44, 44).glassEffect(), contentAlignment: .center) { SwiftMultiplatformCupertino.Text("A") } } } }
                 Box(Modifier.empty.padding(20)) { GlassEffectContainer(spacing: 20) { Row(spacing: 10) {
                     for i in 0..<4 { Box(Modifier.empty.size(60).glassEffect(i == 2 ? .regular.tint(LocalColorScheme.current.pink) : .regular), contentAlignment: .center) { Icon(systemName: "star.fill", contentDescription: nil) } }
                 } } }
-                for row in 0..<2 { Row(Modifier.empty.background(row == 0 ? SwiftMultiplatform.Color(1, 1, 1) : SwiftMultiplatform.Color(0.4, 0.4, 0.4)).padding(10), spacing: 10) { for i in 0..<11 { let c = tints[i]; Box(Modifier.empty.size(60, 50).glassEffect(.regular.tint(SwiftMultiplatform.Color(c.0, c.1, c.2))), contentAlignment: .center) { SwiftMultiplatform.Text("A") } } } }
+                for row in 0..<2 { Row(Modifier.empty.background(row == 0 ? SwiftMultiplatform.Color(1, 1, 1) : SwiftMultiplatform.Color(0.4, 0.4, 0.4)).padding(10), spacing: 10) { for i in 0..<11 { let c = tints[i]; Box(Modifier.empty.size(60, 50).glassEffect(.regular.tint(SwiftMultiplatform.Color(c.0, c.1, c.2))), contentAlignment: .center) { SwiftMultiplatformCupertino.Text("A") } } } }
             }
         }
     }
@@ -98,7 +98,7 @@ import SwiftUI
     }
     static func OurJoins() {
         Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(1, 1, 1))) {
-            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { SwiftMultiplatform.Text(words, size: 17, color: SwiftMultiplatform.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
+            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { SwiftMultiplatformCupertino.Text(words, size: 17, color: SwiftMultiplatform.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
             Column(Modifier.empty.padding(start: 40, top: 90), spacing: 20) {
                 Box(Modifier.empty.size(260, 64).glassEffect(.regular)) { }
                 Box(Modifier.empty.size(260, 64).glassEffect(.clear)) { }
@@ -118,7 +118,7 @@ import SwiftUI
     static func OurSheetText() {
         let on = remember { mutableStateOf(true) }
         Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(1, 1, 1))) {
-            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { SwiftMultiplatform.Text(words, size: 17, color: SwiftMultiplatform.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
+            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { SwiftMultiplatformCupertino.Text(words, size: 17, color: SwiftMultiplatform.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
             Sheet(isPresented: on, detents: [.medium]) { Box(Modifier.fillMaxSize()) { } }
         }
     }
@@ -139,10 +139,10 @@ import SwiftUI
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             if let view { view.performClick(at: CGPoint(x: 180, y: view.bounds.height - 50)) }
         }
-        SwiftMultiplatform.NavigationStack {
-            SwiftMultiplatform.NavigationTitle("Mail")
+        SwiftMultiplatformCupertino.NavigationStack {
+            SwiftMultiplatformCupertino.NavigationTitle("Mail")
             Searchable(text: text, scopes: (["All", "Inbox", "Sent"], scope))
-            SwiftMultiplatform.List { for i in 0..<30 { key(i) { SwiftMultiplatform.Text("Row \(i)") } } }
+            SwiftMultiplatformCupertino.List { for i in 0..<30 { key(i) { SwiftMultiplatformCupertino.Text("Row \(i)") } } }
         }
     }
 }

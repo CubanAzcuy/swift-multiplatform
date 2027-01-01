@@ -18,6 +18,7 @@
 import XCTest
 import SwiftMultiplatformSkia
 @testable import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 
 @MainActor
 final class SkiaTextTests: XCTestCase {
@@ -53,7 +54,7 @@ final class SkiaTextTests: XCTestCase {
             let color = mutableStateOf(Color.red)
             let host = SkiaHost(width: 200, height: 60, density: 1) {
                 Box(Modifier.empty.size(200, 60).background(.white)) {
-                    SwiftMultiplatform.Text("HHHH HHHH", style: TextStyle(color: color.value, fontSize: 40.sp, textDecoration: underlined ? .underline : nil))
+                    SwiftMultiplatformMaterial3.Text("HHHH HHHH", style: TextStyle(color: color.value, fontSize: 40.sp, textDecoration: underlined ? .underline : nil))
                 }
             }
             defer { host.close() }

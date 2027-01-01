@@ -13,14 +13,14 @@ func NativeViewsScreen() {
     LazyColumn(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(10)) { list in
         list.item {
             Column(Modifier.empty.fillMaxWidth(), spacing: 8) {
-                SwiftMultiplatform.Text("Android's button counts for Compose: \(clicks.value)")
+                SwiftMultiplatformMaterial3.Text("Android's button counts for Compose: \(clicks.value)")
                 Row(spacing: 12, verticalAlignment: .center) {
                     AndroidView(factory: { c in
                         let b = JavaObject("android.widget.Button", .object(c))!
                         b.set("setOnClickListener", "android.view.View$OnClickListener") { _, _ in clicks.value += 1; return nil }
                         return b
                     }, update: { $0.call("setText", .string("Clicked \(clicks.value)×")) })
-                    SwiftMultiplatform.Button(onClick: { clicks.value += 1 }) { SwiftMultiplatform.Text("Compose") }
+                    SwiftMultiplatformMaterial3.Button(onClick: { clicks.value += 1 }) { SwiftMultiplatformMaterial3.Text("Compose") }
                 }
                 AndroidView(factory: { c in
                     let e = JavaObject("android.widget.EditText", .object(c))!
@@ -29,12 +29,12 @@ func NativeViewsScreen() {
                     e.set("addTextChangedListener", "android.text.TextWatcher") { m, a in if m == "afterTextChanged" { typed.value = a[0].object?.call("toString").string ?? "" }; return nil }
                     return e
                 }, modifier: Modifier.empty.fillMaxWidth(), update: { $0.call("setTextColor", text); $0.call("setHintTextColor", text) })
-                SwiftMultiplatform.Text(typed.value.isEmpty ? "Nothing typed" : "Typed: \(typed.value)")
+                SwiftMultiplatformMaterial3.Text(typed.value.isEmpty ? "Nothing typed" : "Typed: \(typed.value)")
             }
         }
         list.item {
             Column(Modifier.empty.fillMaxWidth(), spacing: 8) {
-                SwiftMultiplatform.Text("Clipped, turned, half see-through, and under a Compose badge")
+                SwiftMultiplatformMaterial3.Text("Clipped, turned, half see-through, and under a Compose badge")
                 Row(spacing: 12, verticalAlignment: .center) {
                     Label("Round", ink, Modifier.empty.size(76).clip(.circle))
                     Label("Turned", ink, Modifier.empty.size(76).rotate(20))
@@ -42,14 +42,14 @@ func NativeViewsScreen() {
                     Box(Modifier.empty.size(76)) {
                         Label("Below", ink, Modifier.empty.fillMaxSize())
                         Box(Modifier.empty.align(.bottomEnd).size(34).background(Color(0xFFFF7043), in: .circle).clickable { menu.value = true }, contentAlignment: .center) { Text("3", size: 14) }
-                        DropdownMenu(expanded: menu.value, onDismissRequest: { menu.value = false }) { DropdownMenuItem(text: { SwiftMultiplatform.Text("Above the view") }, onClick: { menu.value = false; faded.value.toggle() }) }
+                        DropdownMenu(expanded: menu.value, onDismissRequest: { menu.value = false }) { DropdownMenuItem(text: { SwiftMultiplatformMaterial3.Text("Above the view") }, onClick: { menu.value = false; faded.value.toggle() }) }
                     }
                 }
             }
         }
         list.item {
             Column(Modifier.empty.fillMaxWidth(), spacing: 8) {
-                SwiftMultiplatform.Text("An Android list in this list: at its end the page goes on")
+                SwiftMultiplatformMaterial3.Text("An Android list in this list: at its end the page goes on")
                 AndroidView(factory: { c in
                     let all = JavaObject("android.widget.LinearLayout", .object(c))!, scroll = JavaObject("android.widget.ScrollView", .object(c))!
                     all.call("setOrientation", 1)
@@ -61,7 +61,7 @@ func NativeViewsScreen() {
         }
         list.item {
             Column(Modifier.empty.fillMaxWidth(), spacing: 8) {
-                SwiftMultiplatform.Text("A web page, and a surface behind the app with Compose over it")
+                SwiftMultiplatformMaterial3.Text("A web page, and a surface behind the app with Compose over it")
                 AndroidView(factory: { c in
                     let w = JavaObject("android.webkit.WebView", .object(c))!
                     w.call("loadData", "<body style='font:20px sans-serif;background:%23ffe0b2'><h3>A web page</h3><p>Drawn by WebView.</p><input placeholder='Type here'></body>", "text/html", "utf-8")

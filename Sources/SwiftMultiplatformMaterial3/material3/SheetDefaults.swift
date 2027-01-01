@@ -104,7 +104,7 @@ private var DragHandleDescription: String { composeString("m3c_bottom_sheet_drag
 func DragHandleWithTooltip(_ modifier: Modifier, _ content: @escaping () -> Void) {
     Box(Modifier.empty.fillMaxWidth(), contentAlignment: .center) {
         TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { scope in
-            scope.PlainTooltip(modifier: Modifier.empty.semantics { $0.liveRegion = .assertive; $0.paneTitle = DragHandleDescription }) { SwiftMultiplatform.Text(DragHandleDescription) }
+            scope.PlainTooltip(modifier: Modifier.empty.semantics { $0.liveRegion = .assertive; $0.paneTitle = DragHandleDescription }) { SwiftMultiplatformMaterial3.Text(DragHandleDescription) }
         }, state: rememberTooltipState(), modifier: modifier, content: content)
     }
 }

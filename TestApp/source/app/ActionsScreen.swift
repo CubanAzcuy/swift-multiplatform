@@ -10,13 +10,13 @@ func ActionsScreen() {
     let open = rememberSaveable { mutableStateOf(-1) }, menu = rememberSaveable { mutableStateOf(false) }, picked = rememberSaveable { mutableStateOf("Nothing picked") }
     Box(Modifier.empty.fillMaxSize()) {
         Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 12) {
-            SwiftMultiplatform.Text("Split buttons: the arrow turns and its button gets round while open")
+            SwiftMultiplatformMaterial3.Text("Split buttons: the arrow turns and its button gets round while open")
             split(0, "Filled", open, picked)
             split(1, "Tonal", open, picked)
             split(2, "Outlined", open, picked)
             split(3, "Elevated", open, picked)
-            SwiftMultiplatform.Text("Floating button menu: tap the plus")
-            SwiftMultiplatform.Text(picked.value)
+            SwiftMultiplatformMaterial3.Text("Floating button menu: tap the plus")
+            SwiftMultiplatformMaterial3.Text(picked.value)
         }
         FloatingActionButtonMenu(expanded: menu.value, button: {
             ToggleFloatingActionButton(checked: menu.value, onCheckedChange: { menu.value = $0 }) { s in
@@ -25,7 +25,7 @@ func ActionsScreen() {
             }
         }, modifier: Modifier.empty.align(.bottomEnd)) { s in
             for name in ["Reply", "Reply all", "Forward", "Archive", "Snooze"] {
-                key(name) { s.FloatingActionButtonMenuItem(onClick: { picked.value = name; menu.value = false }, text: { SwiftMultiplatform.Text(name) }, icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) }) }
+                key(name) { s.FloatingActionButtonMenuItem(onClick: { picked.value = name; menu.value = false }, text: { SwiftMultiplatformMaterial3.Text(name) }, icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) }) }
             }
         }
     }
@@ -38,7 +38,7 @@ private func split(_ i: Int, _ name: String, _ open: MutableState<Int>, _ picked
     let label: () -> Void = {
         Icon(imageVector: LabIcons.heart, contentDescription: nil, modifier: Modifier.empty.size(SplitButtonDefaults.LeadingIconSize))
         Spacer(Modifier.empty.width(8))
-        SwiftMultiplatform.Text(name)
+        SwiftMultiplatformMaterial3.Text(name)
     }
     let arrow: () -> Void = {
         Icon(imageVector: LabIcons.down, contentDescription: "More choices", modifier: Modifier.empty.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer { $0.rotationZ = CGFloat(turn.value) })
@@ -61,7 +61,7 @@ private func split(_ i: Int, _ name: String, _ open: MutableState<Int>, _ picked
         })
         DropdownMenu(expanded: checked, onDismissRequest: { open.value = -1 }) {
             for choice in ["One", "Two", "Three"] {
-                key(choice) { DropdownMenuItem(text: { SwiftMultiplatform.Text(choice) }, onClick: { picked.value = name + ": " + choice; open.value = -1 }) }
+                key(choice) { DropdownMenuItem(text: { SwiftMultiplatformMaterial3.Text(choice) }, onClick: { picked.value = name + ": " + choice; open.value = -1 }) }
             }
         }
     }

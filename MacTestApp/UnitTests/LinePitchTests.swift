@@ -18,9 +18,9 @@ final class LinePitchTests: XCTestCase {
                     let y = LocalTypography.current
                     let style = ["body": y.body, "title1": y.title1, "headline": y.headline, "subheadline": y.subheadline, "footnote": y.footnote, "caption1": y.caption1, "largeTitle": y.largeTitle][name]!
                     Column {
-                        SwiftMultiplatform.Text("Ag", modifier: Modifier.onSizeChanged { heights[0] = $0.height }, style: style)
-                        SwiftMultiplatform.Text("Ag\nAg", modifier: Modifier.onSizeChanged { heights[1] = $0.height }, style: style)
-                        SwiftMultiplatform.Text("Ag\nAg\nAg", modifier: Modifier.onSizeChanged { heights[2] = $0.height }, style: style)
+                        SwiftMultiplatformCupertino.Text("Ag", modifier: Modifier.onSizeChanged { heights[0] = $0.height }, style: style)
+                        SwiftMultiplatformCupertino.Text("Ag\nAg", modifier: Modifier.onSizeChanged { heights[1] = $0.height }, style: style)
+                        SwiftMultiplatformCupertino.Text("Ag\nAg\nAg", modifier: Modifier.onSizeChanged { heights[2] = $0.height }, style: style)
                     }
                 }
                 try t.waitForIdle()

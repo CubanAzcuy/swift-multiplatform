@@ -54,25 +54,25 @@ final class ListRowHeightTests: XCTestCase {
         let view = try XCTUnwrap(ComposeView(frame: window.bounds) {
             let value = remember { mutableStateOf(0.5) }, picked = remember { mutableStateOf(0) }, count = remember { mutableStateOf(1) }
             let date = remember { mutableStateOf(Date(timeIntervalSince1970: 0)) }
-            SwiftMultiplatform.List(style: plain ? .plain : .insetGrouped) {
-                SwiftMultiplatform.Section {
+            SwiftMultiplatformCupertino.List(style: plain ? .plain : .insetGrouped) {
+                SwiftMultiplatformCupertino.Section {
                     for i in 0 ..< Self.names.count * 2 {
                         key(i) {
                             let m = Modifier.onGloballyPositioned { middle[i] = $0.boundsInRoot(clipBounds: false).midY }
                             switch i / 2 {
-                            case 0: SwiftMultiplatform.Text("one line", modifier: m)
-                            case 1: SwiftMultiplatform.Text("two\nlines", modifier: m)
-                            case 2: SwiftMultiplatform.Button("Bordered", modifier: m, style: .bordered) {}
-                            case 3: SwiftMultiplatform.Button("Large", modifier: m, style: .bordered, controlSize: .large) {}
+                            case 0: SwiftMultiplatformCupertino.Text("one line", modifier: m)
+                            case 1: SwiftMultiplatformCupertino.Text("two\nlines", modifier: m)
+                            case 2: SwiftMultiplatformCupertino.Button("Bordered", modifier: m, style: .bordered) {}
+                            case 3: SwiftMultiplatformCupertino.Button("Large", modifier: m, style: .bordered, controlSize: .large) {}
                             case 4: SegmentedControl(selection: picked, segments: ["One", "Two"], modifier: m)
-                            case 5: SwiftMultiplatform.Slider(value: value, modifier: m)
+                            case 5: SwiftMultiplatformCupertino.Slider(value: value, modifier: m)
                             case 6: ListRow(title: "Title", subtitle: "Below", modifier: m)
                             case 7: Box(m.size(50, 20))
                             case 8: Box(m.size(50, 60))
-                            case 9: SwiftMultiplatform.Toggle("Wi-Fi", isOn: .constant(true), modifier: m)
-                            case 10: SwiftMultiplatform.TextField("Name", text: .constant(""), modifier: m)
-                            case 11: SwiftMultiplatform.Stepper("Count", value: count, modifier: m)
-                            default: SwiftMultiplatform.DatePicker("Date", selection: date, displayedComponents: .date, modifier: m)
+                            case 9: SwiftMultiplatformCupertino.Toggle("Wi-Fi", isOn: .constant(true), modifier: m)
+                            case 10: SwiftMultiplatformCupertino.TextField("Name", text: .constant(""), modifier: m)
+                            case 11: SwiftMultiplatformCupertino.Stepper("Count", value: count, modifier: m)
+                            default: SwiftMultiplatformCupertino.DatePicker("Date", selection: date, displayedComponents: .date, modifier: m)
                             }
                         }
                     }

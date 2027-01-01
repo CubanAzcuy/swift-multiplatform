@@ -342,9 +342,9 @@ final class AdaptiveLayoutTests: XCTestCase {
                 listPane: { pane in pane.AnimatedPane { _ in
                     Box(list.modifier.then(Modifier.empty.clickable {
                         _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, contentKey: 7) }
-                    })) { SwiftMultiplatform.Text("the list") }
+                    })) { SwiftMultiplatformMaterial3.Text("the list") }
                 } },
-                detailPane: { pane in pane.AnimatedPane { _ in Box(detail.modifier) { SwiftMultiplatform.Text("the detail") } } })
+                detailPane: { pane in pane.AnimatedPane { _ in Box(detail.modifier) { SwiftMultiplatformMaterial3.Text("the detail") } } })
         }) { h in
             XCTAssertTrue(h.shows("the list")); XCTAssertFalse(h.shows("the detail"))
             h.tap(200, 400)
@@ -382,7 +382,7 @@ final class AdaptiveLayoutTests: XCTestCase {
         host(width: 400, {
             MaterialTheme {
                 NavigationSuiteScaffold(navigationItems: {
-                    NavigationSuiteItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatform.Text("Home") })
+                    NavigationSuiteItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatformMaterial3.Text("Home") })
                 }) {
                     widthClass.value = currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp
                     Box(body.modifier) {}
@@ -405,7 +405,7 @@ final class AdaptiveLayoutTests: XCTestCase {
             host(width: width, {
                 MaterialTheme {
                     NavigationSuiteScaffold(navigationItems: {
-                        NavigationSuiteItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatform.Text("Home") })
+                        NavigationSuiteItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatformMaterial3.Text("Home") })
                     }) { Box(body.modifier) {} }
                 }
             }) { h in

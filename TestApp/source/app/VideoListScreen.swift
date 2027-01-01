@@ -32,10 +32,10 @@ func VideoListScreen() {
     SharedTransitionLayout(Modifier.empty.fillMaxSize()) { scope in
         Column(Modifier.empty.fillMaxSize()) {
             Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding, vertical: 4), spacing: 8, verticalAlignment: .center) {
-                for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n; limit.value = n == 1 ? 6 : 12; loud.value = -1 }, label: { SwiftMultiplatform.Text(n == 1 ? "List" : "\(n) columns") }) } }
+                for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n; limit.value = n == 1 ? 6 : 12; loud.value = -1 }, label: { SwiftMultiplatformMaterial3.Text(n == 1 ? "List" : "\(n) columns") }) } }
             }
             Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8, verticalAlignment: .center) {
-                for n in [4, 6, 12] { key(n) { FilterChip(selected: limit.value == n, onClick: { limit.value = n; loud.value = -1 }, label: { SwiftMultiplatform.Text("\(n) players") }) } }
+                for n in [4, 6, 12] { key(n) { FilterChip(selected: limit.value == n, onClick: { limit.value = n; loud.value = -1 }, label: { SwiftMultiplatformMaterial3.Text("\(n) players") }) } }
                 playing(pool)
             }
             LazyVerticalGrid(columns: .fixed(columns.value), Modifier.empty.fillMaxSize().testTag("videos"),
@@ -83,7 +83,7 @@ private func row(_ i: Int, _ pool: VideoPlayerPool, _ loud: MutableState<Int>, _
                  size: 12, color: Color(1, 1, 1))
         }
         if details {
-            SwiftMultiplatform.Text("\(feed[i].name), number \(i + 1)")
+            SwiftMultiplatformMaterial3.Text("\(feed[i].name), number \(i + 1)")
             Text("Tap it to open it, its number for sound.", size: 12, color: c.onSurfaceVariant)
         }
     }
@@ -99,8 +99,8 @@ private func page(_ i: Int, _ pool: VideoPlayerPool, _ loud: MutableState<Int>, 
                 if open.value == i { pictures.of(i)((pool, loud, true)) }
             }
             Column(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8) {
-                SwiftMultiplatform.Text("Open: \(feed[i].name), number \(i + 1)")
-                SwiftMultiplatform.Button(onClick: { open.value = -1 }) { SwiftMultiplatform.Text("Back to the list") }
+                SwiftMultiplatformMaterial3.Text("Open: \(feed[i].name), number \(i + 1)")
+                SwiftMultiplatformMaterial3.Button(onClick: { open.value = -1 }) { SwiftMultiplatformMaterial3.Text("Back to the list") }
             }
         }
     }

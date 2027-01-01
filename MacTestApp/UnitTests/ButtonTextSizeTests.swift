@@ -9,7 +9,7 @@ import XCTest
 final class ButtonTextSizeTests: XCTestCase {
     private static let sizes: [UIContentSizeCategory] = [.extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityMedium,
                                                          .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge]
-    private static let controls: [(SwiftUI.ControlSize, SwiftMultiplatform.ControlSize)] = [(.mini, .mini), (.small, .small), (.regular, .regular), (.large, .large)]
+    private static let controls: [(SwiftUI.ControlSize, SwiftMultiplatformCupertino.ControlSize)] = [(.mini, .mini), (.small, .small), (.regular, .regular), (.large, .large)]
 
     private func native<V: View>(_ view: V, _ category: UIContentSizeCategory) -> CGSize {
         let host = UIHostingController(rootView: view.dynamicTypeSize(DynamicTypeSize(category)!).fixedSize())
@@ -43,7 +43,7 @@ final class ButtonTextSizeTests: XCTestCase {
                 for image in [String?.none, "star.fill"] {
                     let a = image.map { native(SwiftUI.Button("Continue", systemImage: $0) {}.buttonStyle(.bordered).controlSize(theirs), category) }
                         ?? native(SwiftUI.Button("Continue") {}.buttonStyle(.bordered).controlSize(theirs), category)
-                    let b = try ours(category, in: root) { SwiftMultiplatform.Button("Continue", systemImage: image, style: .bordered, controlSize: mine) {} }
+                    let b = try ours(category, in: root) { SwiftMultiplatformCupertino.Button("Continue", systemImage: image, style: .bordered, controlSize: mine) {} }
                     let name = "\(category.rawValue.replacingOccurrences(of: "UICTContentSizeCategory", with: "")) \(mine) \(image ?? "text")"
                     print(String(format: "BUTTON|%@|%.1f×%.1f|%.1f×%.1f|%.1f|%.1f", name, a.width, a.height, b.width, b.height, b.width - a.width, b.height - a.height))
                     XCTAssertEqual(a.width, b.width, accuracy: 1.5, name)

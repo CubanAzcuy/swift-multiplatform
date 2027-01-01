@@ -92,8 +92,8 @@ final class HeadlessLayoutTests: XCTestCase {
         let one = Frame(), two = Frame()
         host({
             Column {
-                SwiftMultiplatform.Text("abcde", modifier: one.modifier, style: TextStyle(size: 20))
-                SwiftMultiplatform.Text("aaaa bbbb", modifier: two.modifier.then(Modifier.empty.width(60)), style: TextStyle(size: 20))
+                SwiftMultiplatformMaterial3.Text("abcde", modifier: one.modifier, style: TextStyle(size: 20))
+                SwiftMultiplatformMaterial3.Text("aaaa bbbb", modifier: two.modifier.then(Modifier.empty.width(60)), style: TextStyle(size: 20))
             }
         }) { _ in XCTAssertEqual(one.w, 50); XCTAssertEqual(two.h, 2 * one.h) }
     }
@@ -119,7 +119,7 @@ final class HeadlessLayoutTests: XCTestCase {
         let asking = mutableStateOf(true)
         host({
             if asking.value {
-                AlertDialog(onDismissRequest: { asking.value = false }, confirmButton: { SwiftMultiplatform.Text("OK") }, title: { SwiftMultiplatform.Text("Sure?") })
+                AlertDialog(onDismissRequest: { asking.value = false }, confirmButton: { SwiftMultiplatformMaterial3.Text("OK") }, title: { SwiftMultiplatformMaterial3.Text("Sure?") })
             }
         }) { h in
             XCTAssertTrue(h.shows("Sure?"))
@@ -144,7 +144,7 @@ final class HeadlessLayoutTests: XCTestCase {
             LazyColumn(Modifier.empty.fillMaxSize(), state: state) { list in
                 list.items(count: 1000) { i in
                     DisposableEffect(i) { live += 1; most = max(most, live); return { live -= 1 } }
-                    SwiftMultiplatform.Text("Item \(i)", modifier: Modifier.empty.height(50))
+                    SwiftMultiplatformMaterial3.Text("Item \(i)", modifier: Modifier.empty.height(50))
                 }
             }
         }) { h in
@@ -156,13 +156,13 @@ final class HeadlessLayoutTests: XCTestCase {
     }
     private func rows(_ state: LazyListState) {
         LazyColumn(Modifier.empty.fillMaxSize(), state: state) { list in
-            list.items(count: 100) { i in SwiftMultiplatform.Text("Item \(i)", modifier: Modifier.empty.height(50)) }
+            list.items(count: 100) { i in SwiftMultiplatformMaterial3.Text("Item \(i)", modifier: Modifier.empty.height(50)) }
         }
     }
 
     func testClickRunsAndRecomposes() {
         let count = mutableStateOf(0)
-        host({ Box(Modifier.empty.size(100, 60).clickable { count.value += 1 }) { SwiftMultiplatform.Text("Count \(count.value)") } }) { h in
+        host({ Box(Modifier.empty.size(100, 60).clickable { count.value += 1 }) { SwiftMultiplatformMaterial3.Text("Count \(count.value)") } }) { h in
             h.tap(50, 30); h.tap(50, 30)
             XCTAssertEqual(count.value, 2); XCTAssertTrue(h.shows("Count 2"))
         }
@@ -176,7 +176,7 @@ final class HeadlessLayoutTests: XCTestCase {
     }
     func testMaterialButtonClicksByItsText() {
         var clicks = 0
-        host({ SwiftMultiplatform.Button(onClick: { clicks += 1 }) { SwiftMultiplatform.Text("Save") } }) { h in
+        host({ SwiftMultiplatformMaterial3.Button(onClick: { clicks += 1 }) { SwiftMultiplatformMaterial3.Text("Save") } }) { h in
             guard let at = h.find("Save") else { return XCTFail(h.dump()) }
             h.tap(at.x, at.y)
             XCTAssertEqual(clicks, 1)
@@ -201,7 +201,7 @@ final class HeadlessLayoutTests: XCTestCase {
         }
     }
     func testLongPressSelectsAWordAndCopies() {
-        host({ SelectionContainer { SwiftMultiplatform.Text("alpha beta", style: TextStyle(size: 20)) } }) { h in
+        host({ SelectionContainer { SwiftMultiplatformMaterial3.Text("alpha beta", style: TextStyle(size: 20)) } }) { h in
             h.touch(.down, 75, 10); h.advance(800); h.touch(.up, 75, 10); h.settle()
             XCTAssertEqual(h.view.selectedInContainer, "beta")
             h.view.menu(TextMenuItem.copy.rawValue); h.settle()
@@ -214,9 +214,9 @@ final class HeadlessLayoutTests: XCTestCase {
         host({
             if detail.value {
                 BackHandler { detail.value = false }
-                SwiftMultiplatform.Text("Detail")
+                SwiftMultiplatformMaterial3.Text("Detail")
             } else {
-                SwiftMultiplatform.Text("List", modifier: Modifier.empty.size(100, 40).clickable { detail.value = true })
+                SwiftMultiplatformMaterial3.Text("List", modifier: Modifier.empty.size(100, 40).clickable { detail.value = true })
             }
         }) { h in
             XCTAssertFalse(h.view.canGoBack)
@@ -248,7 +248,7 @@ final class HeadlessLayoutTests: XCTestCase {
         let button = Frame(), toggle = Frame(), slider = Frame()
         host({
             Column {
-                SwiftMultiplatform.Button(onClick: {}, modifier: button.modifier) { SwiftMultiplatform.Text("Go") }
+                SwiftMultiplatformMaterial3.Button(onClick: {}, modifier: button.modifier) { SwiftMultiplatformMaterial3.Text("Go") }
                 Switch(checked: true, onCheckedChange: { _ in }, modifier: toggle.modifier)
                 Slider(value: 0.5, onValueChange: { _ in }, modifier: slider.modifier)
             }
@@ -287,8 +287,8 @@ final class HeadlessLayoutTests: XCTestCase {
     func testDrawingOfTextInPaddedColumn() {
         host(width: 100, height: 100, {
             Column(Modifier.empty.padding(8), spacing: 4) {
-                SwiftMultiplatform.Text("Hi", style: TextStyle(size: 10), color: Color(0, 0, 1))
-                SwiftMultiplatform.Text("there", style: TextStyle(size: 10), color: Color(0, 0, 0))
+                SwiftMultiplatformMaterial3.Text("Hi", style: TextStyle(size: 10), color: Color(0, 0, 1))
+                SwiftMultiplatformMaterial3.Text("there", style: TextStyle(size: 10), color: Color(0, 0, 0))
             }
         }) { h in
             XCTAssertEqual(h.dump(), """

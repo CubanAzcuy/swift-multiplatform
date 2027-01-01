@@ -62,8 +62,8 @@ func DatabaseScreen() {
     LaunchedEffect(true) { _ in opened.value = await Task.detached { Result { try Notes() } }.value }
     switch opened.value {
     case .success(let db)?: NotesList(db)
-    case .failure(let error)?: SwiftMultiplatform.Text("The database did not open: \(error)", modifier: Modifier.empty.padding(pagePadding))
-    case nil: SwiftMultiplatform.Text("Opening the database", modifier: Modifier.empty.padding(pagePadding))
+    case .failure(let error)?: SwiftMultiplatformMaterial3.Text("The database did not open: \(error)", modifier: Modifier.empty.padding(pagePadding))
+    case nil: SwiftMultiplatformMaterial3.Text("Opening the database", modifier: Modifier.empty.padding(pagePadding))
     }
 }
 
@@ -93,43 +93,43 @@ private func NotesList(_ db: Notes) {
     }
 
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(8)) {
-        SwiftMultiplatform.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
-            label: { SwiftMultiplatform.Text("Search, or a new note") }, singleLine: true)
+        SwiftMultiplatformMaterial3.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
+            label: { SwiftMultiplatformMaterial3.Text("Search, or a new note") }, singleLine: true)
         Row(horizontalArrangement: .spacedBy(8)) {
-            SwiftMultiplatform.Button(onClick: {
+            SwiftMultiplatformMaterial3.Button(onClick: {
                 attempt {
                     let title = text.value.isEmpty ? "note \((count.value?.count ?? 0) + 1)" : text.value
                     try await db.pool.write { try NoteQueries.add($0, title: title) }
                     text.value = ""
                 }
-            }) { SwiftMultiplatform.Text("Add") }
-            SwiftMultiplatform.FilledTonalButton(onClick: {
+            }) { SwiftMultiplatformMaterial3.Text("Add") }
+            SwiftMultiplatformMaterial3.FilledTonalButton(onClick: {
                 attempt { status.value = "10 000 rows in one transaction: \(try await db.insert(10_000)) ms" }
-            }) { SwiftMultiplatform.Text("Add 10 000") }
-            SwiftMultiplatform.OutlinedButton(onClick: {
+            }) { SwiftMultiplatformMaterial3.Text("Add 10 000") }
+            SwiftMultiplatformMaterial3.OutlinedButton(onClick: {
                 attempt {
                     version.value = try await Task.detached { try db.migrate(to: 2); return try db.version() }.value
                     status.value = "Migrated: a star for every note"
                 }
-            }, enabled: !starred) { SwiftMultiplatform.Text("Migrate to 2") }
+            }, enabled: !starred) { SwiftMultiplatformMaterial3.Text("Migrate to 2") }
         }
-        SwiftMultiplatform.TextButton(onClick: { formats.value = formats.value.isEmpty ? formatLines() : [] }) {
-            SwiftMultiplatform.Text(formats.value.isEmpty ? "Formats" : "Hide formats")
+        SwiftMultiplatformMaterial3.TextButton(onClick: { formats.value = formats.value.isEmpty ? formatLines() : [] }) {
+            SwiftMultiplatformMaterial3.Text(formats.value.isEmpty ? "Formats" : "Hide formats")
         }
-        for line in formats.value { SwiftMultiplatform.Text(line, style: MaterialThemeValues.typography.bodySmall) }
-        SwiftMultiplatform.Text("\(count.value?.count ?? 0) rows, version \(version.value). \(status.value)", style: MaterialThemeValues.typography.bodySmall)
+        for line in formats.value { SwiftMultiplatformMaterial3.Text(line, style: MaterialThemeValues.typography.bodySmall) }
+        SwiftMultiplatformMaterial3.Text("\(count.value?.count ?? 0) rows, version \(version.value). \(status.value)", style: MaterialThemeValues.typography.bodySmall)
         LazyColumn(Modifier.empty.fillMaxSize()) { l in
             l.items(count: list.count, key: { list[$0].id }) { i in
                 let note = list[i]
                 Row(Modifier.empty.fillMaxWidth().padding(vertical: 4), verticalAlignment: .center) {
-                    SwiftMultiplatform.Text(note.title, modifier: Modifier.empty.weight(1))
+                    SwiftMultiplatformMaterial3.Text(note.title, modifier: Modifier.empty.weight(1))
                     if starred {
-                        SwiftMultiplatform.TextButton(onClick: { attempt { let id = note.id; try await db.pool.write { try NoteQueries.toggleStar($0, id: id) } } }) {
-                            SwiftMultiplatform.Text(note.starred != 0 ? "★" : "☆")
+                        SwiftMultiplatformMaterial3.TextButton(onClick: { attempt { let id = note.id; try await db.pool.write { try NoteQueries.toggleStar($0, id: id) } } }) {
+                            SwiftMultiplatformMaterial3.Text(note.starred != 0 ? "★" : "☆")
                         }
                     }
-                    SwiftMultiplatform.TextButton(onClick: { attempt { let id = note.id; try await db.pool.write { try NoteQueries.remove($0, id: id) } } }) {
-                        SwiftMultiplatform.Text("Delete")
+                    SwiftMultiplatformMaterial3.TextButton(onClick: { attempt { let id = note.id; try await db.pool.write { try NoteQueries.remove($0, id: id) } } }) {
+                        SwiftMultiplatformMaterial3.Text("Delete")
                     }
                 }
             }
@@ -139,6 +139,6 @@ private func NotesList(_ db: Notes) {
 #else
 @Composable
 func DatabaseScreen() {
-    SwiftMultiplatform.Text("Put the GRDBSq package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
+    SwiftMultiplatformMaterial3.Text("Put the GRDBSq package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
 }
 #endif

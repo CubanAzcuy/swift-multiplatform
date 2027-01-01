@@ -10,7 +10,7 @@ func InputExtrasScreen() {
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
         Row(spacing: 6) {
             for (i, name) in ["Login", "Mouse", "Fonts", "Pen"].enumerated() {
-                FilterChip(selected: tab.value == i, onClick: { tab.value = i }, label: { SwiftMultiplatform.Text(name) })
+                FilterChip(selected: tab.value == i, onClick: { tab.value = i }, label: { SwiftMultiplatformMaterial3.Text(name) })
             }
         }
         Column(Modifier.empty.fillMaxWidth().weight(1).verticalScroll(rememberScrollState()), spacing: 10) {
@@ -32,32 +32,32 @@ private func InputLogin() {
     let autofill = LocalAutofillManager.current
     OutlinedTextField(value: user.value, onValueChange: { user.value = $0 },
                       modifier: Modifier.empty.fillMaxWidth().semantics { $0.contentType = .Username },
-                      label: { SwiftMultiplatform.Text("User name") }, singleLine: true)
+                      label: { SwiftMultiplatformMaterial3.Text("User name") }, singleLine: true)
     OutlinedTextField(value: password.value, onValueChange: { password.value = $0 },
                       modifier: Modifier.empty.fillMaxWidth().semantics { $0.contentType = .Password },
-                      label: { SwiftMultiplatform.Text("Password") }, visualTransformation: PasswordVisualTransformation(), singleLine: true)
+                      label: { SwiftMultiplatformMaterial3.Text("Password") }, visualTransformation: PasswordVisualTransformation(), singleLine: true)
     OutlinedTextField(value: fresh.value, onValueChange: { fresh.value = $0 },
                       modifier: Modifier.empty.fillMaxWidth().semantics { $0.contentType = .NewPassword },
-                      label: { SwiftMultiplatform.Text("New password") }, visualTransformation: PasswordVisualTransformation(), singleLine: true)
+                      label: { SwiftMultiplatformMaterial3.Text("New password") }, visualTransformation: PasswordVisualTransformation(), singleLine: true)
     OutlinedTextField(value: mail.value, onValueChange: { mail.value = $0 },
                       modifier: Modifier.empty.fillMaxWidth().semantics { $0.contentType = .EmailAddress },
-                      label: { SwiftMultiplatform.Text("E-mail") }, singleLine: true)
-    SwiftMultiplatform.Button(onClick: { autofill?.commit(); saved.value += 1 }) { SwiftMultiplatform.Text("Save") }
+                      label: { SwiftMultiplatformMaterial3.Text("E-mail") }, singleLine: true)
+    SwiftMultiplatformMaterial3.Button(onClick: { autofill?.commit(); saved.value += 1 }) { SwiftMultiplatformMaterial3.Text("Save") }
     #if os(Linux)
     let needs = "Linux has no autofill service."
     #else
     let needs = "Needs an autofill service turned on in Android's settings."
     #endif
-    SwiftMultiplatform.Text(saved.value == 0 ? needs : "Committed \(saved.value) times.")
+    SwiftMultiplatformMaterial3.Text(saved.value == 0 ? needs : "Committed \(saved.value) times.")
 }
 
 @Composable
 private func InputMouse() {
     let notes = rememberSaveable { mutableStateOf("Click to place the cursor. Drag to select.\nDouble click takes a word, triple click a paragraph.\nShift and click extends. Right click opens the menu.") }
-    SwiftMultiplatform.Text("With a mouse or trackpad. The wheel scrolls the list below; dragging it with the mouse does not.")
+    SwiftMultiplatformMaterial3.Text("With a mouse or trackpad. The wheel scrolls the list below; dragging it with the mouse does not.")
     OutlinedTextField(value: notes.value, onValueChange: { notes.value = $0 }, modifier: Modifier.empty.fillMaxWidth())
     Column(Modifier.empty.fillMaxWidth().height(160).verticalScroll(rememberScrollState()), spacing: 4) {
-        for i in 1...20 { SwiftMultiplatform.Text("Row \(i)") }
+        for i in 1...20 { SwiftMultiplatformMaterial3.Text("Row \(i)") }
     }
 }
 
@@ -65,14 +65,14 @@ private func InputMouse() {
 private func InputFonts() {
     let words = rememberSaveable { mutableStateOf("Hamburgefontsiv 123") }
     for (name, family) in [("Serif", FontFamily.Serif), ("Monospace", FontFamily.Monospace), ("Cursive", FontFamily.Cursive)] {
-        SwiftMultiplatform.Text("\(name): Hamburgefontsiv", style: TextStyle.Default.copy(fontFamily: family))
+        SwiftMultiplatformMaterial3.Text("\(name): Hamburgefontsiv", style: TextStyle.Default.copy(fontFamily: family))
         OutlinedTextField(value: words.value, onValueChange: { words.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
-                          textStyle: TextStyle.Default.copy(fontFamily: family), label: { SwiftMultiplatform.Text(name) }, singleLine: true)
+                          textStyle: TextStyle.Default.copy(fontFamily: family), label: { SwiftMultiplatformMaterial3.Text(name) }, singleLine: true)
     }
     let density = LocalDensity.current
     for scale in [CGFloat(1), 2] {
         CompositionLocalProvider(LocalDensity.provides(Density(density: density.density, fontScale: scale))) {
-            SwiftMultiplatform.Text("Font scale \(Int(scale))")
+            SwiftMultiplatformMaterial3.Text("Font scale \(Int(scale))")
             OutlinedTextField(value: words.value, onValueChange: { words.value = $0 }, modifier: Modifier.empty.fillMaxWidth(), singleLine: true)
         }
     }
@@ -81,7 +81,7 @@ private func InputFonts() {
 @Composable
 private func InputPen() {
     let text = rememberSaveable { mutableStateOf("") }
-    SwiftMultiplatform.Text("Android 14 and a stylus: write on the field. The keyboard turns the writing into text.")
+    SwiftMultiplatformMaterial3.Text("Android 14 and a stylus: write on the field. The keyboard turns the writing into text.")
     OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: Modifier.empty.fillMaxWidth().heightIn(min: 120),
-                      label: { SwiftMultiplatform.Text("Write here") })
+                      label: { SwiftMultiplatformMaterial3.Text("Write here") })
 }

@@ -42,16 +42,16 @@ func StorageNetworkScreen() {
 @Composable
 private func SettingsCase() {
     let scope = rememberCoroutineScope()
-    SwiftMultiplatform.Text("1. Settings. Close the app from recents and open it again: the switch and the count stay, and starts goes up by one")
+    SwiftMultiplatformMaterial3.Text("1. Settings. Close the app from recents and open it again: the switch and the count stay, and starts goes up by one")
     if let store = Stored.shared.settings {
         let p = store.data
-        SwiftMultiplatform.Text("Starts: \(p[launches] ?? 0). Taps: \(p[taps] ?? 0)")
+        SwiftMultiplatformMaterial3.Text("Starts: \(p[launches] ?? 0). Taps: \(p[taps] ?? 0)")
         Row(spacing: 16, verticalAlignment: .center) {
-            Button(onClick: { scope.launch { try? await store.edit { $0[taps] = ($0[taps] ?? 0) + 1 } } }) { SwiftMultiplatform.Text("Tap") }
+            Button(onClick: { scope.launch { try? await store.edit { $0[taps] = ($0[taps] ?? 0) + 1 } } }) { SwiftMultiplatformMaterial3.Text("Tap") }
             Switch(checked: p[switchedOn] ?? false, onCheckedChange: { on in scope.launch { try? await store.edit { $0[switchedOn] = on } } })
         }
     } else {
-        SwiftMultiplatform.Text("Settings could not be opened")
+        SwiftMultiplatformMaterial3.Text("Settings could not be opened")
     }
 }
 
@@ -59,19 +59,19 @@ private func SettingsCase() {
 private func SecretCase() {
     let scope = rememberCoroutineScope()
     let shown = remember { mutableStateOf("Press Read") }
-    SwiftMultiplatform.Text("2. A secret in the Keystore. Save, restart the app, Read: the same number")
+    SwiftMultiplatformMaterial3.Text("2. A secret in the Keystore. Save, restart the app, Read: the same number")
     Row(spacing: 8) {
         Button(onClick: { scope.launch { await secret(shown) { s in
             let number = String(Int.random(in: 100000 ... 999999))
             try await s.set(Array(number.utf8), for: "number")
             return "Saved \(number)"
-        } } }) { SwiftMultiplatform.Text("Save") }
+        } } }) { SwiftMultiplatformMaterial3.Text("Save") }
         Button(onClick: { scope.launch { await secret(shown) { s in
             try await s.get("number").map { "Read \(String(decoding: $0, as: UTF8.self))" } ?? "Nothing saved"
-        } } }) { SwiftMultiplatform.Text("Read") }
-        Button(onClick: { scope.launch { await secret(shown) { s in try await s.delete("number"); return "Deleted" } } }) { SwiftMultiplatform.Text("Delete") }
+        } } }) { SwiftMultiplatformMaterial3.Text("Read") }
+        Button(onClick: { scope.launch { await secret(shown) { s in try await s.delete("number"); return "Deleted" } } }) { SwiftMultiplatformMaterial3.Text("Delete") }
     }
-    SwiftMultiplatform.Text(shown.value)
+    SwiftMultiplatformMaterial3.Text(shown.value)
 }
 
 @MainActor private func secret(_ shown: MutableState<String>, _ work: (SecureStorage) async throws -> String) async {
@@ -86,11 +86,11 @@ private func byte(_ i: Int) -> UInt8 { UInt8(truncatingIfNeeded: i &* 31 &+ i >>
 private func EncryptedFileCase() {
     let scope = rememberCoroutineScope()
     let shown = remember { mutableStateOf("Not run") }
-    SwiftMultiplatform.Text("3. An encrypted file of 1 MB: written, read from ten places, then one byte is changed. All lines should say OK")
+    SwiftMultiplatformMaterial3.Text("3. An encrypted file of 1 MB: written, read from ten places, then one byte is changed. All lines should say OK")
     Button(onClick: { scope.launch {
         do { shown.value = try await Task.detached { try await encryptedFileCheck() }.value } catch { shown.value = "Failed: \(error)" }
-    } }) { SwiftMultiplatform.Text("Run") }
-    SwiftMultiplatform.Text(shown.value)
+    } }) { SwiftMultiplatformMaterial3.Text("Run") }
+    SwiftMultiplatformMaterial3.Text(shown.value)
 }
 
 private func encryptedFileCheck() async throws -> String {
@@ -125,7 +125,7 @@ private func DownloadCase() {
     let running = remember { mutableStateOf(Task<Void, Never>?.none) }
     let fraction = remember { mutableStateOf(Float(0)) }
     let shown = remember { mutableStateOf("Not started") }
-    SwiftMultiplatform.Text("4. A 4 MB download from a server inside the app, a few seconds long. Cancel stops it and leaves no file")
+    SwiftMultiplatformMaterial3.Text("4. A 4 MB download from a server inside the app, a few seconds long. Cancel stops it and leaves no file")
     Row(spacing: 8) {
         Button(onClick: {
             running.value?.cancel()
@@ -134,17 +134,17 @@ private func DownloadCase() {
                 catch is CancellationError { shown.value = "Cancelled; file left behind: \(downloadPath().map(Files.exists) ?? false)" }
                 catch { shown.value = "Failed: \(error)" }
             }
-        }) { SwiftMultiplatform.Text("Download") }
-        Button(onClick: { running.value?.cancel() }) { SwiftMultiplatform.Text("Cancel") }
+        }) { SwiftMultiplatformMaterial3.Text("Download") }
+        Button(onClick: { running.value?.cancel() }) { SwiftMultiplatformMaterial3.Text("Cancel") }
         Button(onClick: { scope.launch {
             do {
                 let r = try await PlatformHttp().send(HttpRequest("https://example.com/"))
                 shown.value = "example.com: \(r.status), \(r.body.count) bytes"
             } catch { shown.value = "Failed: \(error)" }
-        } }) { SwiftMultiplatform.Text("example.com") }
+        } }) { SwiftMultiplatformMaterial3.Text("example.com") }
     }
     LinearProgressIndicator(progress: { fraction.value }, modifier: Modifier.empty.fillMaxWidth())
-    SwiftMultiplatform.Text(shown.value)
+    SwiftMultiplatformMaterial3.Text(shown.value)
 }
 
 private func downloadPath() -> String? { Stored.shared.folders.map { $0.cache + "/lab-download" } }

@@ -11,7 +11,7 @@ func ScrollEndsScreen() {
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
             for (i, name) in ["Platform", "iOS bounce", "None"].enumerated() {
-                FilterChip(selected: style.value == i, onClick: { style.value = i }, label: { SwiftMultiplatform.Text(name) })
+                FilterChip(selected: style.value == i, onClick: { style.value = i }, label: { SwiftMultiplatformMaterial3.Text(name) })
             }
         }
         CompositionLocalProvider(LocalOverscrollFactory.provides(factories[style.value])) {
@@ -32,5 +32,5 @@ func ScrollEndsScreen() {
 
 @Composable
 private func tile(_ text: String, _ modifier: Modifier) {
-    Box(modifier.background(MaterialThemeValues.colorScheme.surfaceContainerHigh, shape: .rounded(12)), contentAlignment: .center) { SwiftMultiplatform.Text(text) }
+    Box(modifier.background(MaterialThemeValues.colorScheme.surfaceContainerHigh, shape: .rounded(12)), contentAlignment: .center) { SwiftMultiplatformMaterial3.Text(text) }
 }

@@ -15,9 +15,9 @@ extension IPadPages {
     case "native-tabcustombar": UIHostingController(rootView: NTabCustom(placement: .tabBar))
     case "ours-tabcustom": ComposeUIViewController { OurTabCustom(.sidebar) }
     case "ours-tabcustombar": ComposeUIViewController { OurTabCustom(.tabBar) }
-    case "ours-tints0": ComposeUIViewController { SwiftMultiplatform.List { OTints() } }
-    case "ours-tints1": ComposeUIViewController { SwiftMultiplatform.NavigationStack { Column { OTints() } } }
-    case "ours-tints2": ComposeUIViewController { SwiftMultiplatform.NavigationStack { SwiftMultiplatform.List { OTints() } } }
+    case "ours-tints0": ComposeUIViewController { SwiftMultiplatformCupertino.List { OTints() } }
+    case "ours-tints1": ComposeUIViewController { SwiftMultiplatformCupertino.NavigationStack { Column { OTints() } } }
+    case "ours-tints2": ComposeUIViewController { SwiftMultiplatformCupertino.NavigationStack { SwiftMultiplatformCupertino.List { OTints() } } }
     case "ours-tints3": ComposeUIViewController { Column { OTints() } }
     case "native-tints0": UIHostingController(rootView: SwiftUI.List { NTints() })
     case "native-tints1": UIHostingController(rootView: SwiftUI.NavigationStack { SwiftUI.VStack { NTints() } })
@@ -38,26 +38,26 @@ struct NTints: SwiftUI.View {
 }
 
 static func OTints() {
-    SwiftMultiplatform.Button("MMMMMMMMMM", style: .borderless) {}
-    SwiftMultiplatform.Label("Mail", systemImage: "envelope.fill")
+    SwiftMultiplatformCupertino.Button("MMMMMMMMMM", style: .borderless) {}
+    SwiftMultiplatformCupertino.Label("Mail", systemImage: "envelope.fill")
     let v = remember { mutableStateOf(1.0) }
-    SwiftMultiplatform.Slider(value: v); SwiftMultiplatform.ProgressView(value: 1)
+    SwiftMultiplatformCupertino.Slider(value: v); SwiftMultiplatformCupertino.ProgressView(value: 1)
 }
 
-static func OurTabCustom(_ placement: SwiftMultiplatform.AdaptableTabBarPlacement) {
-    let custom = remember { mutableStateOf(SwiftMultiplatform.TabViewCustomization()) }, tab = remember { mutableStateOf(0) }
-    func page(_ name: String) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { SwiftMultiplatform.Text(name + " " + ((try? JSONEncoder().encode(custom.value)).map { String(decoding: $0, as: UTF8.self) } ?? "")) } }
-    SwiftMultiplatform.TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement, customization: custom.binding) {
-        SwiftMultiplatform.Tab("Watch", systemImage: "play", customizationID: "watch", customizationBehavior: .disabled) { page("Watch") }
-        SwiftMultiplatform.Tab("Listen", systemImage: "music.note", customizationID: "listen") { page("Listen") }
-        SwiftMultiplatform.Tab("Read", systemImage: "book", customizationID: "read") { page("Read") }
-        SwiftMultiplatform.Tab("Draw", systemImage: "pencil", customizationID: "draw", defaultTabBarVisibility: .hidden) { page("Draw") }
-        SwiftMultiplatform.TabSection("Library", customizationID: "library") {
-            SwiftMultiplatform.Tab("Albums", systemImage: "square.stack", customizationID: "albums") { page("Albums") }
-            SwiftMultiplatform.Tab("Artists", systemImage: "music.mic", customizationID: "artists") { page("Artists") }
+static func OurTabCustom(_ placement: SwiftMultiplatformCupertino.AdaptableTabBarPlacement) {
+    let custom = remember { mutableStateOf(SwiftMultiplatformCupertino.TabViewCustomization()) }, tab = remember { mutableStateOf(0) }
+    func page(_ name: String) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { SwiftMultiplatformCupertino.Text(name + " " + ((try? JSONEncoder().encode(custom.value)).map { String(decoding: $0, as: UTF8.self) } ?? "")) } }
+    SwiftMultiplatformCupertino.TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement, customization: custom.binding) {
+        SwiftMultiplatformCupertino.Tab("Watch", systemImage: "play", customizationID: "watch", customizationBehavior: .disabled) { page("Watch") }
+        SwiftMultiplatformCupertino.Tab("Listen", systemImage: "music.note", customizationID: "listen") { page("Listen") }
+        SwiftMultiplatformCupertino.Tab("Read", systemImage: "book", customizationID: "read") { page("Read") }
+        SwiftMultiplatformCupertino.Tab("Draw", systemImage: "pencil", customizationID: "draw", defaultTabBarVisibility: .hidden) { page("Draw") }
+        SwiftMultiplatformCupertino.TabSection("Library", customizationID: "library") {
+            SwiftMultiplatformCupertino.Tab("Albums", systemImage: "square.stack", customizationID: "albums") { page("Albums") }
+            SwiftMultiplatformCupertino.Tab("Artists", systemImage: "music.mic", customizationID: "artists") { page("Artists") }
         }
-        SwiftMultiplatform.TabSection("Playlists", customizationID: "playlists") {
-            SwiftMultiplatform.Tab("Mix", systemImage: "sparkles", customizationID: "mix") { page("Mix") }
+        SwiftMultiplatformCupertino.TabSection("Playlists", customizationID: "playlists") {
+            SwiftMultiplatformCupertino.Tab("Mix", systemImage: "sparkles", customizationID: "mix") { page("Mix") }
         }
     }
 }

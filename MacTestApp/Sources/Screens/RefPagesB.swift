@@ -113,7 +113,7 @@ extension IPadPages {
         }
     }
 
-    private static func OurPopEdge(edge: SwiftMultiplatform.Edge?, x: CGFloat, y: CGFloat, tall: Bool = false, fill: SwiftMultiplatform.Color? = nil) {
+    private static func OurPopEdge(edge: SwiftMultiplatformCupertino.Edge?, x: CGFloat, y: CGFloat, tall: Bool = false, fill: SwiftMultiplatform.Color? = nil) {
         let open = remember { mutableStateOf(true) }
         Box(Modifier.fillMaxSize().background(LocalColorScheme.current.background)) {
             Box(Modifier.padding(start: x, top: y)) {
@@ -129,19 +129,19 @@ extension IPadPages {
     private static func OurShapes() {
         Box(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(start: 40, top: 72)) {
             Column(spacing: 20) {
-                for size in [SwiftMultiplatform.ControlSize.small, .regular, .large] {
+                for size in [SwiftMultiplatformCupertino.ControlSize.small, .regular, .large] {
                     Row(spacing: 20, verticalAlignment: .center) {
-                        SwiftMultiplatform.Button("Capsule", style: .bordered, controlSize: size, borderShape: .capsule) {}
-                        SwiftMultiplatform.Button("Rounded", style: .bordered, controlSize: size, borderShape: .roundedRectangle) {}
-                        SwiftMultiplatform.Button("Radius 4", style: .bordered, controlSize: size, borderShape: .roundedRectangle(radius: 4)) {}
-                        SwiftMultiplatform.Button("Go", systemImage: "play", style: .bordered, controlSize: size, borderShape: .circle) {}
+                        SwiftMultiplatformCupertino.Button("Capsule", style: .bordered, controlSize: size, borderShape: .capsule) {}
+                        SwiftMultiplatformCupertino.Button("Rounded", style: .bordered, controlSize: size, borderShape: .roundedRectangle) {}
+                        SwiftMultiplatformCupertino.Button("Radius 4", style: .bordered, controlSize: size, borderShape: .roundedRectangle(radius: 4)) {}
+                        SwiftMultiplatformCupertino.Button("Go", systemImage: "play", style: .bordered, controlSize: size, borderShape: .circle) {}
                     }
                 }
                 Row(spacing: 20, verticalAlignment: .center) {
-                    SwiftMultiplatform.Button("Capsule", style: .glass, borderShape: .capsule) {}
-                    SwiftMultiplatform.Button("Rounded", style: .glass, borderShape: .roundedRectangle) {}
-                    SwiftMultiplatform.Button("Radius 4", style: .glass, borderShape: .roundedRectangle(radius: 4)) {}
-                    SwiftMultiplatform.Button("Go", systemImage: "play", style: .glass, borderShape: .circle) {}
+                    SwiftMultiplatformCupertino.Button("Capsule", style: .glass, borderShape: .capsule) {}
+                    SwiftMultiplatformCupertino.Button("Rounded", style: .glass, borderShape: .roundedRectangle) {}
+                    SwiftMultiplatformCupertino.Button("Radius 4", style: .glass, borderShape: .roundedRectangle(radius: 4)) {}
+                    SwiftMultiplatformCupertino.Button("Go", systemImage: "play", style: .glass, borderShape: .circle) {}
                 }
             }
         }
@@ -175,7 +175,7 @@ extension IPadPages {
     }
 
     private static func OurMotion(kind: String) {
-        let on = remember { mutableStateOf(false) }, shown = remember { mutableStateOf(SwiftMultiplatform.NavigationSplitViewVisibility.all) }
+        let on = remember { mutableStateOf(false) }, shown = remember { mutableStateOf(SwiftMultiplatformCupertino.NavigationSplitViewVisibility.all) }
         DisposableEffect(kind) { MainActor.assumeIsolated { IPadPages.film { v in on.value = v; shown.value = v ? .detailOnly : .all } }; return {} }
         let gray = SwiftMultiplatform.Color(0.5, 0.5, 0.5)
         Box(Modifier.fillMaxSize().background(gray), contentAlignment: .center) {

@@ -5,6 +5,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 
 final class LinuxTextMouseTests: XCTestCase {
     private let ctrl: Int32 = 0x1000, delete: Int32 = 67, a: Int32 = 29, c: Int32 = 31, v: Int32 = 50, x: Int32 = 52
@@ -97,7 +98,7 @@ final class LinuxTextMouseTests: XCTestCase {
         }
     }
     func testSelectableText() {
-        window({ SelectionContainer(Modifier.empty.size(400, 400)) { SwiftMultiplatform.Text("hello world") } }) { w in
+        window({ SelectionContainer(Modifier.empty.size(400, 400)) { SwiftMultiplatformMaterial3.Text("hello world") } }) { w in
             w.click(5, 5); w.click(5, 5)
             w.press(self.c, meta: self.ctrl)
             XCTAssertEqual(w.window.board, "hello")

@@ -66,15 +66,15 @@ func PhoneServicesScreen() {
 
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
         #if os(Android) || os(Linux)
-        SwiftMultiplatform.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
+        SwiftMultiplatformMaterial3.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
         #if os(Linux)
-        SwiftMultiplatform.Text("Linux has none of the phone's services yet: these buttons do nothing or say so.")
+        SwiftMultiplatformMaterial3.Text("Linux has none of the phone's services yet: these buttons do nothing or say so.")
         #endif
         #else
-        SwiftMultiplatform.Text(result.value, color: Color.blue)
+        SwiftMultiplatformMaterial3.Text(result.value, color: Color.blue)
         #endif
         let network = connectivity.map { $0.isConnected ? ($0.isMetered ? "connected, metered" : "connected") : "no network" }
-        SwiftMultiplatform.Text("Network: \(network ?? "unknown")")
+        SwiftMultiplatformMaterial3.Text("Network: \(network ?? "unknown")")
         ServiceButton("Camera permission (\(camera.status?.rawValue ?? "unknown"))") { camera.launchPermissionRequest() }
         ServiceButton("Notification permission (\(notifications.status?.rawValue ?? "unknown"))") { notifications.launchPermissionRequest() }
         ServiceButton("Microphone permission (\(microphone.status?.rawValue ?? "unknown"))") { microphone.launchPermissionRequest() }
@@ -108,9 +108,9 @@ func PhoneServicesScreen() {
 private func ServiceButton(_ label: String, onClick: @escaping () -> Void) {
     // Material on Android and Linux, Cupertino on Apple's platforms.
     #if os(Android) || os(Linux)
-    SwiftMultiplatform.FilledTonalButton(onClick: onClick) { SwiftMultiplatform.Text(label) }
+    SwiftMultiplatformMaterial3.FilledTonalButton(onClick: onClick) { SwiftMultiplatformMaterial3.Text(label) }
     #else
-    SwiftMultiplatform.Button(label, style: .bordered, onClick: onClick)
+    SwiftMultiplatformMaterial3.Button(label, style: .bordered, onClick: onClick)
     #endif
 }
 

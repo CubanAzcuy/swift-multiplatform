@@ -35,24 +35,24 @@ import SwiftUI
     static func Ours() {
         let log = remember { mutableStateOf("-") }, on = remember { mutableStateOf(false) }, value = remember { mutableStateOf(0.5) }, seg = remember { mutableStateOf(0) }
         let steps = remember { mutableStateOf(0) }, alert = remember { mutableStateOf(false) }, text = remember { mutableStateOf("") }
-        SwiftMultiplatform.NavigationStack {
+        SwiftMultiplatformCupertino.NavigationStack {
             NavigationTitle("Focus", displayMode: .inline)
             ToolbarItems(trailing: { ToolbarButton("Add", systemImage: "plus") { log.value = "add" } })
-            SwiftMultiplatform.List {
-                SwiftMultiplatform.Section("Controls") {
+            SwiftMultiplatformCupertino.List {
+                SwiftMultiplatformCupertino.Section("Controls") {
                     Text(log.value, modifier: Modifier.testTag("log"))
-                    SwiftMultiplatform.Button("Plain") { log.value = "plain" }
-                    SwiftMultiplatform.Button("Bordered", style: .bordered) { log.value = "bordered" }
-                    SwiftMultiplatform.Toggle("Toggle", isOn: on)
-                    SwiftMultiplatform.Slider(value: value)
-                    SwiftMultiplatform.Stepper("Steps \(steps.value)", value: steps)
+                    SwiftMultiplatformCupertino.Button("Plain") { log.value = "plain" }
+                    SwiftMultiplatformCupertino.Button("Bordered", style: .bordered) { log.value = "bordered" }
+                    SwiftMultiplatformCupertino.Toggle("Toggle", isOn: on)
+                    SwiftMultiplatformCupertino.Slider(value: value)
+                    SwiftMultiplatformCupertino.Stepper("Steps \(steps.value)", value: steps)
                     SegmentedControl(selection: seg, segments: ["One", "Two", "Three"])
-                    SwiftMultiplatform.TextField("Name", text: text)
-                    SwiftMultiplatform.Button("Alert") { alert.value = true }
+                    SwiftMultiplatformCupertino.TextField("Name", text: text)
+                    SwiftMultiplatformCupertino.Button("Alert") { alert.value = true }
                 }
-                SwiftMultiplatform.Section("Rows") { for i in 0..<30 { SwiftMultiplatform.NavigationLink("Row \(i)") { SwiftMultiplatform.Text("Page \(i)") } } }
+                SwiftMultiplatformCupertino.Section("Rows") { for i in 0..<30 { SwiftMultiplatformCupertino.NavigationLink("Row \(i)") { SwiftMultiplatformCupertino.Text("Page \(i)") } } }
             }
-            SwiftMultiplatform.Alert("Sure?", isPresented: alert, actions: [AlertAction("Yes") { log.value = "yes" }, .cancel("No") { log.value = "no" }])
+            SwiftMultiplatformCupertino.Alert("Sure?", isPresented: alert, actions: [AlertAction("Yes") { log.value = "yes" }, .cancel("No") { log.value = "no" }])
         }
     }
 }

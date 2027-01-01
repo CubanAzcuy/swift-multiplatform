@@ -34,16 +34,16 @@ extension IPadPages {
 
     static func OurPicker(_ which: String) {
         let f = remember { mutableStateOf(1) }
-        func picker(_ title: String = "Flavor") { SwiftMultiplatform.Picker(title, selection: f, options: [0, 1, 2], style: .inline) { flavors[$0] } }
-        SwiftMultiplatform.List {
-            SwiftMultiplatform.Section { SwiftMultiplatform.Text("Above") }
+        func picker(_ title: String = "Flavor") { SwiftMultiplatformCupertino.Picker(title, selection: f, options: [0, 1, 2], style: .inline) { flavors[$0] } }
+        SwiftMultiplatformCupertino.List {
+            SwiftMultiplatformCupertino.Section { SwiftMultiplatformCupertino.Text("Above") }
             switch which {
             case "top": picker()
-            case "section": SwiftMultiplatform.Section { picker() }
+            case "section": SwiftMultiplatformCupertino.Section { picker() }
             case "hidden": picker("")
-            default: SwiftMultiplatform.Section("Head") { SwiftMultiplatform.Text("Before"); picker(); SwiftMultiplatform.Text("After") }
+            default: SwiftMultiplatformCupertino.Section("Head") { SwiftMultiplatformCupertino.Text("Before"); picker(); SwiftMultiplatformCupertino.Text("After") }
             }
-            SwiftMultiplatform.Section { SwiftMultiplatform.Text("Below") }
+            SwiftMultiplatformCupertino.Section { SwiftMultiplatformCupertino.Text("Below") }
         }
     }
 
@@ -104,7 +104,7 @@ extension IPadPages {
             Box(Modifier.height(60)) {}
             ContextMenu(items: [MenuItem("Share", systemImage: "square.and.arrow.up") {}, MenuItem("Delete", systemImage: "trash", role: .destructive) {}],
                         preview: { Box(Modifier.size(300, 200).background(LocalColorScheme.current.green)) {} }) {
-                Box(Modifier.size(200, 80).background(LocalColorScheme.current.orange), contentAlignment: .center) { SwiftMultiplatform.Text("Hold me") }
+                Box(Modifier.size(200, 80).background(LocalColorScheme.current.orange), contentAlignment: .center) { SwiftMultiplatformCupertino.Text("Hold me") }
             }
         }
     }
@@ -190,9 +190,9 @@ extension IPadPages {
             NavigationTitle("Plain", displayMode: .inline)
             let scroll = rememberScrollState()
             LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
-            SwiftMultiplatform.List(style: .plain, state: scroll) {
+            SwiftMultiplatformCupertino.List(style: .plain, state: scroll) {
                 for h in ["Section 0", "I", "A header with a long title"] {
-                    key(h) { SwiftMultiplatform.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).drawBehind { s in
+                    key(h) { SwiftMultiplatformCupertino.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).drawBehind { s in
                         for i in 0..<30 { s.drawRect(SwiftMultiplatform.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 2, height: s.size.height)) }
                     }) {} } } } }
                 }
@@ -205,8 +205,8 @@ extension IPadPages {
             NavigationTitle("Plain", displayMode: large ? .large : .inline)
             let scroll = rememberScrollState()
             LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
-            SwiftMultiplatform.List(style: .plain, state: scroll) {
-                for s in 0..<4 { SwiftMultiplatform.Section("Section \(s)") { for r in 0..<8 { SwiftMultiplatform.Text("Row \(s).\(r) with a longer line of text in it") } } }
+            SwiftMultiplatformCupertino.List(style: .plain, state: scroll) {
+                for s in 0..<4 { SwiftMultiplatformCupertino.Section("Section \(s)") { for r in 0..<8 { SwiftMultiplatformCupertino.Text("Row \(s).\(r) with a longer line of text in it") } } }
             }
         }
     }
@@ -229,7 +229,7 @@ extension IPadPages {
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) { for c in edge ? [(0, 0, 0), (1, 1, 1)] : backdrops { Box(Modifier.weight(1).fillMaxHeight().background(SwiftMultiplatform.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
             Column(Modifier.fillMaxWidth().padding(top: 100), spacing: 20) {
-                for m in [SwiftMultiplatform.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar] { Box(Modifier.fillMaxWidth().height(80).background(m)) {} }
+                for m in [SwiftMultiplatformCupertino.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar] { Box(Modifier.fillMaxWidth().height(80).background(m)) {} }
             }
         }
     }
@@ -283,19 +283,19 @@ extension IPadPages {
 
     static func OurButtonShapes() {
         let on = remember { mutableStateOf(true) }, off = remember { mutableStateOf(false) }, n = remember { mutableStateOf(1) }
-        SwiftMultiplatform.NavigationStack {
+        SwiftMultiplatformCupertino.NavigationStack {
         NavigationTitle("Shapes", displayMode: .inline)
-        ToolbarItem(placement: .topBarTrailing) { SwiftMultiplatform.Button("Edit") {} }
-        SwiftMultiplatform.List {
-            SwiftMultiplatform.Section {
-            SwiftMultiplatform.Stepper("Stepper", value: n.binding, in: 0...5)
-            SwiftMultiplatform.Toggle("On", isOn: on.binding)
-            SwiftMultiplatform.Toggle("Off", isOn: off.binding)
-            SwiftMultiplatform.Button("Button in a list") {}
+        ToolbarItem(placement: .topBarTrailing) { SwiftMultiplatformCupertino.Button("Edit") {} }
+        SwiftMultiplatformCupertino.List {
+            SwiftMultiplatformCupertino.Section {
+            SwiftMultiplatformCupertino.Stepper("Stepper", value: n.binding, in: 0...5)
+            SwiftMultiplatformCupertino.Toggle("On", isOn: on.binding)
+            SwiftMultiplatformCupertino.Toggle("Off", isOn: off.binding)
+            SwiftMultiplatformCupertino.Button("Button in a list") {}
             Row(Modifier.fillMaxWidth().padding(vertical: 11), horizontalArrangement: .spaceBetween) {
-                SwiftMultiplatform.Button("Plain", style: .plain) {}
-                SwiftMultiplatform.Button("Borderless", style: .borderless) {}
-                SwiftMultiplatform.Button("Bordered", style: .bordered) {}
+                SwiftMultiplatformCupertino.Button("Plain", style: .plain) {}
+                SwiftMultiplatformCupertino.Button("Borderless", style: .borderless) {}
+                SwiftMultiplatformCupertino.Button("Bordered", style: .bordered) {}
             }
             }
         }
@@ -423,7 +423,7 @@ extension IPadPages {
                      .section(items: [MenuItem("Two lines", subtitle: "Without a symbol") {}])]
         }
         Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(top: 182), horizontalAlignment: .center) {
-            SwiftMultiplatform.Menu("Open menu", items: items, menuOrder: .fixed)
+            SwiftMultiplatformCupertino.Menu("Open menu", items: items, menuOrder: .fixed)
         }
     }
 }

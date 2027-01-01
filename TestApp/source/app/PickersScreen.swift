@@ -20,13 +20,13 @@ func PickersScreen() {
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal: 8), spacing: 6) {
             for i in 0..<pickerCases.count {
-                key(i) { FilterChip(selected: shown.value == i, onClick: { shown.value = i }, label: { SwiftMultiplatform.Text(pickerCases[i]) }) }
+                key(i) { FilterChip(selected: shown.value == i, onClick: { shown.value = i }, label: { SwiftMultiplatformMaterial3.Text(pickerCases[i]) }) }
             }
         }
         Row(Modifier.empty.fillMaxWidth().padding(horizontal: 8), spacing: 6) {
-            SwiftMultiplatform.TextButton(onClick: { dialog.value = 1 }) { SwiftMultiplatform.Text("Date dialog") }
-            SwiftMultiplatform.TextButton(onClick: { dialog.value = 2 }) { SwiftMultiplatform.Text("Time dialog") }
-            SwiftMultiplatform.TextButton(onClick: { dialog.value = 3 }) { SwiftMultiplatform.Text("Vibrant") }
+            SwiftMultiplatformMaterial3.TextButton(onClick: { dialog.value = 1 }) { SwiftMultiplatformMaterial3.Text("Date dialog") }
+            SwiftMultiplatformMaterial3.TextButton(onClick: { dialog.value = 2 }) { SwiftMultiplatformMaterial3.Text("Time dialog") }
+            SwiftMultiplatformMaterial3.TextButton(onClick: { dialog.value = 3 }) { SwiftMultiplatformMaterial3.Text("Vibrant") }
         }
         Box(Modifier.empty.fillMaxWidth().weight(1), contentAlignment: .topCenter) {
             key(shown.value) {
@@ -39,7 +39,7 @@ func PickersScreen() {
                         if shown.value >= 5 {
                             Row(spacing: 12, verticalAlignment: .center) {
                                 Switch(checked: rolls.value, onCheckedChange: { rolls.value = $0 })
-                                SwiftMultiplatform.Text(rolls.value ? "A flick rolls on (ours)" : "A flick moves one number (Google's)")
+                                SwiftMultiplatformMaterial3.Text(rolls.value ? "A flick rolls on (ours)" : "A flick moves one number (Google's)")
                             }
                         }
                         switch shown.value {
@@ -60,12 +60,12 @@ func PickersScreen() {
                 }
             }
         }
-        SwiftMultiplatform.Text(chosen(shown.value, date, range, time12, time24, field), modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 16, vertical: 8))
+        SwiftMultiplatformMaterial3.Text(chosen(shown.value, date, range, time12, time24, field), modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 16, vertical: 8))
     }
     if dialog.value == 1 {
         DatePickerDialog(onDismissRequest: { dialog.value = 0 },
-                         confirmButton: { SwiftMultiplatform.TextButton(onClick: { dialog.value = 0 }) { SwiftMultiplatform.Text("OK") } },
-                         dismissButton: { SwiftMultiplatform.TextButton(onClick: { dialog.value = 0 }) { SwiftMultiplatform.Text("Cancel") } }) {
+                         confirmButton: { SwiftMultiplatformMaterial3.TextButton(onClick: { dialog.value = 0 }) { SwiftMultiplatformMaterial3.Text("OK") } },
+                         dismissButton: { SwiftMultiplatformMaterial3.TextButton(onClick: { dialog.value = 0 }) { SwiftMultiplatformMaterial3.Text("Cancel") } }) {
             DatePicker(state: date)
         }
     }
@@ -77,12 +77,12 @@ func PickersScreen() {
 private func TimeDialog(_ state: TimePickerState, _ close: @escaping () -> Void) {
     let mode = remember { mutableStateOf(TimePickerDisplayMode.picker) }
     TimePickerDialog(onDismissRequest: close,
-                     confirmButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("OK") } },
+                     confirmButton: { SwiftMultiplatformMaterial3.TextButton(onClick: close) { SwiftMultiplatformMaterial3.Text("OK") } },
                      title: { TimePickerDialogDefaults.Title(displayMode: mode.value) },
                      modeToggleButton: {
                          TimePickerDialogDefaults.DisplayModeToggle(onDisplayModeChange: { mode.value = mode.value == .picker ? .input : .picker }, displayMode: mode.value)
                      },
-                     dismissButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("Cancel") } }) {
+                     dismissButton: { SwiftMultiplatformMaterial3.TextButton(onClick: close) { SwiftMultiplatformMaterial3.Text("Cancel") } }) {
         if mode.value == .picker { TimePicker(state: state) } else { TimeInput(state: state) }
     }
 }
@@ -91,12 +91,12 @@ private func TimeDialog(_ state: TimePickerState, _ close: @escaping () -> Void)
 private func VibrantDialog(_ state: TimePickerState, _ close: @escaping () -> Void) {
     let mode = remember { mutableStateOf(TimePickerDisplayMode.picker) }
     VibrantTimePickerDialog(onDismissRequest: close,
-                            confirmButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("OK") } },
-                            dismissButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("Cancel") } }) {
+                            confirmButton: { SwiftMultiplatformMaterial3.TextButton(onClick: close) { SwiftMultiplatformMaterial3.Text("OK") } },
+                            dismissButton: { SwiftMultiplatformMaterial3.TextButton(onClick: close) { SwiftMultiplatformMaterial3.Text("Cancel") } }) {
         switch mode.value {
         case .picker:
             TimePicker(state: state, shapes: TimePickerDefaults.shapes())
-            SwiftMultiplatform.TextButton(onClick: { mode.value = .scroll }) { SwiftMultiplatform.Text("Scroll instead") }
+            SwiftMultiplatformMaterial3.TextButton(onClick: { mode.value = .scroll }) { SwiftMultiplatformMaterial3.Text("Scroll instead") }
         case .scroll:
             TimeScroll(state: state, shapes: TimePickerDefaults.shapes(), toggle: {
                 TimePickerDialogDefaults.ScrollDisplayModeToggle(onDisplayModeChange: { mode.value = .input }, displayMode: .scroll)

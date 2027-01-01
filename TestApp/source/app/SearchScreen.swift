@@ -16,7 +16,7 @@ func SearchScreen() {
         let behavior = SearchBarDefaults.enterAlwaysSearchBarScrollBehavior()
         let pick: (String) -> Void = { chosen.value = $0; text.setTextAndPlaceCursorAtEnd($0); scope.launch { await state.animateToCollapsed() } }
         let field: () -> Void = {
-            SearchBarDefaults.InputField(textFieldState: text, searchBarState: state, onSearch: pick, placeholder: { SwiftMultiplatform.Text("Search fruit") }, leadingIcon: { Icon(imageVector: LabIcons.home, contentDescription: nil) },
+            SearchBarDefaults.InputField(textFieldState: text, searchBarState: state, onSearch: pick, placeholder: { SwiftMultiplatformMaterial3.Text("Search fruit") }, leadingIcon: { Icon(imageVector: LabIcons.home, contentDescription: nil) },
                                          trailingIcon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) })
         }
         let results: () -> Void = { FruitList(text.text, pick) }
@@ -32,12 +32,12 @@ func SearchScreen() {
             LazyColumn(Modifier.empty.fillMaxSize(), contentPadding: EdgeInsets(left: pagePadding, top: padding.top + 8, right: pagePadding, bottom: 8)) { l in
                 l.items(count: kinds.count) { i in
                     Row(Modifier.empty.fillMaxWidth().clickable { kind.value = i }, verticalAlignment: .center) {
-                        SwiftMultiplatform.RadioButton(selected: kind.value == i, onClick: { kind.value = i })
-                        SwiftMultiplatform.Text(kinds[i])
+                        SwiftMultiplatformMaterial3.RadioButton(selected: kind.value == i, onClick: { kind.value = i })
+                        SwiftMultiplatformMaterial3.Text(kinds[i])
                     }
                 }
-                l.item { SwiftMultiplatform.Text(chosen.value.isEmpty ? "Nothing chosen yet" : "You chose \(chosen.value)", modifier: Modifier.empty.padding(vertical: 12)) }
-                l.items(count: 40) { i in SwiftMultiplatform.Text("Row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
+                l.item { SwiftMultiplatformMaterial3.Text(chosen.value.isEmpty ? "Nothing chosen yet" : "You chose \(chosen.value)", modifier: Modifier.empty.padding(vertical: 12)) }
+                l.items(count: 40) { i in SwiftMultiplatformMaterial3.Text("Row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
             }
         }
     }
@@ -48,7 +48,7 @@ private func FruitList(_ words: String, _ pick: @escaping (String) -> Void) {
     let found = fruits.filter { words.isEmpty || $0.lowercased().hasPrefix(words.lowercased()) }
     LazyColumn { l in
         l.items(count: found.count) { i in
-            SwiftMultiplatform.ListItem(headlineContent: { SwiftMultiplatform.Text(found[i]) }, modifier: Modifier.empty.fillMaxWidth().clickable { pick(found[i]) }, colors: ListItemDefaults.colors(containerColor: .clear))
+            SwiftMultiplatformMaterial3.ListItem(headlineContent: { SwiftMultiplatformMaterial3.Text(found[i]) }, modifier: Modifier.empty.fillMaxWidth().clickable { pick(found[i]) }, colors: ListItemDefaults.colors(containerColor: .clear))
         }
     }
 }
@@ -57,11 +57,11 @@ private func FruitList(_ words: String, _ pick: @escaping (String) -> Void) {
 @Composable
 func DropdownsScreen() {
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 20) {
-        SwiftMultiplatform.Text("Choose one")
+        SwiftMultiplatformMaterial3.Text("Choose one")
         ChooseField(outlined: false)
-        SwiftMultiplatform.Text("Type, or choose with the arrow")
+        SwiftMultiplatformMaterial3.Text("Type, or choose with the arrow")
         TypeField()
-        SwiftMultiplatform.Text("Outlined")
+        SwiftMultiplatformMaterial3.Text("Outlined")
         ChooseField(outlined: true)
     }
 }
@@ -71,15 +71,15 @@ private func ChooseField(outlined: Bool) {
     let open = remember { mutableStateOf(false) }, value = rememberSaveable { mutableStateOf(fruits[0]) }
     ExposedDropdownMenuBox(expanded: open.value, onExpandedChange: { open.value = $0 }) { box in
         if outlined {
-            SwiftMultiplatform.OutlinedTextField(value: value.value, onValueChange: { _ in }, modifier: box.menuAnchor(.PrimaryNotEditable), readOnly: true, label: { SwiftMultiplatform.Text("Fruit") }, trailingIcon: { ExposedDropdownMenuDefaults.TrailingIcon(expanded: open.value) },
+            SwiftMultiplatformMaterial3.OutlinedTextField(value: value.value, onValueChange: { _ in }, modifier: box.menuAnchor(.PrimaryNotEditable), readOnly: true, label: { SwiftMultiplatformMaterial3.Text("Fruit") }, trailingIcon: { ExposedDropdownMenuDefaults.TrailingIcon(expanded: open.value) },
                                            singleLine: true, colors: ExposedDropdownMenuDefaults.outlinedTextFieldColors())
         } else {
-            SwiftMultiplatform.TextField(value: value.value, onValueChange: { _ in }, modifier: box.menuAnchor(.PrimaryNotEditable), readOnly: true, label: { SwiftMultiplatform.Text("Fruit") }, trailingIcon: { ExposedDropdownMenuDefaults.TrailingIcon(expanded: open.value) },
+            SwiftMultiplatformMaterial3.TextField(value: value.value, onValueChange: { _ in }, modifier: box.menuAnchor(.PrimaryNotEditable), readOnly: true, label: { SwiftMultiplatformMaterial3.Text("Fruit") }, trailingIcon: { ExposedDropdownMenuDefaults.TrailingIcon(expanded: open.value) },
                                    singleLine: true, colors: ExposedDropdownMenuDefaults.textFieldColors())
         }
         box.ExposedDropdownMenu(expanded: open.value, onDismissRequest: { open.value = false }) {
             for f in fruits.prefix(6) {
-                key(f) { DropdownMenuItem(text: { SwiftMultiplatform.Text(f) }, onClick: { value.value = f; open.value = false }, contentPadding: ExposedDropdownMenuDefaults.ItemContentPadding) }
+                key(f) { DropdownMenuItem(text: { SwiftMultiplatformMaterial3.Text(f) }, onClick: { value.value = f; open.value = false }, contentPadding: ExposedDropdownMenuDefaults.ItemContentPadding) }
             }
         }
     }
@@ -89,11 +89,11 @@ private func ChooseField(outlined: Bool) {
 private func TypeField() {
     let open = remember { mutableStateOf(false) }, text = rememberTextFieldState(), found = fruits.filter { $0.lowercased().hasPrefix(text.text.lowercased()) }
     ExposedDropdownMenuBox(expanded: open.value && !found.isEmpty, onExpandedChange: { open.value = $0 }) { box in
-        SwiftMultiplatform.TextField(state: text, modifier: box.menuAnchor(.PrimaryEditable), label: { SwiftMultiplatform.Text("Fruit") }, trailingIcon: { ExposedDropdownMenuDefaults.TrailingIcon(expanded: open.value, modifier: box.menuAnchor(.SecondaryEditable)) },
+        SwiftMultiplatformMaterial3.TextField(state: text, modifier: box.menuAnchor(.PrimaryEditable), label: { SwiftMultiplatformMaterial3.Text("Fruit") }, trailingIcon: { ExposedDropdownMenuDefaults.TrailingIcon(expanded: open.value, modifier: box.menuAnchor(.SecondaryEditable)) },
                                lineLimits: .singleLine, colors: ExposedDropdownMenuDefaults.textFieldColors())
         box.ExposedDropdownMenu(expanded: open.value && !found.isEmpty, onDismissRequest: { open.value = false }) {
             for f in found {
-                key(f) { DropdownMenuItem(text: { SwiftMultiplatform.Text(f) }, onClick: { text.setTextAndPlaceCursorAtEnd(f); open.value = false }, contentPadding: ExposedDropdownMenuDefaults.ItemContentPadding) }
+                key(f) { DropdownMenuItem(text: { SwiftMultiplatformMaterial3.Text(f) }, onClick: { text.setTextAndPlaceCursorAtEnd(f); open.value = false }, contentPadding: ExposedDropdownMenuDefaults.ItemContentPadding) }
             }
         }
     }

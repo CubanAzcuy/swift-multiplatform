@@ -18,12 +18,13 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 
 final class ScrollTouchTests: XCTestCase {
     private func host(_ content: @escaping () -> Void, _ body: @MainActor (HeadlessHost) -> Void) {
         MainActor.assumeIsolated { let h = HeadlessHost(width: 400, height: 400, content: content); body(h); h.close() }
     }
-    private func rows() { for i in 0..<40 { Box(Modifier.empty.size(400, 50)) { SwiftMultiplatform.Text("Row \(i)") } } }
+    private func rows() { for i in 0..<40 { Box(Modifier.empty.size(400, 50)) { SwiftMultiplatformMaterial3.Text("Row \(i)") } } }
 
     /// More sideways than down, with nothing that scrolls sideways: the list still takes it.
     func testSlantedDragScrollsTheList() {

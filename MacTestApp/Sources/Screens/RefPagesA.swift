@@ -460,8 +460,8 @@ extension IPadPages {
         NavigationStack {
             NavigationTitle("Mail")
             Searchable(text: Binding(text))
-            SwiftMultiplatform.DefaultToolbarItem(kind: .search, placement: .bottomBar)
-            SwiftMultiplatform.ToolbarSpacer(.fixed, placement: .bottomBar)
+            SwiftMultiplatformCupertino.DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            SwiftMultiplatformCupertino.ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { ToolbarButton("Add", systemImage: "square.and.pencil") {} }
             rows(20)
         }

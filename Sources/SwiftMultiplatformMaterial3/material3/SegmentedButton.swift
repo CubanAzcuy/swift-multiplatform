@@ -203,7 +203,7 @@ public enum SegmentedButtonDefaults {
 
     public static func ActiveIcon(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), []) {
-            SwiftMultiplatform.Icon(imageVector: segmentedCheck, contentDescription: nil, modifier: Modifier.empty.size(IconSize))
+            SwiftMultiplatformMaterial3.Icon(imageVector: segmentedCheck, contentDescription: nil, modifier: Modifier.empty.size(IconSize))
         }
     }
 

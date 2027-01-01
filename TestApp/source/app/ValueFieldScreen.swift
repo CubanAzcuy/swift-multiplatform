@@ -38,10 +38,10 @@ public func ValueFieldScreen() {
         Surface(Modifier.empty.fillMaxSize()) {
             Column(Modifier.empty.padding(12), spacing: 10) {
                 TextField(value: phone.value, onValueChange: { phone.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
-                          label: { SwiftMultiplatform.Text("Phone") }, visualTransformation: PhoneNumber(), keyboardOptions: KeyboardOptions(keyboardType: .phone))
-                SwiftMultiplatform.Text("App: '\(phone.value.text)' cursor \(phone.value.selection.start)-\(phone.value.selection.end)")
-                OutlinedTextField(value: styled.value, onValueChange: { styled.value = $0 }, modifier: Modifier.empty.fillMaxWidth(), label: { SwiftMultiplatform.Text("Red and blue words") })
-                SwiftMultiplatform.Text("App: '\(styled.value.text)' colours \(styled.value.annotatedString.spanStyles.count)")
+                          label: { SwiftMultiplatformMaterial3.Text("Phone") }, visualTransformation: PhoneNumber(), keyboardOptions: KeyboardOptions(keyboardType: .phone))
+                SwiftMultiplatformMaterial3.Text("App: '\(phone.value.text)' cursor \(phone.value.selection.start)-\(phone.value.selection.end)")
+                OutlinedTextField(value: styled.value, onValueChange: { styled.value = $0 }, modifier: Modifier.empty.fillMaxWidth(), label: { SwiftMultiplatformMaterial3.Text("Red and blue words") })
+                SwiftMultiplatformMaterial3.Text("App: '\(styled.value.text)' colours \(styled.value.annotatedString.spanStyles.count)")
             }
         }
     }

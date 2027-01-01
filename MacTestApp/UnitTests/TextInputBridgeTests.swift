@@ -114,10 +114,10 @@ final class TextInputBridgeTests: XCTestCase {
         var done = 0
         let actions = KeyboardActions(onDone: { _ in done += 1 })
         let fields: [() -> Void] = [
-            { SwiftMultiplatform.TextField(value: "a", onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
-            { SwiftMultiplatform.TextField(value: TextFieldValue(text: "a"), onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
-            { SwiftMultiplatform.OutlinedTextField(value: "a", onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
-            { SwiftMultiplatform.OutlinedTextField(value: TextFieldValue(text: "a"), onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatformMaterial3.TextField(value: "a", onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatformMaterial3.TextField(value: TextFieldValue(text: "a"), onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatformMaterial3.OutlinedTextField(value: "a", onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
+            { SwiftMultiplatformMaterial3.OutlinedTextField(value: TextFieldValue(text: "a"), onValueChange: { _ in }, modifier: Modifier.testTag("field"), keyboardActions: actions, singleLine: true) },
         ]
         for field in fields {
             try runComposeUiTest(size: CGSize(width: 300, height: 120)) { t in
@@ -142,10 +142,10 @@ final class TextInputBridgeTests: XCTestCase {
         ]
         #if os(Android) || os(Linux)   // Material's fields are there only
         fields += [
-            ("TextField, String", { text.value }, { SwiftMultiplatform.TextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
-            ("TextField, value", { value.value.text }, { SwiftMultiplatform.TextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
-            ("OutlinedTextField, String", { text.value }, { SwiftMultiplatform.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
-            ("OutlinedTextField, value", { value.value.text }, { SwiftMultiplatform.OutlinedTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) })
+            ("TextField, String", { text.value }, { SwiftMultiplatformMaterial3.TextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
+            ("TextField, value", { value.value.text }, { SwiftMultiplatformMaterial3.TextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
+            ("OutlinedTextField, String", { text.value }, { SwiftMultiplatformMaterial3.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
+            ("OutlinedTextField, value", { value.value.text }, { SwiftMultiplatformMaterial3.OutlinedTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) })
         ]
         #endif
         for (name, told, field) in fields {

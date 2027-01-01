@@ -54,7 +54,7 @@ final class LinuxWindowTests: XCTestCase {
     private func window(_ content: @escaping () -> Void, _ body: @MainActor (Windowed) -> Void) {
         MainActor.assumeIsolated { let w = Windowed(content); body(w); w.host.close() }
     }
-    private func rows() { for i in 0..<40 { Box(Modifier.empty.size(400, 50)) { SwiftMultiplatform.Text("Row \(i)") } } }
+    private func rows() { for i in 0..<40 { Box(Modifier.empty.size(400, 50)) { SwiftMultiplatformMaterial3.Text("Row \(i)") } } }
 
     /// Compose for desktop on Linux: a notch is √height × 3, smoothed over at most 100 ms.
     func testWheelNotch() {
@@ -108,7 +108,7 @@ final class LinuxWindowTests: XCTestCase {
         window({
             let state = rememberDrawerState(.closed)
             drawer = state
-            ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatform.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+            ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatformMaterial3.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
         }) { w in
             self.swipe(w, from: (10, 200), to: (380, 200)); w.host.settle()
             XCTAssertEqual(drawer?.currentValue, .open)
@@ -282,7 +282,7 @@ final class LinuxWindowTests: XCTestCase {
     func testFrameTimesReachTheApp() {
         var seen: [FrameTimings] = []
         let count = mutableStateOf(0)
-        window({ SwiftMultiplatform.Text("Count \(count.value)") }) { w in
+        window({ SwiftMultiplatformMaterial3.Text("Count \(count.value)") }) { w in
             w.host.view.onFrame = { seen.append($0) }
             count.value = 1
             Snapshot.sendApplyNotifications()
@@ -298,7 +298,7 @@ final class LinuxWindowTests: XCTestCase {
         }
     }
     func testFocusAndMinimiseMoveTheLifecycle() {
-        window({ SwiftMultiplatform.Text("x") }) { w in
+        window({ SwiftMultiplatformMaterial3.Text("x") }) { w in
             w.window.focused = false
             w.send(.focus(false))
             XCTAssertEqual(w.host.view.lifecycle.currentState, .started)
@@ -312,7 +312,7 @@ final class LinuxWindowTests: XCTestCase {
     /// What the window writes when it loses the focus or closes comes back the next time.
     func testSavedStateOverARestart() {
         var count: MutableState<Int>!
-        let content = { let c = rememberSaveable { mutableStateOf(0) }; count = c; SwiftMultiplatform.Text("\(c.value)") }
+        let content = { let c = rememberSaveable { mutableStateOf(0) }; count = c; SwiftMultiplatformMaterial3.Text("\(c.value)") }
         let path = "/tmp/compose-saved-state-\(getpid())"
         window(content) { w in
             count.value = 7; w.host.settle()
@@ -358,7 +358,7 @@ final class LinuxWindowTests: XCTestCase {
     }
     /// A compositor may say the window is covered and never that it is back.
     func testInputShowsThatAHiddenWindowIsSeen() {
-        window({ SwiftMultiplatform.Text("x") }) { w in
+        window({ SwiftMultiplatformMaterial3.Text("x") }) { w in
             w.send(.hidden(true))
             XCTAssertEqual(w.host.view.lifecycle.currentState, .created)
             w.send(.move(x: 10, y: 10, buttons: 0, meta: 0, time: w.host.now))

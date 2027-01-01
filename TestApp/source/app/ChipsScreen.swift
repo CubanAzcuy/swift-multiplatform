@@ -20,7 +20,7 @@ func ChipsScreen() {
         Row(spacing: 8) {
             for i in kinds.indices {
                 let chosen = wanted.value.contains(i)
-                FilterChip(selected: chosen, onClick: { if chosen { wanted.value.remove(i) } else { wanted.value.insert(i) } }, label: { SwiftMultiplatform.Text(kinds[i]) }, shapes: FilterChipDefaults.shapes(), enabled: on.value,
+                FilterChip(selected: chosen, onClick: { if chosen { wanted.value.remove(i) } else { wanted.value.insert(i) } }, label: { SwiftMultiplatformMaterial3.Text(kinds[i]) }, shapes: FilterChipDefaults.shapes(), enabled: on.value,
                            leadingIcon: chosen ? { Icon(imageVector: LabIcons.heart, contentDescription: nil, modifier: Modifier.empty.size(FilterChipDefaults.IconSize)) } : nil)
             }
         }
@@ -28,16 +28,16 @@ func ChipsScreen() {
         Row(spacing: 8) {
             for i in people.value {
                 key(i) {
-                    InputChip(selected: false, onClick: { people.value.removeAll { $0 == i }; said.value = "\(names[i]) removed" }, label: { SwiftMultiplatform.Text(names[i]) }, enabled: on.value,
+                    InputChip(selected: false, onClick: { people.value.removeAll { $0 == i }; said.value = "\(names[i]) removed" }, label: { SwiftMultiplatformMaterial3.Text(names[i]) }, enabled: on.value,
                               trailingIcon: { Icon(imageVector: LabIcons.add, contentDescription: "Remove", modifier: Modifier.empty.size(InputChipDefaults.IconSize)) })
                 }
             }
         }
         Text("Something to do")
         Row(spacing: 8) {
-            AssistChip(onClick: { people.value = [0, 1, 2]; said.value = "Everyone is back" }, label: { SwiftMultiplatform.Text("Everyone") }, enabled: on.value,
+            AssistChip(onClick: { people.value = [0, 1, 2]; said.value = "Everyone is back" }, label: { SwiftMultiplatformMaterial3.Text("Everyone") }, enabled: on.value,
                        leadingIcon: { Icon(imageVector: LabIcons.add, contentDescription: nil, modifier: Modifier.empty.size(AssistChipDefaults.IconSize)) })
-            ElevatedSuggestionChip(onClick: { said.value = "Yes, please" }, label: { SwiftMultiplatform.Text("Yes, please") }, enabled: on.value)
+            ElevatedSuggestionChip(onClick: { said.value = "Yes, please" }, label: { SwiftMultiplatformMaterial3.Text("Yes, please") }, enabled: on.value)
         }
         Text(said.value)
     }

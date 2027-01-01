@@ -27,8 +27,8 @@ func SwitchRow(_ label: String, _ on: MutableState<Bool>, _ changed: @escaping (
 /// One of a few choices.
 @Composable
 private func Choice(_ label: String, _ picked: Bool, _ pick: @escaping () -> Void) {
-    if picked { Button(onClick: pick, contentPadding: EdgeInsets(horizontal: 14, vertical: 8)) { SwiftMultiplatform.Text(label) } }
-    else { FilledTonalButton(onClick: pick, contentPadding: EdgeInsets(horizontal: 14, vertical: 8)) { SwiftMultiplatform.Text(label) } }
+    if picked { Button(onClick: pick, contentPadding: EdgeInsets(horizontal: 14, vertical: 8)) { SwiftMultiplatformMaterial3.Text(label) } }
+    else { FilledTonalButton(onClick: pick, contentPadding: EdgeInsets(horizontal: 14, vertical: 8)) { SwiftMultiplatformMaterial3.Text(label) } }
 }
 
 /// One sample that every control below changes. Android's shadows hardly show on black, so it lies on a light sheet.
@@ -77,12 +77,12 @@ func HapticsScreen() {
         Section("Every kind Compose has")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(0)) {
             for (name, kind) in kinds {
-                FilledTonalButton(onClick: { haptics.performHapticFeedback(kind); last.value = name }) { SwiftMultiplatform.Text(name) }
+                FilledTonalButton(onClick: { haptics.performHapticFeedback(kind); last.value = name }) { SwiftMultiplatformMaterial3.Text(name) }
             }
         }
         Section("Where you would meet them")
         Surface(Modifier.empty.fillMaxWidth(), shape: .rounded(12), color: c.surfaceContainerHigh) {
-            Box(Modifier.empty.fillMaxWidth().combinedClickable(onLongClickLabel: "count", onLongClick: { held.value += 1 }) {}.padding(16)) { SwiftMultiplatform.Text("Hold me: \(held.value)") }
+            Box(Modifier.empty.fillMaxWidth().combinedClickable(onLongClickLabel: "count", onLongClick: { held.value += 1 }) {}.padding(16)) { SwiftMultiplatformMaterial3.Text("Hold me: \(held.value)") }
         }
         SwitchRow("A switch you can feel", on) { haptics.performHapticFeedback($0 ? .toggleOn : .toggleOff) }
         Text("Drag across: a tick at each step (\(tick.value))", size: 14)
@@ -124,7 +124,7 @@ func ControlsScreen() {
         }
         Row(row, spacing: 12, verticalAlignment: .center) {
             Text("Added \(count.value)", modifier: Modifier.empty.weight(1).semantics { $0.liveRegion = .polite })
-            Button(onClick: { count.value += 1 }) { SwiftMultiplatform.Text("Add, it is read out") }
+            Button(onClick: { count.value += 1 }) { SwiftMultiplatformMaterial3.Text("Add, it is read out") }
         }
         Box(side) { Section("Actions") }
         Box(Modifier.empty.combinedClickable(onLongClickLabel: "count", onLongClick: { held.value += 1 }) {}.then(row), contentAlignment: .centerStart) { Text("Hold me: \(held.value)") }

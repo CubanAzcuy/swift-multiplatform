@@ -4,7 +4,7 @@ import SwiftUI
 import XCTest
 
 // Previews in a file that imports SwiftUI too, as an app's do: `@Preview` is ours, `#Preview` is Xcode's.
-@Preview(name: "Beside SwiftUI") @Composable private func besideSwiftUI() { SwiftMultiplatform.Text("Beside") }
+@Preview(name: "Beside SwiftUI") @Composable private func besideSwiftUI() { SwiftMultiplatformCupertino.Text("Beside") }
 
 // `#Preview` can't see the generated `__preview_` names itself, so a function of the file stands between.
 private func besideSwiftUIInXcode() -> ComposePreview {

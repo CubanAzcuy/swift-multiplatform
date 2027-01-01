@@ -36,7 +36,7 @@ final class NavigationRailBackTests: XCTestCase {
                 state = s
                 CompositionLocalProvider(LocalLayoutDirection.provides(direction)) {
                     ModalWideNavigationRail(state: s, hideOnCollapse: hideOnCollapse) {
-                        WideNavigationRailItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatform.Text("Place") }, railExpanded: true)
+                        WideNavigationRailItem(selected: true, onClick: {}, icon: {}, label: { SwiftMultiplatformMaterial3.Text("Place") }, railExpanded: true)
                     }
                 }
             }

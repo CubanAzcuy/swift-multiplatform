@@ -16,7 +16,7 @@ func AdaptiveScreen() {
             key(i) {
                 NavigationSuiteItem(selected: section.value == i, onClick: { section.value = i },
                                     icon: { Icon(imageVector: LabIcons.home, contentDescription: nil) },
-                                    label: { SwiftMultiplatform.Text(sections[i]) })
+                                    label: { SwiftMultiplatformMaterial3.Text(sections[i]) })
             }
         }
     }) {
@@ -30,18 +30,18 @@ private func AdaptiveWindow() {
     let size = currentWindowDpSize()
     let directive = calculatePaneScaffoldDirective(info)
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(16), spacing: 8) {
-        SwiftMultiplatform.Text("Window \(Int(size.width)) x \(Int(size.height)) dp")
-        SwiftMultiplatform.Text("Size class: width at least \(info.windowSizeClass.minWidthDp), height at least \(info.windowSizeClass.minHeightDp)")
-        SwiftMultiplatform.Text("Tabletop: \(info.windowPosture.isTabletop ? "yes" : "no")")
-        SwiftMultiplatform.Text("Folds: \(info.windowPosture.hingeList.count)")
+        SwiftMultiplatformMaterial3.Text("Window \(Int(size.width)) x \(Int(size.height)) dp")
+        SwiftMultiplatformMaterial3.Text("Size class: width at least \(info.windowSizeClass.minWidthDp), height at least \(info.windowSizeClass.minHeightDp)")
+        SwiftMultiplatformMaterial3.Text("Tabletop: \(info.windowPosture.isTabletop ? "yes" : "no")")
+        SwiftMultiplatformMaterial3.Text("Folds: \(info.windowPosture.hingeList.count)")
         for i in 0..<info.windowPosture.hingeList.count {
             let hinge = info.windowPosture.hingeList[i]
             key(i) {
-                SwiftMultiplatform.Text("\(hinge.isVertical ? "Vertical" : "Horizontal") at \(Int(hinge.bounds.minX)), \(Int(hinge.bounds.minY)): "
+                SwiftMultiplatformMaterial3.Text("\(hinge.isVertical ? "Vertical" : "Horizontal") at \(Int(hinge.bounds.minX)), \(Int(hinge.bounds.minY)): "
                     + "\(hinge.isFlat ? "flat" : "half open")\(hinge.isSeparating ? ", separating" : "")\(hinge.isOccluding ? ", hides content" : "")")
             }
         }
-        SwiftMultiplatform.Text("Panes side by side: \(directive.maxHorizontalPartitions), stacked: \(directive.maxVerticalPartitions)")
+        SwiftMultiplatformMaterial3.Text("Panes side by side: \(directive.maxHorizontalPartitions), stacked: \(directive.maxVerticalPartitions)")
     }
 }
 
@@ -56,7 +56,7 @@ private func AdaptiveMail() {
                 LazyColumn(Modifier.empty.fillMaxSize()) { list in
                     list.items(count: 30) { i in
                         ListItem(onClick: { _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, contentKey: i) } }) {
-                            SwiftMultiplatform.Text("Message \(i)")
+                            SwiftMultiplatformMaterial3.Text("Message \(i)")
                         }
                     }
                 }
@@ -67,12 +67,12 @@ private func AdaptiveMail() {
                 Surface(Modifier.empty.fillMaxSize(), color: MaterialThemeValues.colorScheme.surfaceContainer) {
                     Column(Modifier.empty.fillMaxSize().padding(24), spacing: 12) {
                         if let message = navigator.currentDestination?.contentKey {
-                            SwiftMultiplatform.Text("Message \(message)")
-                            SwiftMultiplatform.Button(onClick: {
+                            SwiftMultiplatformMaterial3.Text("Message \(message)")
+                            SwiftMultiplatformMaterial3.Button(onClick: {
                                 _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, contentKey: message) }
-                            }) { SwiftMultiplatform.Text("About it") }
+                            }) { SwiftMultiplatformMaterial3.Text("About it") }
                         } else {
-                            SwiftMultiplatform.Text("Pick a message")
+                            SwiftMultiplatformMaterial3.Text("Pick a message")
                         }
                     }
                 }
@@ -80,7 +80,7 @@ private func AdaptiveMail() {
         },
         extraPane: { pane in
             pane.AnimatedPane { _ in
-                Column(Modifier.empty.fillMaxSize().padding(24)) { SwiftMultiplatform.Text("The third pane") }
+                Column(Modifier.empty.fillMaxSize().padding(24)) { SwiftMultiplatformMaterial3.Text("The third pane") }
             }
         },
         paneExpansionDragHandle: { _, state in

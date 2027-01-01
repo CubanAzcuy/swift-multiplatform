@@ -15,11 +15,11 @@ private let LocalTracked = compositionLocalOf { "none" }
 /// Skipped when nothing tells it to run again: its parameters never change.
 @Composable
 private func Reader(_ place: String) {
-    SwiftMultiplatform.Text("\(place) \(LocalFixed.current) \(LocalTracked.current)")
+    SwiftMultiplatformMaterial3.Text("\(place) \(LocalFixed.current) \(LocalTracked.current)")
 }
 
 @Composable
-private func FixedReader(_ place: String) { SwiftMultiplatform.Text("\(place) \(LocalFixed.current)") }
+private func FixedReader(_ place: String) { SwiftMultiplatformMaterial3.Text("\(place) \(LocalFixed.current)") }
 
 @Composable
 private func ListOfReaders(_ place: String) {
@@ -103,7 +103,7 @@ final class SubcompositionLocalsTests: XCTestCase {
                 let state = rememberDrawerState(.closed)
                 drawer = state
                 ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { ListOfReaders("drawer") } }, drawerState: state) {
-                    SwiftMultiplatform.Text("page")
+                    SwiftMultiplatformMaterial3.Text("page")
                 }
             })
             second.value = true; h.settle()

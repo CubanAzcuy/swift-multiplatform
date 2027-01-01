@@ -149,8 +149,8 @@ public enum CardDefaults {
     // Compose's defaults: the no-argument overload takes the token container's content colour; with any argument
     // given, a container that isn't gives LocalContentColor.
     private static func defaultContentColor(_ container: Color?, _ token: Color, _ others: [Color?]) -> Color {
-        if let container { return SwiftMultiplatform.contentColorFor(container) }
-        return others.allSatisfy { $0 == nil } ? SwiftMultiplatform.contentColorFor(token) : LocalContentColor.current
+        if let container { return SwiftMultiplatformMaterial3.contentColorFor(container) }
+        return others.allSatisfy { $0 == nil } ? SwiftMultiplatformMaterial3.contentColorFor(token) : LocalContentColor.current
     }
     public static func outlinedCardBorder(enabled: Bool = true) -> BorderStroke {
         let c = LocalMaterialColorScheme.current

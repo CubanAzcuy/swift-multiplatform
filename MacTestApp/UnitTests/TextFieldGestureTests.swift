@@ -343,10 +343,10 @@ final class TextFieldGestureTests: XCTestCase {
             ("BasicTextField, String", { let v = remember { mutableStateOf(text) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
             ("BasicTextField, TextFieldValue", { let v = remember { mutableStateOf(TextFieldValue(text: text)) }; BasicTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
             ("BasicSecureTextField", { BasicSecureTextField(state: rememberTextFieldState(text), modifier: wide) }),
-            ("TextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatform.TextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide, singleLine: true) }),
-            ("TextField, state", { SwiftMultiplatform.TextField(state: rememberTextFieldState(text), modifier: wide) }),
-            ("OutlinedTextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatform.OutlinedTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
-            ("OutlinedTextField, state", { SwiftMultiplatform.OutlinedTextField(state: rememberTextFieldState(text), modifier: wide) }),
+            ("TextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatformCupertino.TextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide, singleLine: true) }),
+            ("TextField, state", { SwiftMultiplatformCupertino.TextField(state: rememberTextFieldState(text), modifier: wide) }),
+            ("OutlinedTextField, String", { let v = remember { mutableStateOf(text) }; SwiftMultiplatformMaterial3.OutlinedTextField(value: v.value, onValueChange: { v.value = $0 }, modifier: wide) }),
+            ("OutlinedTextField, state", { SwiftMultiplatformMaterial3.OutlinedTextField(state: rememberTextFieldState(text), modifier: wide) }),
             ("OutlinedSecureTextField", { OutlinedSecureTextField(state: rememberTextFieldState(text), modifier: wide) }),
         ]
         for (name, field) in kinds {

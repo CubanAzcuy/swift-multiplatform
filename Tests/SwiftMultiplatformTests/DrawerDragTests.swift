@@ -27,7 +27,7 @@ final class DrawerDragTests: XCTestCase {
         var most = -CGFloat.infinity
         MainActor.assumeIsolated {
             let h = HeadlessHost(width: 400, height: 400) {
-                ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatform.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+                ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatformMaterial3.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
             }
             h.settle()
             h.touch(.down, from, 200); h.frame()
@@ -55,7 +55,7 @@ final class DrawerDragTests: XCTestCase {
             let state = DrawerState(initialValue: .open)
             MainActor.assumeIsolated {
                 let h = HeadlessHost(width: 400, height: 400) {
-                    ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatform.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+                    ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatformMaterial3.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
                 }
                 h.settle()
                 var least = CGFloat.infinity
@@ -77,7 +77,7 @@ final class DrawerDragTests: XCTestCase {
         MainActor.assumeIsolated {
             let h = HeadlessHost(width: 400, height: 400) {
                 CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
-                    ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatform.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+                    ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { SwiftMultiplatformMaterial3.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
                 }
             }
             h.settle()

@@ -28,18 +28,18 @@ public func ShaderScreen() {
     MaterialTheme {
         Surface(Modifier.empty.fillMaxSize()) {
             Column(Modifier.empty.padding(12), spacing: 6) {
-                SwiftMultiplatform.Text("1. Red up to 200 pixels, then blue; tapped: up to 100")
+                SwiftMultiplatformMaterial3.Text("1. Red up to 200 pixels, then blue; tapped: up to 100")
                 Box(Modifier.empty.fillMaxWidth().height(40).clickable { blue.value.toggle() }.drawBehind { d in
                     halves.setFloatUniform("edge", blue.value ? 100 : 200)          // read where it is drawn, so a tap draws again
                     d.drawRect(ShaderBrush(halves))
                 })
-                SwiftMultiplatform.Text("2. Words: red to blue at 200 pixels, then a gradient of green to violet, then plain")
+                SwiftMultiplatformMaterial3.Text("2. Words: red to blue at 200 pixels, then a gradient of green to violet, then plain")
                 BasicText(buildAnnotatedString { b in
                     b.withStyle(SpanStyle(brush: ShaderBrush(halves))) { $0.append("Shader words ") }
                     b.withStyle(SpanStyle(brush: .horizontalGradient([Color(0xFF00C853), Color(0xFFAA00FF)]))) { $0.append("Gradient words") }
                     b.append(" plain")
                 }, style: TextStyle(fontSize: 22.sp))
-                SwiftMultiplatform.Text("3. Left: a mesh of triangles, red then blue. Right: four colours, red yellow blue green")
+                SwiftMultiplatformMaterial3.Text("3. Left: a mesh of triangles, red then blue. Right: four colours, red yellow blue green")
                 Row(spacing: 12) {
                     Box(Modifier.empty.size(120, 70).drawBehind { s in
                         s.drawIntoCanvas { c in
@@ -51,13 +51,13 @@ public func ShaderScreen() {
                     })
                     Box(Modifier.empty.size(120, 70).drawBehind { s in mesh.draw(s, size: s.size) })
                 }
-                SwiftMultiplatform.Text("4. Wavy words")
-                SwiftMultiplatform.Text("These words are in a wave", modifier: Modifier.empty.padding(8).graphicsLayer { $0.renderEffect = .createRuntimeShaderEffect(wave, "content") })
-                SwiftMultiplatform.Text("5. Stripes: sharp at the left, blurred to the right")
+                SwiftMultiplatformMaterial3.Text("4. Wavy words")
+                SwiftMultiplatformMaterial3.Text("These words are in a wave", modifier: Modifier.empty.padding(8).graphicsLayer { $0.renderEffect = .createRuntimeShaderEffect(wave, "content") })
+                SwiftMultiplatformMaterial3.Text("5. Stripes: sharp at the left, blurred to the right")
                 Box(Modifier.empty.fillMaxWidth().height(40).blur(.shader(maxRadius: 16) { _, _ in ShaderBrush(mask) }).drawBehind { s in
                     for i in 0..<60 { s.drawRect(Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 12, y: 0), size: CGSize(width: 5, height: s.size.height)) }
                 })
-                SwiftMultiplatform.Text("6. The red square narrows to the right and is cut at the bottom; the blue one is square")
+                SwiftMultiplatformMaterial3.Text("6. The red square narrows to the right and is cut at the bottom; the blue one is square")
                 Box(Modifier.empty.size(200, 90).drawBehind { s in
                     var m = Matrix()
                     m[0, 3] = 0.01

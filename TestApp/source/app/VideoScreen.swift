@@ -41,21 +41,21 @@ func VideoScreen() {
         if !whole {
             Column(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8) {
                 OutlinedTextField(value: address.value, onValueChange: { address.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
-                                  label: { SwiftMultiplatform.Text("Address of a video (MP4, HLS, DASH)") }, singleLine: true)
+                                  label: { SwiftMultiplatformMaterial3.Text("Address of a video (MP4, HLS, DASH)") }, singleLine: true)
                 Row(spacing: 8) {
-                    SwiftMultiplatform.Button(onClick: { if !address.value.isEmpty { source.value = MediaSource(address.value, title: "From the field") } }) { SwiftMultiplatform.Text("Open") }
-                    SwiftMultiplatform.Button(onClick: { if source.value == clip { player.open(clip) } else { source.value = clip } }) { SwiftMultiplatform.Text("The clip") }
+                    SwiftMultiplatformMaterial3.Button(onClick: { if !address.value.isEmpty { source.value = MediaSource(address.value, title: "From the field") } }) { SwiftMultiplatformMaterial3.Text("Open") }
+                    SwiftMultiplatformMaterial3.Button(onClick: { if source.value == clip { player.open(clip) } else { source.value = clip } }) { SwiftMultiplatformMaterial3.Text("The clip") }
                 }
                 Row(spacing: 8) {
                     for (name, m) in [("Fit", VideoContentMode.fit), ("Fill", .fill), ("Stretch", .stretch)] {
-                        key(name) { TextButton(onClick: { mode.value = m }) { SwiftMultiplatform.Text(mode.value == m ? "\(name) ✓" : name) } }
+                        key(name) { TextButton(onClick: { mode.value = m }) { SwiftMultiplatformMaterial3.Text(mode.value == m ? "\(name) ✓" : name) } }
                     }
                 }
                 Row(spacing: 12, verticalAlignment: .center) {
                     Switch(checked: background.value, onCheckedChange: { background.value = $0 })
-                    SwiftMultiplatform.Text("Play on after leaving the app")
+                    SwiftMultiplatformMaterial3.Text("Play on after leaving the app")
                 }
-                SwiftMultiplatform.Text("\(s.videoWidth) × \(s.videoHeight), \(s.tracks.count) tracks, \(s.state)")
+                SwiftMultiplatformMaterial3.Text("\(s.videoWidth) × \(s.videoHeight), \(s.tracks.count) tracks, \(s.state)")
             }
         }
     }

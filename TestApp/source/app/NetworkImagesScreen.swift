@@ -21,16 +21,16 @@ func NetworkImagesScreen() {
     LazyColumn(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(10)) { list in
         list.item {
             FlowRow(horizontalArrangement: .spacedBy(8)) {
-                SwiftMultiplatform.Button(onClick: { round.value += 1 }) { SwiftMultiplatform.Text("Load again") }
-                SwiftMultiplatform.Button(onClick: { SingletonImageLoader.get().memoryCache?.clear(); round.value += 1 }) { SwiftMultiplatform.Text("Forget memory") }
-                SwiftMultiplatform.Button(onClick: { let l = SingletonImageLoader.get(); l.memoryCache?.clear(); try? l.diskCache?.clear(); round.value += 1 }) { SwiftMultiplatform.Text("Forget all") }
+                SwiftMultiplatformMaterial3.Button(onClick: { round.value += 1 }) { SwiftMultiplatformMaterial3.Text("Load again") }
+                SwiftMultiplatformMaterial3.Button(onClick: { SingletonImageLoader.get().memoryCache?.clear(); round.value += 1 }) { SwiftMultiplatformMaterial3.Text("Forget memory") }
+                SwiftMultiplatformMaterial3.Button(onClick: { let l = SingletonImageLoader.get(); l.memoryCache?.clear(); try? l.diskCache?.clear(); round.value += 1 }) { SwiftMultiplatformMaterial3.Text("Forget all") }
             }
         }
-        list.item { SwiftMultiplatform.Text(notes.value.isEmpty ? "Loading" : notes.value.joined(separator: "\n"), style: MaterialThemeValues.typography.bodySmall, minLines: 8) }
+        list.item { SwiftMultiplatformMaterial3.Text(notes.value.isEmpty ? "Loading" : notes.value.joined(separator: "\n"), style: MaterialThemeValues.typography.bodySmall, minLines: 8) }
         list.item {
             key(round.value) {
                 Column(Modifier.empty.fillMaxWidth(), spacing: 10) {
-                    SwiftMultiplatform.Text("JPEG, WebP, PNG and a turning GIF")
+                    SwiftMultiplatformMaterial3.Text("JPEG, WebP, PNG and a turning GIF")
                     Row(spacing: 8) {
                         for (i, p) in samples.enumerated() {
                             key(i) {
@@ -39,10 +39,10 @@ func NetworkImagesScreen() {
                             }
                         }
                     }
-                    SwiftMultiplatform.Text("A photo of 2500 × 1667, as wide as the page. Its height comes with the picture")
+                    SwiftMultiplatformMaterial3.Text("A photo of 2500 × 1667, as wide as the page. Its height comes with the picture")
                     AsyncImage(urlString: "https://picsum.photos/id/10/2500/1667", contentDescription: "A lake in a forest", modifier: Modifier.empty.fillMaxWidth(),
                                onState: { note("Large photo", $0) }, contentScale: .fillWidth)
-                    SwiftMultiplatform.Text("Round, rounded, blurred, and an address that doesn't exist")
+                    SwiftMultiplatformMaterial3.Text("Round, rounded, blurred, and an address that doesn't exist")
                     Row(spacing: 8) {
                         for (i, t) in ([CircleCropTransformation(), RoundedCornersTransformation(radius: 60), BoxBlurTransformation(radius: 8)] as [any Transformation]).enumerated() {
                             key(i) {
@@ -53,7 +53,7 @@ func NetworkImagesScreen() {
                         AsyncImage(urlString: "https://www.gstatic.com/webp/gallery/none.jpg", contentDescription: "Missing", modifier: Modifier.empty.size(76), placeholder: grey, error: red,
                                    onState: { note("Missing", $0) })
                     }
-                    SwiftMultiplatform.Text("Sixty photos")
+                    SwiftMultiplatformMaterial3.Text("Sixty photos")
                 }
             }
         }
@@ -80,6 +80,6 @@ private func from(_ s: TileCore.DataSource) -> String {
 #else
 @Composable
 func NetworkImagesScreen() {
-    SwiftMultiplatform.Text("Put the Tile package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
+    SwiftMultiplatformMaterial3.Text("Put the Tile package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
 }
 #endif

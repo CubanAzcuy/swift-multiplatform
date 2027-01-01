@@ -5,6 +5,7 @@ import XCTest
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
 
 private typealias CGFloat = Double
 private typealias CGSize = SwiftMultiplatformFoundation.CGSize
@@ -38,7 +39,7 @@ final class LinuxAccessibilityTests: XCTestCase {
     }
 
     func testTheWindowHoldsWhatShows() {
-        read({ Column { SwiftMultiplatform.Text("One"); SwiftMultiplatform.Text("Two") } }) { r in
+        read({ Column { SwiftMultiplatformMaterial3.Text("One"); SwiftMultiplatformMaterial3.Text("Two") } }) { r in
             let tree = r.tree().1
             XCTAssertEqual(tree.focus, AccessibilityTreeBuilder.windowId)
             guard let window = tree.node(AccessibilityTreeBuilder.windowId) else { return XCTFail() }
@@ -51,7 +52,7 @@ final class LinuxAccessibilityTests: XCTestCase {
 
     func testAButtonIsNamedByItsTextAndClicks() {
         var clicks = 0
-        read(density: 2, { Box(Modifier.empty.size(100, 60).clickable { clicks += 1 }) { SwiftMultiplatform.Text("Save") } }) { r in
+        read(density: 2, { Box(Modifier.empty.size(100, 60).clickable { clicks += 1 }) { SwiftMultiplatformMaterial3.Text("Save") } }) { r in
             guard let button = r.node("Save") else { return XCTFail() }
             XCTAssertEqual(button.role, .button); XCTAssertTrue(button.actions.contains(.click)); XCTAssertEqual(button.children, [])
             XCTAssertEqual(button.bounds, CGRect(x: 0, y: 0, width: 200, height: 120), "pixels")
@@ -62,7 +63,7 @@ final class LinuxAccessibilityTests: XCTestCase {
 
     func testADisabledButtonTakesNoClick() {
         var clicks = 0
-        read({ Box(Modifier.empty.size(100, 60).clickable(enabled: false) { clicks += 1 }) { SwiftMultiplatform.Text("Save") } }) { r in
+        read({ Box(Modifier.empty.size(100, 60).clickable(enabled: false) { clicks += 1 }) { SwiftMultiplatformMaterial3.Text("Save") } }) { r in
             guard let button = r.node("Save") else { return XCTFail() }
             XCTAssertTrue(button.isDisabled); XCTAssertFalse(button.actions.contains(.click))
             XCTAssertFalse(r.ask(.click, button.id))
@@ -72,7 +73,7 @@ final class LinuxAccessibilityTests: XCTestCase {
 
     func testAToggleSaysAndChangesItsState() {
         let on = mutableStateOf(false)
-        read({ Box(Modifier.empty.size(100, 60).toggleable(value: on.value, role: .checkbox) { on.value = $0 }) { SwiftMultiplatform.Text("Sync") } }) { r in
+        read({ Box(Modifier.empty.size(100, 60).toggleable(value: on.value, role: .checkbox) { on.value = $0 }) { SwiftMultiplatformMaterial3.Text("Sync") } }) { r in
             guard let box = r.node("Sync") else { return XCTFail() }
             XCTAssertEqual(box.role, .checkBox); XCTAssertEqual(box.toggled, .off)
             XCTAssertTrue(r.ask(.click, box.id))
@@ -100,9 +101,9 @@ final class LinuxAccessibilityTests: XCTestCase {
     func testHeadingsDescriptionsAndWhatIsHidden() {
         read({
             Column {
-                SwiftMultiplatform.Text("Title", modifier: Modifier.empty.semantics { $0.heading() })
+                SwiftMultiplatformMaterial3.Text("Title", modifier: Modifier.empty.semantics { $0.heading() })
                 Box(Modifier.empty.size(20, 20).semantics { $0.contentDescription = "Status"; $0.stateDescription = "Busy"; $0.liveRegion = .polite }) {}
-                SwiftMultiplatform.Text("Secret", modifier: Modifier.empty.semantics { $0.hideFromAccessibility() })
+                SwiftMultiplatformMaterial3.Text("Secret", modifier: Modifier.empty.semantics { $0.hideFromAccessibility() })
             }
         }) { r in
             XCTAssertEqual(r.node("Title")?.role, .heading); XCTAssertEqual(r.node("Title")?.level, 1)
@@ -154,12 +155,12 @@ final class LinuxAccessibilityTests: XCTestCase {
             XCTAssertEqual(state.value, 21 * 50 - 400, accuracy: 1)
         }
     }
-    private func rows() { for i in 0..<30 { SwiftMultiplatform.Text("Row \(i)", modifier: Modifier.empty.size(400, 50)) } }
+    private func rows() { for i in 0..<30 { SwiftMultiplatformMaterial3.Text("Row \(i)", modifier: Modifier.empty.size(400, 50)) } }
 
     func testALazyListSaysHowLongItIs() {
         read({
             LazyColumn(Modifier.empty.fillMaxSize()) { list in
-                list.items(count: 100) { i in SwiftMultiplatform.Text("Item \(i)", modifier: Modifier.empty.height(50)) }
+                list.items(count: 100) { i in SwiftMultiplatformMaterial3.Text("Item \(i)", modifier: Modifier.empty.height(50)) }
             }
         }) { r in
             let tree = r.tree().1
@@ -171,8 +172,8 @@ final class LinuxAccessibilityTests: XCTestCase {
 
     func testBehindADialogNothingIsRead() {
         read({
-            SwiftMultiplatform.Text("Behind")
-            AlertDialog(onDismissRequest: {}, confirmButton: { SwiftMultiplatform.Text("OK") }, title: { SwiftMultiplatform.Text("Sure?") })
+            SwiftMultiplatformMaterial3.Text("Behind")
+            AlertDialog(onDismissRequest: {}, confirmButton: { SwiftMultiplatformMaterial3.Text("OK") }, title: { SwiftMultiplatformMaterial3.Text("Sure?") })
         }) { r in
             XCTAssertNil(r.node("Behind"))
             XCTAssertNotNil(r.node("Sure?"))

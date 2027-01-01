@@ -9,8 +9,8 @@ func ProgressScreen() {
     let value = rememberSaveable { mutableStateOf(Float(0.4)) }, shape = rememberSaveable { mutableStateOf(0) }
     let p = animateFloatState(value.value, animationSpec: WavyProgressIndicatorDefaults.ProgressAnimationSpec)
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 14) {
-        SwiftMultiplatform.Text("Progress: move the slider. The wave flattens near both ends")
-        SwiftMultiplatform.Slider(value: value.value, onValueChange: { value.value = $0 })
+        SwiftMultiplatformMaterial3.Text("Progress: move the slider. The wave flattens near both ends")
+        SwiftMultiplatformMaterial3.Slider(value: value.value, onValueChange: { value.value = $0 })
         LinearProgressIndicator(progress: { p.value }, modifier: Modifier.empty.fillMaxWidth())
         LinearWavyProgressIndicator(progress: { p.value }, modifier: Modifier.empty.fillMaxWidth())
         Row(spacing: 24) {
@@ -19,7 +19,7 @@ func ProgressScreen() {
             LoadingIndicator(progress: { p.value })
             ContainedLoadingIndicator(progress: { p.value })
         }
-        SwiftMultiplatform.Text("Busy, with no known end")
+        SwiftMultiplatformMaterial3.Text("Busy, with no known end")
         LinearProgressIndicator(modifier: Modifier.empty.fillMaxWidth())
         LinearWavyProgressIndicator(modifier: Modifier.empty.fillMaxWidth())
         Row(spacing: 24) {
@@ -28,9 +28,9 @@ func ProgressScreen() {
             LoadingIndicator()
             ContainedLoadingIndicator()
         }
-        SwiftMultiplatform.Text("Material's 35 shapes: tap one, the big one changes into it")
+        SwiftMultiplatformMaterial3.Text("Material's 35 shapes: tap one, the big one changes into it")
         Morphing(materialShapes[shape.value].1)
-        SwiftMultiplatform.Text(materialShapes[shape.value].0)
+        SwiftMultiplatformMaterial3.Text(materialShapes[shape.value].0)
         FlowRow(horizontalArrangement: .spacedBy(10)) {
             for (i, s) in materialShapes.enumerated() {
                 key(i) {

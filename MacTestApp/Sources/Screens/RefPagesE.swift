@@ -19,12 +19,12 @@ extension IPadPages {
     case "ours-pages": ComposeUIViewController { PagesPart() }
     case "ours-parts": ComposeUIViewController { PartsScreen() }
     case "ours-listx": ComposeUIViewController { OListX() }
-    case "ours-listy": ComposeUIViewController { SwiftMultiplatform.List(style: .plain) {
-        for l in ["A", "B", "C", "D", "E", "F", "G"] { key(l) { SwiftMultiplatform.Section(l, indexLabel: l) { for i in 0..<6 { SwiftMultiplatform.Text("\(l) \(i)") } } } }
+    case "ours-listy": ComposeUIViewController { SwiftMultiplatformCupertino.List(style: .plain) {
+        for l in ["A", "B", "C", "D", "E", "F", "G"] { key(l) { SwiftMultiplatformCupertino.Section(l, indexLabel: l) { for i in 0..<6 { SwiftMultiplatformCupertino.Text("\(l) \(i)") } } } }
     } }
-    case "ours-gapx": ComposeUIViewController { SwiftMultiplatform.List {
+    case "ours-gapx": ComposeUIViewController { SwiftMultiplatformCupertino.List {
         for (i, v) in [-1, -2, -2, -1, 0, 0, -2, 30, 30, -2, 60, -1, 10, 10].enumerated() {
-            key(i) { SwiftMultiplatform.Section(spacing: v == -1 ? .default : v == -2 ? .compact : .custom(CGFloat(v))) { SwiftMultiplatform.Text(v == -1 ? "default" : v == -2 ? "compact" : "\(v)") } }
+            key(i) { SwiftMultiplatformCupertino.Section(spacing: v == -1 ? .default : v == -2 ? .compact : .custom(CGFloat(v))) { SwiftMultiplatformCupertino.Text(v == -1 ? "default" : v == -2 ? "compact" : "\(v)") } }
         }
     } }
     case "ours-ctrlx": ComposeUIViewController { OCtrlX() }
@@ -34,62 +34,62 @@ extension IPadPages {
 }
 
 static func OListX() {
-    SwiftMultiplatform.List {
-        SwiftMultiplatform.Section("Standard") {
-            SwiftMultiplatform.Text("Inbox", modifier: .badge(12))
-            SwiftMultiplatform.Label("Drafts", systemImage: "doc", modifier: .badge(3))
-            SwiftMultiplatform.Text("Text badge", modifier: .badge("New"))
-            SwiftMultiplatform.Text("Prominent", modifier: .badge(7, prominence: .increased))
-            SwiftMultiplatform.Text("Decreased", modifier: .badge(7, prominence: .decreased))
-            SwiftMultiplatform.Text("Zero", modifier: .badge(0))
+    SwiftMultiplatformCupertino.List {
+        SwiftMultiplatformCupertino.Section("Standard") {
+            SwiftMultiplatformCupertino.Text("Inbox", modifier: .badge(12))
+            SwiftMultiplatformCupertino.Label("Drafts", systemImage: "doc", modifier: .badge(3))
+            SwiftMultiplatformCupertino.Text("Text badge", modifier: .badge("New"))
+            SwiftMultiplatformCupertino.Text("Prominent", modifier: .badge(7, prominence: .increased))
+            SwiftMultiplatformCupertino.Text("Decreased", modifier: .badge(7, prominence: .decreased))
+            SwiftMultiplatformCupertino.Text("Zero", modifier: .badge(0))
         }
-        SwiftMultiplatform.Section("Increased", headerProminence: .increased) { SwiftMultiplatform.Text("One") }
-        SwiftMultiplatform.Section(spacing: .compact) { SwiftMultiplatform.Text("Compact above") }
-        SwiftMultiplatform.Section(spacing: .custom(30)) { SwiftMultiplatform.Text("Thirty above") }
-        SwiftMultiplatform.Section { SwiftMultiplatform.Text("After thirty") }
-        SwiftMultiplatform.Section("Outline") {
-            SwiftMultiplatform.OutlineGroup([NNode(id: "Folder", children: [NNode(id: "File"), NNode(id: "Subfolder", children: [NNode(id: "Deep")])]), NNode(id: "Leaf")], children: \.children) { n in SwiftMultiplatform.Text(n.id) }
+        SwiftMultiplatformCupertino.Section("Increased", headerProminence: .increased) { SwiftMultiplatformCupertino.Text("One") }
+        SwiftMultiplatformCupertino.Section(spacing: .compact) { SwiftMultiplatformCupertino.Text("Compact above") }
+        SwiftMultiplatformCupertino.Section(spacing: .custom(30)) { SwiftMultiplatformCupertino.Text("Thirty above") }
+        SwiftMultiplatformCupertino.Section { SwiftMultiplatformCupertino.Text("After thirty") }
+        SwiftMultiplatformCupertino.Section("Outline") {
+            SwiftMultiplatformCupertino.OutlineGroup([NNode(id: "Folder", children: [NNode(id: "File"), NNode(id: "Subfolder", children: [NNode(id: "Deep")])]), NNode(id: "Leaf")], children: \.children) { n in SwiftMultiplatformCupertino.Text(n.id) }
         }
     }
 }
 
 static func OCtrlX() {
     let dates = remember { mutableStateOf(Set<DateComponents>()) }
-    SwiftMultiplatform.Column(Modifier.fillMaxSize().background(SwiftMultiplatform.Theme.colors.background).safeDrawingPadding(), verticalArrangement: .spacedBy(14, alignment: VAlign.center), horizontalAlignment: .center) {
+    SwiftMultiplatform.Column(Modifier.fillMaxSize().background(SwiftMultiplatformCupertino.Theme.colors.background).safeDrawingPadding(), verticalArrangement: .spacedBy(14, alignment: VAlign.center), horizontalAlignment: .center) {
         SwiftMultiplatform.Row(spacing: 30) {
-            SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .titleAndIcon); SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .titleOnly); SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .iconOnly)
+            SwiftMultiplatformCupertino.Label("Titled", systemImage: "star", labelStyle: .titleAndIcon); SwiftMultiplatformCupertino.Label("Titled", systemImage: "star", labelStyle: .titleOnly); SwiftMultiplatformCupertino.Label("Titled", systemImage: "star", labelStyle: .iconOnly)
         }
         SwiftMultiplatform.Row(spacing: 30, verticalAlignment: .center) {
-            SwiftMultiplatform.ProgressView(value: 0.3, style: .circular)
-            SwiftMultiplatform.ProgressView("Loading", value: 0.3, currentValueLabel: "30 %", modifier: .width(200))
-            SwiftMultiplatform.ProgressView("Loading", style: .circular)
+            SwiftMultiplatformCupertino.ProgressView(value: 0.3, style: .circular)
+            SwiftMultiplatformCupertino.ProgressView("Loading", value: 0.3, currentValueLabel: "30 %", modifier: .width(200))
+            SwiftMultiplatformCupertino.ProgressView("Loading", style: .circular)
         }
         SwiftMultiplatform.Row(spacing: 20) {
-            SwiftMultiplatform.PasteButton { _ in }; SwiftMultiplatform.PasteButton(labelStyle: .iconOnly) { _ in }
-            SwiftMultiplatform.PasteButton(borderShape: .capsule, tint: SwiftMultiplatform.Theme.colors.red) { _ in }
+            SwiftMultiplatformCupertino.PasteButton { _ in }; SwiftMultiplatformCupertino.PasteButton(labelStyle: .iconOnly) { _ in }
+            SwiftMultiplatformCupertino.PasteButton(borderShape: .capsule, tint: SwiftMultiplatformCupertino.Theme.colors.red) { _ in }
         }
         Redacted(reason: .placeholder) {
             SwiftMultiplatform.Column(Modifier.width(300), spacing: 8) {
-                SwiftMultiplatform.Text("A title of some length", style: SwiftMultiplatform.Theme.typography.headline)
-                SwiftMultiplatform.Text("Body text that goes over more than one line so that the bars can be seen in every line of it, one after another.")
-                SwiftMultiplatform.Label("Titled", systemImage: "star")
-                SwiftMultiplatform.Icon(systemName: "photo", contentDescription: nil, pointSize: 34)
-                SwiftMultiplatform.Button("Button", style: .borderedProminent) {}
+                SwiftMultiplatformCupertino.Text("A title of some length", style: SwiftMultiplatformCupertino.Theme.typography.headline)
+                SwiftMultiplatformCupertino.Text("Body text that goes over more than one line so that the bars can be seen in every line of it, one after another.")
+                SwiftMultiplatformCupertino.Label("Titled", systemImage: "star")
+                SwiftMultiplatformCupertino.Icon(systemName: "photo", contentDescription: nil, pointSize: 34)
+                SwiftMultiplatformCupertino.Button("Button", style: .borderedProminent) {}
             }
         }
-        SwiftMultiplatform.MultiDatePicker("Dates", selection: dates, modifier: .size(340, 330))
+        SwiftMultiplatformCupertino.MultiDatePicker("Dates", selection: dates, modifier: .size(340, 330))
     }
 }
 
 static func OPickX() {
     let one = remember { mutableStateOf("Medium") }, all = ["Small", "Medium", "Large"]
-    SwiftMultiplatform.NavigationStack {
-        SwiftMultiplatform.NavigationTitle("Pickers")
-        SwiftMultiplatform.List {
-            SwiftMultiplatform.Picker("Size", selection: one, options: all, style: .navigationLink) { $0 }
-            SwiftMultiplatform.Section("Before") { SwiftMultiplatform.Text("Row") }
-            SwiftMultiplatform.Picker("Inline", selection: one, options: all, style: .inline) { $0 }
-            SwiftMultiplatform.Menu("Menu", items: [.palette("Palette", selection: remember { mutableStateOf("heart") }, options: ["star", "heart", "flag"], systemImage: { $0 }, label: { $0 }), MenuItem("Other") {}])
+    SwiftMultiplatformCupertino.NavigationStack {
+        SwiftMultiplatformCupertino.NavigationTitle("Pickers")
+        SwiftMultiplatformCupertino.List {
+            SwiftMultiplatformCupertino.Picker("Size", selection: one, options: all, style: .navigationLink) { $0 }
+            SwiftMultiplatformCupertino.Section("Before") { SwiftMultiplatformCupertino.Text("Row") }
+            SwiftMultiplatformCupertino.Picker("Inline", selection: one, options: all, style: .inline) { $0 }
+            SwiftMultiplatformCupertino.Menu("Menu", items: [.palette("Palette", selection: remember { mutableStateOf("heart") }, options: ["star", "heart", "flag"], systemImage: { $0 }, label: { $0 }), MenuItem("Other") {}])
         }
     }
 }

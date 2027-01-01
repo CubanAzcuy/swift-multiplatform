@@ -14,11 +14,11 @@ func HazeScreen() {
         LazyColumn(Modifier.empty.fillMaxSize().hazeSource(state).padding(horizontal: 16), contentPadding: EdgeInsets(top: 120, bottom: 150), verticalArrangement: .spacedBy(10)) { list in
             list.item {
                 Column(Modifier.empty.fillMaxWidth(), spacing: 6) {
-                    SwiftMultiplatform.Text("Blurs itself (Haze, then Modifier.blur)")
+                    SwiftMultiplatformMaterial3.Text("Blurs itself (Haze, then Modifier.blur)")
                     Row(spacing: 12) {
                         Stripes(Modifier.empty.size(100).hazeBlur(.content, style: HazeBlurStyle { $0.blurRadius(sharp.value ? 0 : 8); $0.noiseFactor(0) }))
                         Stripes(Modifier.empty.size(100).blur(sharp.value ? 0 : 8))
-                        SwiftMultiplatform.Button(onClick: { sharp.value.toggle() }) { SwiftMultiplatform.Text(sharp.value ? "Blur" : "Sharp") }
+                        SwiftMultiplatformMaterial3.Button(onClick: { sharp.value.toggle() }) { SwiftMultiplatformMaterial3.Text(sharp.value ? "Blur" : "Sharp") }
                     }
                 }
             }
@@ -31,9 +31,9 @@ func HazeScreen() {
             }
         }
         Column(Modifier.empty.align(.topCenter).fillMaxWidth().hazeBlur(state, style: looks[look.value].1).padding(12), spacing: 8) {
-            SwiftMultiplatform.Text(looks[look.value].0)
+            SwiftMultiplatformMaterial3.Text(looks[look.value].0)
             Row(Modifier.empty.horizontalScroll(rememberScrollState()), spacing: 8) {
-                for (i, l) in looks.enumerated() { key(i) { SwiftMultiplatform.Button(onClick: { look.value = i }) { SwiftMultiplatform.Text(l.0) } } }
+                for (i, l) in looks.enumerated() { key(i) { SwiftMultiplatformMaterial3.Button(onClick: { look.value = i }) { SwiftMultiplatformMaterial3.Text(l.0) } } }
             }
         }
         Row(Modifier.empty.align(.center).padding(16), spacing: 16) {
@@ -42,9 +42,9 @@ func HazeScreen() {
             Box(Modifier.empty.size(100).hazeBlur(state, style: clear.then { $0.progressive(.radialGradient()) }), contentAlignment: .center) { Text("Radial", size: 16) }
         }
         Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().height(140).hazeBlur(state, style: clear.then { $0.progressive(.verticalGradient()) }).padding(16), verticalArrangement: .bottom) {
-            SwiftMultiplatform.Text("Grows downwards, radius \(Int(radius.value))",      // on rows of any colour
+            SwiftMultiplatformMaterial3.Text("Grows downwards, radius \(Int(radius.value))",      // on rows of any colour
                               modifier: Modifier.empty.background(Color(0, 0, 0, 0.6), shape: .rounded(8)).padding(horizontal: 8, vertical: 2), color: .white)
-            SwiftMultiplatform.Slider(value: radius.value, onValueChange: { radius.value = $0 }, valueRange: 0...60)
+            SwiftMultiplatformMaterial3.Slider(value: radius.value, onValueChange: { radius.value = $0 }, valueRange: 0...60)
         }
     }
 }

@@ -13,34 +13,34 @@ func SelectionScreen() {
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 12) {
         SelectionContainer {
             Column(spacing: 12) {
-                SwiftMultiplatform.Text("A long press selects a word with a tick of the motor, and dragging on takes more words, also from the next text. "
+                SwiftMultiplatformMaterial3.Text("A long press selects a word with a tick of the motor, and dragging on takes more words, also from the next text. "
                     + "Each handle can then be dragged by itself, and they can cross. A tap elsewhere in the container clears the selection. "
                     + "This paragraph is long so that a line can be followed from one end to the other and back again with the magnifier over it.\n"
                     + "A second paragraph, for the triple tap.")
-                SwiftMultiplatform.Text(selectionSample())
-                SwiftMultiplatform.Text("مرحبا بالعالم. هذا نص عربي يقرأ من اليمين إلى اليسار لتجربة المقابض.")
+                SwiftMultiplatformMaterial3.Text(selectionSample())
+                SwiftMultiplatformMaterial3.Text("مرحبا بالعالم. هذا نص عربي يقرأ من اليمين إلى اليسار لتجربة المقابض.")
                 DisableSelection {
-                    SwiftMultiplatform.Text("This part is inside DisableSelection: it can't be selected and is not copied.")
+                    SwiftMultiplatformMaterial3.Text("This part is inside DisableSelection: it can't be selected and is not copied.")
                 }
-                SwiftMultiplatform.Text("The last text of the first container.")
+                SwiftMultiplatformMaterial3.Text("The last text of the first container.")
             }
         }
-        Button(onClick: { held.value = clipboard.getText() ?? "(empty)" }) { SwiftMultiplatform.Text("Show the clipboard") }
-        SwiftMultiplatform.Text(held.value)
-        SwiftMultiplatform.Text("A lazy list in a container: select, scroll the row out of sight, scroll back")
+        Button(onClick: { held.value = clipboard.getText() ?? "(empty)" }) { SwiftMultiplatformMaterial3.Text("Show the clipboard") }
+        SwiftMultiplatformMaterial3.Text(held.value)
+        SwiftMultiplatformMaterial3.Text("A lazy list in a container: select, scroll the row out of sight, scroll back")
         SelectionContainer(Modifier.empty.height(280)) {
             LazyColumn(Modifier.empty.fillMaxWidth()) { list in
                 list.items(Array(0..<60)) { i in
-                    SwiftMultiplatform.Text("Row \(i): words to select in a lazy list", modifier: Modifier.empty.padding(vertical: 6))
+                    SwiftMultiplatformMaterial3.Text("Row \(i): words to select in a lazy list", modifier: Modifier.empty.padding(vertical: 6))
                 }
             }
         }
-        SwiftMultiplatform.Text("Its own TextSelectionColors")
+        SwiftMultiplatformMaterial3.Text("Its own TextSelectionColors")
         CompositionLocalProvider(LocalTextSelectionColors.provides(TextSelectionColors(handleColor: Color(0xFFD81B60), backgroundColor: Color(0xFFD81B60).copy(alpha: 0.3)))) {
             SelectionContainer {
                 Column(spacing: 4) {
-                    SwiftMultiplatform.Text("Pink handles and a pink highlight.")
-                    SwiftMultiplatform.Text("Only this container changes.")
+                    SwiftMultiplatformMaterial3.Text("Pink handles and a pink highlight.")
+                    SwiftMultiplatformMaterial3.Text("Only this container changes.")
                 }
             }
         }

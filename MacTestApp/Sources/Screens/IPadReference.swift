@@ -22,7 +22,7 @@ import UIKit
 /// `NavigationSplitViewStyle.window` with the window to itself: `MC_WINDOW=1`, `MC_WINDOW=hidden`.
 func WindowStylePage() {
     let env = ProcessInfo.processInfo.environment["MC_WINDOW"], folder = remember { mutableStateOf(1) }
-    let shown = remember { mutableStateOf(env == "hidden" ? SwiftMultiplatform.NavigationSplitViewVisibility.detailOnly : .all) }
+    let shown = remember { mutableStateOf(env == "hidden" ? SwiftMultiplatformCupertino.NavigationSplitViewVisibility.detailOnly : .all) }
     NavigationSplitView(columnVisibility: shown, sidebarWidth: 260, style: .window, sidebar: {
         NavigationTitle("Folders")
         ToolbarItems(trailing: { ToolbarButton(systemImage: "ellipsis") {} })
@@ -77,7 +77,7 @@ func WindowStylePage() {
         }
     }
 
-    private static func OurColumns(three: Bool, _ first: SwiftMultiplatform.NavigationSplitViewVisibility = .all) {
+    private static func OurColumns(three: Bool, _ first: SwiftMultiplatformCupertino.NavigationSplitViewVisibility = .all) {
         let shown = remember { mutableStateOf(first) }, folder = remember { mutableStateOf(1) }, mail = remember { mutableStateOf(2) }
         func sidebar() { NavigationTitle("Folders"); List { for i in 0..<8 { ListRow(title: "Folder \(i)", selected: folder.value == i, onClick: { folder.value = i }) } } }
         func detail() { NavigationTitle("Detail"); Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Detail") } }
@@ -136,10 +136,10 @@ func WindowStylePage() {
         let people = remember { (0..<12).map { NTable.Person(id: $0, name: "Person \($0)", city: ["Berlin", "Oslo", "Rome"][$0 % 3], age: 20 + $0) } }
         NavigationStack {
             NavigationTitle("People")
-            SwiftMultiplatform.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
-                SwiftMultiplatform.TableColumn("Name", value: \.name)
-                SwiftMultiplatform.TableColumn("City", value: \.city)
-                SwiftMultiplatform.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
+            SwiftMultiplatformCupertino.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
+                SwiftMultiplatformCupertino.TableColumn("Name", value: \.name)
+                SwiftMultiplatformCupertino.TableColumn("City", value: \.city)
+                SwiftMultiplatformCupertino.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
             }
         }
     }
@@ -157,7 +157,7 @@ func WindowStylePage() {
         ComposeUIViewController { content() }
     }
 
-    private static func OurTabs(_ placement: SwiftMultiplatform.AdaptableTabBarPlacement) {
+    private static func OurTabs(_ placement: SwiftMultiplatformCupertino.AdaptableTabBarPlacement) {
         let tab = remember { mutableStateOf(0) }
         TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement) {
             Tab("Watch", systemImage: "play") {

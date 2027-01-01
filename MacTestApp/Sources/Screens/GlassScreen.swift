@@ -14,25 +14,25 @@ func GlassScreen() {
     SwiftMultiplatform.Column(SwiftMultiplatform.Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).padding(horizontal: 12, vertical: 12), spacing: 10) {
         // Off at first: SwiftUI's glass drops frames of its own on fast throws (24 in 2072 on an A14 iPad, ours none).
-        SwiftMultiplatform.Toggle("Show Apple's glass next to ours", isOn: Binding(get: { showsNative.value }, set: { showsNative.value = $0 }))
-        if showsNative.value { SwiftMultiplatform.Text("Left: SwiftMultiplatform. Right: SwiftUI.", size: 13, color: colors.secondaryLabel) }
+        SwiftMultiplatformCupertino.Toggle("Show Apple's glass next to ours", isOn: Binding(get: { showsNative.value }, set: { showsNative.value = $0 }))
+        if showsNative.value { SwiftMultiplatformCupertino.Text("Left: SwiftMultiplatform. Right: SwiftUI.", size: 13, color: colors.secondaryLabel) }
         if ProcessInfo.processInfo.environment["MC_SHADES"] != nil { ShadeButtons() }      // first, for the UI test
         GlassPair("glassEffect()") {
-            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect().padding(16), size: 20, color: colors.label)
+            SwiftMultiplatformCupertino.Text("Hello, World!", modifier: Modifier.glassEffect().padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass() }
         GlassPair("in: .rect(cornerRadius: 16)") {
-            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(in: .rect(cornerRadius: 16)).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatformCupertino.Text("Hello, World!", modifier: Modifier.glassEffect(in: .rect(cornerRadius: 16)).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(corner: 16) }
         GlassPair(".regular.tint(.orange).interactive()") {
-            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.tint(colors.orange).interactive()).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatformCupertino.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.tint(colors.orange).interactive()).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(tint: .orange, interactive: true) }
         GlassPair(".clear") {
-            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatformCupertino.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(clear: true) }
         GlassPair(".regular.blur(\(Int(blur.rounded()))), ours only") {
-            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.blur(blur)).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatformCupertino.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.blur(blur)).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass() }
-        SwiftMultiplatform.Slider(value: $blur, in: 0...25)
+        SwiftMultiplatformCupertino.Slider(value: $blur, in: 0...25)
         if #available(iOS 26, *) {
             GlassPair("in: .rect(corner: .containerConcentric)") {
                 SwiftMultiplatform.Box(Modifier.size(150, 84).containerShape(.rect(cornerRadius: 32)).background(colors.background, in: .rect(cornerRadius: 32))
@@ -46,7 +46,7 @@ func GlassScreen() {
                     .containerShape(SwiftUI.RoundedRectangle(cornerRadius: 32, style: .continuous))
             }
         }
-        SwiftMultiplatform.Slider(value: $gap, in: 0...40)
+        SwiftMultiplatformCupertino.Slider(value: $gap, in: 0...40)
         GlassPair("GlassEffectContainer(spacing: 24)") {
             GlassEffectContainer(spacing: 24) {
                 SwiftMultiplatform.Row(spacing: gap) {
@@ -106,7 +106,7 @@ func ShadeButtons() {
     let greys = stride(from: Float(0), through: 1, by: 0.1).map { SwiftMultiplatform.Color($0, $0, $0) }
     let hues: [SwiftMultiplatform.Color] = [.init(1, 0, 0), .init(0.6, 0, 0), .init(1, 0.6, 0), .init(1, 1, 0), .init(0, 0.8, 0), .init(0, 0.5, 0),
                                       .init(0, 0.8, 1), .init(0, 0, 1), .init(0.4, 0.4, 1), .init(1, 0.4, 0.8), .init(0.6, 0.6, 0)]
-    SwiftMultiplatform.Text("Buttons over shades: ours above, UIKit below", size: 12, color: LocalColorScheme.current.secondaryLabel)
+    SwiftMultiplatformCupertino.Text("Buttons over shades: ours above, UIKit below", size: 12, color: LocalColorScheme.current.secondaryLabel)
     let rows = [greys[0..<6], greys[6...], hues[0..<6], hues[6...]].map(Array.init)
     for (r, row) in rows.enumerated() {
         key(r) {
@@ -114,7 +114,7 @@ func ShadeButtons() {
                 for (i, c) in row.enumerated() {
                     key(i) {
                         SwiftMultiplatform.Column(.width(58).background(c).padding(horizontal: 6, vertical: 12), spacing: 20) {
-                            if glassHalf != "native" { SwiftMultiplatform.Button("A", style: .glass) {} }
+                            if glassHalf != "native" { SwiftMultiplatformCupertino.Button("A", style: .glass) {} }
                             if showsNative.value { UIKitView(factory: { () -> UIButton in
                                 if #available(iOS 26.0, *) { return UIButton(configuration: .glass(), primaryAction: UIAction(title: "A") { _ in }) }
                                 return UIButton(configuration: .gray(), primaryAction: UIAction(title: "A") { _ in })
@@ -136,7 +136,7 @@ private let showsNative = mutableStateOf(glassHalf == "both" || glassHalf == "na
 func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping () -> some View) {
     let colors = LocalColorScheme.current
     SwiftMultiplatform.Column(.fillMaxWidth(), spacing: 4) {
-        SwiftMultiplatform.Text(title, size: 12, color: colors.secondaryLabel)
+        SwiftMultiplatformCupertino.Text(title, size: 12, color: colors.secondaryLabel)
         SwiftMultiplatform.Row(.fillMaxWidth().height(100)) {
             for side in 0..<(showsNative.value ? 2 : 1) {
                 key(side) {
