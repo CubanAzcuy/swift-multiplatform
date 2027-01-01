@@ -26,8 +26,9 @@ jobs:
           persist-credentials: false
       - run: swift Tools/CheckLicenseHeaders.swift
 
-  macos:
-    name: Tests on macOS
+  # One job for both: GitHub does not always have a Mac for a job, and each job waits for its own.
+  apple:
+    name: Tests on macOS, build for iOS
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -37,19 +38,12 @@ jobs:
         with:
           persist-credentials: false
       - run: swift --version
-      - run: swift test -j 3
-
-  ios:
-    name: Build for iOS
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: xcodebuild -scheme SwiftMultiplatform-Package -destination 'generic/platform=iOS' -skipMacroValidation -quiet build
+      - name: Tests on macOS
+        run: swift test -j 3
+      - name: Build for iOS
+        # Also after failed tests, so that one run says both.
+        if: ${{ !cancelled() }}
+        run: xcodebuild -scheme SwiftMultiplatform-Package -destination 'generic/platform=iOS' -skipMacroValidation -quiet build
 
   linux:
     name: Tests on Linux
