@@ -209,6 +209,19 @@ final class AdaptiveTests: XCTestCase {
         XCTAssertFalse(navigator(2, [(list, 0), (detail, 0)]).canNavigateBack(.PopUntilContentChange))
     }
 
+    @MainActor func testSupportingPaneBack() async {
+        let main = SupportingPaneScaffoldRole.Main, supporting = SupportingPaneScaffoldRole.Supporting
+        let n = ThreePaneScaffoldNavigator<Int>(initialDestinationHistory: [.init(pane: main)],
+                                                initialScaffoldDirective: calculatePaneScaffoldDirective(info(0, 480)),
+                                                initialAdaptStrategies: SupportingPaneScaffoldDefaults.adaptStrategies())
+        await n.navigateTo(supporting)
+        XCTAssertEqual([n.scaffoldValue[main], n.scaffoldValue[supporting]], [.Hidden, .Expanded])
+        let went = await n.navigateBack()
+        XCTAssertTrue(went)
+        XCTAssertEqual([n.scaffoldValue[main], n.scaffoldValue[supporting]], [.Expanded, .Hidden])
+        XCTAssertFalse(n.canNavigateBack())
+    }
+
     func testHistoryAwareness() {
         XCTAssertEqual(shown(navigator(2, [(list, nil), (detail, 0), (extra, 0)]).scaffoldValue), "P-T")
         XCTAssertEqual(shown(navigator(2, [(list, nil), (detail, 0), (extra, 0)], aware: false).scaffoldValue), "P-T")
@@ -353,6 +366,76 @@ final class AdaptiveLayoutTests: XCTestCase {
             XCTAssertTrue(h.back())
             XCTAssertTrue(h.shows("the list")); XCTAssertFalse(h.shows("the detail"))
             XCTAssertEqual(list.list, [0, 0, 400, 800])
+        }
+    }
+
+    /// A separating hinge the window reports splits the panes: one on each side of it.
+    func testPanesStayOffASeparatingHinge() {
+        let list = Frame(), detail = Frame(), extra = Frame()
+        host(width: 900, listDetail(list, detail, extra)) { h in
+            XCTAssertEqual(list.w, 360)
+            var window = AndroidWindow(width: 900, height: 800, density: 1, fontScale: 1)
+            window.foldingFeatures = [FoldingFeature(bounds: Rect(x: 440, y: 0, width: 20, height: 800), orientation: .vertical,
+                                                     isSeparating: true)]
+            h.view.update(window)
+            h.settle()
+            XCTAssertEqual(list.list, [0, 0, 440, 800])
+            XCTAssertEqual(detail.list, [464, 0, 436, 800])
+        }
+    }
+
+    /// A narrow window folded to tabletop gets room for a second pane under the first.
+    func testTabletopPutsTheSupportingPaneUnder() {
+        let main = Frame(), supporting = Frame()
+        host(width: 500, height: 600, {
+            let navigator = rememberSupportingPaneScaffoldNavigator(Int.self)
+            NavigableSupportingPaneScaffold(
+                navigator: navigator,
+                mainPane: { pane in pane.AnimatedPane { _ in Box(main.modifier) {} } },
+                supportingPane: { pane in pane.AnimatedPane { _ in Box(supporting.modifier) {} } })
+        }) { h in
+            XCTAssertEqual(main.list, [0, 0, 500, 600])
+            XCTAssertEqual(supporting.w, 0)
+            var window = AndroidWindow(width: 500, height: 600, density: 1, fontScale: 1)
+            window.foldingFeatures = [FoldingFeature(bounds: Rect(x: 0, y: 300, width: 500, height: 0), orientation: .horizontal,
+                                                     state: .halfOpened, isSeparating: true)]
+            h.view.update(window)
+            h.settle()
+            XCTAssertEqual(main.list, [0, 0, 500, 288])
+            XCTAssertEqual(supporting.list, [0, 312, 500, 288])
+        }
+    }
+
+    /// The open detail stays open through a resize: beside the list when wide, alone when narrow, and back then returns.
+    func testOpenDetailFollowsAResizedWindow() {
+        let list = Frame(), detail = Frame()
+        host(width: 400, {
+            let navigator = rememberListDetailPaneScaffoldNavigator(Int.self)
+            let scope = rememberCoroutineScope()
+            NavigableListDetailPaneScaffold(
+                navigator: navigator,
+                listPane: { pane in pane.AnimatedPane { _ in
+                    Box(list.modifier.then(Modifier.empty.clickable {
+                        _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, contentKey: 7) }
+                    })) { SwiftMultiplatform.Text("the list") }
+                } },
+                detailPane: { pane in pane.AnimatedPane { _ in Box(detail.modifier) { SwiftMultiplatform.Text("the detail") } } })
+        }) { h in
+            h.tap(200, 400)
+            XCTAssertTrue(h.shows("the detail")); XCTAssertFalse(h.shows("the list"))
+
+            h.view.update(AndroidWindow(width: 900, height: 800, density: 1, fontScale: 1))
+            h.settle()
+            XCTAssertTrue(h.shows("the list")); XCTAssertTrue(h.shows("the detail"))
+            XCTAssertEqual(list.list, [0, 0, 360, 800])
+            XCTAssertEqual(detail.list, [384, 0, 516, 800])
+            XCTAssertFalse(h.back())        // both panes show already: nothing to go back to
+
+            h.view.update(AndroidWindow(width: 400, height: 800, density: 1, fontScale: 1))
+            h.settle()
+            XCTAssertTrue(h.shows("the detail")); XCTAssertFalse(h.shows("the list"))
+            XCTAssertTrue(h.back())
+            XCTAssertTrue(h.shows("the list")); XCTAssertFalse(h.shows("the detail"))
         }
     }
 
