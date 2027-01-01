@@ -96,8 +96,8 @@ enum Mac {
 // MARK: Button
 
 func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize, enabled: Bool, isLoading: Bool,
-               callback: Callback, tint: Color, content: @escaping (Color, FontWeight?) -> Void) {
-    let dark = LocalColorScheme.current.isDark, active = Mac.isActive, shape = Mac.shape(controlSize)
+               callback: Callback, tint: Color, circle: Bool = false, content: @escaping (Color, FontWeight?) -> Void) {
+    let dark = LocalColorScheme.current.isDark, active = Mac.isActive, shape = circle ? .circle : Mac.shape(controlSize)
     var fill: Color?, ink = Mac.label(dark, enabled: enabled), pressedInk: Float?
     var glass: Glass?
     var style = style
@@ -136,7 +136,11 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
         m = m.background(held, shape: shape)
     }
     m = m.clickable(callback, enabled: enabled && !isLoading, role: .button)       // disabled is still a button for accessibility
-    if fill != nil || glass != nil { m = m.heightIn(min: Mac.height(controlSize)).padding(horizontal: Mac.sidePadding(controlSize)) }
+    // AppKit's round bezel is as wide as the control is high.
+    if fill != nil || glass != nil {
+        let h = Mac.height(controlSize)
+        m = circle ? m.size(h, h) : m.heightIn(min: h).padding(horizontal: Mac.sidePadding(controlSize))
+    }
     let rest = ink.alpha
     Box(m, contentAlignment: .center) {
         Box(Modifier.graphicsLayer { $0.alpha = isLoading ? 0 : callback.isPressed ? CGFloat(min(1, (pressedInk ?? rest) / max(0.01, rest))) : 1 }) { content(ink, nil) }

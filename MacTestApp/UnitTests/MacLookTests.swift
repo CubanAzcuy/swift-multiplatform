@@ -28,6 +28,22 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// `.buttonBorderShape(.circle)`: as wide as the control size is high, the symbol alone, the title as its name.
+    func testRoundButtons() throws {
+        let want: [(ControlSize, CGFloat)] = [(.mini, 13), (.small, 20), (.regular, 24), (.large, 28), (.extraLarge, 36)], taps = mutableStateOf(0)
+        try mac(content: {
+            for (i, w) in want.enumerated() {
+                key(i) { Button("Play \(i)", systemImage: "play", modifier: .testTag("\(i)"), controlSize: w.0, borderShape: .circle) { taps.value += 1 } }
+            }
+        }) { t in
+            for (i, w) in want.enumerated() {
+                let r = try t.onNodeWithTag("\(i)").getBoundsInRoot()
+                XCTAssertEqual(r.width, w.1, accuracy: 0.5, "\(w.0)"); XCTAssertEqual(r.height, w.1, accuracy: 0.5, "\(w.0)")
+            }
+            try t.onNodeWithContentDescription("Play 2").performClick(); XCTAssertEqual(taps.value, 1)
+        }
+    }
+
     func testControlSizesAndTaps() throws {
         let on = mutableStateOf(false), sw = mutableStateOf(true), count = mutableStateOf(1), tab = mutableStateOf(0), fruit = mutableStateOf("Pear")
         try mac(content: {

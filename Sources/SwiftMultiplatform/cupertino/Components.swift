@@ -195,13 +195,15 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
     let underline = style == .borderless && LocalAccessibilityManager.current.isButtonShapesEnabled
     // In a list a button is a row of tinted text, as in SwiftUI.
     let row = LocalListContext.current?.inSection == true && !TV.isOn
-    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style == .automatic && !mac && !row ? .filled : style, role: role,
+    // A circle shows only the symbol; the title still names it.
+    let named = modifier.semantics(mergeDescendants: true) { if iconOnly && systemImage != nil { $0.contentDescription = label } }
+    ButtonImpl(modifier: named, style: style == .automatic && !mac && !row ? .filled : style, role: role,
                controlSize: controlSize, enabled: enabled, isLoading: isLoading, borderShape: borderShape, file: file, line: line, column: column,
                onClick: onClick) { fg, weight in
         if mac {
             return Row(spacing: 5, verticalAlignment: .center) {
                 if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: Mac.fontSize(controlSize), tint: fg) }
-                Text(label, style: Mac.text(controlSize), color: fg, maxLines: 1)
+                if !(iconOnly && systemImage != nil) { Text(label, style: Mac.text(controlSize), color: fg, maxLines: 1) }
             }
         }
         Row(spacing: 8, verticalAlignment: .center) {
@@ -240,7 +242,8 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
     let mac = Mac.isOn, tv = TV.isOn, style = (mac && style != .card) || tv && style == .card || (style != .automatic && style != .borderless && style != .card) ? style : .plain
     restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint, border, underline, named] as [Any] + [content as Any]) {
         if mac {        // a destructive button is a plain gray one there
-            return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint, content: content)
+            return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint,
+                             circle: border == .circle, content: content)
         }
         if tv {
             return TVButton(modifier: modifier, style: style, role: role, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback,
