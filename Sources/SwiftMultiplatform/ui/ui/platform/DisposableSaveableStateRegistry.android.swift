@@ -41,7 +41,7 @@ enum SavedState {
         case let x as Float: return [4] + number(UInt64(x.bitPattern))
         case let x as CGFloat: return [5] + number(Double(x).bitPattern)
         case let x as Date: return [13] + number(x.timeIntervalSince1970.bitPattern)
-        case let x as Data: return [14] + number(UInt64(x.count)) + x.bytes
+        case let x as Data: return [14] + number(UInt64(x.count)) + [UInt8](x)
         #if os(Android)
         case let x as JavaObject:
             let u = Array((JavaObject.call("dev.swiftmultiplatform.Bridge", "parcelText", .object(x)).string ?? "").utf8)
