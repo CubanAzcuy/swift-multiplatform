@@ -136,16 +136,19 @@ final class SkiaHazeTests: XCTestCase {
             // The work is counted, not timed: the processor draws here, enlarging the result costs it about as much as the blur,
             // and on a busy machine the times of the two came too close to tell apart. Counted over the first picture, which is
             // surely drawn: a second one with nothing changed may be kept from the first.
-            let filtered = hosts.map { host -> Int64 in
-                let before = sc_haze_filtered_pixels()
+            // Per filtering, since the modes may draw their first picture a different number of times.
+            let filtered = hosts.map { host -> (pixels: Int64, times: Int64) in
+                let pixels = sc_haze_filtered_pixels(), times = sc_haze_filters()
                 host.advance(100)
                 _ = host.rgba()
-                return sc_haze_filtered_pixels() - before
+                return (sc_haze_filtered_pixels() - pixels, sc_haze_filters() - times)
             }
-            XCTAssertEqual(filtered[0], 0, "\(filtered)")
-            XCTAssertGreaterThanOrEqual(filtered[1], 1000 * 800, "\(filtered)")
-            XCTAssertGreaterThan(filtered[2], 0, "\(filtered)")
-            XCTAssertLessThan(Double(filtered[2]), Double(filtered[1]) * 0.3, "\(filtered)")
+            XCTAssertEqual(filtered[0].times, 0, "\(filtered)")
+            XCTAssertGreaterThan(filtered[1].times, 0, "\(filtered)")
+            XCTAssertGreaterThan(filtered[2].times, 0, "\(filtered)")
+            let each = filtered.dropFirst().map { Double($0.pixels) / Double(max($0.times, 1)) }
+            XCTAssertGreaterThanOrEqual(each[0], 1000 * 800, "\(filtered)")
+            XCTAssertLessThan(each[1], each[0] * 0.3, "\(filtered)")
             let seams = hosts.dropFirst().map { host in [470, 490, 510, 530].map { blue(host.pixel($0, 400)) } }
             for (a, b) in zip(seams[0], seams[1]) { XCTAssertLessThan(abs(a - b), 12, "\(seams)") }
         }

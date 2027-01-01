@@ -43,6 +43,8 @@ uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32
 void sc_glass_shaders(const char *glass, const char *rim);
 // How many pixels blur and glass have filtered since the program began. For tests.
 int64_t sc_haze_filtered_pixels(void);
+// How many times they have filtered: a picture may be drawn more than once.
+int64_t sc_haze_filters(void);
 
 // Text. Offsets count UTF-16 units, sizes are pixels, and `size`, `letter_spacing` and span sizes already have the font scale in them.
 // Ascent and descent in whole pixels of the default font that is really there, read from the font itself. For tests.
