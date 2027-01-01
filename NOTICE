@@ -29,6 +29,10 @@ the Haze project contributors, Apache License 2.0: the files under
 `Sources/SwiftMultiplatformGlass/haze/`, `haze/` and the noise picture
 `haze_noise.webp` in swift-multiplatform-android are translated or copied from version 2.3.0.
 
+microsoft-ui-xaml (https://github.com/microsoft/microsoft-ui-xaml), Copyright (c) Microsoft Corporation, MIT License: the colours,
+sizes, states and motion in `Sources/SwiftMultiplatform/fluent/` are ported from it. The license is in `LICENSES/MIT-microsoft-ui-xaml.txt`.
+No font or icon of Microsoft's is included.
+
 compose-placeholder (https://github.com/eygraber/compose-placeholder), Copyright 2023 Eliezer Graber, Apache License 2.0:
 `Placeholder.swift`, `PlaceholderHighlight.swift` and `Placeholder.material3.swift` are translated from it.
 
