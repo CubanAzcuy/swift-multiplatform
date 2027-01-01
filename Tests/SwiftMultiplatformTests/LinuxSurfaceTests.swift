@@ -106,8 +106,11 @@ final class LinuxSurfaceTests: XCTestCase {
             let x = mutableStateOf(CGFloat(10)), y = mutableStateOf(CGFloat(0)), shown = mutableStateOf(true)
             let heard = Heard(), fake = FakeSurfaces()
             let host = HeadlessHost(width: 400, height: 400) {
-                Box(Modifier.empty.size(200, 100).clipToBounds()) {
-                    if shown.value { self.surface(Modifier.empty.offset(x: x.value, y: y.value).size(100, 50), heard) }
+                // The outer Box lets the inner one be 200x100: the window's content is measured to fill it.
+                Box {
+                    Box(Modifier.empty.size(200, 100).clipToBounds()) {
+                        if shown.value { self.surface(Modifier.empty.offset(x: x.value, y: y.value).size(100, 50), heard) }
+                    }
                 }
             }
             host.view.nativeSurfaces.system = fake
