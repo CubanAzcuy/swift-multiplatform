@@ -54,10 +54,10 @@ func PhoneServicesScreen() {
     let bluetooth = rememberPermissionState(.bluetooth) { result.value = "Bluetooth: \($0.rawValue)" }
     let taken = rememberSaveable { mutableStateOf("") }
     let picture = rememberPlatformLauncher(ActivityResultContracts.TakePicture(), onError: failed) { written in
-        Task { @MainActor in result.value = written ? await outcome("picture") { try await kindAndSize(taken.value) } : "No picture" }
+        Task<Void, Never> { @MainActor in result.value = written ? await outcome("picture") { try await kindAndSize(taken.value) } : "No picture" }
     }
     let film = rememberPlatformLauncher(ActivityResultContracts.CaptureVideo(), onError: failed) { written in
-        Task { @MainActor in result.value = written ? await outcome("film") { try await kindAndSize(taken.value) } : "No film" }
+        Task<Void, Never> { @MainActor in result.value = written ? await outcome("film") { try await kindAndSize(taken.value) } : "No film" }
     }
     NotificationTapEffect { result.value = "Notification \($0) was tapped" }
     let connectivity = rememberConnectivity()
@@ -110,7 +110,7 @@ private func ServiceButton(_ label: String, onClick: @escaping () -> Void) {
     #if os(Android) || os(Linux)
     SwiftMultiplatformMaterial3.FilledTonalButton(onClick: onClick) { SwiftMultiplatformMaterial3.Text(label) }
     #else
-    SwiftMultiplatformMaterial3.Button(label, style: .bordered, onClick: onClick)
+    SwiftMultiplatformCupertino.Button(label, style: .bordered, onClick: onClick)
     #endif
 }
 
