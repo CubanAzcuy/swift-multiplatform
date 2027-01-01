@@ -211,7 +211,13 @@ private func GlassTVTabs(_ labels: [String], _ selected: Int, _ onSelect: @escap
             #if canImport(UIKit)
             pill = pill.offsetBy(dx: TV.tilt.value.x * GlassTVMetrics.parallax, dy: TV.tilt.value.y * GlassTVMetrics.parallax)
             #endif
+            #if canImport(UIKit)
             s.drawRoundShadow(Color(0, 0, 0, GlassTVMetrics.shadowAlpha), rect: pill.offsetBy(dx: 0, dy: 6), radius: pill.height / 2, soft: 16)
+            #else
+            // No soft-edged rectangle here: a wider, fainter capsule stands for the shadow.
+            let under = pill.offsetBy(dx: 0, dy: 6).insetBy(dx: -8, dy: -8)
+            s.drawRoundRect(Color(0, 0, 0, GlassTVMetrics.shadowAlpha / 2), topLeft: under.origin, size: under.size, cornerRadius: under.height / 2)
+            #endif
             s.drawRoundRect(Color(1, 1, 1, 0.99), topLeft: pill.origin, size: pill.size, cornerRadius: pill.height / 2)
         }, spacing: 8, verticalAlignment: .center) {
             for (i, label) in labels.enumerated() {
