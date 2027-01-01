@@ -37,13 +37,13 @@ struct FocusBlockElement: ModifierNodeElement {
     func update(_ node: FocusBlockNode) { node.blocked = { [blocked] in blocked.fn() } }
 }
 extension Modifier {
-    __consuming func focusBlocked(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ blocked: @escaping () -> Bool) -> Modifier {
+    __consuming package func focusBlocked(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ blocked: @escaping () -> Bool) -> Modifier {
         then(FocusBlockElement(blocked: memoLambda(file, line, column, blocked)))
     }
 }
 
 extension LayoutNode {
-    func isDescendant(of ancestor: LayoutNode) -> Bool {
+    package func isDescendant(of ancestor: LayoutNode) -> Bool {
         var n = parent
         while let x = n { if x === ancestor { return true }; n = x.parent }
         return false

@@ -23,8 +23,8 @@ import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-class FocusTargetNode: ModifierNode, FocusTargetModifierNode, ObserverModifierNode {
-    var focusability = Focusability.always {
+package class FocusTargetNode: ModifierNode, FocusTargetModifierNode, ObserverModifierNode {
+    package var focusability = Focusability.always {
         didSet {
             guard focusability != oldValue, isAttached, let o = focusOwner, o.focused === self, !focusability.canFocus else { return }
             _ = o.clearFocus(forced: true, refreshFocusEvents: true)
@@ -42,7 +42,7 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode, ObserverModifierNo
     var isReachable: Bool { true }
     var isReachableForSystem: Bool { isReachable }
 
-    var focusState: FocusState {
+    package var focusState: FocusState {
         guard isAttached, let o = focusOwner, let active = o.focused else { return .inactive }
         if active === self { return o.isFocusCaptured ? .captured : .active }
         return isFocusAncestor(of: active) ? .activeParent : .inactive
@@ -86,8 +86,8 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode, ObserverModifierNo
     /// Whether the system's focus engine may stop here.
     var canFocusFromSystem: Bool { isAttached && fetchFocusProperties(forSystem: true).canFocus }
 
-    @discardableResult func requestFocus() -> Bool { requestFocus(.enter) }
-    @discardableResult func requestFocus(_ focusDirection: FocusDirection) -> Bool {
+    @discardableResult package func requestFocus() -> Bool { requestFocus(.enter) }
+    @discardableResult package func requestFocus(_ focusDirection: FocusDirection) -> Bool {
         guard isAttached else { return false }
         if fetchFocusProperties().canFocus { return assignFocus(focusDirection) }
         return findChildCorrespondingToFocusEnter(focusDirection) { $0.assignFocus(focusDirection) }
@@ -100,12 +100,12 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode, ObserverModifierNo
         }
     }
 
-    func onObservedReadsChanged() { invalidateFocus() }
+    package func onObservedReadsChanged() { invalidateFocus() }
 
-    override func onReset() {
+    package override func onReset() {
         if focusState.isFocused { focusOwner?.clearFocus(force: true) }
     }
-    override func onDetach() {
+    package override func onDetach() {
         if let o = focusOwner, o.focused === self { _ = o.clearFocus(forced: true, refreshFocusEvents: true) }
         previouslyFocusedChild = nil
         // A page that leaves is saved after its nodes are gone, in the same turn: what this one had to say stays until then.

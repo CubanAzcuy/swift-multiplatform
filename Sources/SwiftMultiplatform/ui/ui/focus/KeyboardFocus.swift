@@ -9,7 +9,7 @@ import UIKit
 #if os(tvOS)
 extension Modifier {
     __consuming func keyTarget(_ callback: Callback, enabled: Bool) -> Modifier { self }
-    __consuming func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
+    __consuming package func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { self }
 }
 #else
@@ -20,7 +20,7 @@ extension Modifier {
     }
 
     /// For controls with a gesture of their own (switch, slider, stepper, segments): what Return and Space do, and what the arrows do.
-    __consuming func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
+    __consuming package func keyControl(_ shape: Shape, enabled: Bool, press: (() -> Void)? = nil, adjust: ((KeyAdjustment) -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled, let c = Composer.current else { return self }
         return then(KeyTargetElement(callback: press.map { c.rememberCallback(siteKey(file, line, column), $0) }, shape: shape,
@@ -30,7 +30,7 @@ extension Modifier {
 #endif
 
 /// What an arrow or paging key asks of a control: Compose's Slider keys. `steps` counts hundredths of the range, or its own steps.
-enum KeyAdjustment: Equatable {
+package enum KeyAdjustment: Equatable {
     case by(Int), page(Int), start, end
 
     /// Right and Up are more, Left and Down less; right to left, Left is more.
@@ -49,7 +49,7 @@ enum KeyAdjustment: Equatable {
     }
 
     /// Compose's `slideOnKeyEvents`: without steps a hundredth of the range, a page is a tenth of the steps, 1 to 10 of them.
-    func value(from v: Double, in range: ClosedRange<Double>, step: Double?) -> Double {
+    package func value(from v: Double, in range: ClosedRange<Double>, step: Double?) -> Double {
         let span = range.upperBound - range.lowerBound, count = step.map { $0 > 0 ? max(1, (span / $0).rounded()) : 100 } ?? 100
         let delta = span / count
         let raw: Double
@@ -72,7 +72,7 @@ struct KeyTargetElement: ModifierNodeElement {
     func update(_ node: KeyTargetNode) { node.update(self) }
 }
 
-final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNode {
+package final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNode {
     private var spec: KeyTargetElement
     private var pressedBy: Key?
 
@@ -97,15 +97,15 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
         spec = e
         if ring { redrawRing() }
     }
-    override func onDetach() {
+    package override func onDetach() {
         cancel()
         spec.callback?.setFocused(false)
         focusOwner?.lost(self)
         super.onDetach()
     }
 
-    override var isReachableForSystem: Bool { KeyboardNavigation.reachesControls(mac: spec.mac) }
-    override var isReachable: Bool { isReachableForSystem && (focusOwner?.usesKeys == true || InputModeManager.shared.current == .keyboard) }
+    package override var isReachableForSystem: Bool { KeyboardNavigation.reachesControls(mac: spec.mac) }
+    package override var isReachable: Bool { isReachableForSystem && (focusOwner?.usesKeys == true || InputModeManager.shared.current == .keyboard) }
 
     /// The ring may be drawn by another modifier, in a layer of its own.
     private func redrawRing() {
@@ -119,7 +119,7 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
         spec.callback?.setPressed(false, cancelled: true, gated: false)
     }
 
-    func onKeyEvent(_ e: KeyEvent) -> Bool {
+    package func onKeyEvent(_ e: KeyEvent) -> Bool {
         if e.isMetaPressed || e.isCtrlPressed || e.isAltPressed { return false }
         if let adjust = spec.adjust, let a = KeyAdjustment(e.key, rtl: owner?.layoutDirection == .rtl) {
             if e.type == .keyDown { adjust.fn(a) }
@@ -142,7 +142,7 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
     var showsRing: Bool { focusOwner.map { $0.focused === self && $0.focusIsKeyboardDriven } ?? false }
     var ring: (color: Color, mac: Bool) { (spec.ring, spec.mac) }
 
-    func draw(_ scope: ContentDrawScope) {
+    package func draw(_ scope: ContentDrawScope) {
         scope.drawContent()
         guard showsRing, let owner, !owner.allModifierNodes.contains(where: { $0 is FocusShapeNode }) else { return }
         let radii = (spec.shape ?? owner.feedbackShape).radii(for: scope.size, owner.layoutDirection)
@@ -168,7 +168,7 @@ final class FocusShapeNode: ModifierNode, DrawModifierNode {
     }
 }
 extension Modifier {
-    __consuming func focusShape(_ shape: Shape, inset: CGFloat = 0) -> Modifier { TV.isOn ? self : then(FocusShapeElement(shape: shape, inset: inset)) }
+    __consuming package func focusShape(_ shape: Shape, inset: CGFloat = 0) -> Modifier { TV.isOn ? self : then(FocusShapeElement(shape: shape, inset: inset)) }
 }
 
 enum FocusRing {

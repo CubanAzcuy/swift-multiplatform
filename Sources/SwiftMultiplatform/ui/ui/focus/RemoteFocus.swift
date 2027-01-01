@@ -21,7 +21,7 @@ struct RemoteTargetElement: ModifierNodeElement {
     func update(_ node: RemoteTargetNode) { node.callback = callback }
 }
 
-final class RemoteTargetNode: FocusTargetNode {
+package final class RemoteTargetNode: FocusTargetNode {
     /// What has the focus is scrolled into view, a fifth of the height away from the ends of a list (measured on Apple's List; its rows of cards go to the edge).
     private let bringer = BringIntoViewRequesterNode(BringIntoViewRequester(), margin: 0.205)
     var callback: Callback {
@@ -38,7 +38,7 @@ final class RemoteTargetNode: FocusTargetNode {
             if now.isFocused { let b = self.bringer; Task { @MainActor in await b.show(nil) } }
         }
     }
-    override func onAttach() { super.onAttach(); view?.remoteTargetsChanged() }
+    package override func onAttach() { super.onAttach(); view?.remoteTargetsChanged() }
     /// A held select ends with what it pressed: the long click of a row that left must not run.
     private func dropHold() {
         guard let v = view, v.remotePressed === callback else { return }
@@ -47,7 +47,7 @@ final class RemoteTargetNode: FocusTargetNode {
         v.remotePressed = nil
         callback.setPressed(false, cancelled: true, gated: false)
     }
-    override func onDetach() {
+    package override func onDetach() {
         dropHold()
         callback.setPressed(false, cancelled: true, gated: false)
         callback.setFocused(false)

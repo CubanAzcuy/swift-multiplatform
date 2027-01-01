@@ -27,7 +27,7 @@ import SwiftMultiplatformRuntime
 protocol FocusOwnerProvider: AnyObject { var focusOwner: FocusOwner { get } }
 
 /// ComposeView's focus state: the focused target, the focus search and the keys.
-final class FocusOwner: FocusManager {
+package final class FocusOwner: FocusManager {
     unowned let root: LayoutNode
     var overlays: () -> [LayoutNode] = { [] }
     var onFocusGained: () -> Void = {}
@@ -40,7 +40,7 @@ final class FocusOwner: FocusManager {
     // MARK: What has the focus
 
     private weak var activeFocusTargetNode: FocusTargetNode?
-    var focused: FocusTargetNode? { activeFocusTargetNode.flatMap { $0.isAttached ? $0 : nil } }
+    package var focused: FocusTargetNode? { activeFocusTargetNode.flatMap { $0.isAttached ? $0 : nil } }
     var isFocusCaptured = false
     /// Who heard the last indirect pointer event, and the stand-ins for scroll containers.
     var indirectLastPath: [IndirectPointerInputModifierNode] = []
@@ -101,12 +101,12 @@ final class FocusOwner: FocusManager {
 
     // MARK: Clearing
 
-    func clearFocus(force: Bool) { clearFocus(force: force, focusDirection: .exit) }
-    @discardableResult func clearFocus(force: Bool, focusDirection: FocusDirection) -> Bool {
+    package func clearFocus(force: Bool) { clearFocus(force: force, focusDirection: .exit) }
+    @discardableResult package func clearFocus(force: Bool, focusDirection: FocusDirection) -> Bool {
         if !force, performCustomClearFocus(focusDirection) != .none { return false }
         return clearFocus(forced: force, refreshFocusEvents: true)
     }
-    func clearFocus(forced: Bool, refreshFocusEvents: Bool) -> Bool {
+    package func clearFocus(forced: Bool, refreshFocusEvents: Bool) -> Bool {
         guard activeFocusTargetNode != nil else { return true }
         let wasCaptured = isFocusCaptured
         if wasCaptured, !forced { return false }
@@ -207,9 +207,9 @@ final class FocusOwner: FocusManager {
 
     // MARK: Moving
 
-    @discardableResult func moveFocus(_ focusDirection: FocusDirection) -> Bool { moveFocus(focusDirection, wrapAroundForOneDimensionalFocus: true) }
+    @discardableResult package func moveFocus(_ focusDirection: FocusDirection) -> Bool { moveFocus(focusDirection, wrapAroundForOneDimensionalFocus: true) }
     /// `from`: where the search starts, if not from the focused target's own rectangle.
-    func moveFocus(_ focusDirection: FocusDirection, wrapAroundForOneDimensionalFocus: Bool, from: CGRect? = nil) -> Bool {
+    package func moveFocus(_ focusDirection: FocusDirection, wrapAroundForOneDimensionalFocus: Bool, from: CGRect? = nil) -> Bool {
         keepInFrontWindow()
         // This move comes from the keyboard: it shows the ring.
         armKeyboardFocus = true
@@ -411,9 +411,9 @@ final class FocusOwner: FocusManager {
 
     #if canImport(UIKit)
     /// Counts the focus' moves; for what is composed after them (`MacListKeys`).
-    let moved = mutableStateOf(0)
+    package let moved = mutableStateOf(0)
     /// The Mac list that was clicked last.
-    weak var list: AnyObject?
+    package weak var list: AnyObject?
     #endif
 }
 #endif
