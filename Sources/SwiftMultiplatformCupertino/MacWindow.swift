@@ -106,7 +106,7 @@ public var macWindowButtons: CGFloat {
 /// gets one the first time a page asks.
 @MainActor final class MacWindowChrome: ComposeWindowChrome {
     private unowned let view: ComposeView
-    var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
+    var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?, keptAutoHide = false
     let windowButtons = mutableStateOf(CGFloat(0))
     var sceneGeometry: NSKeyValueObservation?
     /// The window behind is a see-through sheet (`NavigationSplitViewStyle.window`): how many ask for it, and what it takes to undo it.
@@ -139,12 +139,16 @@ public var macWindowButtons: CGFloat {
             bar.titleVisibility = .hidden
             MacTitlebarClicks.shared.add(view)
             bar.toolbarStyle = .unified
+            // In full screen AppKit would keep the empty toolbar as a strip of its own over the page's bar.
+            keptAutoHide = bar.autoHidesToolbarInFullScreen
+            bar.autoHidesToolbarInFullScreen = true
             if bar.toolbar == nil { let t = NSToolbar(identifier: "SwiftMultiplatform"); t.displayMode = .iconOnly; bar.toolbar = t; bar.separatorStyle = .none }
             MacTitlebarClicks.shared.moves(bar.toolbar, itself: false)
         } else if !mine, ownsTitlebar {
             ownsTitlebar = false
             MacTitlebarClicks.shared.moves(bar.toolbar, itself: true)
             bar.titleVisibility = keptTitle ?? .visible
+            bar.autoHidesToolbarInFullScreen = keptAutoHide
             if bar.toolbar?.identifier == "SwiftMultiplatform" { bar.toolbar = nil }
         }
         // A sidebar of the app's own may stand under them: the page begins beside it.

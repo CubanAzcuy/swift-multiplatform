@@ -622,6 +622,24 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+    /// A page with a bar of its own: the window's empty toolbar hides in full screen, and the window gets its setting back.
+    func testTheToolbarUnderAPagesBarHidesInFullScreen() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let bar = try XCTUnwrap(scene.titlebar), window = try XCTUnwrap(scene.windows.first)
+        let view = try XCTUnwrap(ComposeView(content: {}))
+        view.frame = window.bounds
+        window.addSubview(view)
+        defer { view.removeFromSuperview() }
+        let before = bar.autoHidesToolbarInFullScreen, chrome = MacWindowChrome.of(view)
+        chrome.claimTitlebar(1)
+        XCTAssertTrue(chrome.ownsTitlebar)
+        XCTAssertTrue(bar.autoHidesToolbarInFullScreen)
+        chrome.claimTitlebar(-1)
+        XCTAssertEqual(bar.autoHidesToolbarInFullScreen, before)
+    }
+    #endif
+
     /// macOS 27: a press on a toolbar's glass lights it up around the pointer and makes it grow by 3 pt; macOS 26 only veils the button. With MC_SHOTS=folder also the picture.
     func testToolbarPressOfBothDesigns() throws {
         for (design, dark) in [(MacDesign.macOS26, true), (.macOS27, true), (.macOS27, false)] {
