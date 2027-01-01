@@ -97,7 +97,7 @@ enum Mac {
 
 func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize, enabled: Bool, isLoading: Bool,
                callback: Callback, tint: Color, circle: Bool = false, content: @escaping (Color, FontWeight?) -> Void) {
-    let dark = LocalColorScheme.current.isDark, active = Mac.isActive, shape = circle ? .circle : Mac.shape(controlSize)
+    let dark = LocalColorScheme.current.isDark, active = Mac.isActive, shape: Shape = circle ? .circle : Mac.shape(controlSize)
     var fill: Color?, ink = Mac.label(dark, enabled: enabled), pressedInk: Float?
     var glass: Glass?
     var style = style
@@ -263,8 +263,9 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
 // MARK: Segmented control
 
 /// NSSegmentedControl: no glass and nothing slides. The segment under the pressed pointer turns lighter, the pointer may move on to another,
-/// and the one it is over when the button is let go gets the selection.
-func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier, enabled: Bool, file: StaticString, line: UInt, column: UInt) {
+/// and the one it is over when the button is let go gets the selection. With a keyboard the control is one Tab stop, entered at the
+/// selected segment; Left and Right move the focus to the next one, Space and Return select it.
+func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier, enabled: Bool, focusRequester: FocusRequester? = nil, file: StaticString, line: UInt, column: UInt) {
     let selected = selection.wrappedValue, size = LocalControlSize.current
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, tint = currentTint
     let shape = Mac.shape(size), h = Mac.height(size)
@@ -272,8 +273,13 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
     let over = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
     let widths = remember(file: file, line: line, column: column) { Ref([Int: CGFloat]()) }
     let count = segments.count, rtl = LocalLayoutDirection.current == .rtl
+    // The segment with the focus, -1 while the control has none. Only that one, or else the selected one, can be focused.
+    let focused = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
+    let home = max(0, min(count - 1, selected))
+    let focusManager = LocalFocusManager.current
     let lit = active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.12 : 0.196)
-    var m = modifier.height(h).clip(shape).background(Mac.fill(dark, enabled: enabled))
+    // Not clipped: the focus ring reaches past the control. Each segment draws its own rounded fills.
+    var m = modifier.height(h).background(Mac.fill(dark, enabled: enabled), shape: shape)
         .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: count) }
     if enabled {
         // Before the segments themselves: they are clickable for the keyboard and VoiceOver.
@@ -314,7 +320,25 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
                 let press = rememberCallback(file: file, line: line, column: column) { selection.wrappedValue = i }
                 // Lines only between two segments that are both not selected.
                 let ruled = i > 0 && !on && i - 1 != selected
-                Box(Modifier.fillMaxHeight().onSizeChanged { widths.value[i] = $0.width }.drawBehind { s in
+                var part = Modifier.fillMaxHeight()
+                if i == home, let focusRequester { part = part.focusRequester(focusRequester) }
+                part = part.focusProperties {
+                        let now = focused.value
+                        if i != (now >= 0 && now < count ? now : home) { $0.canFocus = false }
+                    }
+                    .onFocusChanged {
+                        if $0.isFocused { focused.value = i } else if focused.value == i { focused.value = -1 }
+                    }
+                    .onKeyEvent { e in
+                        guard e.key == .DirectionLeft || e.key == .DirectionRight, !e.isMetaPressed, !e.isCtrlPressed, !e.isAltPressed else { return false }
+                        let to = (e.key == .DirectionRight) != rtl ? i + 1 : i - 1
+                        if e.type == .keyDown, to >= 0, to < count {
+                            focused.value = to      // it can be focused from here on
+                            if !focusManager.moveFocus(e.key == .DirectionLeft ? .left : .right) { focused.value = i }
+                        }
+                        return true                 // at the ends the focus stays in the control
+                    }
+                Box(part.focusShape(shape).onSizeChanged { widths.value[i] = $0.width }.drawBehind { s in
                         let radii = s.resolved(shape).radii(for: s.size)
                         if on { s.drawContinuousRect(lit, topLeft: .zero, size: s.size, radii: radii) }
                         if over.value == i { s.drawContinuousRect(on ? Mac.pressed(dark) : Mac.ink(dark, dark ? 0.18 : 0.14), topLeft: .zero, size: s.size, radii: radii) }

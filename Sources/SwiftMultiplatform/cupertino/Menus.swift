@@ -41,13 +41,14 @@ public func rememberPresence(_ visible: Bool, enter: AnimationSpec, exit: Animat
 /// jello-wobbling when it stops or reverses) and condenses back into the pill, which cross-fades in at the
 /// destination segment. Fills the available width.
 /// On the Mac it is AppKit's flat selector, as wide as its labels; `material: .glass` (or `LocalControlMaterial`) gives it the glass, without wobble.
+/// A hardware keyboard enters it at the selected segment; `focusRequester` asks for that focus from code (in keyboard mode, as for any button).
 public func SegmentedControl(selection: some BindingConvertible<Int>, segments: [String], modifier: Modifier = .empty,
-                             enabled: Bool = true, material: ControlMaterial? = nil,
+                             enabled: Bool = true, material: ControlMaterial? = nil, focusRequester: FocusRequester? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
-    if TV.isOn { return TVSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
+    if TV.isOn { return TVSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, focusRequester: focusRequester, file: file, line: line, column: column) }
     let mac = Mac.isOn, macSize = LocalControlSize.current
-    if mac, (material ?? LocalControlMaterial.current) != .glass || !Mac.isActive { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
+    if mac, (material ?? LocalControlMaterial.current) != .glass || !Mac.isActive { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, focusRequester: focusRequester, file: file, line: line, column: column) }
     let selected = b.wrappedValue
     let colors = LocalColorScheme.current
     let n = max(1, segments.count)
@@ -82,8 +83,10 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
     }
 
     let sized = enabled ? modifier : modifier.opacity(0.5)      // disabled dims all of it
-    var m = (mac ? sized.width(.max).height(h).macGlass(.regular, in: .capsule, dark: colors.isDark) : sized.fillMaxWidth().height(h))
-        .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
+    var m = mac ? sized.width(.max).height(h).macGlass(.regular, in: .capsule, dark: colors.isDark) : sized.fillMaxWidth().height(h)
+    // The glass control is one focus stop: the ring is around it and the arrows change the selection.
+    if let focusRequester { m = m.focusRequester(focusRequester) }
+    m = m.keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
             let i = latest.value.value, to: Int
             switch key { case .by(let k): to = i + k; case .start: to = 0; case .end: to = n - 1; case .page: return }
             if to != i, (0..<n).contains(to) { latest.value.wrappedValue = to }

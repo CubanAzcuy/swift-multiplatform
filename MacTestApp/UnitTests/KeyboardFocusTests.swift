@@ -76,6 +76,51 @@ final class KeyboardFocusTests: XCTestCase {
         }
     }
 
+    /// The Mac's control is one Tab stop: entered at the selected segment, Left and Right move the focus, Space selects.
+    func testMacSegmentsAreOneStopAtTheSelection() throws {
+        for rtl in [false, true] {
+            let seg = mutableStateOf(1), log = mutableStateOf("")
+            let onward: Key = rtl ? .DirectionLeft : .DirectionRight, back: Key = rtl ? .DirectionRight : .DirectionLeft
+            try page({
+                CompositionLocalProvider(LocalControlLook.provides(.mac), LocalLayoutDirection.provides(rtl ? .rtl : .ltr)) {
+                    Button("Before") { log.value += "b" }
+                    SegmentedControl(selection: seg, segments: ["Day", "Week", "Month"])
+                    Button("After") { log.value += "a" }
+                }
+            }) { t in
+                try self.press(t, .Tab); try self.press(t, .Tab); try self.press(t, onward)
+                XCTAssertEqual(seg.value, 1, "the arrows move the focus, not the selection")
+                try self.press(t, .Spacebar); XCTAssertEqual(seg.value, 2, "from the selected segment to the next")
+                try self.press(t, onward); try self.press(t, .Spacebar); XCTAssertEqual(seg.value, 2, "the last one keeps it")
+                try self.press(t, back); try self.press(t, back); try self.press(t, back); try self.press(t, .Enter); XCTAssertEqual(seg.value, 0)
+                try self.press(t, .Tab); try self.press(t, .Enter); XCTAssertEqual(log.value, "a", "Tab leaves the control")
+                seg.value = 1; try t.waitForIdle()
+                try self.press(t, .Tab, shift: true); try self.press(t, onward); try self.press(t, .Spacebar)
+                XCTAssertEqual(seg.value, 2, "entered again at the selected one")
+                try self.press(t, .Tab, shift: true); try self.press(t, .Enter); XCTAssertEqual(log.value, "ab")
+            }
+        }
+    }
+
+    /// An app can put the focus on the selected segment itself.
+    func testSegmentsTakeARequestedFocus() throws {
+        for mac in [false, true] {
+            let seg = mutableStateOf(1), r = FocusRequester()
+            try page({
+                CompositionLocalProvider(LocalControlLook.provides(mac ? .mac : .iOS)) {
+                    Button("Before") {}
+                    SegmentedControl(selection: seg, segments: ["A", "B", "C"], focusRequester: r)
+                }
+            }) { t in
+                _ = InputModeManager.shared.requestInputMode(.keyboard); defer { InputModeManager.shared.set(.touch) }
+                XCTAssertTrue(r.requestFocus(), "mac \(mac)"); try t.waitForIdle()
+                try self.press(t, .DirectionRight)
+                if mac { XCTAssertEqual(seg.value, 1); try self.press(t, .Spacebar) }
+                XCTAssertEqual(seg.value, 2, "mac \(mac)")
+            }
+        }
+    }
+
     /// Held down it is pressed once, on release; leaving it before that is no press.
     func testPressRules() throws {
         let n = mutableStateOf(0)

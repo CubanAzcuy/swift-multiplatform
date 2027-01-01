@@ -138,7 +138,7 @@ func TVToggle(on: Bool, modifier: Modifier, enabled: Bool, accessibilityLabel: S
 // MARK: Segmented control
 
 /// Moving the focus chooses; the focus comes in at the chosen segment and leaves from anywhere.
-func TVSegments(selection: Binding<Int>, segments: [String], modifier: Modifier, enabled: Bool, file: StaticString, line: UInt, column: UInt) {
+func TVSegments(selection: Binding<Int>, segments: [String], modifier: Modifier, enabled: Bool, focusRequester: FocusRequester? = nil, file: StaticString, line: UInt, column: UInt) {
     let dark = LocalColorScheme.current.isDark, selected = selection.wrappedValue, n = max(1, segments.count)
     var calls: [Callback] = []
     for i in segments.indices { key(i) { calls.append(rememberCallback(file: file, line: line, column: column) { selection.wrappedValue = i }) } }
@@ -163,7 +163,9 @@ func TVSegments(selection: Binding<Int>, segments: [String], modifier: Modifier,
         for (i, title) in segments.enumerated() {
             key(i) {
                 let reachable = enabled && (focusedPart != nil || i == selected)
-                Box((reachable ? Modifier.weight(1).clickable(calls[i], role: .tab) : Modifier.weight(1)).fillMaxHeight()
+                var part = Modifier.weight(1)
+                if i == selected, let focusRequester { part = part.focusRequester(focusRequester) }
+                Box((reachable ? part.clickable(calls[i], role: .tab) : part).fillMaxHeight()
                         .semantics { $0.role = .tab; $0.selected = i == selected; $0.contentDescription = title; if !enabled { $0.disabled() } },
                     contentAlignment: .center) {
                     Text(title, style: LocalTypography.current.body, color: focusedPart != nil && i == selected ? Color(0, 0, 0) : TV.label(dark, enabled: true), maxLines: 1)
