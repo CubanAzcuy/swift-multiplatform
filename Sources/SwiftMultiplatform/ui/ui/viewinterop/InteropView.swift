@@ -8,7 +8,7 @@ import UIKit
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 #endif
-// Linux has no native views to embed yet.
+// Linux has no views to embed: LinuxExternalSurface gives a surface to draw into.
 #if canImport(UIKit) || os(Android)   // Android only
 import SwiftMultiplatformRuntime
 

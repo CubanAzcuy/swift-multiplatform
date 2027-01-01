@@ -206,6 +206,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private static var retainedValues: [Int32: LifecycleRetainedValuesStoreOwner] = [:]
     private let retained: LifecycleRetainedValuesStoreOwner.RetainedValuesStoreEntry
     var viewRects: [Int32: CGRect] = [:]
+    #if os(Linux)
+    /// The LinuxExternalSurfaces of the content.
+    let nativeSurfaces = NativeSurfaces()
+    #endif
     func forgetView(_ id: Int32) { viewRects[id] = nil; sentRects[id] = nil }
     private var sentRects: [Int32: CGRect] = [:], sentRoots: [Int32] = []
     /// Asks Kotlin for a frame.

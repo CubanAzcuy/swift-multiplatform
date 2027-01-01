@@ -13,6 +13,7 @@ final class LinuxWindow: WindowSystem {
     private(set) var view: ComposeView!
     private var input: LinuxInput!
     private var accessibility: LinuxAccessibility!
+    private let surfaces: LinuxWindowSurfaces
     let state: WindowState
     private let player = sc_player_new()
     private var metrics = cw_metrics()
@@ -32,6 +33,7 @@ final class LinuxWindow: WindowSystem {
         func env(_ name: String) -> String? { getenv(name).map { String(cString: $0) } }
         guard let w = cw_create(title, appId, Int32(state.size.width), Int32(state.size.height), env("COMPOSE_SOFTWARE") == "1") else { return nil }
         window = w
+        surfaces = LinuxWindowSurfaces(w)
         self.state = state
         self.savedState = savedState
         applied = (.Floating, false, state.size); told = (.Floating, state.size)
@@ -42,6 +44,7 @@ final class LinuxWindow: WindowSystem {
         view = ComposeView(describe(), saved: savedState.map(SavedStateFile.read) ?? [], content: content)
         sc_player_window(player, Float(metrics.width), metrics.density)
         view.requestFrame = { [unowned self] in needsFrame = true }
+        view.nativeSurfaces.system = surfaces
         input = LinuxInput(view: view, system: self)
         accessibility = LinuxAccessibility(view: view, title: title)
         view.moveLifecycle(3)
@@ -135,7 +138,11 @@ final class LinuxWindow: WindowSystem {
             // The caret may have moved, by typing or by scrolling; it is known once the text is laid out.
             input.placeInput()
         }
-        guard changed else { return }
+        // Native surfaces follow the layout; where they go shows with the window's next picture.
+        cw_surface_dispatch(&surfaces.native)
+        let points = CGSize(width: CGFloat(metrics.width) / CGFloat(metrics.density), height: CGFloat(metrics.height) / CGFloat(metrics.density))
+        if view.nativeSurfaces.sync(view, window: points, density: Double(metrics.density)) { changed = true }
+        guard changed else { view.nativeSurfaces.reap(); return }
         let composed = CACurrentMediaTime() * 1000
         frames += 1
         var times = cw_times()
@@ -144,6 +151,7 @@ final class LinuxWindow: WindowSystem {
         if watched {
             view.windowFrameShown(start: start, end: Int64(CACurrentMediaTime() * 1e9), waited: times.wait_ns, gpu: times.gpu_ns, refresh: metrics.refresh)
         }
+        view.nativeSurfaces.reap()
         input.updateCursor()
         if environment.log {
             let end = CACurrentMediaTime() * 1000
@@ -238,6 +246,7 @@ final class LinuxWindow: WindowSystem {
         save()
         accessibility.close()
         view.dispose()
+        view.nativeSurfaces.reap()
         sc_player_free(player)
         cw_destroy(window)
     }
@@ -255,6 +264,41 @@ private func filesChosen(_ user: UnsafeMutableRawPointer?, _ files: UnsafePointe
     let waiting = Unmanaged<FileResult>.fromOpaque(user).takeRetainedValue()
     let paths: [String]? = count < 0 ? nil : (0..<Int(count)).compactMap { i in files?[i].map { String(cString: $0) } }
     DispatchQueue.main.async { waiting.call(paths) }
+}
+
+/// The window's native surfaces, by number.
+private final class LinuxWindowSurfaces: NativeSurfaceSystem {
+    private let window: OpaquePointer
+    var native = cw_native()
+    private var made: [Int: OpaquePointer] = [:], last = 0
+
+    init(_ window: OpaquePointer) {
+        self.window = window
+        cw_native_window(window, &native)
+    }
+    var surfaceWindow: (kind: LinuxSurfaceKind, display: UnsafeMutableRawPointer?, unit: Double)? {
+        guard Int(native.kind) != CW_NATIVE_NONE else { return nil }
+        var metrics = cw_metrics()
+        cw_get_metrics(window, &metrics)
+        return (Int(native.kind) == CW_NATIVE_WAYLAND ? .wayland : .x11, native.display, Double(metrics.pixel))
+    }
+    func makeSurface(existing: UInt) -> (id: Int, window: UInt, scales: Bool)? {
+        guard let s = cw_surface_create(&native, existing) else { return nil }
+        last += 1
+        made[last] = s
+        return (last, UInt(cw_surface_handle(s)), cw_surface_scales(s))
+    }
+    func placeSurface(_ id: Int, _ g: SurfaceGeometry) {
+        guard let s = made[id] else { return }
+        let shape = g.shape.flatMap { [$0.x, $0.y, $0.width, $0.height] }
+        cw_surface_place(s, g.place.x, g.place.y, g.place.width, g.place.height, shape, Int32(g.shape.count))
+    }
+    func hideSurface(_ id: Int) { if let s = made[id] { cw_surface_hide(s) } }
+    func stackSurfaces(_ ids: [Int]) {
+        let list: [OpaquePointer?] = ids.compactMap { made[$0] }
+        list.withUnsafeBufferPointer { cw_surface_stack($0.baseAddress, Int32($0.count)) }
+    }
+    func destroySurface(_ id: Int) { if let s = made.removeValue(forKey: id) { cw_surface_destroy(s) } }
 }
 
 /// libdispatch's descriptor for the main queue, and its own way to run what waits there.
