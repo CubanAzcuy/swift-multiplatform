@@ -93,7 +93,8 @@ final class MetalContext {
         }
     }
 
-    static func makePipelines(device: MTLDevice, library lib: MTLLibrary, format: MTLPixelFormat) -> MetalRenderer.Pipelines? {
+    static func makePipelines(device: MTLDevice, library lib: MTLLibrary, format: MTLPixelFormat,
+                              squareBoxes: Bool = MetalRenderer.measuresSquareBoxes) -> MetalRenderer.Pipelines? {
         func pipeline(_ v: String, _ f: String, _ pixelFormat: MTLPixelFormat) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: v)
@@ -120,7 +121,8 @@ final class MetalContext {
                   let shp = pipeline("compositeVertex", "shadowFragment", f) else { return nil }
             return MetalRenderer.Pipelines(rect: rp, solid: sp, plain: pp, glyph: gp, plainGlyph: gpp, composite: cp, image: ip, clip: clp, shadow: shp,
                                            blends: BlendPipelines(device: device, library: lib, pixelFormat: f),
-                                           glass: pipeline("glassVertex", "glassFragment", f))
+                                           glass: pipeline("glassVertex", "glassFragment", f),
+                                           box: squareBoxes ? pipeline("boxVertex", "solidFragment", f) : nil)
         }
         return set(format)
     }
@@ -369,7 +371,11 @@ public final class MetalRenderer {
         let blends: BlendPipelines
         /// Liquid Glass lens (premultiplied over, stencil-aware).
         let glass: MTLRenderPipelineState?
+        /// Opaque square boxes whole with `solidFragment`; only with `measuresSquareBoxes`.
+        let box: MTLRenderPipelineState?
     }
+    /// `MC_GPU_S4=1`, to measure.
+    static let measuresSquareBoxes = ProcessInfo.processInfo.environment["MC_GPU_S4"] == "1"
     /// Pipelines for the drawable (may be wide colour `bgr10_xr`) and for offscreen layers (`bgra8Unorm`).
     private let main: Pipelines
     private let offscreen: Pipelines
@@ -682,6 +688,12 @@ public final class MetalRenderer {
             && max(x0, x1) >= Float(target.width) - 0.002 && max(y0, y1) >= Float(target.height) - 0.002
     }
 
+    /// Opaque, one colour, square corners, in a layer that nothing clips: its colour is all `boxVertex` needs.
+    static func isSquareBox(_ r: RectInstance, _ u: LayerUniforms) -> Bool {
+        r.color.w == 1 && r.radii == .zero && r.params.x <= 0 && r.params.y < 0.5 && r.params.z == 0 && r.clip.z < r.clip.x
+            && u.params.y < 0.5 && mayHideWhatIsUnder(u)
+    }
+
     /// Opaque, one colour, and an inside of at least 160 x 100 pixels or as much: worth two draws of its own.
     static func isLargeAndOpaque(_ r: RectInstance, _ u: LayerUniforms) -> Bool {
         guard r.color.w == 1, r.params.x <= 0, r.params.y < 0.5, r.params.z == 0, r.clip.z < r.clip.x, r.m.y == 0, r.m.z == 0 else { return false }
@@ -860,6 +872,17 @@ public final class MetalRenderer {
             enc.drawPrimitives(type: .triangle, vertexStart: 88, vertexCount: 48)
             calls += 2
         }
+        /// `MC_GPU_S4`: the whole box without blending.
+        func drawBox(_ pipe: MTLRenderPipelineState, _ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ i: Int, _ sc: MTLScissorRect) {
+            setState(kind, u, sc, nil)
+            let offset = i * MemoryLayout<RectInstance>.stride
+            if buf !== buffer { enc.setVertexBuffer(buf, offset: offset, index: 0); buffer = buf } else { enc.setVertexBufferOffset(offset, index: 0) }
+            bufferOffset = offset
+            enc.setRenderPipelineState(pipe)
+            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            bound = .none
+            calls += 1
+        }
         func queue(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ range: Range<Int>, _ tex: MTLTexture?,
                    _ sc: MTLScissorRect) {
             if pendingCount > 0, pendingKind == kind, pendingBuffer === buf, pendingTexture === tex,
@@ -892,10 +915,12 @@ public final class MetalRenderer {
                 }
                 guard Self.mayHideWhatIsUnder(u) else { queue(kind, u, buf, range, nil, sc); continue }
                 var from = range.lowerBound
-                for i in range where Self.isLargeAndOpaque(shapes[i], u) {
+                for i in range {
+                    let square = pipes.box != nil && Self.isSquareBox(shapes[i], u)
+                    guard square || Self.isLargeAndOpaque(shapes[i], u) else { continue }
                     if from < i { queue(kind, u, buf, from..<i, nil, sc) }
                     flush()
-                    drawOpaque(kind, u, buf, i, sc)
+                    if square, let box = pipes.box { drawBox(box, kind, u, buf, i, sc) } else { drawOpaque(kind, u, buf, i, sc) }
                     from = i + 1
                 }
                 if from < range.upperBound { queue(kind, u, buf, from..<range.upperBound, nil, sc) }

@@ -1,5 +1,6 @@
 #if canImport(UIKit) && DEBUG   // @testable needs a testable (Debug) build
 import XCTest
+import Metal
 import simd
 @testable import SwiftMultiplatform
 @testable import SwiftMultiplatformCupertino
@@ -24,6 +25,16 @@ final class SplitRectRuleTests: XCTestCase {
         XCTAssertGreaterThan(cases - hidden, cases / 20, "too few do not hide")
         XCTAssertGreaterThan(split, cases / 20, "too few are split")
         XCTAssertGreaterThan(cases - split, cases / 20, "too few are not split")
+    }
+
+    /// The shaders and pipelines of `MC_GPU_S4` and `MC_GPU_S5`: a mistake in them would show only as an empty screen on the measuring run.
+    func testTheMeasuringShadersBuild() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let lib = try device.makeLibrary(source: Shaders.source, options: Shaders.options(noClip: true))
+        let with = MetalContext.makePipelines(device: device, library: lib, format: .bgra8Unorm, squareBoxes: true)
+        XCTAssertNotNil(with?.box)
+        let without = MetalContext.makePipelines(device: device, library: lib, format: .bgra8Unorm, squareBoxes: false)
+        XCTAssertNil(without?.box)
     }
 
     /// The condition of `rectSplit`, line for line. Metal's `min` and `max` pass over a NaN, as `minimum` and `maximum` do.

@@ -1,15 +1,22 @@
 #if canImport(UIKit)
+import Foundation
 import Metal
 
 /// MSL source compiled once at renderer init (`makeLibrary(source:)`), so no .metal resource bundle.
 enum Shaders {
     /// What differs by platform in the source.
-    static var options: MTLCompileOptions? {
+    static var options: MTLCompileOptions? { options(noClip: noClip) }
+    /// `MC_GPU_S5=1`, to measure: `layerClip` and `instanceClip` return 1, so only the scissor and the stencil clip.
+    static let noClip = ProcessInfo.processInfo.environment["MC_GPU_S5"] == "1"
+
+    static func options(noClip: Bool) -> MTLCompileOptions? {
+        var macros: [String: NSObject] = [:]
         #if os(tvOS)
-        let o = MTLCompileOptions(); o.preprocessorMacros = ["MC_TV": 1 as NSNumber]; return o
-        #else
-        return nil
+        macros["MC_TV"] = 1 as NSNumber
         #endif
+        if noClip { macros["MC_NOCLIP"] = 1 as NSNumber }
+        guard !macros.isEmpty else { return nil }
+        let o = MTLCompileOptions(); o.preprocessorMacros = macros; return o
     }
     static let source = """
     #include <metal_stdlib>
@@ -37,6 +44,9 @@ enum Shaders {
 
     // DrawScope.clipRect: antialiased box coverage in layer points (z < x = no clip).
     static float instanceClip(float2 lp, float4 c) {
+    #ifdef MC_NOCLIP
+        return 1.0;
+    #endif
         if (c.z < c.x) return 1.0;
         float d = max(max(c.x - lp.x, lp.x - c.z), max(c.y - lp.y, lp.y - c.w));
         float w = max(fwidth(d), 1e-4);
@@ -123,7 +133,12 @@ enum Shaders {
         return coverage(sdRoundRect(lp - (u.aaRect.xy + h), h, u.aaRadii, u.aa1.w));
     }
 
-    static float layerClip(float2 lp, float2 px, constant LayerUniforms& u) { return ownClip(lp, u) * aaClip(px, u); }
+    static float layerClip(float2 lp, float2 px, constant LayerUniforms& u) {
+    #ifdef MC_NOCLIP
+        return 1.0;
+    #endif
+        return ownClip(lp, u) * aaClip(px, u);
+    }
 
     // Gradient code: kind (1 linear, 2 radial, 3 sweep) + 4 × tile (clamp, repeated, mirror, decal)
     // + 16 × (ramp row + 1). g: linear = axis start/end (unit); radial/sweep = center (unit), radius (pt).
@@ -215,6 +230,17 @@ enum Shaders {
         o.size = r.rect.zw;
         o.color = r.color; o.color2 = r.color2; o.gradient = r.gradient; o.radii = r.radii; o.params = r.params;
         o.iclip = r.clip;
+        return o;
+    }
+
+    // `MC_GPU_S4=1`, to measure: a square box as one quad of its own size, coloured by `solidFragment` (no smoothed edge).
+    vertex VOut boxVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
+                          const device RectInstance* inst [[buffer(0)]],
+                          constant LayerUniforms& u [[buffer(1)]]) {
+        RectInstance r = inst[iid];
+        VOut o = {};
+        o.position = project(u, affine(r.m, r.t, r.rect.xy + float2(vid & 1, vid >> 1) * r.rect.zw));
+        o.color = r.color;
         return o;
     }
 
