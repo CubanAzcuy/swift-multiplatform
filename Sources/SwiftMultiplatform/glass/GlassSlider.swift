@@ -6,28 +6,35 @@ import SwiftMultiplatformFoundation
 #if canImport(UIKit) || os(Android) || os(Linux)
 import SwiftMultiplatformRuntime
 
-/// A slider on a glass pill. Drag or tap; with a keyboard or remote, left and right move it by `step`.
+/// A slider on a glass pill. Drag or tap; with a keyboard or remote, left and right move it by `step` while it has the focus.
 public func GlassSlider(value: Float, onValueChange: @escaping (Float) -> Void, hazeState: HazeState, modifier: Modifier = .empty, range: ClosedRange<Float> = 0...1, step: Float? = nil, onValueChangeFinished: (() -> Void)? = nil,
-                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+                        style: GlassControlStyle = .platform, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let source = remember(file: file, line: line, column: column) { MutableInteractionSource() }, focused = source.collectIsFocusedAsState().value, dragged = remember(file: file, line: line, column: column) { mutableStateOf(false) }
-    let colors = LocalGlassColors.current, shape = Shape.rounded(18), rtl = LocalLayoutDirection.current == .rtl, span = range.upperBound - range.lowerBound, by = step ?? span / 20
+    let colors = LocalGlassColors.current, shape = Shape.rounded(18), rtl = LocalLayoutDirection.current == .rtl, span = range.upperBound - range.lowerBound
+    let tv = style == .tv, f = rememberGlassFocus(tv && focused, false, file: file, line: line, column: column)
     let thumb = animateFloatState(focused || dragged.value ? 1 : 0.7, file: file, line: line, column: column)
     let now = rememberUpdatedState((value, onValueChange, onValueChangeFinished), file: file, line: line, column: column), width = remember(file: file, line: line, column: column) { SliderWidth() }
-    func snapped(_ v: Float) -> Float {
-        let v = min(max(v, range.lowerBound), range.upperBound)
-        guard let step, step > 0 else { return v }
-        return min(range.lowerBound + ((v - range.lowerBound) / step).rounded() * step, range.upperBound)
+    let move: (Bool) -> Void = { left in now.value.1(GlassSliderSteps.moved(now.value.0, left: left, rtl: rtl, in: range, step: step)); now.value.2?() }
+    #if os(tvOS)
+    // The remote's left and right are presses of the view, not keys.
+    let view = LocalView.current
+    DisposableEffect(focused, rtl, range.lowerBound, range.upperBound, step, file: file, line: line, column: column) {
+        let presses = MainActor.assumeIsolated { focused ? view.map { GlassRemotePresses($0, move) } : nil }
+        return { MainActor.assumeIsolated { presses?.remove() } }
     }
-    func at(_ x: CGFloat) -> Float { let f = Float(min(max((x - 18) / max(width.value - 36, 1), 0), 1)); return snapped(range.lowerBound + span * (rtl ? 1 - f : f)) }
+    #endif
+    func at(_ x: CGFloat) -> Float { let f = Float(min(max((x - 18) / max(width.value - 36, 1), 0), 1)); return GlassSliderSteps.snapped(range.lowerBound + span * (rtl ? 1 - f : f), in: range, step: step) }
     let fraction = CGFloat(span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0)
-    Box(modifier.fillMaxWidth().height(36).onSizeChanged { width.value = $0.width }.clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.16 : 0.3), blur: 6, border: focused ? 0.55 : 0.2)
+    let placed = tv ? modifier.glassTVLift(f, shape: shape, file: file, line: line, column: column) : modifier
+    let glass = placed.fillMaxWidth().height(36).onSizeChanged { width.value = $0.width }.clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.16 : 0.3), blur: 6, border: focused ? 0.55 : 0.2)
+    Box((tv ? glass.glassTVShine(f, radius: 18, file: file, line: line, column: column) : glass)
         .semantics(file: file, line: line, column: column) {
             $0.progressBarRangeInfo = ProgressBarRangeInfo(value, range)
-            $0.setProgress { v in let v = snapped(v); if v != now.value.0 { now.value.1(v); now.value.2?() }; return true }
+            $0.setProgress { v in let v = GlassSliderSteps.snapped(v, in: range, step: step); if v != now.value.0 { now.value.1(v); now.value.2?() }; return true }
         }
         .onKeyEvent(file: file, line: line, column: column) { e in
             guard e.type == .keyDown, e.key == .DirectionLeft || e.key == .DirectionRight else { return false }
-            now.value.1(snapped(now.value.0 + ((e.key == .DirectionLeft) != rtl ? -by : by))); now.value.2?()
+            move(e.key == .DirectionLeft)
             return true
         }
         .focusable(interactionSource: source)
@@ -44,4 +51,28 @@ public func GlassSlider(value: Float, onValueChange: @escaping (Float) -> Void, 
         }, file: file, line: line, column: column) {}
 }
 private final class SliderWidth { var value: CGFloat = 0 }
+
+#if os(tvOS)
+/// Hears the remote's left and right while the slider has the focus. An arrow of a keyboard comes as a key and is left to `onKeyEvent`.
+@MainActor private final class GlassRemotePresses: NSObject, UIGestureRecognizerDelegate {
+    private let move: (Bool) -> Void
+    private var added: [UIGestureRecognizer] = []
+    init(_ view: UIView, _ move: @escaping (Bool) -> Void) {
+        self.move = move
+        super.init()
+        for (type, action) in [(UIPress.PressType.leftArrow, #selector(left)), (.rightArrow, #selector(right))] {
+            let g = UITapGestureRecognizer(target: self, action: action)
+            g.allowedPressTypes = [NSNumber(value: type.rawValue)]
+            g.allowedTouchTypes = []
+            g.delegate = self
+            view.addGestureRecognizer(g)
+            added.append(g)
+        }
+    }
+    func remove() { for g in added { g.view?.removeGestureRecognizer(g) }; added = [] }
+    @objc private func left() { move(true) }
+    @objc private func right() { move(false) }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool { press.key == nil }
+}
+#endif
 #endif

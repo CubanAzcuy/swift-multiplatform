@@ -6,8 +6,12 @@ import SwiftMultiplatformFoundation
 #if canImport(UIKit) || os(Android) || os(Linux)
 import SwiftMultiplatformRuntime
 
-/// A glass bar of choices, one of which is selected: tabs, or an either-or.
-public func GlassTabTray(_ labels: [String], selected: Int, onSelect: @escaping (Int) -> Void, hazeState: HazeState, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+/// A glass bar of choices, one of which is selected: tabs, or an either-or. In the TV version the pill goes with the focus, which chooses.
+public func GlassTabTray(_ labels: [String], selected: Int, onSelect: @escaping (Int) -> Void, hazeState: HazeState, modifier: Modifier = .empty, style: GlassControlStyle = .platform, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    if style == .tv {
+        GlassTVTabs(labels, selected, onSelect, hazeState, modifier, file: file, line: line, column: column)
+        return
+    }
     let colors = LocalGlassColors.current, dark = colors.isDark, bar = Shape.rounded(32), low = Color(0, 0, 0, 0.3)
 #if os(Android) || os(Linux)
     Box(modifier.shadow(3, shape: bar, clip: false, ambientColor: low, spotColor: low).clip(bar).controlGlass(hazeState, bar, colors, tint: colors.tint(dark ? 0.26 : 0.46), blur: 4, border: 0.15)
@@ -180,4 +184,55 @@ private func GlassTab(label: String, selected: Bool, onClick: @escaping () -> Vo
     }
 }
 #endif
+
+/// Where each tab of a TV's tray is, in its row. Read while drawing.
+private final class GlassTVPlaces { var tabs: [Int: CGRect] = [:] }
+
+/// The TV's tabs. While the focus is elsewhere only the chosen tab takes it, so it comes in there.
+private func GlassTVTabs(_ labels: [String], _ selected: Int, _ onSelect: @escaping (Int) -> Void, _ hazeState: HazeState, _ modifier: Modifier,
+                         file: StaticString, line: UInt, column: UInt) {
+    let colors = LocalGlassColors.current, dark = colors.isDark, bar = Shape.rounded(32), low = Color(0, 0, 0, 0.3)
+    var sources: [MutableInteractionSource] = []
+    for i in labels.indices { key(i) { sources.append(remember { MutableInteractionSource() }) } }
+    let focused = sources.firstIndex { $0.collectIsFocusedAsState().value }
+    let at = animateFloatState(Float(focused ?? selected), animationSpec: tween(durationMillis: GlassTVMetrics.gainMillis), file: file, line: line, column: column)
+    let places = remember(file: file, line: line, column: column) { GlassTVPlaces() }
+    LaunchedEffect(focused, file: file, line: line, column: column) { _ in
+        if let focused, focused != selected { onSelect(focused) }
+    }
+    // Room around the tabs for the one that has the focus to grow into.
+    Row(modifier.shadow(3, shape: bar, clip: false, ambientColor: low, spotColor: low).clip(bar).controlGlass(hazeState, bar, colors, tint: colors.tint(dark ? 0.26 : 0.46), blur: 4, border: 0.15)
+        .horizontalScroll(rememberScrollState(file: file, line: line, column: column)).padding(horizontal: 12, vertical: 8), file: file, line: line, column: column) {
+        Row(Modifier.empty.selectableGroup().focusGroup().drawBehind { s in
+            guard let rest = glassTVPill(at: CGFloat(at.value), tabs: places.tabs, count: labels.count) else { return }
+            guard focused != nil else { s.drawRoundRect(colors.tint(0.24), topLeft: rest.origin, size: rest.size, cornerRadius: rest.height / 2); return }
+            let more = (GlassTVMetrics.scale(focus: 1, press: 0, width: rest.width) - 1) / 2
+            var pill = rest.insetBy(dx: -rest.width * more, dy: -rest.height * more)
+            #if canImport(UIKit)
+            pill = pill.offsetBy(dx: TV.tilt.value.x * GlassTVMetrics.parallax, dy: TV.tilt.value.y * GlassTVMetrics.parallax)
+            #endif
+            s.drawRoundShadow(Color(0, 0, 0, GlassTVMetrics.shadowAlpha), rect: pill.offsetBy(dx: 0, dy: 6), radius: pill.height / 2, soft: 16)
+            s.drawRoundRect(Color(1, 1, 1, 0.99), topLeft: pill.origin, size: pill.size, cornerRadius: pill.height / 2)
+        }, spacing: 8, verticalAlignment: .center) {
+            for (i, label) in labels.enumerated() {
+                key(i) {
+                    GlassTVTab(label: label, selected: i == selected, source: sources[i], reachable: focused != nil || i == selected,
+                               modifier: Modifier.empty.onGloballyPositioned { places.tabs[i] = $0.layoutBoundsInParent }, onClick: { onSelect(i) })
+                }
+            }
+        }
+    }
+}
+
+private func GlassTVTab(label: String, selected: Bool, source: MutableInteractionSource, reachable: Bool, modifier: Modifier, onClick: @escaping () -> Void) {
+    let focused = source.collectIsFocusedAsState().value, colors = LocalGlassColors.current
+    let f = rememberGlassFocus(focused, source.collectIsPressedAsState().value)
+    // The pill under a focused tab is white, so its text is black.
+    let ink = focused ? Color(0, 0, 0) : selected ? colors.onGlass : colors.onGlass.copy(alpha: 0.6)
+    Box(modifier.focusProperties { $0.canFocus = reachable }
+        .selectable(selected: selected, interactionSource: source, indication: nil, role: .tab, onClick: onClick)
+        .glassTVLift(f, shape: .rounded(28), shadow: false).padding(horizontal: 22, vertical: 8), contentAlignment: .center) {
+        Text(label, style: GlassText.style(14, selected || focused ? .bold : .medium, ink), maxLines: 1)
+    }
+}
 #endif

@@ -6,13 +6,21 @@ import SwiftMultiplatformFoundation
 #if canImport(UIKit) || os(Android) || os(Linux)
 import SwiftMultiplatformRuntime
 
-/// A glass card with its content in a column. For text over a bright picture use a darker `tint`: `LocalGlassColors.current.shade(0.55)`.
+/// A glass card with its content in a column. With `onClick` the whole card is a button, which on a TV lifts with the focus; leave it out
+/// for a card with controls in it. For text over a bright picture use a darker `tint`: `LocalGlassColors.current.shade(0.55)`.
 /// Fields inside should be the kind that doesn't blur again, like `GlassTextField`.
 public func GlassCard(hazeState: HazeState, modifier: Modifier = .empty, horizontalAlignment: HAlign = .start, spacing: CGFloat = 20, contentPadding: CGFloat = 28, tint: Color? = nil, blurRadius: CGFloat = 12,
-                      borderAlpha: Float = 0.2, shape: Shape = .rounded(28), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let colors = LocalGlassColors.current
-    Column(modifier.clip(shape).controlGlass(hazeState, shape, colors, tint: tint ?? colors.tint(colors.isDark ? 0.16 : 0.3), blur: blurRadius, border: borderAlpha).padding(contentPadding),
-           spacing: spacing, horizontalAlignment: horizontalAlignment, file: file, line: line, column: column, content: content)
+                      borderAlpha: Float = 0.2, shape: Shape = .rounded(28), style: GlassControlStyle = .platform, onClick: (() -> Void)? = nil,
+                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let colors = LocalGlassColors.current, tv = style == .tv && onClick != nil
+    let source = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+    let focused = tv && source.collectIsFocusedAsState().value, pressed = tv && source.collectIsPressedAsState().value
+    let f = rememberGlassFocus(focused, pressed, file: file, line: line, column: column)
+    var m = tv ? modifier.glassTVLift(f, shape: shape, file: file, line: line, column: column) : modifier
+    m = m.clip(shape).controlGlass(hazeState, shape, colors, tint: tint ?? colors.tint(colors.isDark ? 0.16 : 0.3), blur: blurRadius, border: borderAlpha)
+    if tv { m = m.glassTVShine(f, radius: 28, file: file, line: line, column: column) }
+    if let onClick { m = m.clickable(interactionSource: source, indication: tv ? nil : glassIndication(), role: .button, file: file, line: line, column: column, onClick: onClick) }
+    Column(m.padding(contentPadding), spacing: spacing, horizontalAlignment: horizontalAlignment, file: file, line: line, column: column, content: content)
 }
 
 public enum PanelSide { case start, end, bottom }
