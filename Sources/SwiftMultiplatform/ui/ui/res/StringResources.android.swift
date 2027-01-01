@@ -48,7 +48,7 @@ package nonisolated(unsafe) var androidString: ((String) -> String?)?
 nonisolated(unsafe) private var composeStrings: [String: String] = [:]
 
 /// A label from Android's resources, in the user's language (Compose's `getString`).
-func composeString(_ name: String, _ english: String) -> String {
+package func composeString(_ name: String, _ english: String) -> String {
     if let s = composeStrings[name] { return s }
     let s = androidString?(name) ?? english
     composeStrings[name] = s
