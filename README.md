@@ -151,8 +151,11 @@ In this repo:
 
 | Module | What it is |
 |---|---|
-| `SwiftMultiplatform` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
-| `SwiftMultiplatformTvMaterial` | Google's design for Android TV (`androidx.tv:tv-material` 1.1.0): cards, tabs, drawers and buttons that grow and glow with the focus. Import it in place of `SwiftMultiplatform` |
+| `SwiftMultiplatform` | Layout, text, lists, gestures, animation and graphics. No controls of a design library |
+| `SwiftMultiplatformMaterial3` | Material 3, on Android and Linux |
+| `SwiftMultiplatformCupertino` | SwiftUI's controls and containers, on Apple |
+| `SwiftMultiplatformGlass` | Blur (Haze) and glass controls |
+| `SwiftMultiplatformTvMaterial` | Google's design for Android TV (`androidx.tv:tv-material` 1.1.0): cards, tabs, drawers and buttons that grow and glow with the focus. Import it in place of `SwiftMultiplatform`; Material 3 comes behind it |
 | `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state and lifecycle. `DataClass` gives a struct Kotlin's `copy`. No UI |
 | `SwiftMultiplatformMolecule` | Optional: runs a presenter without a screen, for tests, as [Molecule](https://github.com/cashapp/molecule) does |
 | `SwiftMultiplatformLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
@@ -206,7 +209,7 @@ Each design library is a product of its own, and each import brings the core wit
 |---|---|
 | `SwiftMultiplatform` | The core: runtime, ui, foundation, animation. No design library. |
 | `SwiftMultiplatformMaterial3` | Material 3, on Android and Linux. On Apple only its adaptive layouts, window size classes and colour maths. |
-| `SwiftMultiplatformCupertino` | SwiftUI's controls and containers, on Apple. On Android and Linux only `containerShape` and concentric corners. |
+| `SwiftMultiplatformCupertino` | SwiftUI's controls and containers, on Apple, with Material 3's window size classes and `NavigationSuiteScaffold` types. On Android and Linux only `containerShape` and concentric corners. |
 | `SwiftMultiplatformGlass` | Haze and the glass controls. |
 | `SwiftMultiplatformTvMaterial` | Android TV's Material, with Material 3 behind it. |
 
