@@ -107,6 +107,7 @@ final class TextInputBridgeTests: XCTestCase {
         XCTAssertEqual(KeyboardOptions().merge(KeyboardOptions(showsSuggestions: false)).showsSuggestions, false)
     }
 
+    #if os(Android) || os(Linux)   // Material's fields are there only
     /// Return in a one line Material field with no action of its own runs `onDone`, as in Compose.
     func testMaterialOneLineFieldHasDone() throws {
         var done = 0
@@ -128,19 +129,24 @@ final class TextInputBridgeTests: XCTestCase {
         }
         XCTAssertEqual(done, 4)
     }
+    #endif
 
     /// A keyboard may take a character back and type it again before the next frame (Korean does, as it builds syllables):
     /// the app's text must end as the field's, not one edit behind.
     func testValueFieldsTellEveryEdit() throws {
         var text = mutableStateOf("ㅎ"), value = mutableStateOf(TextFieldValue(text: "ㅎ", selection: TextRange(1)))
         let tag = Modifier.testTag("field").width(280)
-        let fields: [(String, () -> String, () -> Void)] = [
+        var fields: [(String, () -> String, () -> Void)] = [
             ("BasicTextField, value", { value.value.text }, { BasicTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
+        ]
+        #if os(Android) || os(Linux)   // Material's fields are there only
+        fields += [
             ("TextField, String", { text.value }, { SwiftMultiplatform.TextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
             ("TextField, value", { value.value.text }, { SwiftMultiplatform.TextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
             ("OutlinedTextField, String", { text.value }, { SwiftMultiplatform.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: tag) }),
-            ("OutlinedTextField, value", { value.value.text }, { SwiftMultiplatform.OutlinedTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) }),
+            ("OutlinedTextField, value", { value.value.text }, { SwiftMultiplatform.OutlinedTextField(value: value.value, onValueChange: { value.value = $0 }, modifier: tag) })
         ]
+        #endif
         for (name, told, field) in fields {
             text = mutableStateOf("ㅎ"); value = mutableStateOf(TextFieldValue(text: "ㅎ", selection: TextRange(1)))
             try runComposeUiTest(size: CGSize(width: 300, height: 120)) { t in
@@ -169,31 +175,32 @@ final class TextInputBridgeTests: XCTestCase {
             try t.waitForIdle()
             let host = try XCTUnwrap(t.view).textInputService.host
             let field = try XCTUnwrap(host.client as? TextFieldController)
-            // The farthest right that is red: far past the text only the floating cursor can be.
-            func redFarRight() throws -> Int {
-                guard let (px, w, h) = GoldenSnapshot.rgba(try t.onNodeWithTag("field").captureToImage()) else { return 0 }
-                var red = 0
-                for y in 0..<h { for x in (w * 2 / 3)..<w {
-                    let i = (y * w + x) * 4
-                    if px[i] > 200 && px[i + 1] < 80 && px[i + 2] < 80 { red += 1 }
-                } }
-                return red
-            }
             let at = field.onScreen(CGPoint(x: 260, y: 10))
             host.beginFloatingCursor(at: field.onScreen(CGPoint(x: 20, y: 10)))
             host.updateFloatingCursor(at: at)
             try t.waitForIdle()
             XCTAssertEqual(field.floating.value, at)
-            XCTAssertGreaterThan(try redFarRight(), 0, "the floating cursor")
+            XCTAssertGreaterThan(try redFarRight(t), 0, "the floating cursor")
             host.endFloatingCursor()
             try t.waitForIdle()
             XCTAssertNil(field.floating.value)
-            XCTAssertEqual(try redFarRight(), 0)
+            XCTAssertEqual(try redFarRight(t), 0)
         }
         let size = CGSize(width: 100, height: 40)
         XCTAssertEqual(TextFieldController.floatingCaret(at: CGPoint(x: 50, y: 20), height: 20, in: size), CGRect(x: 49, y: 10, width: 2, height: 20))
         XCTAssertEqual(TextFieldController.floatingCaret(at: CGPoint(x: -30, y: 90), height: 20, in: size), CGRect(x: -1, y: 20, width: 2, height: 20))
         XCTAssertEqual(TextFieldController.floatingCaret(at: CGPoint(x: 300, y: -5), height: 20, in: size), CGRect(x: 99, y: 0, width: 2, height: 20))
+    }
+
+    /// The farthest right that is red: far past the text only the floating cursor can be.
+    private func redFarRight(_ t: ComposeUiTest) throws -> Int {
+        guard let (px, w, h) = GoldenSnapshot.rgba(try t.onNodeWithTag("field").captureToImage()) else { return 0 }
+        var red = 0
+        for y in 0..<h { for x in (w * 2 / 3)..<w {
+            let i = (y * w + x) * 4
+            if px[i] > 200 && px[i + 1] < 80 && px[i + 2] < 80 { red += 1 }
+        } }
+        return red
     }
 
     func testSpellCheckUnderlinesMisspelledWords() throws {
