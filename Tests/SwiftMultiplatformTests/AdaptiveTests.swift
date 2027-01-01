@@ -474,9 +474,9 @@ final class AdaptiveLayoutTests: XCTestCase {
                 listPane: { pane in pane.AnimatedPane { _ in
                     Box(list.modifier.then(Modifier.empty.clickable {
                         _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, contentKey: 7) }
-                    })) { SwiftMultiplatform.Text("the list") }
+                    })) { SwiftMultiplatformMaterial3.Text("the list") }
                 } },
-                detailPane: { pane in pane.AnimatedPane { _ in Box(detail.modifier) { SwiftMultiplatform.Text("the detail") } } })
+                detailPane: { pane in pane.AnimatedPane { _ in Box(detail.modifier) { SwiftMultiplatformMaterial3.Text("the detail") } } })
         }) { h in
             h.tap(200, 400)
             XCTAssertTrue(h.shows("the detail")); XCTAssertFalse(h.shows("the list"))
