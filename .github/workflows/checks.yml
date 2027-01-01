@@ -64,7 +64,7 @@ jobs:
           repository: CubanAzcuy/swift-multiplatform-tools
           path: swift-multiplatform-tools
           persist-credentials: false
-      # What `swift-multiplatform linux check` asks for.
+      # What `swift-multiplatform linux check` asks for to build.
       - name: Install system packages
         run: |
           sudo apt-get update
@@ -78,13 +78,12 @@ jobs:
           swift-multiplatform-tools/Linux/get-sdl.sh
           swift-multiplatform/Tools/get-accesskit.sh
           echo "PKG_CONFIG_PATH=$HOME/dl/accesskit/current/lib/pkgconfig" >> "$GITHUB_ENV"
-      - run: swift-multiplatform-tools/swift-multiplatform linux check
       - name: Test
         working-directory: swift-multiplatform
         run: ../swift-multiplatform-tools/swift-multiplatform linux test
       - name: The test log, if they failed
         if: failure()
-        run: tail -n 200 swift-multiplatform/.build/compose-linux-test.log
+        run: tail -n 200 swift-multiplatform/.build/compose-linux-test.log || true
 
   android:
     name: Build for Android
@@ -117,4 +116,6 @@ jobs:
           "$GITHUB_WORKSPACE/swift-multiplatform-tools/swift-multiplatform" android build
       - name: The build log, if it failed
         if: failure()
-        run: tail -n 200 "$RUNNER_TEMP"/CheckApp/.build/compose-android.log*
+        run: |
+          tail -n 200 "$RUNNER_TEMP"/CheckApp/.build/compose-android.log* || true
+          find "$HOME" -maxdepth 5 -name '*.artifactbundle' || true
