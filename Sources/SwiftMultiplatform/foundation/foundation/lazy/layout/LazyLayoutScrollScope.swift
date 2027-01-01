@@ -16,7 +16,11 @@
 // Modified for SwiftMultiplatform: translated to Swift. A scroll is laid out after the frame it was asked in, so where it got to is looked at in
 // the next one. The public scope is for an app's own animations.
 #if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
 import Foundation
+#else
+import SwiftMultiplatformFoundation
+#endif
 
 private let targetDistance: CGFloat = 2500, boundDistance: CGFloat = 1500, minimumDistance: CGFloat = 50
 
