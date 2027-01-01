@@ -56,7 +56,7 @@ public func FluentSlider(_ value: Double, in range: ClosedRange<Double> = 0...1,
             Canvas(Modifier.empty.size(FluentMetrics.sliderOuterThumb, FluentMetrics.sliderOuterThumb)) { d in
                 d.drawCircle(c.outer)
                 d.drawCircle(look.colors.controlStrokeSecondary, style: .stroke(width: 1))
-                d.drawCircle(c.thumb, radius: FluentMetrics.sliderInnerThumb / 2 * CGFloat(scale.value))
+                d.drawCircle(c.thumb, radius: FluentMetrics.sliderInnerThumb / 2 * CGFloat(scale))
             }
         }
     }

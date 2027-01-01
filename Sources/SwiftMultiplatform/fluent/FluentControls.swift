@@ -82,9 +82,9 @@ public func FluentToggleSwitch(_ isOn: Bool, label: String? = nil, enabled: Bool
         Box(Modifier.empty.size(FluentMetrics.toggleWidth, FluentMetrics.toggleHeight).clip(shape).background(c.fill).border(c.strokeWidth, c.stroke, shape: shape)) {
             // The knob follows the animation without recomposing the row.
             Canvas(Modifier.empty.size(FluentMetrics.toggleWidth, FluentMetrics.toggleHeight)) { d in
-                let w = CGFloat(width.value), h = CGFloat(height.value)
+                let w = CGFloat(width), h = CGFloat(height)
                 // Right to left, on is at the left.
-                let left = rtl ? FluentMetrics.toggleWidth - CGFloat(x.value) - w : CGFloat(x.value)
+                let left = rtl ? FluentMetrics.toggleWidth - CGFloat(x) - w : CGFloat(x)
                 d.drawRoundRect(c.knob, topLeft: CGPoint(x: left, y: (FluentMetrics.toggleHeight - h) / 2), size: CGSize(width: w, height: h), cornerRadius: h / 2)
             }
         }
@@ -146,7 +146,7 @@ public func FluentRadioButton(_ selected: Bool, _ text: String = "", enabled: Bo
         spacing: FluentMetrics.checkSpacing, verticalAlignment: .center) {
         Box(Modifier.empty.size(FluentMetrics.checkSize, FluentMetrics.checkSize).clip(.circle).background(c.fill).border(FluentMetrics.borderWidth, c.stroke, shape: .circle)) {
             Canvas(Modifier.empty.size(FluentMetrics.checkSize, FluentMetrics.checkSize)) { d in
-                if dot.value > 0 { d.drawCircle(c.glyph, radius: CGFloat(dot.value) / 2) }
+                if dot > 0 { d.drawCircle(c.glyph, radius: CGFloat(dot) / 2) }
             }
         }
         if !text.isEmpty { BasicText(text, style: FluentTextStyle.body.textStyle(c.ink)) }
