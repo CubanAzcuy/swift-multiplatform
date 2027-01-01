@@ -976,7 +976,7 @@ extension AndroidTextField: TextFieldDropHost {
         dropHovering.value = positionInRoot != nil
         if let positionInRoot, let l = layout { select(TextRange(s(l.getOffsetForPosition(toText(positionInRoot))))) }
     }
-    func dropInsert(_ text: String) { replaceSelection(singleLine ? text.replacingOccurrences(of: "\n", with: " ") : text, merge: false) }
+    func dropInsert(_ text: String) { replaceSelection(singleLine ? text.split(separator: "\n", omittingEmptySubsequences: false).joined(separator: " ") : text, merge: false) }
 }
 
 /// A built-in field's request.
