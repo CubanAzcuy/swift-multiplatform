@@ -1,6 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 @testable import SwiftMultiplatform
+import SwiftMultiplatformCupertino
 
 /// The wheel and the touchpad of a Mac: the step, the rubber band, and the system's momentum.
 @MainActor

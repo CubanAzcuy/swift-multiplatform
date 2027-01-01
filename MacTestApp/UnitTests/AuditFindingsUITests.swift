@@ -7,6 +7,7 @@ import SwiftMultiplatformFoundation
 @testable import SwiftMultiplatform
 @testable import SwiftMultiplatformCupertino
 @testable import SwiftMultiplatformMaterial3
+@testable import SwiftMultiplatformGlass
 @testable import SwiftMultiplatformRuntime
 
 /// Skipped when the modifier it is given is the same.
