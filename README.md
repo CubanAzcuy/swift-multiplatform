@@ -73,15 +73,29 @@ The goal is a Swift toolkit for building apps across native platforms, with tool
 
 ### Speed so far
 
-One live dashboard on an iPad Air (4th generation), release builds, measured 2026-12-31:
+All measured 2026-12-31, release builds, median of three rounds taken in turn. Lower is better. "Ours" is commit `e5f358dd`; there is no release yet.
 
-| | Processor time per frame | App memory |
-|---|---|---|
-| SwiftUI | 11.5 ms | 12 MB |
-| **Swift Multiplatform** | **11.6 ms** | **68 MB** |
-| Compose Multiplatform | 12.2 ms | 80 MB |
+**iPad Air (4th generation), iPadOS 26.6.1, live dashboard**
 
-Processor time includes the system's drawing process. This is one screen on one device: level with SwiftUI on processor time, slightly ahead of Compose Multiplatform, and well behind SwiftUI on memory. On Android, Google's own Compose is still a little faster than this library.
+| | Version | Processor time per frame | App memory |
+|---|---|---|---|
+| SwiftUI | iPadOS 26.6.1 | 11.5 ms | 12 MB |
+| **Ours** | `e5f358dd` | **11.6 ms** | **68 MB** |
+| Compose Multiplatform | 1.13.0 | 12.2 ms | 80 MB |
+
+Processor time here includes the system's drawing process. Level with SwiftUI on processor time, slightly ahead of Compose Multiplatform, and well behind SwiftUI on memory.
+
+**Android, against Google's own Compose** (foundation 1.13.1, Material 3 1.5.0, Kotlin 2.4.20), processor time of the app per frame
+
+| Device | Screen | Ours | Google's Compose | Ours takes |
+|---|---|---|---|---|
+| Pixel 3, Android 14 | Dashboard | 11.9 ms | 11.3 ms | 5% longer |
+| Pixel 3, Android 14 | Full dashboard | 12.6 ms | 11.5 ms | 10% longer |
+| Pixel 3, Android 14 | Feed | 6.5 ms | 6.1 ms | 7% longer |
+| Pixel 3, Android 14 | List | 6.0 ms | 5.6 ms | 7% longer |
+| NVIDIA SHIELD TV, Android 9 | TV page | 8.9 ms | 7.4 to 7.8 ms | 14 to 20% longer |
+
+Google's Compose is faster on every Android screen measured. On the SHIELD this library also used more memory: 93 MB against 76 MB.
 
 ## Quick start
 
