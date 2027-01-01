@@ -171,11 +171,16 @@ cw_window *cw_create(const char *title, const char *app_id, int32_t width, int32
     wakeEvent = SDL_RegisterEvents(1);
     auto w = new cw_window();
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
+    // Wayland: native surfaces lie below the window and show through transparent pixels. It can only be asked for now.
+    // COMPOSE_OPAQUE=1 keeps the window opaque for an app without any.
+    const char *driver = SDL_GetCurrentVideoDriver();
+    bool transparent = driver && SDL_strcmp(driver, "wayland") == 0 && !SDL_getenv("COMPOSE_OPAQUE");
+    if (transparent) flags |= SDL_WINDOW_TRANSPARENT;
     if (!software) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
         SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, transparent ? 8 : 0);
         w->window = SDL_CreateWindow(title, width, height, flags | SDL_WINDOW_OPENGL);
         if (w->window && !makeGpu(*w)) { SDL_DestroyWindow(w->window); w->window = nullptr; }
     }
@@ -213,6 +218,21 @@ void cw_get_metrics(cw_window *w, cw_metrics *out) {
     out->refresh = mode && mode->refresh_rate > 1 ? mode->refresh_rate : 60;
     SDL_WindowFlags is = SDL_GetWindowFlags(w->window);
     out->placement = is & SDL_WINDOW_FULLSCREEN ? 2 : is & SDL_WINDOW_MAXIMIZED ? 1 : 0;
+    float pixel = SDL_GetWindowPixelDensity(w->window);
+    out->pixel = pixel > 0 ? pixel : 1;
+}
+
+void cw_native_window(cw_window *w, cw_native *out) {
+    *out = {};
+    SDL_PropertiesID properties = SDL_GetWindowProperties(w->window);
+    if (void *display = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr)) {
+        void *surface = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+        // Opaque, or drawn without a GPU: a surface below could not be seen.
+        if (surface && w->context && (SDL_GetWindowFlags(w->window) & SDL_WINDOW_TRANSPARENT)) *out = {CW_NATIVE_WAYLAND, display, (uintptr_t)surface};
+    } else if (void *x = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)) {
+        Sint64 window = SDL_GetNumberProperty(properties, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+        if (window) *out = {CW_NATIVE_X11, x, (uintptr_t)window};
+    }
 }
 
 bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
@@ -408,6 +428,7 @@ const char *cw_error(void) { return "This was built without SDL. Get it with swi
 void cw_destroy(cw_window *) {}
 bool cw_is_gpu(cw_window *) { return false; }
 void cw_get_metrics(cw_window *, cw_metrics *) {}
+void cw_native_window(cw_window *, cw_native *out) { *out = {}; }
 bool cw_wait(cw_window *, cw_event *, int32_t) { return false; }
 void cw_wake(void) {}
 void cw_watch(int) {}

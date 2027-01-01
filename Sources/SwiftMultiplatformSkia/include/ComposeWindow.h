@@ -45,6 +45,8 @@ typedef struct {
     float refresh;              // frames per second
     // What the window is now, whoever asked for it: 0 floating, 1 maximised, 2 full screen.
     int32_t placement;
+    // Pixels per unit of the window system: what positions inside the window are counted in (1 on X11).
+    float pixel;
 } cw_metrics;
 
 // `width` and `height` are dp. `software` keeps the GPU out.
@@ -95,6 +97,34 @@ bool cw_open_url(const char *url);
 typedef void (*cw_files_done)(void *user, const char *const *files, int32_t count);
 void cw_choose_files(cw_window *window, int32_t kind, bool many, const char *const *names, const char *const *patterns, int32_t filters,
                      const char *location, cw_files_done done, void *user);
+
+// Native surfaces inside the window (surface.cpp): what a video or another renderer draws into itself. On Wayland a
+// subsurface below the window's surface, seen where the window's pixels are transparent; on X11 a child window above it,
+// shaped to what is to be seen. Neither takes input. Positions take effect with the next cw_draw.
+enum { CW_NATIVE_NONE = 0, CW_NATIVE_WAYLAND = 1, CW_NATIVE_X11 = 2 };
+typedef struct {
+    int32_t kind;
+    void *display;          // wl_display* or X11's Display*
+    uintptr_t window;       // the window's wl_surface* or X11 Window
+} cw_native;
+void cw_native_window(cw_window *window, cw_native *out);
+
+typedef struct cw_surface cw_surface;
+// `existing`: a wl_surface* (without a role) or X11 Window of the app's to place, or 0 to make one. Null when it can't be done.
+cw_surface *cw_surface_create(const cw_native *window, uintptr_t existing);
+uintptr_t cw_surface_handle(const cw_surface *surface);
+// The surface may be drawn with more pixels than its size in window units (wp_viewport), so it is sharp at any scale.
+bool cw_surface_scales(const cw_surface *surface);
+// `shape`: on X11 the parts to show, as x, y, width, height each, from the surface's corner. Wayland ignores it.
+void cw_surface_place(cw_surface *surface, int32_t x, int32_t y, int32_t width, int32_t height, const int32_t *shape, int32_t shapes);
+// Takes it off the screen until the next place. Whatever draws into it has to have stopped.
+void cw_surface_hide(cw_surface *surface);
+// Bottom to top.
+void cw_surface_stack(cw_surface *const *surfaces, int32_t count);
+// An app's own surface is given back, not destroyed.
+void cw_surface_destroy(cw_surface *surface);
+// Reads what the compositor sent about the surfaces. Call once a frame.
+void cw_surface_dispatch(const cw_native *window);
 
 #ifdef __cplusplus
 }
