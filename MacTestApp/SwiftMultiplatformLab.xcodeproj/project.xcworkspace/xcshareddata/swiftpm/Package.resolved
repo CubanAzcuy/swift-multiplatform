@@ -1,5 +1,5 @@
 {
-  "originHash" : "7c85e7571ba6e20221c80559c1d2ec6301c328d79ada97df3cd35a051cc4a77f",
+  "originHash" : "3ac401f61bddded259f1e6f9dcef7edcf5e753420d64d375a98758635e42fefc",
   "pins" : [
     {
       "identity" : "aetherengine",
@@ -35,51 +35,6 @@
       "state" : {
         "revision" : "e636c2b2458930770932a36d311ec9d478575b90",
         "version" : "0.3.1"
-      }
-    },
-    {
-      "identity" : "swift-multiplatform-android",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-android.git",
-      "state" : {
-        "branch" : "main",
-        "revision" : "26ee40e9fe13570e045db1508dcc8875442ebd8f"
-      }
-    },
-    {
-      "identity" : "swift-multiplatform-navigation",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-navigation.git",
-      "state" : {
-        "branch" : "main",
-        "revision" : "9792637a0ed34b7109cb2e6e1e15cd03c400d83a"
-      }
-    },
-    {
-      "identity" : "swift-multiplatform-platform",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-platform.git",
-      "state" : {
-        "branch" : "main",
-        "revision" : "7ee80855c59a2a6c44c70d482fdfa68ef95e473f"
-      }
-    },
-    {
-      "identity" : "swift-multiplatform-player",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-player.git",
-      "state" : {
-        "branch" : "main",
-        "revision" : "6faf775e9435995198c5d8f935c039596d1d1cc6"
-      }
-    },
-    {
-      "identity" : "swift-multiplatform-video",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-video.git",
-      "state" : {
-        "branch" : "main",
-        "revision" : "96a12faba94f43456899e0641220a5f11a4fa8c4"
       }
     },
     {

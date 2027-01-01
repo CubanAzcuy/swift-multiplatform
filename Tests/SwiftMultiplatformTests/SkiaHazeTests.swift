@@ -133,11 +133,12 @@ final class SkiaHazeTests: XCTestCase {
                 }
             }
             defer { hosts.forEach { $0.close() } }
-            hosts.forEach { $0.advance(100); _ = $0.rgba() }
             // The work is counted, not timed: the processor draws here, enlarging the result costs it about as much as the blur,
-            // and on a busy machine the times of the two came too close to tell apart.
+            // and on a busy machine the times of the two came too close to tell apart. Counted over the first picture, which is
+            // surely drawn: a second one with nothing changed may be kept from the first.
             let filtered = hosts.map { host -> Int64 in
                 let before = sc_haze_filtered_pixels()
+                host.advance(100)
                 _ = host.rgba()
                 return sc_haze_filtered_pixels() - before
             }
