@@ -30,6 +30,17 @@ private func info(_ width: Int, _ height: Int, _ posture: Posture = Posture()) -
     WindowAdaptiveInfo(windowSizeClass: WindowSizeClass(minWidthDp: width, minHeightDp: height), windowPosture: posture)
 }
 
+/// A window of this many dp, as `currentWindowAdaptiveInfoV2` reads it: both sides give a class.
+private func window(_ width: Double, _ height: Double, _ folds: [FoldingFeature] = []) -> WindowAdaptiveInfo {
+    WindowAdaptiveInfo(windowSizeClass: .computeFromDpSizeV2(DpSize(width: width, height: height)), windowPosture: calculatePosture(folds))
+}
+
+/// A Pixel Fold's fold across the middle of its inner screen.
+private func fold(_ orientation: FoldingFeature.Orientation, _ state: FoldingFeature.State) -> FoldingFeature {
+    let bounds = orientation == .vertical ? Rect(x: 420, y: 0, width: 0, height: 701) : Rect(x: 0, y: 420, width: 701, height: 0)
+    return FoldingFeature(bounds: bounds, orientation: orientation, state: state, isSeparating: state == .halfOpened)
+}
+
 /// P, S and T are expanded panes; "-" is hidden.
 private func shown(_ v: ThreePaneScaffoldValue) -> String {
     [(Role.Primary, "P"), (.Secondary, "S"), (.Tertiary, "T")].map { v[$0.0] == .Expanded ? $0.1 : "-" }.joined()
@@ -234,6 +245,52 @@ final class AdaptiveTests: XCTestCase {
         XCTAssertEqual(PaneExpansionAnchor.Offset.fromStart(200).positionIn(1000, .ltr), 200)
         XCTAssertEqual(PaneExpansionAnchor.Offset.fromEnd(200).positionIn(1000, .ltr), 800)
         XCTAssertEqual(PaneExpansionAnchor.Offset.fromStart(200).positionIn(1000, .rtl), 800)
+    }
+
+    /// A phone turned sideways is wide but low: the height class says it is no tablet, and the bar stays a bar.
+    func testPhoneInLandscape() {
+        let upright = window(412, 915), sideways = window(915, 412)
+        XCTAssertEqual([upright.windowSizeClass.minWidthDp, upright.windowSizeClass.minHeightDp], [0, 900])
+        XCTAssertEqual([sideways.windowSizeClass.minWidthDp, sideways.windowSizeClass.minHeightDp], [840, 0])
+        XCTAssertEqual(NavigationSuiteScaffoldDefaults.navigationSuiteType(sideways), .ShortNavigationBarMedium)
+        XCTAssertEqual(NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(sideways), .NavigationBar)
+        // As Google's directive: the width alone counts the panes side by side, and a low window stacks none.
+        let d = calculatePaneScaffoldDirective(sideways)
+        XCTAssertEqual([d.maxHorizontalPartitions, d.maxVerticalPartitions], [2, 1])
+        XCTAssertEqual(calculatePaneScaffoldDirective(window(800, 360)).maxHorizontalPartitions, 1)
+    }
+
+    func testFoldFolded() {
+        let i = window(411, 797)
+        let d = calculatePaneScaffoldDirective(i)
+        XCTAssertEqual([d.maxHorizontalPartitions, d.maxVerticalPartitions], [1, 1])
+        XCTAssertEqual(NavigationSuiteScaffoldDefaults.navigationSuiteType(i), .ShortNavigationBarCompact)
+    }
+
+    /// Flat open, the fold splits nothing.
+    func testFoldUnfolded() {
+        let i = window(841, 701, [fold(.vertical, .flat)])
+        XCTAssertFalse(i.windowPosture.isTabletop)
+        let d = calculatePaneScaffoldDirective(i)
+        XCTAssertEqual([d.maxHorizontalPartitions, d.maxVerticalPartitions, d.excludedBounds.count], [2, 1, 0])
+        XCTAssertEqual(NavigationSuiteScaffoldDefaults.navigationSuiteType(i), .WideNavigationRailCollapsed)
+    }
+
+    /// Half open like a book: two panes, one on each side of the fold.
+    func testFoldHalfOpenAsABook() {
+        let i = window(841, 701, [fold(.vertical, .halfOpened)])
+        XCTAssertFalse(i.windowPosture.isTabletop)
+        let d = calculatePaneScaffoldDirective(i)
+        XCTAssertEqual([d.maxHorizontalPartitions, d.maxVerticalPartitions, d.excludedBounds.count], [2, 1, 1])
+    }
+
+    func testFoldTabletop() {
+        let i = window(701, 841, [fold(.horizontal, .halfOpened)])
+        XCTAssertTrue(i.windowPosture.isTabletop)
+        let d = calculatePaneScaffoldDirective(i)
+        XCTAssertEqual([d.maxHorizontalPartitions, d.maxVerticalPartitions], [1, 2])
+        XCTAssertEqual(NavigationSuiteScaffoldDefaults.navigationSuiteType(i), .ShortNavigationBarMedium)
+        XCTAssertEqual(NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(i), .NavigationBar)
     }
 
     func testNavigationSuiteType() {
