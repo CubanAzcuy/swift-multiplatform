@@ -65,7 +65,7 @@ I kept starting apps for several platforms, and before AI they were always half 
 
 Google rewrote UI from the ground up with **[Jetpack Compose](https://developer.android.com/compose)** and published the source, so its behavior can be matched closely. So I reimplemented Compose in Swift: a modern language without the JVM. Most of it is Compose. The Apple-style controls come from my own timing of the real ones and from what's published online.
 
-The goal is a Swift toolkit for building apps across native platforms, with tools written in Swift where possible, and a [terminal version](https://github.com/CubanAzcuy/swift-multiplatform-terminal) to help with tooling. Web is still in the works: so far only the runtime builds for WebAssembly, without UI.
+The goal is a Swift toolkit for building apps across native platforms, with tools written in Swift where possible, and a [terminal version](https://github.com/CubanAzcuy/swift-multiplatform-terminal) to help with tooling. The web is a package of its own, [swift-multiplatform-web](https://github.com/CubanAzcuy/swift-multiplatform-web), and is earlier than the rest.
 
 ### Should you use it?
 
@@ -156,6 +156,7 @@ Packages of their own; take the ones you need:
 | [swift-multiplatform-platform](https://github.com/CubanAzcuy/swift-multiplatform-platform) | Permissions, and the phone's own services and screens |
 | [grdb-sq](https://github.com/CubanAzcuy/grdb-sq) | `.sq` files for GRDB: SQL in, typed Swift out |
 | [swift-multiplatform-video](https://github.com/CubanAzcuy/swift-multiplatform-video) | Video: AetherEngine on Apple, Media3 on Android, libmpv on Linux |
+| [swift-multiplatform-web](https://github.com/CubanAzcuy/swift-multiplatform-web) | The app on a web page, as WebAssembly drawing real HTML and CSS |
 | [tile](https://github.com/CubanAzcuy/tile) | Loads and caches images |
 | [swift-multiplatform-android](https://github.com/CubanAzcuy/swift-multiplatform-android) | The Kotlin an Android app needs. Comes along by itself |
 | [swift-multiplatform-tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) | The command, setup and the VS Code extension |
