@@ -16,7 +16,7 @@ Build apps for iPhone, iPad, Mac, Apple TV, Android, Android TV and Linux from o
 - **Drawn natively.** Metal on Apple, Android's own `RenderNode` and text on Android, Skia on Linux. No web view and no JVM code of yours.
 - **More than UI.** Navigation, storage, HTTP, permissions and video, each with one API.
 
-[Quick start](#quick-start) • [Platforms](#platforms) • [Modules](#modules) • [Guides](#guides) • [How it works](#how-it-works) • [License](#license)
+[Why](#why) • [Quick start](#quick-start) • [Platforms](#platforms) • [Modules](#modules) • [Guides](#guides) • [How it works](#how-it-works) • [License](#license)
 
 ```swift
 import SwiftMultiplatform
@@ -54,6 +54,34 @@ public func Counter() {
     }
 }
 ```
+
+## Why
+
+I kept starting apps for several platforms, and before AI they were always half done. I wanted one toolkit that made them easy to finish.
+
+- **[Flutter](https://flutter.dev)** works everywhere, but to me it never felt native. It draws its own take on each platform and didn't seem to try to match.
+- **[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/)** is the approach I like best. But support differs between platforms, and I didn't want to ship Java for desktop apps or bring a garbage collector to the Mac.
+- **[SwiftUI](https://developer.apple.com/swiftui/)** is good, but it isn't open source. Projects like [OpenSwiftUI](https://github.com/OpenSwiftUIProject/OpenSwiftUI) are closing that gap, but I wanted the core ideas open, and Apple's rendering is tied to its own libraries.
+
+Google rewrote UI from the ground up with **[Jetpack Compose](https://developer.android.com/compose)** and published the source, so its behavior can be matched closely. So I reimplemented Compose in Swift: a modern language without the JVM. Most of it is Compose. The Apple-style controls come from my own timing of the real ones and from what's published online.
+
+The goal is a Swift toolkit for building apps across native platforms, with tools written in Swift where possible, and a [terminal version](https://github.com/CubanAzcuy/swift-multiplatform-terminal) to help with tooling. Web is still in the works: so far only the runtime builds for WebAssembly, without UI.
+
+### Should you use it?
+
+**This is for hobbyists and tooling, not for full apps that people depend on.** For real work, use and support the projects above: [SwiftUI](https://developer.apple.com/swiftui/), [Jetpack Compose](https://developer.android.com/compose), [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) or [Flutter](https://flutter.dev). They have teams behind them, and this has one person and AI.
+
+### Speed so far
+
+One live dashboard on an iPad Air (4th generation), release builds, measured 2026-12-31:
+
+| | Processor time per frame | App memory |
+|---|---|---|
+| SwiftUI | 11.5 ms | 12 MB |
+| **Swift Multiplatform** | **11.6 ms** | **68 MB** |
+| Compose Multiplatform | 12.2 ms | 80 MB |
+
+Processor time includes the system's drawing process. This is one screen on one device: level with SwiftUI on processor time, slightly ahead of Compose Multiplatform, and well behind SwiftUI on memory. On Android, Google's own Compose is still a little faster than this library.
 
 ## Quick start
 
