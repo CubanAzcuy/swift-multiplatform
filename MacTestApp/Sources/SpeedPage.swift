@@ -25,7 +25,7 @@ enum SpeedPage {
     static func controller() -> UIViewController? {
         guard let page = ProcessInfo.processInfo.environment["MC_SPEED"] else { return nil }
         if page == "document" { loadDocument() }
-        return ComposeUIViewController {
+        let controller = ComposeUIViewController {
             LaunchedEffect(true) { clock in await measure(clock) }
             switch page {
             case "document": Markdown(autoScroll: true)
@@ -34,7 +34,15 @@ enum SpeedPage {
             default: DashboardScreen(cards: 60, live: true, full: false)
             }
         }
+        shown = controller
+        return controller
     }
+
+    nonisolated(unsafe) private static weak var shown: ComposeUIViewController?
+
+    /// Frames sent to the screen so far. `frames` counts ticks of the frame clock, drawn or not.
+    @MainActor
+    private static func presented() -> Int { shown?.composeView?.renderedFrameCount ?? 0 }
 
     private static func loadDocument() {
         blocks = parseMarkdown(try! String(contentsOf: Bundle.main.url(forResource: "doc", withExtension: "md")!, encoding: .utf8))
@@ -70,11 +78,13 @@ enum SpeedPage {
     private static func measure(_ clock: FrameClock) async {
         for (name, seconds) in [("warmup", 15.0), ("measured", 10.0)] {
             var frames = 0
+            let drawn = await presented()
             let before = work(), cpu = cpuSeconds(), start = CACurrentMediaTime()
             while CACurrentMediaTime() - start < seconds, !Task.isCancelled { _ = await clock.awaitFrame(); frames += 1 }
             let used = cpuSeconds() - cpu, percent = Int(used * 100 / (CACurrentMediaTime() - start))
-            let after = work()
-            print("\(name) frames=\(frames) cpums=\(String(format: "%.2f", used * 1000 / Double(max(1, frames)))) percent=\(percent) mcycles=\(String(format: "%.2f", (after.cycles - before.cycles) / 1e6 / Double(max(1, frames)))) minstructions=\(String(format: "%.2f", (after.instructions - before.instructions) / 1e6 / Double(max(1, frames))))")
+            let after = work(), lasted = CACurrentMediaTime() - start
+            let shownFrames = await presented() - drawn
+            print("\(name) frames=\(frames) cpums=\(String(format: "%.2f", used * 1000 / Double(max(1, frames)))) percent=\(percent) mcycles=\(String(format: "%.2f", (after.cycles - before.cycles) / 1e6 / Double(max(1, frames)))) minstructions=\(String(format: "%.2f", (after.instructions - before.instructions) / 1e6 / Double(max(1, frames)))) presented=\(shownFrames) presentedPerSecond=\(String(format: "%.1f", Double(shownFrames) / lasted))")
             fflush(stdout)
         }
     }
