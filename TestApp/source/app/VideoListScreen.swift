@@ -1,5 +1,8 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformVideo
+#if os(Linux)
+import SwiftMultiplatformVideoMpv
+#endif
 import SwiftMultiplatform
 import SwiftMultiplatformCupertino
 import SwiftMultiplatformMaterial3
