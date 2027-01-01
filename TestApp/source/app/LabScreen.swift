@@ -4,7 +4,7 @@ import SwiftMultiplatformMaterial3
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, flingtaps, carousels, details, images, netimages, database, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video, videolist
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, flingtaps, carousels, details, images, netimages, database, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video, videolist, fluent
 #if os(Linux)
     case linuxstyles
 #endif
@@ -58,6 +58,7 @@ enum LabScreen: String, CaseIterable {
         case .database: return "Database"
         case .video: return "Video"
         case .videolist: return "Video list"
+        case .fluent: return "Fluent (Windows)"
 #if os(Linux)
         case .linuxstyles: return "Linux styles"
 #endif
@@ -124,6 +125,7 @@ enum LabScreen: String, CaseIterable {
         case .database: return { DatabaseScreen() }
         case .video: return { VideoScreen() }
         case .videolist: return { VideoListScreen() }
+        case .fluent: return { FluentScreen() }
 #if os(Linux)
         case .linuxstyles: return { LinuxStylesScreen() }
 #endif
