@@ -30,7 +30,7 @@ public func GlassTextField(value: String, onValueChange: @escaping (String) -> V
         if let label { Text(label, modifier: Modifier.empty.padding(start: 4), style: GlassText.style(12, .medium, isError ? error : ink.copy(alpha: 0.75))) }
         BasicTextField(value: value, onValueChange: onValueChange, modifier: Modifier.empty.fillMaxWidth().focusSource(source).semantics { $0.error = errorText }, enabled: enabled, textStyle: style, keyboardOptions: keyboardOptions,
                        keyboardActions: glassKeyboardActions(onImeAction), singleLine: true, visualTransformation: visualTransformation, cursorBrush: .solid(ink), decorationBox: { field in
-            Row(Modifier.empty.fillMaxWidth().height(height).background(fill, in: shape).border(CGFloat(width), edge, shape: shape).padding(horizontal: 14), spacing: 10, verticalAlignment: .center) {
+            Row(Modifier.empty.fillMaxWidth().height(height).background(fill, shape: shape).border(CGFloat(width), edge, shape: shape).padding(horizontal: 14), spacing: 10, verticalAlignment: .center) {
                 leadingIcon?()
                 Box(Modifier.empty.weight(1), contentAlignment: .centerStart) {
                     if value.isEmpty, let placeholder { Text(placeholder, style: style.copy(color: ink.copy(alpha: 0.4)), overflow: .ellipsis, maxLines: 1) }
