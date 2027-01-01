@@ -8,3 +8,7 @@ __pycache__/
 MacTestApp/LabParts/Package.resolved
 project.xcworkspace/xcshareddata/swiftpm/
 .vscode/
+
+# What a failed picture test leaves beside its golden
+*.actual.png
+*.diff.png
