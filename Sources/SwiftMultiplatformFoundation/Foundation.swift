@@ -198,7 +198,7 @@ public func sendOutputToLog() {
             }
         }
         return nil
-    }, UnsafeMutableRawPointer(bitPattern: Int(from)))
+    }, UnsafeMutableRawPointer(bitPattern: Int(from))!)   // never 0: stdin holds it; NDK 27 takes a pointer that is not optional
     pthread_detach(thread)
 }
 #endif
