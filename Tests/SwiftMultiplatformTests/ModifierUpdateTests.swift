@@ -55,5 +55,20 @@ final class ModifierUpdateTests: XCTestCase {
         XCTAssertTrue(node.slots[1]?.custom is OtherNode)
         XCTAssertFalse(second?.isAttached ?? true)
     }
+
+    /// New values of a graphicsLayer go into the layer there is; a chain without it has none.
+    func testALayerIsKeptWhileItsElementIs() {
+        var scope = GraphicsLayerScope()
+        let node = LayoutNode(kind: .box(.topStart))
+        node.setModifier(Modifier.empty.graphicsLayer(scope).padding(1))
+        XCTAssertEqual(node.layers.count, 1)
+        let layer = node.layers.first
+        scope.alpha = 0.5
+        node.setModifier(Modifier.empty.graphicsLayer(scope).padding(1))
+        XCTAssertTrue(node.layers.first === layer)
+        XCTAssertEqual(layer?.props.alpha, 0.5)
+        node.setModifier(Modifier.empty.padding(1))
+        XCTAssertEqual(node.layers.count, 0)
+    }
 }
 #endif

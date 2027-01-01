@@ -730,6 +730,17 @@ public final class LayoutNode: Linked {
         return out
     }
 
+    /// Another number when `layers` is another list, with no list made.
+    private var layerSignature: UInt {
+        var h = Self.signature(0, isolationLayer)
+        if hasSlots { for s in slots { h = Self.signature(Self.signature(h, s?.layer), s?.inner) } }
+        return h
+    }
+    private static func signature(_ h: UInt, _ l: RenderNode?) -> UInt {
+        guard let l else { return h }
+        return h &* 0x100_0193 &+ UInt(bitPattern: Unmanaged.passUnretained(l).toOpaque())
+    }
+
     /// Layer holding this node's children and text.
     var innermostLayer: RenderNode? {
         if hasSlots { for s in slots.reversed() { if let s, let l = s.inner ?? s.layer { return l } } }
@@ -822,9 +833,9 @@ public final class LayoutNode: Linked {
         let old = modifier
         modifier = m
         concentricUses.removeAll()      // recorded again below
-        let layersBefore = layers.map(ObjectIdentifier.init)
+        let layersBefore = layerSignature
         diffSlots(old: old.elements, new: m.elements, newDraw: newDraw)
-        let layersChanged = layers.map(ObjectIdentifier.init) != layersBefore
+        let layersChanged = layerSignature != layersBefore
         let countChanged = old.elements.count != m.elements.count
         if countChanged {   // what is kept by place in the chain moves with its element
             boundsAnimations = remapped(boundsAnimations, old.elements, m.elements)
@@ -848,7 +859,7 @@ public final class LayoutNode: Linked {
                     if case .node = e.0 { isKept = custom != nil && e.0.sameKind(e.1) }
                 }
                 if !layoutChanged, e.0.affectsLayout || e.1.affectsLayout { layoutChanged = isKept ? custom!.updateMeasures : true }
-                if !recordingChanged, !e.0.keepsRecording || !e.1.keepsRecording { recordingChanged = isKept ? !custom!.drawNodes.isEmpty : true }
+                if !recordingChanged, !e.0.keepsRecording || !e.1.keepsRecording { recordingChanged = isKept ? custom!.kinds.contains(.draw) : true }
                 if !dataChanged, !e.0.keepsParentData(e.1) { dataChanged = true }
                 if !dataNodeChanged, parent != nil, let custom, custom.shouldAutoInvalidate {
                     dataNodeChanged = custom.anyFlattened { $0 is ParentDataModifierNode }
@@ -857,7 +868,7 @@ public final class LayoutNode: Linked {
         }
         if recordingChanged {
             containingLayer?.markDirty()
-            for l in layers { l.markDirty() }
+            markLayersDirty()
         }
         // A layer that came or went moves what is inside, also what no layout places again.
         if newLayer || layersChanged { rootOwner?.positionWatch.layerMoved() }
@@ -2368,7 +2379,13 @@ public final class LayoutNode: Linked {
     /// Every layer holding some of this node's drawing.
     func invalidateAllDrawing() {
         containingLayer?.markDirty()
-        layers.forEach { $0.markDirty() }
+        markLayersDirty()
+    }
+
+    /// `layers`, each marked, with no list made.
+    private func markLayersDirty() {
+        isolationLayer?.markDirty()
+        if hasSlots { for s in slots { s?.layer?.markDirty(); s?.inner?.markDirty() } }
     }
 
     // MARK: Recording (draw phase)
