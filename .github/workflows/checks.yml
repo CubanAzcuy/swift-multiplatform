@@ -1,0 +1,120 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request makes the older run pointless.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  headers:
+    name: License headers
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift Tools/CheckLicenseHeaders.swift
+
+  macos:
+    name: Tests on macOS
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test -j 3
+
+  ios:
+    name: Build for iOS
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -scheme SwiftMultiplatform-Package -destination 'generic/platform=iOS' -skipMacroValidation -quiet build
+
+  linux:
+    name: Tests on Linux
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: swift-multiplatform
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: CubanAzcuy/swift-multiplatform-tools
+          path: swift-multiplatform-tools
+          persist-credentials: false
+      # What `swift-multiplatform linux check` asks for.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config unzip fonts-noto-core libfontconfig-dev libfreetype-dev libssl-dev libcurl4-openssl-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libsqlite3-dev \
+            libegl-dev libgles-dev libdbus-1-dev libibus-1.0-dev libudev-dev libdecor-0-dev
+      # Each script checks the SHA-256 of what it downloads.
+      - name: Get Skia, SDL and AccessKit
+        run: |
+          swift-multiplatform-tools/Linux/get-skia.sh
+          swift-multiplatform-tools/Linux/get-sdl.sh
+          swift-multiplatform/Tools/get-accesskit.sh
+          echo "PKG_CONFIG_PATH=$HOME/dl/accesskit/current/lib/pkgconfig" >> "$GITHUB_ENV"
+      - run: swift-multiplatform-tools/swift-multiplatform linux check
+      - name: Test
+        working-directory: swift-multiplatform
+        run: ../swift-multiplatform-tools/swift-multiplatform linux test
+      - name: The test log, if they failed
+        if: failure()
+        run: tail -n 200 swift-multiplatform/.build/compose-linux-test.log
+
+  android:
+    name: Build for Android
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      # The app takes the libraries from these folders, not from GitHub: so it is built against the change.
+      SWIFT_MULTIPLATFORM_LOCAL: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: swift-multiplatform
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: CubanAzcuy/swift-multiplatform-android
+          path: swift-multiplatform-android
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: CubanAzcuy/swift-multiplatform-tools
+          path: swift-multiplatform-tools
+          persist-credentials: false
+      # Swift's Android SDK, with its checksum. The runner has the NDK, the Android SDK and Java.
+      - run: swift-multiplatform-tools/setup --yes
+      - name: Build the template app
+        run: |
+          swift-multiplatform-tools/swift-multiplatform android new "$RUNNER_TEMP/CheckApp"
+          cd "$RUNNER_TEMP/CheckApp"
+          "$GITHUB_WORKSPACE/swift-multiplatform-tools/swift-multiplatform" android build
+      - name: The build log, if it failed
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP"/CheckApp/.build/compose-android.log*

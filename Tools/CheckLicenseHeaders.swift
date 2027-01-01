@@ -7,6 +7,7 @@
 //
 // Scanned: Sources/SwiftMultiplatformRuntime/** and Sources/SwiftMultiplatform/{ui,animation}/**.
 // `cupertino/` and `foundation/` are original works (UIKit look and feel) and are not scanned here.
+// Original works inside the scanned folders are listed in Tools/original-files.txt.
 //
 // Also verifies that no "ZeroKit" string appears anywhere under Sources/ (the codebase must not credit
 // or mention it; see NOTICE).
@@ -38,6 +39,10 @@ func swiftFiles(_ relRoot: String) -> [(url: URL, root: String)] {
     return out.sorted { $0.0.path < $1.0.path }
 }
 
+let original = Set(try String(contentsOf: root.appendingPathComponent("Tools/original-files.txt"), encoding: .utf8)
+    .split(separator: "\n").map(String.init).filter { !$0.hasPrefix("#") })
+let gone = original.filter { !FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }.sorted()
+
 var missing: [(url: URL, root: String)] = []
 var scanned = 0
 for relRoot in scanRoots {
@@ -47,6 +52,7 @@ for relRoot in scanRoots {
         // Any of Apache's notices counts, the long one translated files carry too; only a file with none is stamped.
         let top = text.prefix(1200)
         if top.contains("SPDX-License-Identifier: Apache-2.0") || top.contains("Licensed under the Apache License") { continue }
+        if original.contains(rel(file.url)) { continue }
         missing.append(file)
         guard apply, applyRoots.contains(file.root) else { continue }
         try (header + "\n" + text).write(to: file.url, atomically: true, encoding: .utf8)
@@ -85,4 +91,8 @@ if zeroKit.isEmpty {
     for f in zeroKit { print("  \(f)") }
     exit(1)
 }
-if !missing.isEmpty && !apply { exit(1) }
+if !gone.isEmpty {
+    print("ERROR: Tools/original-files.txt lists files that are not there:")
+    for f in gone { print("  \(f)") }
+}
+if (!missing.isEmpty && !apply) || !gone.isEmpty { exit(1) }
