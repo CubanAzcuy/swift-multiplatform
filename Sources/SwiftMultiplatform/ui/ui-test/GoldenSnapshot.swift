@@ -1,4 +1,4 @@
-// Apple only: there is no capture of a headless ComposeView on Android or Linux yet.
+// Apple's side. Android's is GoldenSnapshot.android.swift; on Linux the screens are compared by `swift-multiplatform linux test`.
 #if canImport(UIKit)
 import UIKit
 
@@ -9,16 +9,6 @@ import UIKit
 /// written and the assertion fails once ("recorded"). Set `MC_RECORD_GOLDENS=1` in the test scheme's
 /// environment to re-record all. On a mismatch, `<name>.actual.png` and `<name>.diff.png` (changed pixels in
 /// magenta) are written next to the golden.
-public struct GoldenOptions {
-    /// Per-channel difference (0…255) under which a pixel counts as equal (GPU rounding).
-    public var pixelTolerance: Int = 3
-    /// Fraction of pixels allowed to differ.
-    public var maxDifferentFraction: Double = 0.001
-    public init(pixelTolerance: Int = 3, maxDifferentFraction: Double = 0.001) {
-        self.pixelTolerance = pixelTolerance; self.maxDifferentFraction = maxDifferentFraction
-    }
-}
-
 extension SemanticsNodeInteraction {
     @discardableResult
     public func assertAgainstGolden(_ name: String, directory: String? = nil, options: GoldenOptions = GoldenOptions(),
@@ -48,25 +38,12 @@ public enum GoldenSnapshot {
             try png.write(to: golden.deletingPathExtension().appendingPathExtension("actual.png"))
             throw ComposeTestAssertionError("Golden \(name): size \(a.w)×\(a.h) px, expected \(b.w)×\(b.h) px")
         }
-        var diff = [UInt8](repeating: 0, count: a.px.count)
-        var bad = 0
-        for i in stride(from: 0, to: a.px.count, by: 4) {
-            var differs = false
-            for c in 0..<4 where abs(Int(a.px[i + c]) - Int(b.px[i + c])) > options.pixelTolerance { differs = true }
-            if differs {
-                bad += 1
-                diff[i] = 255; diff[i + 1] = 0; diff[i + 2] = 255; diff[i + 3] = 255
-            } else {
-                let g = UInt8((Int(a.px[i]) + Int(a.px[i + 1]) + Int(a.px[i + 2])) / 9)   // dimmed context
-                diff[i] = g; diff[i + 1] = g; diff[i + 2] = g; diff[i + 3] = 255
-            }
-        }
-        let fraction = Double(bad) / Double(max(1, a.w * a.h))
-        if fraction > options.maxDifferentFraction {
+        let difference = GoldenDifference(a.px, b.px, pixelTolerance: options.pixelTolerance)
+        if difference.fraction > options.maxDifferentFraction {
             try png.write(to: golden.deletingPathExtension().appendingPathExtension("actual.png"))
-            if let d = makeImage(diff, a.w, a.h)?.pngData() { try d.write(to: golden.deletingPathExtension().appendingPathExtension("diff.png")) }
+            if let d = makeImage(difference.picture, a.w, a.h)?.pngData() { try d.write(to: golden.deletingPathExtension().appendingPathExtension("diff.png")) }
             throw ComposeTestAssertionError(String(format: "Golden %@: %.3f%% of pixels differ (%d); see %@.diff.png",
-                                                   name, fraction * 100, bad, golden.deletingPathExtension().path))
+                                                   name, difference.fraction * 100, difference.count, golden.deletingPathExtension().path))
         }
     }
 
