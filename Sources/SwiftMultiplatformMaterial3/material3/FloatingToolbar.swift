@@ -275,7 +275,7 @@ private func toolbar(_ vertical: Bool, _ wanted: Bool, _ modifier: Modifier, _ c
     if hidden { m = m.focusProperties { $0.canFocus = false } }
     if !reader, let behavior { m = m.then(behavior.modifier(scope, rtl, file: file, line: line, column: column)) }
     m = m.graphicsLayer { $0.shadowElevation = CGFloat(shadow.value); $0.shape = shape; $0.clip = true }
-    m = (vertical ? m.widthIn(min: FloatingToolbarDefaults.ContainerSize) : m.heightIn(min: FloatingToolbarDefaults.ContainerSize)).background(colors.toolbarContainerColor, in: shape).paddingRelative(padding)
+    m = (vertical ? m.widthIn(min: FloatingToolbarDefaults.ContainerSize) : m.heightIn(min: FloatingToolbarDefaults.ContainerSize)).background(colors.toolbarContainerColor, shape: shape).paddingRelative(padding)
     let middle = Modifier.empty.then(BalancedPaddingElement(leading: expanded && leading != nil, trailing: expanded && trailing != nil, animationSpec: MotionSchemeKeyTokens.defaultEffects))
     let spec = MotionSchemeKeyTokens.fastSpatial
     let inner = {

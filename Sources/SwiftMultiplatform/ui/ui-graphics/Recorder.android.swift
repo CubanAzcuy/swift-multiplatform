@@ -147,7 +147,7 @@ package final class Recorder {
     @WeakNode package var layer: RenderNode?
     var layerOrigin: CGPoint = .zero
     var alphaMultiplier: Float = 1
-    var colorFilter: ColorFilter?
+    package var colorFilter: ColorFilter?
     /// What CanvasDrawScope was asked to draw with.
     var givenDensity: CGFloat?, givenDirection: LayoutDirection?
     var blendMode: BlendMode = .srcOver

@@ -39,6 +39,7 @@ public struct Shape: Equatable {
         #endif
     }
     package let kind: Kind
+    package init(kind: Kind) { self.kind = kind }
 
     /// Compose's CircleShape is RoundedCornerShape(50 percent): the two are equal.
     public static func == (a: Shape, b: Shape) -> Bool {
