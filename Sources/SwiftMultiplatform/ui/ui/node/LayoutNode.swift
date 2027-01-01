@@ -890,6 +890,13 @@ public final class LayoutNode: Linked {
             updateCanShift()
             return
         }
+        // As Compose's NodeChain.updateFrom: while every place keeps its kind, each node is updated where it is, and no lists are made.
+        if keepsPlaces(old, new) {
+            for (k, e) in new.enumerated() { if let s = slots[k] { updateSlot(s, e, newDraw: newDraw) } }
+            if chainZIndex != 0 { sumChainZIndex() }
+            attachNewSlots(new)
+            return
+        }
         // Compose's chain diff: match unchanged kinds from the head, then from the tail, so inserting a
         // modifier at the front or back keeps the stateful nodes on the other side.
         var reuse: [Int: ChainSlot] = [:]
@@ -941,20 +948,7 @@ public final class LayoutNode: Linked {
                 default: break
                 }
             }
-            switch e {
-            case .graphicsLayer(let p):
-                slot.layer?.props = p
-                slot.layer?.propsBlock = nil
-            case .graphicsLayerBlock(let block):
-                slot.layer?.propsBlock = block
-            case .scroll(let state, _):
-                state.node = self
-            case .drawWithCache:
-                if newDraw || slot.element != e { slot.cache?.valid = false; slot.element = e }
-            case .node(let el):
-                if let n = slot.custom, let was = slot.element, was != e { el.update(n); slot.element = e }
-            default: break
-            }
+            updateSlot(slot, e, newDraw: newDraw)
             newSlots.append(slot)
         }
         for (k, sl) in newSlots.enumerated() {
@@ -972,7 +966,39 @@ public final class LayoutNode: Linked {
         if chainZIndex != 0 { sumChainZIndex() }
         hasSlots = newSlots.contains { $0 != nil }
         if layersMoved { LayoutNode.treeVersion &+= 1 }
-        for (k, s) in newSlots.enumerated() {
+        attachNewSlots(new)
+    }
+
+    /// Nothing comes, goes or moves: each place has a node before and after of the same kind, or none.
+    private func keepsPlaces(_ old: [Modifier.Element], _ new: [Modifier.Element]) -> Bool {
+        guard old.count == new.count, slots.count == new.count else { return false }
+        for k in new.indices {
+            let needs = new[k].needsState
+            guard needs == (slots[k] != nil), old[k].sameKind(new[k]) || (!needs && !old[k].needsState) else { return false }
+        }
+        return true
+    }
+
+    /// What the element at a slot's place says now goes into what the slot holds.
+    private func updateSlot(_ slot: ChainSlot, _ e: Modifier.Element, newDraw: Bool) {
+        switch e {
+        case .graphicsLayer(let p):
+            slot.layer?.props = p
+            slot.layer?.propsBlock = nil
+        case .graphicsLayerBlock(let block):
+            slot.layer?.propsBlock = block
+        case .scroll(let state, _):
+            state.node = self
+        case .drawWithCache:
+            if newDraw || slot.element != e { slot.cache?.valid = false; slot.element = e }
+        case .node(let el):
+            if let n = slot.custom, let was = slot.element, was != e { el.update(n); slot.element = e }
+        default: break
+        }
+    }
+
+    private func attachNewSlots(_ new: [Modifier.Element]) {
+        for (k, s) in slots.enumerated() {
             guard let s, s.element == nil, let n = s.custom, case .node(let el) = new[k] else { continue }
             n.attach(to: self)
             s.element = new[k]

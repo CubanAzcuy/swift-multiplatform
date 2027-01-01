@@ -45,6 +45,7 @@ They aren't all in the drawing code, and Android's drawing isn't safe either. On
 | Large kinds of modifier are `indirect` | One large kind makes every element as large as itself, and each copy too | `Modifier.swift` | speed only |
 | A modifier chain gets room for four elements at once | Otherwise it moves after the first, the second and the fourth | `Modifier.swift` | speed only |
 | `setModifier` compares each element once, and hashes parent data only where it changed | It runs for every element that is composed again | `LayoutNode.swift` | speed only |
+| A chain whose places all keep their kind is updated where it is, as Google's `NodeChain.updateFrom` (`keepsPlaces`) | The long way made a dictionary, a list and a set for each element with a node that changed. Not measured yet | `LayoutNode.diffSlots` | `testAChainOfTheSameShapeIsUpdatedInPlace` |
 | An element keeps its arrays (`chainSizes`, `childOffsets`) when its size changes | New ones each time cost 4.5 % of the instructions on a Pixel 3, together with texts that are drawn without a copy | `LayoutNode.swift` | speed only |
 | No closures or local functions inside measuring and recording | One of them puts its variables on the heap for every element, also where it isn't used | `LayoutNode.swift` | `testAMeasurableNeedsNoPlaceOnTheHeap` |
 | One closure hears all state reads of layout and drawing | One for each element was a new object each time | `LayoutNode.swift`, `OwnerSnapshotObserver.swift` | `testReadersOfAStateAreCountedOnceAndForgotten` |
