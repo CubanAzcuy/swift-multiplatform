@@ -16,11 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. The size comes from the list around the node, so the modifiers need no scope; LazyItemScope's
 // `animateItem` is in LazyItemAnimation.swift.
 #if canImport(UIKit) || os(Android) || os(Linux)
-#if canImport(UIKit)
 import Foundation
-#else
-import SwiftMultiplatformFoundation
-#endif
 
 public extension Modifier {
     /// Compose's `fillParentMaxSize`: as large as the lazy list around this item, without its content padding.

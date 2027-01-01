@@ -16,11 +16,7 @@
 // Modified for SwiftMultiplatform: translated to Swift. Main actor instead of locks; a mutation that isn't let in, or is interrupted,
 // gives nil instead of throwing.
 #if canImport(UIKit) || os(Android) || os(Linux)
-#if canImport(UIKit)
 import Foundation
-#else
-import SwiftMultiplatformFoundation
-#endif
 
 /// Priorities for `MutatorMutex.mutate`: one interrupts those of the same or a lower priority.
 public enum MutatePriority: Int, Comparable {
