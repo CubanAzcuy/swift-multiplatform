@@ -948,7 +948,7 @@ public extension Modifier {
     /// Fades the element and clips it to its bounds; at 1 it does nothing. Use `graphicsLayer { $0.alpha = … }` for something drawn outside them, a shadow say.
     __consuming func alpha(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a; $0.clip = true } }
     /// SwiftUI's `opacity`: nothing is cut off.
-    internal __consuming package func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
+    __consuming package func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
     __consuming func clip(_ shape: Shape) -> Modifier { layer { $0.clip = true; $0.shape = shape } }
     __consuming func clipToBounds() -> Modifier { clip(.rectangle) }
     __consuming func rotate(_ degrees: CGFloat) -> Modifier { degrees != 0 ? layer { $0.rotationZ = degrees } : self }

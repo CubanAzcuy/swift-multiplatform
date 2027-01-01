@@ -139,7 +139,7 @@ package final class ChainSlot {
 ///  - `requestDraw`: just produce a new frame (layer transforms/alpha changed).
 /// Ownership: parent -> children strong, child -> parent weak.
 public final class LayoutNode: Linked {
-    let link = NodeLink()
+    package let link = NodeLink()
     public private(set) var kind: NodeKind
     @WeakNode private var above: LayoutNode?
     public internal(set) var parent: LayoutNode? {
