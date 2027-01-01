@@ -171,10 +171,11 @@ cw_window *cw_create(const char *title, const char *app_id, int32_t width, int32
     wakeEvent = SDL_RegisterEvents(1);
     auto w = new cw_window();
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
-    // Wayland: native surfaces lie below the window and show through transparent pixels. It can only be asked for now.
-    // COMPOSE_OPAQUE=1 keeps the window opaque for an app without any.
+    // Wayland: native surfaces lie below the window and show through transparent pixels. It can only be asked for now, and a
+    // transparent window costs the compositor a blend of every pixel, so an app that places native surfaces asks for it:
+    // COMPOSE_NATIVE_SURFACES=1 in its environment. Without it a LinuxExternalSurface on Wayland stays hidden under the window.
     const char *driver = SDL_GetCurrentVideoDriver();
-    bool transparent = driver && SDL_strcmp(driver, "wayland") == 0 && !SDL_getenv("COMPOSE_OPAQUE");
+    bool transparent = driver && SDL_strcmp(driver, "wayland") == 0 && SDL_getenv("COMPOSE_NATIVE_SURFACES");
     if (transparent) flags |= SDL_WINDOW_TRANSPARENT;
     if (!software) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
