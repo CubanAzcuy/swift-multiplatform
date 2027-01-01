@@ -53,7 +53,7 @@ public struct HingeInfo: Equatable, CustomStringConvertible {
 }
 
 /// The posture the window's folding features make.
-func calculatePosture(_ foldingFeatures: [FoldingFeature]) -> Posture {
+public func calculatePosture(_ foldingFeatures: [FoldingFeature]) -> Posture {
     var isTableTop = false
     var hingeList: [HingeInfo] = []
     for f in foldingFeatures {
