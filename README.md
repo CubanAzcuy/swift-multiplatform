@@ -144,6 +144,23 @@ swift test -j 3
 This runs the runtime and macro tests, and the UI tests that need no screen, on a Mac. Tests that draw run in the iPhone
 simulator (`MacTestApp`) and on Linux (`TestApp`).
 
+### Picture tests
+
+`try t.onNodeWithTag("card").assertAgainstGolden("card")` compares what is drawn with a golden picture in `__goldens__` beside
+the test file: `card.png` on Apple platforms, `card.android.png` on Android. A missing golden is written and the test fails once;
+a picture that differs is written next to it, with the changed pixels marked in `.diff.png`. `GoldenOptions` says how far apart
+pixels may be.
+
+On Android, `swift-multiplatform android test` runs an app's tests on a phone or emulator, and `--record` writes the goldens
+anew. The app's `Package.swift` names the tests in its Android case, as for Linux:
+
+```swift
+package.targets.append(.testTarget(name: "AndroidScreenTests", dependencies: [...], path: "tests/screens-android"))
+```
+
+Record and compare on the same kind of device: graphics and screen size change the pictures. On Linux,
+`swift-multiplatform linux test` compares whole screens instead.
+
 ## Contributing
 
 [How to help](CONTRIBUTING.md) • [Code of conduct](CODE_OF_CONDUCT.md) • [Reporting a security problem](SECURITY.md) • [Changelog](CHANGELOG.md)
