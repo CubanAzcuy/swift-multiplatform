@@ -12,9 +12,13 @@ Sizes are logical pixels as written in the source. Nothing here was measured on 
 Linux only, a product of its own. Material stays as it is; an app takes this instead or beside it.
 
 ```swift
-LinuxTheme {                        // the running desktop's look; LinuxTheme(style: .breeze, dark: true) fixes one
+// The running desktop's look.
+// LinuxTheme(style: .breeze, dark: true) fixes one.
+LinuxTheme {
     LinuxGroup("Sound") {
-        LinuxRow("Mute", first: true) { LinuxSwitch(muted.value) { muted.value = $0 } }
+        LinuxRow("Mute", first: true) {
+            LinuxSwitch(muted.value) { muted.value = $0 }
+        }
     }
 }
 ```

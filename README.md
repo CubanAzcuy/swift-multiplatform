@@ -24,11 +24,32 @@ import SwiftMultiplatformRuntime
 
 @Composable
 public func Counter() {
-    let count = rememberSaveable { mutableStateOf(0) }, colors = LocalColorScheme.current
-    Column(Modifier.empty.fillMaxSize().background(colors.background).safeDrawingPadding().padding(24), verticalArrangement: .spacedBy(16)) {
-        BasicText("Tapped \(count.value) times", style: TextStyle(size: 32).copy(color: colors.label))
-        Box(Modifier.empty.clip(.rounded(24)).background(Color(0xFF6650A4)).clickable { count.value += 1 }.padding(horizontal: 24, vertical: 14)) {
-            BasicText("Tap", style: TextStyle(size: 16).copy(color: Color(0xFFFFFFFF)))
+    let count = rememberSaveable { mutableStateOf(0) }
+    let colors = LocalColorScheme.current
+
+    Column(
+        Modifier.empty
+            .fillMaxSize()
+            .background(colors.background)
+            .safeDrawingPadding()
+            .padding(24),
+        verticalArrangement: .spacedBy(16)
+    ) {
+        BasicText(
+            "Tapped \(count.value) times",
+            style: TextStyle(size: 32).copy(color: colors.label)
+        )
+        Box(
+            Modifier.empty
+                .clip(.rounded(24))
+                .background(Color(0xFF6650A4))
+                .clickable { count.value += 1 }
+                .padding(horizontal: 24, vertical: 14)
+        ) {
+            BasicText(
+                "Tap",
+                style: TextStyle(size: 16).copy(color: Color(0xFFFFFFFF))
+            )
         }
     }
 }
@@ -129,7 +150,7 @@ Packages of their own; take the ones you need:
 Coming from Kotlin, know these first. The full list, with examples: [If you know Compose](docs/multiplatform/FROM_COMPOSE.md).
 
 - **Give rows of a plain `for` loop a `key(id)`**, more than in Kotlin. An `if` needs nothing.
-- **`var x by remember { … }` is `@Remembered var x = …`**, or `.value` on the state.
+- **`var x by remember { … }` is `@Remembered var x = …`**, or `let x = remember { mutableStateOf(…) }` and `x.value`.
 - **A class that changes inside looks unchanged**, and its composable is skipped. Use structs or `mutableStateOf`.
 - **`Color(0x112233)` is see-through**, as in Compose: `Color(0xFF112233)`.
 - **`@Composable` goes on functions, not on closures**, and inside a method you write `self.` in full.
