@@ -387,16 +387,19 @@ public extension DrawScope {
 // MARK: - Interactive glass (press scale, follow rubber-band, elevation bloom)
 
 /// Tuning for `.glassEffect(interactive: true)`: press growth, finger-follow rubber band and the elevation
-/// bloom (a quick tap barely lifts; holding blooms a deep shadow and stronger refraction).
+/// (a held button casts a deeper shadow and bends more).
 /// Measured on a native `.glass()` button: it grows by about 16 pt whatever its size, lights up as a whole
-/// (brightest under the finger) and stays raised however far outside the finger goes.
+/// (brightest under the finger) and stays raised however far outside the finger goes. How fast it rises isn't measured
+/// on iOS yet (Tools/glass-press-ipad.sh).
 public struct InteractiveGlassConfig: Equatable {
     /// Points the longer side gains while pressed (at most 28%).
     public var pressGrowth: CGFloat = 16
     /// The furthest (points) the near edge reaches for a finger outside. In points, not a share of the size, so a wide
     /// button doesn't stretch out of its surroundings.
     public var maxReach: CGFloat = 6
-    public var pressInSpec = AnimationSpec.spring(dampingRatio: 0.58, stiffness: 420, visibilityThreshold: 0.001)
+    /// Growth, light and shadow on the way in. To be measured on iPad, iOS 26: these are the Mac's toolbar press
+    /// (macOS 27, there within 0.1 s, no overshoot).
+    public var pressInSpec = AnimationSpec.spring(dampingRatio: 1, stiffness: 1800, visibilityThreshold: 0.001)
     /// Release springs back with overshoot (underdamped).
     public var pressOutSpec = AnimationSpec.spring(dampingRatio: 0.58, stiffness: 420, visibilityThreshold: 0.001)
     /// Finger-follow rubber band: underdamped so moving the finger wiggles the platter.
@@ -444,7 +447,7 @@ final class InteractiveGlassState {
     private(set) lazy var reachX = FollowSpring(scope: { [weak self] in self?.scope })
     private(set) lazy var reachY = FollowSpring(scope: { [weak self] in self?.scope })
     let elevation = Animatable(Float(0), converter: .float)
-    /// Light intensity follows the press (whole-platter illumination + bright focal hotspot at finger).
+    /// The light of a press, the only one: the whole platter, a little brighter around the finger.
     let pressAnim = Animatable(Float(0), converter: .float)
     var size = CGSize.zero
     weak var scope: TaskScope?
@@ -467,11 +470,8 @@ final class InteractiveGlassState {
             scaleTask = launch { await self.scale.animateTo(Float(self.config.pressScale(for: self.size)), animationSpec: self.config.pressInSpec) }
             lightTask = launch { await self.pressAnim.animateTo(1, animationSpec: self.config.pressInSpec) }
             elevTask = launch {
-                // Two-stage ramp: 0->0.15 in first 80ms, then blooms ->1.0 over next 200ms while held.
-                await self.elevation.animateTo(0.15, animationSpec: tween(durationMillis: 80, easing: EaseOut))
-                if self.pressed.value {
-                    await self.elevation.animateTo(1, animationSpec: tween(durationMillis: 200, easing: EaseOut))
-                }
+                // With the growth. To be measured on iPad, iOS 26: whether the shadow and bend come in later than that.
+                await self.elevation.animateTo(1, animationSpec: self.config.pressInSpec)
             }
             updateFollow(at)
         }
@@ -651,7 +651,7 @@ extension GlassSpec {
     static let lightBarVeil = Color(0.991, 0.991, 1, 0.846)
     /// A top bar button's glass, fitted to SwiftUI's over white, grays, red, blue and black (iOS 26.5). `light`: 1 light
     /// glass, 0 dark. `level`: the scroll edge under it (`ScrollEdgeTone`). The glass sees past the edge's dimming.
-    mutating func barLook(light: Float, level: Int, luminance: Float, glow: Float) {
+    mutating func barLook(light: Float, level: Int, luminance: Float) {
         func mix(_ a: Color, _ b: Color, _ f: Float) -> Color {
             Color(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, a.alpha + (b.alpha - a.alpha) * f)
         }
@@ -669,9 +669,7 @@ extension GlassSpec {
             if dimmed { lift = 0.351; saturation = 1.45 }
         }
         rimLift = dark ? 0.21 : 0.12 + 0.83 * light
-        var t = mix(unlit, lit, light)
-        t = Color(min(1, t.r + 0.04 * glow), min(1, t.g + 0.04 * glow), min(1, t.b + 0.04 * glow), min(1, t.alpha + 0.05 * glow))
-        tint = t
+        tint = mix(unlit, lit, light)
     }
     /// The wide, faint shadow of a light bar's glass, fitted to SwiftUI's.
     mutating func barShadow(_ strength: Float = 1) { shadow = 0.066 * strength; shadowRadius = 17; shadowOffset = 9 }
@@ -707,7 +705,6 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     let under = LocalSheet.current, sheet = bar && tint == nil ? under : nil
     func shown() -> Float { sheet.map { Float($0.solidity) } ?? 1 }
     let shadowColor = Color(0, 0, 0, 0.3)      // fitted beside SwiftUI's `.glass` button
-    let glow: Float = dark && !prominent ? 0.04 : 0.14, thicken: Float = dark && !prominent ? 0.05 : 0.09
     return base.graphicsLayer { g in
         state.applyTransform(to: &g)
         let e = state.elevation.asState.value
@@ -720,24 +717,19 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     .drawBehind { s in
         state.size = s.size
         let e: Float = state.elevation.asState.value
-        let intensity: Float = state.pressAnim.asState.value
         let short: CGFloat = min(s.size.width, s.size.height)
         // Clear glass bends more, as `Glass.spec` has it for the glass that doesn't react.
         let refraction: CGFloat = glass != nil ? GlassLook.bend(short)
             : min(12, short * 0.16) * CGFloat(0.35 + 0.95 * e)
         let bezel: CGFloat = glass.map { GlassLook.rounding(short, clear: $0.variant == .clear) } ?? min(14, short * 0.34)
-        // A thin outline at rest. Pressed, the whole platter lights up and the outline only gets a little
-        // thicker: UIKit's never turns into a bright ring.
-        let rimHighlight: Float = (dark ? Float(0.20) : Float(0.16)) + 0.04 * intensity
+        // A thin outline at rest. Pressed, only the light under the finger is added (`state.light`): veil, outline and
+        // tint stay as they are. To be measured on iPad, iOS 26, in light and dark.
+        let rimHighlight: Float = dark ? 0.20 : 0.16
         let on = shown(), veil = on < 1 ? lerp(SheetGlass.button(dark), veil, on) : veil
-        let activeVeil = Color(min(1, veil.r + glow * intensity),
-                               min(1, veil.g + glow * intensity),
-                               min(1, veil.b + glow * intensity),
-                               min(1, veil.alpha + thicken * intensity))
         let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
                              blur: glass?.blurRadius ?? 1.2, refraction: refraction, bezel: bezel,
-                             tint: activeVeil, saturation: glass != nil && glass?.tintColor == nil && tone != nil ? GlassLook.largeSaturation : 1.35, highlight: rimHighlight * on,
+                             tint: veil, saturation: glass != nil && glass?.tintColor == nil && tone != nil ? GlassLook.largeSaturation : 1.35, highlight: rimHighlight * on,
                              dispersion: 0, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
@@ -745,10 +737,10 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         if barShadow { spec.barShadow((1 + 0.4 * e) * on) }
         if let tone, let edge = tone.edge {
             spec.probe = tone.probe
-            spec.barLook(light: tone.amount.asState.value, level: edge.level.value, luminance: tone.luminance, glow: intensity)
+            spec.barLook(light: tone.amount.asState.value, level: edge.level.value, luminance: tone.luminance)
         } else if let tone, !tone.isShape || tone.adapts(to: s.size) {
             spec.probe = tone.probe
-            if glass?.tintColor == nil { spec.tone = tone.amount.asState.value; spec.tint = Color(1, 1, 1, (dark ? 0.05 : 0.09) * intensity) }
+            if glass?.tintColor == nil { spec.tone = tone.amount.asState.value; spec.tint = .clear }
         }
         state.light(&spec)
         s.drawGlass(spec)

@@ -40,6 +40,30 @@ final class LiquidLensTests: XCTestCase {
         XCTAssertEqual(g.pressScale(for: CGSize(width: 20, height: 20)), 1.28, accuracy: 0.001)
     }
 
+    /// A press is there within 0.1 s, shadow included, and never past its size (the Mac's measured press; iOS not measured yet).
+    func testAGlassPressRisesWithinATenthOfASecond() throws {
+        var state: InteractiveGlassState!
+        try runComposeUiTest(size: CGSize(width: 200, height: 100)) { t in
+            t.mainClock.autoAdvance = false
+            try t.setContent {
+                let scope = rememberCoroutineScope()
+                state = remember { InteractiveGlassState(config: InteractiveGlassConfig()) }
+                state.scope = scope
+            }
+            let size = CGSize(width: 160, height: 50), full = Float(state.config.pressScale(for: size))
+            state.size = size
+            state.press(CGPoint(x: 80, y: 25))
+            var scales: [Float] = []
+            for _ in 0..<8 { t.mainClock.advanceTimeByFrame(); scales.append(state.scale.value) }      // 0.1 s and the frames it takes to start
+            XCTAssertGreaterThan(state.scale.value - 1, 0.9 * (full - 1), "\(scales)")
+            XCTAssertGreaterThan(state.elevation.value, 0.9)
+            XCTAssertGreaterThan(state.pressAnim.value, 0.9)
+            for _ in 0..<30 { t.mainClock.advanceTimeByFrame(); scales.append(state.scale.value) }
+            XCTAssertLessThanOrEqual(scales.max()!, full + 0.001, "no overshoot")
+            state.release()
+        }
+    }
+
     /// However wide the button and however far the finger, the near edge reaches a few points (native: about 5).
     func testAButtonReachesAFewPointsWhateverItsSize() {
         let g = InteractiveGlassConfig()
