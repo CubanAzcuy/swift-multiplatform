@@ -352,7 +352,9 @@ final class RecomposerTests: CompositionTestCase {
         for _ in 0..<2 {
             // Only the clock is paused: a change is still composed.
             try! Snapshot.withMutableSnapshot { state.value += 1 }
-            try? await Task.sleep(nanoseconds: 60_000_000)
+            // Waits for the composition rather than a fixed time: a slow machine can take longer than 60 ms.
+            await wait("composition while paused") { lastState == state.value }
+            try? await Task.sleep(nanoseconds: 20_000_000)
             XCTAssertEqual(state.value, lastState, "expected composition didn't occur")
             XCTAssertEqual(atPause, lastNanos, "unexpected call to withFrameNanos")
         }
