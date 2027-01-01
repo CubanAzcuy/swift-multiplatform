@@ -3,6 +3,9 @@
 // Material's types are left out. TV: its own bar and sidebar (as TVTabFrame and TVSidebarFrame) go in `suiteNavigation`, later.
 #if canImport(UIKit)
 import UIKit
+import SwiftMultiplatform
+import SwiftMultiplatformMaterial3
+import SwiftMultiplatformRuntime
 
 /// The type the suite shows, for its items.
 private let LocalSuiteType = compositionLocalOf { Optional<NavigationSuiteType>.none }

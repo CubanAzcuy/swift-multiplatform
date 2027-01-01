@@ -157,7 +157,7 @@ public final class PointerInputChange {
 
     public var isConsumed: Bool { consumed.value }
     public func consume() { consumed.value = true }
-    var longPressWaits: Bool { get { consumed.longPressWaits } set { consumed.longPressWaits = newValue } }
+    package var longPressWaits: Bool { get { consumed.longPressWaits } set { consumed.longPressWaits = newValue } }
 
     public var changedToDown: Bool { !isConsumed && !previousPressed && pressed }
     public var changedToDownIgnoreConsumed: Bool { !previousPressed && pressed }

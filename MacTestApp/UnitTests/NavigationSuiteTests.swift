@@ -1,5 +1,7 @@
 import XCTest
 @testable import SwiftMultiplatform
+import SwiftMultiplatformCupertino
+import SwiftMultiplatformMaterial3
 
 /// `NavigationSuiteScaffold`, the call Android and Linux make too, has Apple's look here: a bar over the content, or a sidebar.
 @MainActor

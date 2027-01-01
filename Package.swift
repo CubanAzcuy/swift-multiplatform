@@ -83,7 +83,10 @@ package.targets += [
     // Material 3: Android and Linux; on Apple only its adaptive layouts, window size classes and colour maths.
     .target(name: "SwiftMultiplatformMaterial3", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
     // Apple's controls. Android and Linux compile only the concentric corners.
-    .target(name: "SwiftMultiplatformCupertino", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+    .target(name: "SwiftMultiplatformCupertino", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime",
+            // NavigationSuiteScaffold's logic and the window size classes.
+            .target(name: "SwiftMultiplatformMaterial3", condition: .when(platforms: [.iOS, .tvOS, .macOS, .macCatalyst])),
+            .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
     // Haze and glass. Their text and ripple are Cupertino's on Apple, Material 3's on Android and Linux.
     .target(name: "SwiftMultiplatformGlass", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformCupertino",
                                                             .target(name: "SwiftMultiplatformMaterial3", condition: .when(platforms: [.android, .linux])),

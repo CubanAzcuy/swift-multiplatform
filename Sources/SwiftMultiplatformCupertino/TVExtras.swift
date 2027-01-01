@@ -9,7 +9,7 @@ import SwiftMultiplatform
 
 extension TV {
     static let cardRadius: CGFloat = 24, cardGrown: CGFloat = 0.1
-    static let tiltDegrees: CGFloat = 5
+    package static let tiltDegrees: CGFloat = 5
 }
 
 extension Modifier {

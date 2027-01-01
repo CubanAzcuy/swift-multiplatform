@@ -3,6 +3,7 @@
 // makes them from one colour.
 #if os(Linux)
 import SwiftMultiplatformFoundation
+import SwiftMultiplatform
 
 /// One hue and chroma, asked for a tone.
 private struct Ramp {

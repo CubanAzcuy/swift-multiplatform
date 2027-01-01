@@ -17,6 +17,7 @@
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+import SwiftMultiplatform
 
 extension NavigationSuiteScaffoldDefaults {
     public static var containerColor: Color { LocalMaterialColorScheme.current.background }

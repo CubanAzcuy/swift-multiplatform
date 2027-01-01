@@ -5,6 +5,10 @@ import SwiftMultiplatformFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 import SwiftMultiplatformRuntime
+import SwiftMultiplatform
+#if canImport(UIKit)
+import SwiftMultiplatformCupertino
+#endif
 
 // The TV version of the glass controls: what has the focus grows, casts a shadow, shines and, on an Apple TV, leans after the finger.
 

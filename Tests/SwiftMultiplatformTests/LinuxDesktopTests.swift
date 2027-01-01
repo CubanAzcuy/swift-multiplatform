@@ -3,6 +3,7 @@
 #if os(Linux)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformMaterial3
 
 final class LinuxDesktopTests: XCTestCase {
     private func portal(_ answers: [String: String]) -> (String, String) -> String { { _, key in answers[key] ?? "" } }

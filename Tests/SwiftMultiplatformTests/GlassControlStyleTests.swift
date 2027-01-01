@@ -1,6 +1,7 @@
 #if !os(WASI)
 import XCTest
 @testable import SwiftMultiplatform
+@testable import SwiftMultiplatformGlass
 #if os(Linux)
 // XCTest brings Foundation's types of the same names.
 import SwiftMultiplatformFoundation
