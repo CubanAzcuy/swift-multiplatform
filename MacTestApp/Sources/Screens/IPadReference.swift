@@ -72,6 +72,7 @@ func WindowStylePage() {
         case "native-scopes": UIHostingController(rootView: GlassPages.Scopes())
         case "ours-scopes": ours { GlassPages.OurScopes() }
         case "ours-glass": ours { GlassPages.Ours() }
+        case "glass-press": GlassPressPage()
         case "ours-ime": ours { OurIme() }
         default: barExtras(page) ?? pageB(page) ?? pageC(page) ?? pageD(page) ?? pageF(page)
         }
@@ -262,6 +263,50 @@ func WindowStylePage() {
                 }.navigationTitle("People")
             }
         }
+    }
+}
+
+/// `MC_IPAD=glass-press`: SwiftUI's glass buttons in the left half, ours in the right half, on one gray, so both can be pressed and filmed together
+/// (`CompareGlassUITests.testGlassPress`, Tools/glass-press-ipad.sh). Each half is five equal rows; the buttons are in the middle three.
+@available(iOS 26, *)
+final class GlassPressPage: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let halves: [UIViewController] = [UIHostingController(rootView: NativeGlassPress()), ComposeUIViewController { OurGlassPress() }]
+        for (i, half) in halves.enumerated() {
+            addChild(half)
+            half.view.frame = CGRect(x: view.bounds.width / 2 * CGFloat(i), y: 0, width: view.bounds.width / 2, height: view.bounds.height)
+            half.view.autoresizingMask = [.flexibleWidth, .flexibleHeight, i == 0 ? .flexibleRightMargin : .flexibleLeftMargin]
+            view.addSubview(half.view)
+            half.didMove(toParent: self)
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct NativeGlassPress: SwiftUI.View {
+    @SwiftUI.Environment(\.colorScheme) private var scheme
+    var body: some SwiftUI.View {
+        SwiftUI.VStack(spacing: 0) {
+            SwiftUI.Color.clear
+            SwiftUI.Button("Glass") {}.buttonStyle(.glass).frame(maxWidth: .infinity, maxHeight: .infinity)
+            SwiftUI.Button("Prominent") {}.buttonStyle(.glassProminent).frame(maxWidth: .infinity, maxHeight: .infinity)
+            SwiftUI.Color.clear.frame(width: 200, height: 60).glassEffect(.regular.interactive()).frame(maxWidth: .infinity, maxHeight: .infinity)
+            SwiftUI.Color.clear
+        }
+        .background(SwiftUI.Color(white: scheme == .dark ? 0.15 : 0.8))
+        .ignoresSafeArea()
+    }
+}
+
+private func OurGlassPress() {
+    let gray: Float = LocalColorScheme.current.isDark ? 0.15 : 0.8
+    Column(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(gray, gray, gray))) {
+        Box(Modifier.weight(1).fillMaxWidth()) { }
+        Box(Modifier.weight(1).fillMaxWidth(), contentAlignment: .center) { SwiftMultiplatformCupertino.Button("Glass", style: .glass) {} }
+        Box(Modifier.weight(1).fillMaxWidth(), contentAlignment: .center) { SwiftMultiplatformCupertino.Button("Prominent", style: .glassProminent) {} }
+        Box(Modifier.weight(1).fillMaxWidth(), contentAlignment: .center) { Box(Modifier.empty.size(200, 60).glassEffect(.regular.interactive())) { } }
+        Box(Modifier.weight(1).fillMaxWidth()) { }
     }
 }
 #endif

@@ -133,6 +133,28 @@ final class CompareGlassUITests: XCTestCase {
         }
     }
 
+    /// Presses SwiftUI's glass buttons and ours with the same touches, side by side and at the same instant (`MC_IPAD=glass-press`),
+    /// for a recording of the screen: Tools/glass-press-ipad.sh.
+    @MainActor func testGlassPress() throws { try filmOnly(); try glassPress(light: false) }
+    @MainActor func testGlassPressLight() throws { try filmOnly(); try glassPress(light: true) }
+    @MainActor private func glassPress(light: Bool) throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_IPAD": "glass-press", "MC_NOPANEL": "1", "MC_LIGHT": light ? "1" : "0"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 3)
+        let size = app.frame.size
+        for row in [0.3, 0.5, 0.7] as [CGFloat] {
+            // A held press, then a tap.
+            for seconds in [1.2, 0.08] {
+                var touches = TouchSequence()
+                for x in [0.25, 0.75] as [CGFloat] { touches.hold(CGPoint(x: size.width * x, y: size.height * row), at: 0, seconds: seconds) }
+                try touches.play()
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+        }
+    }
+
     func testSwitchAndSliderDrags() {
         let app = launch()
         drag(app, "Switch", from: 0.27, to: -0.25, speed: 400)
