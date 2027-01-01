@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 MacTestApp/LabParts/Package.resolved
 project.xcworkspace/xcshareddata/swiftpm/
+.vscode/
