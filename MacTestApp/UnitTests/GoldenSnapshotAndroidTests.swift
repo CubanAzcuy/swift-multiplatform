@@ -2,7 +2,9 @@
 #if os(Android)
 import Android
 import XCTest
+import SwiftMultiplatformFoundation
 import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 final class GoldenSnapshotAndroidTests: XCTestCase {
     /// The sample: the card as `__goldens__/golden_card.android.png` has it.
