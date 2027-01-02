@@ -50,3 +50,10 @@ Sources/SwiftMultiplatformRuntime/runtime/ClosureEquality.swift
 Sources/SwiftMultiplatformRuntime/runtime/DataClass.swift
 Sources/SwiftMultiplatformRuntime/runtime/WasiSupport.swift
 Sources/SwiftMultiplatformRuntime/runtime/tooling/CallStack.swift
+Sources/SwiftMultiplatform/ui/ui/input/pointer/Hover.apple.swift
+Sources/SwiftMultiplatform/ui/ui/node/LayoutNodeConcentric.swift
+Sources/SwiftMultiplatform/ui/ui/platform/ComposeWindowChrome.apple.swift
+Sources/SwiftMultiplatform/ui/ui/platform/ControlLook.apple.swift
+Sources/SwiftMultiplatform/ui/ui/platform/TVTilt.apple.swift
+Sources/SwiftMultiplatform/ui/ui/platform/Theme.apple.swift
+Sources/SwiftMultiplatform/ui/ui/platform/ToolTip.apple.swift
