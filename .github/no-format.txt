@@ -1,0 +1,3 @@
+# Never formatted or fixed by check.sh: one shell pattern a line.
+Sources/SwiftMultiplatform/ui/ui/focus/*
+Sources/SwiftMultiplatformCupertino/Table.swift
