@@ -33,7 +33,8 @@
 //   ComposableNaming             Unit composables are PascalCase; value-returning ones camelCase
 //   ModifierParameter            `modifier: Modifier` defaults to something other than `.empty`
 //   FrequentlyChangedStateReadInComposition  scroll positions read in composition: recomposes every frame
-//   MissingKeyInLoop             a `for` loop emitting composables without key(...): moves lose state
+//   MissingKeyInLoop             a `for` loop emitting composables without key(...): moves lose state. Not in drawing
+//                                or event closures; with SwiftUI imported, only around a composable of the scanned files
 //   ModifierMissing              a public composable that emits UI has no modifier: callers can't place it
 //   ModifierNotUsedAtRoot        modifier passed to a child: size and position then don't apply to the whole
 //   ModifierReused               modifier passed to several composables: one caller's padding applies to each
@@ -96,6 +97,9 @@ let deferredContexts = ["derivedStateOf", "graphicsLayer", "offset {", "drawBehi
                         "LaunchedEffect", "layout {", "onClick", "{ _ in", "Button("]
 /// What opens a block whose statements run later, not as part of composition: effects, remember and callbacks.
 let deferredBlock = #"derivedStateOf|snapshotFlow|graphicsLayer|offset \{|draw[A-Z]|layout \{|measure|Effect|produceState|remember|retain|launch|\bTask\b|\bon[A-Z]|[cC]lickable|pointerInput|[gG]esture|Button\(|\bfunc |=\s*\{|\{[^{}]*\bin\s*$"#
+/// Closures a call runs while composing, though written like a modifier's: collection helpers and lazy items.
+let composingMembers: Set<String> = ["map", "compactMap", "flatMap", "filter", "reduce", "forEach", "first", "contains",
+                                     "sorted", "item", "items", "stickyHeader"]
 /// A call that makes something on screen, qualified or not, with arguments or only a trailing closure.
 let composableCall = #"([A-Za-z0-9_]+\.)?(?!Task\b)[A-Z][A-Za-z0-9_]*\s*[\(\{]"#
 
@@ -532,9 +536,51 @@ for root in roots {
 }
 let modifierTakers = Set(sources.flatMap { $0.composables }.filter { c in c.parameters.contains { $0.type.hasPrefix("Modifier") } }.map { $0.name })
 
+/// Whether the `{` ending `head` opens a closure that runs later: an event's, a modifier's, a drawing's or an effect's.
+func runsLater(_ head: String) -> Bool {
+    var text = head.dropLast().trimmingCharacters(in: .whitespaces)
+    if text.hasSuffix("=") { return true }
+    let labelled = text.hasSuffix(":")
+    if labelled { text.removeLast() }
+    if text.hasSuffix(")") {
+        var depth = 0
+        while let c = text.popLast() {
+            if c == ")" { depth += 1 } else if c == "(" { depth -= 1; if depth == 0 { break } }
+        }
+        text = text.trimmingCharacters(in: .whitespaces)
+    }
+    let name = String(text.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }.reversed())
+    let event = name.range(of: #"^on[A-Z]"#, options: .regularExpression) != nil
+    if labelled { return event }
+    if event || name == "Canvas" || name == "Button" || name == "Task" || name.hasPrefix("draw") || name.hasSuffix("Effect") { return true }
+    return text.dropLast(name.count).hasSuffix(".") && name.first?.isLowercase == true && !composingMembers.contains(name)
+}
+
+/// The blocks open after `code`: `open` were open before it, and `statement` is what of a call came on earlier lines.
+func openBlocks(_ open: [String], _ statement: String, _ code: Substring) -> [String] {
+    var out = open, seen = statement + " "
+    for c in code {
+        seen.append(c)
+        if c == "{" { out.append(seen) } else if c == "}" { _ = out.popLast() }
+    }
+    return out
+}
+
+/// Whether `code`, a line of a loop, calls a composable. Where SwiftUI's views are about, only a composable of the
+/// scanned files is known to be one.
+func callsComposable(_ code: String, swiftUI: Bool, _ composableNames: Set<String>) -> Bool {
+    guard let r = code.range(of: "^" + composableCall, options: .regularExpression) else { return false }
+    if !swiftUI { return true }
+    let name = code[r].dropLast().trimmingCharacters(in: .whitespaces).split(separator: ".").last.map(String.init) ?? ""
+    return composableNames.contains(name)
+}
+
+let composableNames = Set(sources.flatMap { $0.composables }.map { $0.name })
+
 var findings: [Finding] = []
 for source in sources {
     let file = source.file, lines = source.lines
+    let importsSwiftUI = lines.contains { $0.range(of: #"^\s*(@[A-Za-z_]+\s+)?import SwiftUI\b"#, options: .regularExpression) != nil }
     findings += compositionLocalFindings(lines, file: file, allowed: allowedLocals)
     for c in source.composables {
         findings += shapeFindings(c, file: file, modifierTakers: modifierTakers)
@@ -552,6 +598,7 @@ for source in sources {
         var loopStack: [(depth: Int, line: Int, keyed: Bool, emits: Bool)] = []
         // The statement that opened each block around the line, with the earlier lines of a call spread over several.
         var openers: [String] = []; var statement = ""; var parens = 0
+        var blocks: [String] = []           // each open block's code up to its `{`
         for (n, raw, depth) in c.lines {
             let s = strip(raw)
             let t = s.trimmingCharacters(in: .whitespaces)
@@ -572,6 +619,8 @@ for source in sources {
                 }
                 // `strip` blanks strings, and an interpolation in one is read all the same.
                 for r in frequentReads where (s.contains(r) || raw.contains("\\(") && raw.contains(r)) && !deferredContexts.contains(where: { s.contains($0) }) {
+                    let column = raw.range(of: r).map { raw.distance(from: raw.startIndex, to: $0.lowerBound) } ?? 0
+                    if openBlocks(blocks, statement, s.prefix(column)).contains(where: runsLater) { continue }
                     findings.append(.init(file: file, line: n, col: 1, rule: "FrequentlyChangedStateReadInComposition",
                         message: "'\(r.dropFirst())' changes every scroll frame: read it inside derivedStateOf { } or a layout/draw lambda", error: false))
                 }
@@ -602,20 +651,25 @@ for source in sources {
                 }
                 loopStack.removeLast()
             }
-            if t.hasPrefix("for "), t.hasSuffix("{") {
+            // A loop in a drawing or an event emits nothing.
+            let drawsLater = blocks.contains(where: runsLater)
+            let swiftUI = importsSwiftUI || openers.contains { $0.range(of: #"SwiftUI\.(TabView|ForEach)\b"#, options: .regularExpression) != nil }
+            if t.hasPrefix("for "), t.hasSuffix("{"), !drawsLater {
                 loopStack.append((depth, n, false, false))
                 // Single-line body: `for i in 0..<3 { Text("x") }` handled by the next check.
-            } else if t.range(of: #"^for .*\{.*\}$"#, options: .regularExpression) != nil {
-                if t.range(of: #"\{\s*"# + composableCall, options: .regularExpression) != nil && !t.contains("key(") {
+            } else if !drawsLater, t.range(of: #"^for .*\{.*\}$"#, options: .regularExpression) != nil {
+                let inside = t.drop { $0 != "{" }.dropFirst().trimmingCharacters(in: .whitespaces)
+                if callsComposable(inside, swiftUI: swiftUI, composableNames) && !t.contains("key(") {
                     findings.append(.init(file: file, line: n, col: 1, rule: "MissingKeyInLoop",
                         message: "Loop emits composables without key(...): items that move or are removed hand their state to their neighbours", error: false))
                 }
             }
             if var top = loopStack.last, depth == top.depth + 1 {
                 if t.hasPrefix("key(") { top.keyed = true }
-                if t.range(of: "^" + composableCall, options: .regularExpression) != nil { top.emits = true }
+                if callsComposable(t, swiftUI: swiftUI, composableNames) { top.emits = true }
                 loopStack[loopStack.count - 1] = top
             }
+            blocks = openBlocks(blocks, statement, Substring(s))
             for ch in s {
                 if ch == "{" { openers.append(statement + " " + s) } else if ch == "}" { _ = openers.popLast() }
                 else if ch == "(" { parens += 1 } else if ch == ")" { parens -= 1 }

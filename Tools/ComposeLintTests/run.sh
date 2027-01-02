@@ -7,7 +7,7 @@ out=$(mktemp -d) || exit 2
 trap 'rm -rf "$out" baseline.tmp' EXIT
 failed=0
 
-lint() { swift ../ComposeLint.swift --allow-locals LocalAllowed "$@" Clean.swift Defaults.swift IgnoredFile.swift Rules.swift; }
+lint() { swift ../ComposeLint.swift --allow-locals LocalAllowed "$@" Clean.swift Defaults.swift IgnoredFile.swift Loops.swift Rules.swift SwiftUIFile.swift; }
 
 lint > "$out/findings.txt" 2>/dev/null
 status=$?

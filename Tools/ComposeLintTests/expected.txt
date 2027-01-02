@@ -1,6 +1,8 @@
 Defaults.swift:5:1: warning: [ModifierParameter] modifier should default to .empty (got '.fill'): callers' modifiers then apply as given
 Defaults.swift:10:16: error: [UnrememberedMutableState] mutableStateOf in composition without remember: state resets on every recomposition
 Defaults.swift:11:19: error: [UnrememberedMutableState] derivedStateOf in composition without remember: state resets on every recomposition
+Loops.swift:4:1: warning: [FrequentlyChangedStateReadInComposition] 'firstVisibleItemIndex' changes every scroll frame: read it inside derivedStateOf { } or a layout/draw lambda
+Loops.swift:18:1: warning: [MissingKeyInLoop] Loop emits composables without key(...): items that move or are removed hand their state to their neighbours
 Rules.swift:2:1: warning: [CompositionLocalAllowlist] CompositionLocal 'LocalAccent' is not in the allowlist: pass a parameter, or add it to --allow-locals
 Rules.swift:6:1: warning: [ModifierMissing] 'NoModifier' emits UI: take `modifier: Modifier = .empty`
 Rules.swift:11:1: error: [ModifierWithoutDefault] 'NoDefault': give modifier a default, = .empty
@@ -15,3 +17,4 @@ Rules.swift:40:1: error: [ContentEmitterReturningValues] 'emitsAndReturns' emits
 Rules.swift:45:1: error: [MutableParams] 'Mutates': 'items' is mutable, and changing it doesn't recompose: pass a value or State
 Rules.swift:50:1: error: [PreviewPublic] Preview 'CardPreview' is public: make it private
 Rules.swift:54:1: warning: [ComposableNaming] Composable 'lowerUnit' emits UI: name it in PascalCase
+SwiftUIFile.swift:9:1: warning: [MissingKeyInLoop] Loop emits composables without key(...): items that move or are removed hand their state to their neighbours
