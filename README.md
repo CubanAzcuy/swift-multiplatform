@@ -5,7 +5,7 @@
 ![Platforms: iOS, iPadOS, macOS, tvOS, Android, Linux](https://img.shields.io/badge/platforms-iOS_|_iPadOS_|_macOS_|_tvOS_|_Android_|_Linux-lightgrey)
 ![State: experimental](https://img.shields.io/badge/state-experimental-orange)
 
-Build apps for iPhone, iPad, Mac, Apple TV, Android, Android TV and Linux from one Swift code base, with Jetpack Compose's way of writing UI.
+Build apps for iPhone, iPad, Mac, Apple TV, Android, Android TV and Linux from one Swift code base, with Jetpack Compose's way of writing UI. There is a web UI too, as [swift-multiplatform-web](https://github.com/CubanAzcuy/swift-multiplatform-web).
 
 > [!WARNING]
 > **Vibe coded and highly experimental.** Almost all of this code was written by AI, directed by one person. It is not ready for real products:
@@ -65,7 +65,7 @@ I kept starting apps for several platforms, and before AI they were always half 
 
 Google and JetBrains rewrote UI from the ground up with **[Jetpack Compose](https://developer.android.com/compose)** and **[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/)** and published the source, so its behavior can be matched closely. So I reimplemented Compose in Swift: a modern language without the JVM. Most of it is Compose. The Apple-style controls come from my own timing of the real ones and from what's published online.
 
-The goal is a Swift toolkit for building apps across native platforms, with tools written in Swift where possible, and a [terminal version](https://github.com/CubanAzcuy/swift-multiplatform-terminal) to help with tooling. The web is a package of its own, [swift-multiplatform-web](https://github.com/CubanAzcuy/swift-multiplatform-web), and is earlier than the rest.
+The goal is a Swift toolkit for building apps across native platforms, with tools written in Swift where possible, and a [terminal version](https://github.com/CubanAzcuy/swift-multiplatform-terminal) to help with tooling. The web has its own UI package, [swift-multiplatform-web](https://github.com/CubanAzcuy/swift-multiplatform-web), which draws with real HTML and CSS and is earlier than the rest.
 
 ### Should you use it?
 
@@ -136,6 +136,7 @@ controller.view = ComposeView(frame: window.bounds) { Counter() }
 | iPhone, iPad, Mac (Catalyst), Apple TV | Metal | Works |
 | Android 9 and later, Android TV | Android's own `RenderNode` and `Canvas` | Works, tested on real phones and a SHIELD TV. On Android 9 there is no live blur, and some blend modes draw as the usual one |
 | Linux (arm64) | Skia in an SDL 3 window, on Wayland or X11 | Window, input, text and images work, mostly tried on KDE. Scroll bars are there to add (`VerticalScrollbar`). Screen readers through AccessKit (`Tools/get-accesskit.sh`), not tried with Orca yet. Missing: system services |
+| Web | Real HTML and CSS, through [swift-multiplatform-web](https://github.com/CubanAzcuy/swift-multiplatform-web) | Early: it has UI of its own, and what differs is [listed](https://github.com/CubanAzcuy/swift-multiplatform-web/blob/main/docs/DIFFERS_ON_WEB.md) |
 | Windows | | Not started |
 
 Apple platforms start at iOS 17, tvOS 17 and macOS 14. There are no version tags yet: an app follows each library's `main`, so an update can change it.
