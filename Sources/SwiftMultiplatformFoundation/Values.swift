@@ -101,7 +101,8 @@ public struct URL: Hashable, Sendable, CustomStringConvertible {
         let (authority, path, rest) = parts
         var p = path
         while p.hasSuffix("/") { p = p.dropLast() }
-        guard !p.isEmpty, !pathExtension.isEmpty, !pathExtension.contains("/") else { return self }
+        // By bytes: which String.contains a module sees depends on what else the app imports.
+        guard !p.isEmpty, !pathExtension.isEmpty, !pathExtension.utf8.contains(47) else { return self }
         let end = p.count < path.count ? "/" : ""
         return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p + "." + URL.encode(pathExtension, keeping: URL.pathBytes) + end + rest)
     }
