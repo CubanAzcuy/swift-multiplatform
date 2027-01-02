@@ -100,6 +100,14 @@ Processor time here includes the system's drawing process. Slightly behind Swift
 
 At rest, Google's Compose is faster on every screen measured except the TV page on the Pixel 3. While scrolling it goes both ways. On the SHIELD this library also used more memory: 93 MB against 76 MB.
 
+## Screenshots
+
+The app that `swift-multiplatform new` makes, unchanged:
+
+| Android phone (Pixel 3) | Linux | Apple TV (simulator) |
+|---|---|---|
+| <img src="docs/screenshots/phone.jpg" width="180" alt="The starter app on an Android phone"> | <img src="docs/screenshots/linux.jpg" width="180" alt="The starter app on Linux"> | <img src="docs/screenshots/appletv.jpg" width="420" alt="The starter app on Apple TV"> |
+
 ## Quick start
 
 The [tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) set up your computer and make an app:
