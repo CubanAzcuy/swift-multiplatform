@@ -108,6 +108,10 @@ The app that `swift-multiplatform new` makes, unchanged:
 |---|---|---|
 | <img src="docs/screenshots/phone.jpg" width="180" alt="The starter app on an Android phone"> | <img src="docs/screenshots/linux.jpg" width="180" alt="The starter app on Linux"> | <img src="docs/screenshots/appletv.jpg" width="420" alt="The starter app on Apple TV"> |
 
+| iPad (iPad Air 4) | Mac | Android TV (emulator) |
+|---|---|---|
+| <img src="docs/screenshots/tablet.jpg" width="180" alt="The starter app on an iPad"> | <img src="docs/screenshots/mac.jpg" width="320" alt="The starter app on a Mac"> | <img src="docs/screenshots/androidtv.jpg" width="420" alt="The starter app on Android TV"> |
+
 ## Quick start
 
 The [tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) set up your computer and make an app:
