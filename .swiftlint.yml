@@ -14,6 +14,7 @@ excluded:
   - "**/.build"
   - "**/build"
   - DerivedData
+  - Tools/ComposeLintTests   # wrong on purpose: the lint's own fixtures
 
 # Compose Lint analogues as SwiftLint regex rules (subset of Tools/ComposeLint.swift, which also understands
 # composable bodies: run `swift Tools/ComposeLint.swift <dirs>` for the full set).
