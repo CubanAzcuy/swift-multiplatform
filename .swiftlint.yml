@@ -20,7 +20,7 @@ excluded:
 custom_rules:
   compose_unremembered_state:
     name: "UnrememberedMutableState"
-    regex: '^(?!.*\b(remember|rememberSaveable|retain)\b).*=\s*(mutableStateOf|mutableIntStateOf|mutableFloatStateOf|mutableStateListOf|mutableStateMapOf)\('
+    regex: '^(?![^\n]*\b(remember|rememberSaveable|retain)\b)[^\n]*=[ \t]*(mutableStateOf|mutableIntStateOf|mutableFloatStateOf|mutableStateListOf|mutableStateMapOf)\('
     message: "State created without remember resets on every recomposition (ignore in classes / view models)"
     severity: warning
   compose_launched_effect_literal_key:
@@ -30,6 +30,6 @@ custom_rules:
     severity: warning
   compose_modifier_default:
     name: "ModifierParameter"
-    regex: 'modifier:\s*Modifier\s*=\s*(?!\.empty\b|Modifier\.empty\b|Modifier\(\))'
+    regex: 'modifier:\s*Modifier\s*=(?!\s*(\.empty\b|Modifier\.empty\b|Modifier\(\)))'
     message: "modifier should default to .empty"
     severity: warning
