@@ -1,0 +1,39 @@
+MacTestApp/Sources/Screens/EffectsScreen.swift:ModifierNaming:'LogView': name the Modifier parameter 'size' modifier (or xModifier for a part)
+MacTestApp/Sources/Video/VideoPlayerScreen.swift:ModifierWithoutDefault:'VideoSurface': give modifier a default, = .empty
+MacTestApp/UnitTests/AuditFindingsUITests.swift:ModifierWithoutDefault:'Card': give modifier a default, = .empty
+Platforms/Android/MiniApp/swift/Sources/Mini/Dashboard.swift:ParameterOrder:'DashText': modifier should be the first optional parameter
+Platforms/Linux/linux-shot/Screens.swift:ModifierWithoutDefault:'AndroidView': give modifier a default, = .empty
+Sources/SwiftMultiplatform/fluent/FluentControls.swift:ModifierWithoutDefault:'FluentCheckRow': give modifier a default, = .empty
+Sources/SwiftMultiplatform/fluent/FluentControls.swift:ParameterOrder:'FluentButton': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentControls.swift:ParameterOrder:'FluentCheckBox': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentControls.swift:ParameterOrder:'FluentRadioButton': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentControls.swift:ParameterOrder:'FluentToggleSwitch': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentControls.swift:ParameterOrder:'FluentTriStateCheckBox': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ModifierWithoutDefault:'FluentBusyProgressBar': give modifier a default, = .empty
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ModifierWithoutDefault:'FluentBusyProgressRing': give modifier a default, = .empty
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ParameterOrder:'FluentProgressBar': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ParameterOrder:'FluentProgressRing': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ParameterOrder:'FluentSlider': modifier should be the first optional parameter
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ParameterOrder:'FluentSlider': required parameter 'label' comes after optional ones
+Sources/SwiftMultiplatform/fluent/FluentInputs.swift:ParameterOrder:'FluentTextBox': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxButton': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxCheckbox': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxExpanderRow': required parameter 'expanded' comes after optional ones
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxGroup': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxIconButton': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxMenu': required parameter 'items' comes after optional ones
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxNumberField': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxRadio': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxRow': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxSearchField': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxSlider': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxSlider': required parameter 'label' comes after optional ones
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxSwitch': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxTabs': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Controls.swift:ParameterOrder:'LinuxTextField': modifier should be the first optional parameter
+Sources/SwiftMultiplatformLinuxStyles/Pickers.swift:ModifierWithoutDefault:'LinuxDay': give modifier a default, = .empty
+TestApp/source/app/GlassScreen.swift:ModifierWithoutDefault:'GlassPicture': give modifier a default, = .empty
+TestApp/source/app/HazeScreen.swift:ModifierWithoutDefault:'Stripes': give modifier a default, = .empty
+TestApp/source/app/ScrollEndsScreen.swift:ModifierWithoutDefault:'tile': give modifier a default, = .empty
+TestApp/source/app/android/NativeViewsScreen.swift:ModifierWithoutDefault:'Label': give modifier a default, = .empty
+Tests/SwiftMultiplatformRuntimeTests/PreviewTests.swift:PreviewPublic:Preview 'allPreview' is public: make it private
