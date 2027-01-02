@@ -31,6 +31,13 @@ A fix needs a test that fails without it. If Compose has a test for the same thi
 - No work per frame that isn't needed. If a change could cost speed, say what you measured, in a release build.
 - Some places differ from Google's files only to be fast. [Speed](docs/multiplatform/PERFORMANCE.md) lists them: read it before you take over a file from a newer Compose.
 
+## Checks
+
+Before a pull request, run the lint and format checks that all our repositories share, and fix what they say. With
+[swift-multiplatform-tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) cloned beside this repository:
+
+    ../swift-multiplatform-tools/lint/check.sh
+
 ## Pull requests
 
 - One subject each, with a message that says what an app sees differently.

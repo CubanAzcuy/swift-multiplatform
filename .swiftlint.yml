@@ -1,3 +1,18 @@
+# The same file in every repo of ours: swift-multiplatform-tools/lint/.swiftlint.yml is the source, and check.sh fails when a
+# copy differs. What fails the check is in lint/error-rules.txt there; everything else SwiftLint finds is a warning.
+disabled_rules:
+  # Code translated from Compose keeps Google's names, many of them one or two letters.
+  - identifier_name
+line_length:
+  warning: 160
+  error: 1000
+  ignores_urls: true
+excluded:
+  - .build
+  - "**/.build"
+  - "**/build"
+  - DerivedData
+
 # Compose Lint analogues as SwiftLint regex rules (subset of Tools/ComposeLint.swift, which also understands
 # composable bodies: run `swift Tools/ComposeLint.swift <dirs>` for the full set).
 custom_rules:

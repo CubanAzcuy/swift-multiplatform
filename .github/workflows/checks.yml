@@ -16,6 +16,12 @@ concurrency:
 
 
 jobs:
+  # The shared lint, format and repo checks: lint/check.sh in swift-multiplatform-tools.
+  checks:
+    uses: CubanAzcuy/swift-multiplatform-tools/.github/workflows/library-checks.yml@main
+    with:
+      lint: true
+
   headers:
     name: License headers
     runs-on: ubuntu-26.04
