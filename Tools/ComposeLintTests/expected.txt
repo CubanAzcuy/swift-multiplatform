@@ -1,0 +1,17 @@
+Defaults.swift:5:1: warning: [ModifierParameter] modifier should default to .empty (got '.fill'): callers' modifiers then apply as given
+Defaults.swift:10:16: error: [UnrememberedMutableState] mutableStateOf in composition without remember: state resets on every recomposition
+Defaults.swift:11:19: error: [UnrememberedMutableState] derivedStateOf in composition without remember: state resets on every recomposition
+Rules.swift:2:1: warning: [CompositionLocalAllowlist] CompositionLocal 'LocalAccent' is not in the allowlist: pass a parameter, or add it to --allow-locals
+Rules.swift:6:1: warning: [ModifierMissing] 'NoModifier' emits UI: take `modifier: Modifier = .empty`
+Rules.swift:11:1: error: [ModifierWithoutDefault] 'NoDefault': give modifier a default, = .empty
+Rules.swift:17:1: warning: [ModifierNotUsedAtRoot] 'ChildModifier': modifier goes to a child, Text: give it to the outermost element
+Rules.swift:23:1: warning: [ModifierNotUsedAtRoot] 'TwoUses': modifier goes to a child, Box: give it to the outermost element
+Rules.swift:23:1: warning: [ModifierReused] 'TwoUses': modifier is passed to more than one composable (again to Box)
+Rules.swift:27:1: error: [ModifierNaming] 'BadName': name the Modifier parameter 'style' modifier (or xModifier for a part)
+Rules.swift:31:1: error: [ParameterOrder] 'BadOrder': modifier should be the first optional parameter
+Rules.swift:31:1: error: [ParameterOrder] 'BadOrder': required parameter 'count' comes after optional ones
+Rules.swift:35:1: warning: [MultipleContentEmitters] 'TwoElements' emits several elements: put them in one layout
+Rules.swift:40:1: error: [ContentEmitterReturningValues] 'emitsAndReturns' emits UI and returns a value: do one of the two
+Rules.swift:45:1: error: [MutableParams] 'Mutates': 'items' is mutable, and changing it doesn't recompose: pass a value or State
+Rules.swift:50:1: error: [PreviewPublic] Preview 'CardPreview' is public: make it private
+Rules.swift:54:1: warning: [ComposableNaming] Composable 'lowerUnit' emits UI: name it in PascalCase
